@@ -20,6 +20,18 @@
     },
     {
       "$ref": "#/$defs/gapAction"
+    },
+    {
+      "$ref": "#/$defs/domain"
+    },
+    {
+      "$ref": "#/$defs/resource"
+    },
+    {
+      "$ref": "#/$defs/observable"
+    },
+    {
+      "$ref": "#/$defs/assessment"
     }
   ],
   "$defs": {
@@ -1194,6 +1206,13 @@
             "$ref": "#/$defs/caseExpectation"
           },
           "minItems": 1
+        },
+        "resourceBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resourceBinding"
+          },
+          "minItems": 0
         }
       },
       "required": [
@@ -1215,7 +1234,8 @@
         "resourceRelations",
         "initialConditions",
         "steps",
-        "expectations"
+        "expectations",
+        "resourceBindings"
       ],
       "additionalProperties": false
     },
@@ -1814,6 +1834,705 @@
         "stimulusLegality",
         "cells",
         "evaluationDigest"
+      ],
+      "additionalProperties": false
+    },
+    "domain": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "DomainDefinition"
+        },
+        "componentRef": {
+          "$ref": "#/$defs/id"
+        },
+        "instancePath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "clock": {
+          "$ref": "#/$defs/location"
+        },
+        "edge": {
+          "enum": [
+            "posedge",
+            "negedge"
+          ]
+        },
+        "clockKind": {
+          "enum": [
+            "root",
+            "generated",
+            "gated",
+            "muxed",
+            "unknown"
+          ]
+        },
+        "resetRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "componentRef",
+        "instancePath",
+        "clock",
+        "edge",
+        "clockKind",
+        "resetRefs"
+      ],
+      "additionalProperties": false
+    },
+    "resource": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "ResourceDefinition"
+        },
+        "componentRef": {
+          "$ref": "#/$defs/id"
+        },
+        "instancePath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "resourceKind": {
+          "enum": [
+            "queue",
+            "bank",
+            "entry",
+            "vc",
+            "port",
+            "register",
+            "memory",
+            "other"
+          ]
+        },
+        "identityAxes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "values",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "domainRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "componentRef",
+        "instancePath",
+        "resourceKind",
+        "identityAxes",
+        "domainRef"
+      ],
+      "additionalProperties": false
+    },
+    "observableType": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bool"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "integer"
+            },
+            "minimum": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(0|-?[1-9][0-9]*)$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maximum": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(0|-?[1-9][0-9]*)$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "minimum",
+            "maximum"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bits"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "signed": {
+              "type": "boolean"
+            },
+            "logicStates": {
+              "enum": [
+                2,
+                4
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "width",
+            "signed",
+            "logicStates"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "text"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "observable": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "ObservableDefinition"
+        },
+        "location": {
+          "$ref": "#/$defs/location"
+        },
+        "domainRef": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "valueType": {
+          "$ref": "#/$defs/observableType"
+        },
+        "role": {
+          "enum": [
+            "input",
+            "output",
+            "internal",
+            "abstract_state"
+          ]
+        },
+        "allowedPhases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/phase"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "location",
+        "domainRef",
+        "valueType",
+        "role",
+        "allowedPhases"
+      ],
+      "additionalProperties": false
+    },
+    "caseTarget": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "decision_case"
+            },
+            "tableRef": {
+              "$ref": "#/$defs/id"
+            },
+            "selections": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "tableRef",
+            "selections"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "interaction_case"
+            },
+            "caseRef": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "kind",
+            "caseRef"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "assessment": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "kind": {
+          "const": "CaseAssessment"
+        },
+        "target": {
+          "$ref": "#/$defs/caseTarget"
+        },
+        "axis": {
+          "enum": [
+            "applicability",
+            "reachability",
+            "stimulus_legality"
+          ]
+        },
+        "value": {
+          "enum": [
+            "applicable",
+            "excluded",
+            "reachable",
+            "unreachable",
+            "allowed",
+            "forbidden",
+            "unknown"
+          ]
+        },
+        "scopeDigest": {
+          "$ref": "#/$defs/hash"
+        },
+        "previousAssessmentId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "target",
+        "axis",
+        "value",
+        "scopeDigest",
+        "previousAssessmentId",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "axis": {
+                "const": "applicability"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "enum": [
+                  "applicable",
+                  "excluded",
+                  "unknown"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "axis": {
+                "const": "reachability"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "enum": [
+                  "reachable",
+                  "unreachable",
+                  "unknown"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "axis": {
+                "const": "stimulus_legality"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "enum": [
+                  "allowed",
+                  "forbidden",
+                  "unknown"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "resourceBinding": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "$ref": "#/$defs/id"
+        },
+        "resourceRef": {
+          "$ref": "#/$defs/id"
+        },
+        "coordinates": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/id"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "label",
+        "resourceRef",
+        "coordinates"
       ],
       "additionalProperties": false
     }

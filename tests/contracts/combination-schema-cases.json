@@ -1,5 +1,5 @@
 {
-  "version": "0.26",
+  "version": "0.28",
   "status": "schema-candidate-not-executed",
   "note": "Schema-only fixture. IDs and digests are synthetic; external references and semantic approval are not asserted. Actual FIFO defect is not claimed.",
   "cases": [
@@ -381,6 +381,13 @@
               ]
             },
             "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
           }
         ]
       }
@@ -1105,6 +1112,13 @@
             },
             "obligationRefs": []
           }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
         ]
       }
     },
@@ -1305,6 +1319,13 @@
             },
             "obligationRefs": []
           }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
         ]
       }
     },
@@ -1494,6 +1515,13 @@
               ]
             },
             "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
           }
         ]
       }
@@ -2009,6 +2037,13 @@
             },
             "obligationRefs": []
           }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
         ]
       }
     },
@@ -2115,6 +2150,306 @@
             ]
           }
         ]
+      }
+    },
+    {
+      "id": "CAT-OK-1",
+      "valid": true,
+      "record": {
+        "schemaVersion": 1,
+        "id": "CLK-FIFO",
+        "title": "FIFO clock",
+        "kind": "DomainDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "clock": {
+          "instancePath": [
+            "top"
+          ],
+          "componentRef": "COMP-FIFO",
+          "symbol": "clk"
+        },
+        "edge": "posedge",
+        "clockKind": "root",
+        "resetRefs": []
+      }
+    },
+    {
+      "id": "CAT-OK-2",
+      "valid": true,
+      "record": {
+        "schemaVersion": 1,
+        "id": "RES-QUEUE",
+        "title": "FIFO queue",
+        "kind": "ResourceDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "resourceKind": "queue",
+        "identityAxes": [],
+        "domainRef": "CLK-FIFO"
+      }
+    },
+    {
+      "id": "CAT-OK-3",
+      "valid": true,
+      "record": {
+        "schemaVersion": 1,
+        "id": "OBS-OCC",
+        "title": "Occupancy",
+        "kind": "ObservableDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "location": {
+          "instancePath": [
+            "top"
+          ],
+          "componentRef": "COMP-FIFO",
+          "symbol": "occupancy"
+        },
+        "domainRef": "CLK-FIFO",
+        "valueType": {
+          "kind": "integer",
+          "minimum": "0",
+          "maximum": "8"
+        },
+        "role": "abstract_state",
+        "allowedPhases": [
+          "pre",
+          "post"
+        ]
+      }
+    },
+    {
+      "id": "CAT-OK-4",
+      "valid": true,
+      "record": {
+        "schemaVersion": 1,
+        "id": "ASM-FIFO",
+        "title": "Synthetic classification",
+        "kind": "CaseAssessment",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "target": {
+          "kind": "interaction_case",
+          "caseRef": "IC-FIFO-FULL"
+        },
+        "axis": "stimulus_legality",
+        "value": "forbidden",
+        "scopeDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "previousAssessmentId": null,
+        "reason": "Synthetic format example only"
+      }
+    },
+    {
+      "id": "CAT-BAD-01",
+      "valid": false,
+      "record": {
+        "schemaVersion": 1,
+        "id": "CLK-FIFO",
+        "title": "FIFO clock",
+        "kind": "DomainDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "clock": {
+          "instancePath": [
+            "top"
+          ],
+          "componentRef": "COMP-FIFO",
+          "symbol": "clk"
+        },
+        "edge": "both",
+        "clockKind": "root",
+        "resetRefs": []
+      }
+    },
+    {
+      "id": "CAT-BAD-02",
+      "valid": false,
+      "record": {
+        "schemaVersion": 1,
+        "id": "OBS-OCC",
+        "title": "Occupancy",
+        "kind": "ObservableDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "location": {
+          "instancePath": [
+            "top"
+          ],
+          "componentRef": "COMP-FIFO",
+          "symbol": "occupancy"
+        },
+        "domainRef": "CLK-FIFO",
+        "valueType": {
+          "kind": "bits",
+          "width": 0,
+          "signed": false,
+          "logicStates": 4
+        },
+        "role": "abstract_state",
+        "allowedPhases": [
+          "pre",
+          "post"
+        ]
+      }
+    },
+    {
+      "id": "CAT-BAD-03",
+      "valid": false,
+      "record": {
+        "schemaVersion": 1,
+        "id": "OBS-OCC",
+        "title": "Occupancy",
+        "kind": "ObservableDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "location": {
+          "instancePath": [
+            "top"
+          ],
+          "componentRef": "COMP-FIFO",
+          "symbol": "occupancy"
+        },
+        "domainRef": "CLK-FIFO",
+        "valueType": {
+          "kind": "integer",
+          "minimum": "0",
+          "maximum": "8"
+        },
+        "role": "abstract_state",
+        "allowedPhases": []
+      }
+    },
+    {
+      "id": "CAT-BAD-04",
+      "valid": false,
+      "record": {
+        "schemaVersion": 1,
+        "id": "ASM-FIFO",
+        "title": "Synthetic classification",
+        "kind": "CaseAssessment",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "target": {
+          "kind": "interaction_case",
+          "caseRef": "IC-FIFO-FULL"
+        },
+        "axis": "stimulus_legality",
+        "value": "excluded",
+        "scopeDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "previousAssessmentId": null,
+        "reason": "Synthetic format example only"
+      }
+    },
+    {
+      "id": "CAT-BAD-05",
+      "valid": false,
+      "record": {
+        "schemaVersion": 1,
+        "id": "ASM-FIFO",
+        "title": "Synthetic classification",
+        "kind": "CaseAssessment",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [
+          "ANC-REQ-007"
+        ],
+        "target": {
+          "kind": "interaction_case",
+          "caseRef": "IC-FIFO-FULL"
+        },
+        "axis": "stimulus_legality",
+        "value": "forbidden",
+        "scopeDigest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "previousAssessmentId": null,
+        "reason": "Synthetic format example only",
+        "reviewState": "approved"
+      }
+    },
+    {
+      "id": "CAT-BAD-06",
+      "valid": false,
+      "record": {
+        "schemaVersion": 1,
+        "id": "RES-QUEUE",
+        "title": "FIFO queue",
+        "kind": "ResourceDefinition",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "resourceKind": "queue",
+        "identityAxes": [],
+        "domainRef": "CLK-FIFO"
       }
     }
   ]
