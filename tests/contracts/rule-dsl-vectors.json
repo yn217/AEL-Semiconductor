@@ -1,0 +1,123 @@
+{
+  "version": "0.43",
+  "note": "Five result-mapping vectors checked in JS isolate only; no parser or DUT execution",
+  "vectors": [
+    {
+      "id": "DSL-E1",
+      "description": "full write rejected",
+      "condition": true,
+      "assertion": true,
+      "expected": "pass"
+    },
+    {
+      "id": "DSL-E2",
+      "description": "full write accepted",
+      "condition": true,
+      "assertion": false,
+      "expected": "fail"
+    },
+    {
+      "id": "DSL-E3",
+      "description": "not full",
+      "condition": false,
+      "assertion": null,
+      "expected": "not_applicable"
+    },
+    {
+      "id": "DSL-E4",
+      "description": "condition missing",
+      "condition": null,
+      "assertion": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "DSL-E5",
+      "description": "assertion missing",
+      "condition": true,
+      "assertion": null,
+      "expected": "unknown"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "DSL-D1",
+      "description": "Bool/Bits mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D2",
+      "description": "phase missing",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D3",
+      "description": "cross domain",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D4",
+      "description": "offset nonzero",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D5",
+      "description": "duplicate alias",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D6",
+      "description": "unsupported Bits arithmetic",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D7",
+      "description": "static error with false condition",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D8",
+      "description": "X/Z distinct from missing",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D9",
+      "description": "UInt underflow",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D10",
+      "description": "wrap boundary",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D11",
+      "description": "reset hold not applicable",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D12",
+      "description": "zero events",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D13",
+      "description": "all nonapplicable",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D14",
+      "description": "stale result",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D15",
+      "description": "limit",
+      "status": "not_run"
+    },
+    {
+      "id": "DSL-D16",
+      "description": "forbidden IO",
+      "status": "not_run"
+    }
+  ]
+}
