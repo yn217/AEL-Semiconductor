@@ -16,3 +16,6 @@ FIFO-SEQ-01はreset、empty同時要求、中間同時要求、drain、empty拒�
 SEQ-02はreset→8 write→full write拒否→full同時read/write→再充填→8 read→最大32bit値write→残留データreset→empty read。両pointer wrapとデータ順序を観測。REQ-FIFO-001〜008に対応する候補だが全義務充足ではない。特にmemory非更新の直接観測、full/empty出力、edge間reset受付抑止は未収録。
 候補schemaはschemas/fifo-oracle-vector-candidate.schema.json。全field必須、追加field禁止、bitは整数0/1、dataはuint32、pointer 0..7、occupancy 0..8。case ID重複、edge連続、先頭resetは意味検査。event参照はcase IDとedgeの組。sourceCommitは原文版を維持する。要求IDのcheckpoint単位対応と結果schemaは後続。
 参照計算28 edge、196期待値一致。合成参照モデル変異full_bypassとwrap_missingの差異検出。実RTL変異ではない。Node runner登録済みだがrunner自体とJSON Schema validatorは未実行。独立レビュー未実施。
+
+## v0.37 非同期FIFO
+[詳細契約](async-fifo-event-oracle-contract.md)。複数domain同tick評価、条件付きready/flag、reset別event、固定2系列。flag正当性・物理証跡は別検査。

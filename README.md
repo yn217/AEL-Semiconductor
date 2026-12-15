@@ -205,3 +205,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.36 FIFO Oracle
 [イベント実行契約](docs/oracle-event-execution-contract.md)・[固定系列](tests/contracts/fifo-oracle-sequences.json)。候補schema、参照runner、Full/Wrap/Reset系列追加。実RTL試験未済。
+
+## v0.37 非同期FIFO Oracle
+[詳細契約](docs/async-fifo-event-oracle-contract.md)・[固定系列](tests/contracts/async-fifo-event-vectors.json)。条件付き参照計算のみ、実RTL未済。
