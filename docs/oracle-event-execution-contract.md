@@ -11,3 +11,8 @@ timeTickは非負正規10進文字列、単位をmanifest固定。同tick全doma
 runId,vectorDigest,sourceDigest,profileDigest,oracleVersion,adapterVersion,checkpoints。checkpointはeventRef,phase,observable,requirementRefs,expected,actual,status,reason。欠落観測unknown、未実行not_run、旧版stale。必須FAILありfail、全必須PASSならpass、その他incomplete。環境違反別軸。
 ## 6. 固定系列
 FIFO-SEQ-01はreset、empty同時要求、中間同時要求、drain、empty拒否の5edge。参照計算で35期待値一致。Full、wrap、reset中の残留データ、memory非更新は次の固定系列・構造検査で追加する。正式JSON Schema、結果schema、runner、実RTL、独立レビューは未完了。
+
+## 7. v0.36 固定系列と型契約
+SEQ-02はreset→8 write→full write拒否→full同時read/write→再充填→8 read→最大32bit値write→残留データreset→empty read。両pointer wrapとデータ順序を観測。REQ-FIFO-001〜008に対応する候補だが全義務充足ではない。特にmemory非更新の直接観測、full/empty出力、edge間reset受付抑止は未収録。
+候補schemaはschemas/fifo-oracle-vector-candidate.schema.json。全field必須、追加field禁止、bitは整数0/1、dataはuint32、pointer 0..7、occupancy 0..8。case ID重複、edge連続、先頭resetは意味検査。event参照はcase IDとedgeの組。sourceCommitは原文版を維持する。要求IDのcheckpoint単位対応と結果schemaは後続。
+参照計算28 edge、196期待値一致。合成参照モデル変異full_bypassとwrap_missingの差異検出。実RTL変異ではない。Node runner登録済みだがrunner自体とJSON Schema validatorは未実行。独立レビュー未実施。

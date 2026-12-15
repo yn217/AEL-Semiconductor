@@ -202,3 +202,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.34 IP別Oracle
 [詳細契約](docs/ip-independent-oracle-contract.md)。5 IP原文照合、33シナリオ候補。実行・独立gold承認・正式統合未済。
+
+## v0.36 FIFO Oracle
+[イベント実行契約](docs/oracle-event-execution-contract.md)・[固定系列](tests/contracts/fifo-oracle-sequences.json)。候補schema、参照runner、Full/Wrap/Reset系列追加。実RTL試験未済。

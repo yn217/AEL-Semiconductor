@@ -1,5 +1,5 @@
 {
-  "version": "0.35",
+  "version": "0.36",
   "sourceCommit": "66aedd62c041027d02487e1f8d8b97287c8654d2",
   "fixtureId": "sync_fifo",
   "profile": "default-32x8",
@@ -110,6 +110,494 @@
             "rd_ptr": 2,
             "rd_valid": 0,
             "rd_data": 22
+          }
+        }
+      ]
+    },
+    {
+      "id": "FIFO-SEQ-02",
+      "events": [
+        {
+          "edge": 0,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 0,
+            "wr_en": 1,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 0,
+            "wr_ptr": 0,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 1,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 10
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 1,
+            "wr_ptr": 1,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 2,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 11
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 2,
+            "wr_ptr": 2,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 3,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 12
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 3,
+            "wr_ptr": 3,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 4,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 13
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 4,
+            "wr_ptr": 4,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 5,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 14
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 5,
+            "wr_ptr": 5,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 6,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 15
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 6,
+            "wr_ptr": 6,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 7,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 16
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 7,
+            "wr_ptr": 7,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 8,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 17
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 8,
+            "wr_ptr": 0,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 9,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 99
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 8,
+            "wr_ptr": 0,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 10,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 1,
+            "wr_data": 99
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 7,
+            "wr_ptr": 0,
+            "rd_ptr": 1,
+            "rd_valid": 1,
+            "rd_data": 10
+          }
+        },
+        {
+          "edge": 11,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 77
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 8,
+            "wr_ptr": 1,
+            "rd_ptr": 1,
+            "rd_valid": 0,
+            "rd_data": 10
+          }
+        },
+        {
+          "edge": 12,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 7,
+            "wr_ptr": 1,
+            "rd_ptr": 2,
+            "rd_valid": 1,
+            "rd_data": 11
+          }
+        },
+        {
+          "edge": 13,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 6,
+            "wr_ptr": 1,
+            "rd_ptr": 3,
+            "rd_valid": 1,
+            "rd_data": 12
+          }
+        },
+        {
+          "edge": 14,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 5,
+            "wr_ptr": 1,
+            "rd_ptr": 4,
+            "rd_valid": 1,
+            "rd_data": 13
+          }
+        },
+        {
+          "edge": 15,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 4,
+            "wr_ptr": 1,
+            "rd_ptr": 5,
+            "rd_valid": 1,
+            "rd_data": 14
+          }
+        },
+        {
+          "edge": 16,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 3,
+            "wr_ptr": 1,
+            "rd_ptr": 6,
+            "rd_valid": 1,
+            "rd_data": 15
+          }
+        },
+        {
+          "edge": 17,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 2,
+            "wr_ptr": 1,
+            "rd_ptr": 7,
+            "rd_valid": 1,
+            "rd_data": 16
+          }
+        },
+        {
+          "edge": 18,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 1,
+            "wr_ptr": 1,
+            "rd_ptr": 0,
+            "rd_valid": 1,
+            "rd_data": 17
+          }
+        },
+        {
+          "edge": 19,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 1
+          },
+          "expectedPost": {
+            "occupancy": 0,
+            "wr_ptr": 1,
+            "rd_ptr": 1,
+            "rd_valid": 1,
+            "rd_data": 77
+          }
+        },
+        {
+          "edge": 20,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 1,
+            "rd_en": 0,
+            "wr_data": 4294967295
+          },
+          "expectedSample": {
+            "wr_accept": 1,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 1,
+            "wr_ptr": 2,
+            "rd_ptr": 1,
+            "rd_valid": 0,
+            "rd_data": 77
+          }
+        },
+        {
+          "edge": 21,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 0,
+            "wr_en": 1,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 0,
+            "wr_ptr": 0,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
+          }
+        },
+        {
+          "edge": 22,
+          "domain": "clk",
+          "inputs": {
+            "rst_n": 1,
+            "wr_en": 0,
+            "rd_en": 1,
+            "wr_data": 0
+          },
+          "expectedSample": {
+            "wr_accept": 0,
+            "rd_accept": 0
+          },
+          "expectedPost": {
+            "occupancy": 0,
+            "wr_ptr": 0,
+            "rd_ptr": 0,
+            "rd_valid": 0,
+            "rd_data": 0
           }
         }
       ]

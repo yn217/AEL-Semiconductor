@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.36"
+    },
+    "sourceCommit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "fixtureId": {
+      "const": "sync_fifo"
+    },
+    "profile": {
+      "const": "default-32x8"
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "events": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "edge": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "domain": {
+                  "const": "clk"
+                },
+                "inputs": {
+                  "type": "object",
+                  "properties": {
+                    "rst_n": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "wr_en": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "rd_en": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "wr_data": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    }
+                  },
+                  "required": [
+                    "rst_n",
+                    "wr_en",
+                    "rd_en",
+                    "wr_data"
+                  ],
+                  "additionalProperties": false
+                },
+                "expectedSample": {
+                  "type": "object",
+                  "properties": {
+                    "wr_accept": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "rd_accept": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    }
+                  },
+                  "required": [
+                    "wr_accept",
+                    "rd_accept"
+                  ],
+                  "additionalProperties": false
+                },
+                "expectedPost": {
+                  "type": "object",
+                  "properties": {
+                    "occupancy": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 8
+                    },
+                    "wr_ptr": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "rd_ptr": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 7
+                    },
+                    "rd_valid": {
+                      "type": "integer",
+                      "enum": [
+                        0,
+                        1
+                      ]
+                    },
+                    "rd_data": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    }
+                  },
+                  "required": [
+                    "occupancy",
+                    "wr_ptr",
+                    "rd_ptr",
+                    "rd_valid",
+                    "rd_data"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "edge",
+                "domain",
+                "inputs",
+                "expectedSample",
+                "expectedPost"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "events"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "sourceCommit",
+    "fixtureId",
+    "profile",
+    "cases"
+  ],
+  "additionalProperties": false
+}
