@@ -38,3 +38,9 @@ GREV-AT-04: snapshot変更で旧案の競合を検出し再レビュー。
 GREV-AT-05: 一つの期待の修正から複数義務・パタンへの影響を表示。
 GREV-AT-06: 仕様解決済みでもRTL/検証未対応を残す。
 GREV-AT-07: キーボード、フィルタ、戻る操作、原文位置保持を実ブラウザで確認。
+
+## 8. M2レビュー状態機械・書込詳細（v0.18）
+GapRecordはid,revision,kind,caseRefs,expectationRefs,requirementRefs,sourceAnchorRefs,searchScope,reason,snapshotId,profileId,reviewState,disposition,history[]。searchScopeはartifactRefs, inspectedUnitRefs, missingUnitRefs, queryTextを持つ。未取得資料があれば限定範囲の確認と明示し全仕様欠落とは断定しない。historyはappend-only、actorId,action,baseRevision,at,reason,previousState,nextStateを保存。
+状態遷移: candidate→confirmed/rejected（人の操作）、confirmed/rejected→stale（根拠版変更）、stale→candidate（再評価）。confirmedのdispositionはopen→needs_input/draft_ready/awaiting_change→recheck→resolved。accepted_riskは明示承認と理由必須、PASSには数えない。rejectedは理由と反証根拠必須。resolvedには現行snapshotでの再評価参照と診断解消が必須。旧履歴を削除しない。
+操作はexpectedRevisionとbaseSnapshotIdを必須とし、競合は409、権限不足403、参照不正422。候補の生成は承認を伴わない。修正案は既存Proposal契約を再利用し、原文差分と旧digestを保存。M2では手動の直接影響リンクを表示し、推定影響は候補として区別。正本変更は既存Gitレビュー手順。
+GREV-D01 候補から直接resolvedを拒否。GREV-D02 不足資料ありの確認は限定範囲。GREV-D03 同時承認の後着を409。GREV-D04 旧snapshotの解決を拒否。GREV-D05 仕様解決後もRTL/検証不足を残す。GREV-D06 accepted_riskをPASSにしない。GREV-D07 変更案を作成しても原文digest不変。

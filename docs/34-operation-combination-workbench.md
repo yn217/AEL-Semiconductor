@@ -141,3 +141,14 @@ OPC-AT-08: 3動作以上のケースと未展開範囲、探索上限を明示�
 OPC-AT-09: 異domainのedgeを無根拠に同時扱いしない（M3）。
 OPC-AT-10: 未実施/旧版/FAIL、仕様欠落、計画不足を混同しない。
 OPC-AT-11: 操作ペア・シーケンスの全体/不足のみ表示、キーボード、CSV/JSON出力を実ブラウザで確認。
+
+## 12. M2詳細実装契約（v0.18、レビュー対象）
+### 12.1 型
+OperationDefinition: id, componentRef, label, phases[], resourceRefs[], sourceAnchorRefs[], reviewState。Phase: id, kind=request/accept/start/in_progress/complete/abort, domainRef, samplingPhase, conditionText。Occurrence: id, operationId, phaseId, transactionLabel, resourceLabel。transactionLabelはcase内の同一性を表し、実行時IDとは別。InteractionCase: id, profileId,snapshotId, occurrences[], relations[], resourceRelations[], steps[], expectations[], applicability,reachability,stimulusLegality。occurrencesは2以上（3以上の手動登録も許可）。Relation: from,to,kind, minOffset,maxOffset,domainRef。same_edgeは同domainかつoffset=0、beforeはminOffset>=1、maxOffset>=minOffset。overlap/during/interrupted_byは開始・終了phaseを明示し、M2は手動確認。異domainの自動順序判定はM3。
+Step: edge（0以上の整数）,domainRef,pre[],sample[],post[]。各値はobservableRef, expectationまたはstimulusValue。期待と刺激は別配列。Expectationは33のkindを再利用し、id,stepRef,observableRef,phase,sourceAnchorRefs,obligationRefsを追加。
+### 12.2 ケース同一性
+同edge対称ペアはoperation/phase/資源関係をソートし同一ケース参照。方向付きは順序を維持。同一operation対角は別occurrenceを保持。transaction/resourceのラベル名変更で意味IDが変わらないよう初出順に正規化する。M2で曖昧な高次グラフ同型は統合しない。異なる初期条件、phase、遅延、期待観測時点は別ケース。重複候補を自動削除しない。
+### 12.3 マトリクスとシーケンス
+行列はOperation IDの表示順。対角を表示。セルはcase件数、未定義候補、競合、未割当を別集計し、対称セルの総計は一度だけ。空セルは未登録と表示し対象外にしない。関係タブ変更は同一Operation選択を維持。選択ケースのedgeを昇順表示し、pre/sample/postを固定3列群とする。省略edgeは範囲表示。前後のpost/preが不一致なら診断し自動補正しない。M2の時系列は人が登録した期待であり実シミュレーションではない。
+### 12.4 受入追加
+OPC-D01 同edge A/BとB/Aは同一参照、beforeは別。OPC-D02 同一動作2transactionの対角を保持。OPC-D03 異domain same_edgeを拒否。OPC-D04 offset逆転を拒否。OPC-D05 Full同時と次edge再writeを区別。OPC-D06 3動作手動登録を表示、未探索高次範囲を明示。OPC-D07 VALID提示とacceptを区別。OPC-D08 期待未定義を0に変換しない。

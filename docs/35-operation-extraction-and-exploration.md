@@ -53,3 +53,10 @@ EXP-AT-07: 仕様の一部を未取得にしたfixtureで全抽出完了とし�
 EXP-AT-08: 3動作以上の未探索領域を隠さない。
 EXP-AT-09: RTL由来期待を仕様根拠として承認しない。
 EXP-AT-10: 予算切れ、blocked、failedでも独立タスク継続、完了偽装なし。
+
+## 10. M2有限列挙・永続化詳細（v0.18）
+Planはid,revision,snapshotId,profileId,inputDigest,orderedAxes,relationKinds,maxArity,maxCasesを固定。maxCasesは実行予算であり探索分母ではない。M2は手動承認済みカタログとpartitionの有限列挙のみ。自動phase/時間/資源の意味探索はM3。
+CursorはplanId,revision,nextOrdinal（10進文字列の非負整数）, exhausted。直積のordinalを混合基数で各軸のindexへ変換する。積は任意精度整数で計算しJSON numberの精度に依存しない。空カタログは0件、完了率はnull。各ページは最大200件（提案値）、UIは最大100件を初期要求。ページの保存とcursor更新は同一DB transaction。unique(planId,revision,targetKey)で冪等化。失敗時rollbackし同じcursorから再開。
+WorkItem遷移: queued→running→proposed/needs_review/blocked/failed/canceled。proposed/needs_review→reviewed（人の承認）、blocked/failed/canceled→queued（明示再試行）、任意状態→stale（入力版変更）。lease切れrunning→queued。lease tokenが一致しないworkerのcommitを拒否。試行数は取得時加算。M2は単一workerでも同じ契約を使用。AI実行はM4。
+停止時にtotalKnown,total,enumerated,evaluated,reviewed,blocked,failed,unknown,remaining,cursorを保存。列挙完了はexhaustedかつ全target登録。評価完了は全対象に有効判定（unknown/failedを除く）。レビュー完了は必要承認済み。各分母を別表示。予算上限はpartial。
+EXP-D01 10動作の同時55、方向100、三つ組220。EXP-D02 120対象の50件で停止し70件残る。EXP-D03 保存途中の障害でcursor進行なし。EXP-D04 同一target再登録なし。EXP-D05 2^54件の分母精度を維持し一括展開しない。EXP-D06 版変更で旧cursor拒否。EXP-D07 lease切れworkerの遅延commit拒否。
