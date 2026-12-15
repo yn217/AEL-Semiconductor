@@ -1,0 +1,360 @@
+{
+  "schemaVersion": 1,
+  "status": "test-design-not-executed",
+  "note": "Operations are implementation-neutral contracts, not a runnable test script. Draft fixtures require explicit candidate reveal; isolated approved/mutation fixtures must be created by test implementation.",
+  "scenarios": [
+    {
+      "id": "E2E-CMP-01",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-003-A"
+        },
+        {
+          "assert": "relatedTracePresent",
+          "id": "TR-RTL-003-A"
+        },
+        {
+          "assert": "noAutomaticJump"
+        },
+        {
+          "action": "openCandidate",
+          "id": "TR-RTL-003-A"
+        },
+        {
+          "assert": "primaryAnchor",
+          "id": "ANC-RTL-WR-ACCEPT"
+        },
+        {
+          "assert": "reviewState",
+          "value": "proposed"
+        }
+      ],
+      "covers": [
+        "AT-001",
+        "AT-012",
+        "UIA-01"
+      ]
+    },
+    {
+      "id": "E2E-CMP-02",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-003"
+        },
+        {
+          "assert": "directImplementationCount",
+          "value": 0
+        },
+        {
+          "assert": "indirectImplementationCount",
+          "value": 3
+        },
+        {
+          "assert": "uniqueIndirectRtlAnchorCount",
+          "value": 4
+        }
+      ],
+      "covers": [
+        "AT-003",
+        "UIA-04"
+      ]
+    },
+    {
+      "id": "E2E-CMP-03",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectSourceAnchor",
+          "id": "ANC-RTL-WR-ACCEPT"
+        },
+        {
+          "assert": "directRequirements",
+          "ids": [
+            "REQ-FIFO-003-A",
+            "REQ-FIFO-005",
+            "REQ-FIFO-007"
+          ]
+        },
+        {
+          "action": "openRequirementCandidate",
+          "id": "REQ-FIFO-003-A"
+        },
+        {
+          "assert": "primarySpecAnchor",
+          "id": "ANC-SPEC-003-A"
+        },
+        {
+          "assert": "rightScrollUnchanged"
+        }
+      ],
+      "covers": [
+        "AT-002",
+        "UIA-04"
+      ]
+    },
+    {
+      "id": "E2E-CMP-04",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-003-A"
+        },
+        {
+          "action": "setRightView",
+          "value": "patterns"
+        },
+        {
+          "assert": "patternIds",
+          "ids": [
+            "VP-FIFO-003-01",
+            "VP-FIFO-003-02",
+            "VP-FIFO-003-03"
+          ]
+        },
+        {
+          "assert": "leftScrollUnchanged"
+        },
+        {
+          "action": "selectPattern",
+          "id": "VP-FIFO-003-03"
+        },
+        {
+          "assert": "checkpointCount",
+          "value": 5
+        },
+        {
+          "assert": "checkpointExpected",
+          "id": "CP-05",
+          "value": "occupancy=DEPTH-1"
+        },
+        {
+          "action": "selectCheckpoint",
+          "id": "CP-04"
+        },
+        {
+          "action": "openCandidate",
+          "id": "TR-CP-003-03-CP-04"
+        },
+        {
+          "assert": "primaryAnchor",
+          "id": "ANC-SVA-A-FULL-SIMULTANEOUS"
+        },
+        {
+          "action": "backToPattern"
+        },
+        {
+          "assert": "selectedCheckpoint",
+          "id": "CP-04"
+        }
+      ],
+      "covers": [
+        "AT-004",
+        "AT-005",
+        "UIA-05"
+      ]
+    },
+    {
+      "id": "E2E-CMP-05",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectPattern",
+          "id": "VP-FIFO-001-01"
+        },
+        {
+          "action": "selectCheckpoint",
+          "id": "CP-01"
+        },
+        {
+          "assert": "checkerLinkMissing"
+        },
+        {
+          "assert": "executionState",
+          "value": "not_run"
+        },
+        {
+          "assert": "coverageUnknown"
+        }
+      ],
+      "covers": [
+        "AT-014",
+        "AT-030",
+        "UIA-07"
+      ]
+    },
+    {
+      "id": "E2E-CMP-06",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "setFollow",
+          "value": false
+        },
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-003-A"
+        },
+        {
+          "assert": "rightScrollUnchanged"
+        },
+        {
+          "action": "openCandidate",
+          "id": "TR-RTL-003-A"
+        },
+        {
+          "action": "pinRightTab"
+        },
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-007"
+        },
+        {
+          "assert": "pinnedTabUnchanged"
+        },
+        {
+          "action": "swapPanes"
+        },
+        {
+          "assert": "viewStatePreserved"
+        },
+        {
+          "action": "historyBack"
+        },
+        {
+          "assert": "viewStateRestored"
+        }
+      ],
+      "covers": [
+        "AT-006",
+        "AT-019",
+        "UIA-03"
+      ]
+    },
+    {
+      "id": "E2E-CMP-07",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectRequirementWithDelayedResponse",
+          "id": "REQ-FIFO-003-A",
+          "delayMs": 500
+        },
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-007"
+        },
+        {
+          "action": "flushDelayedResponse"
+        },
+        {
+          "assert": "selectedRequirement",
+          "id": "REQ-FIFO-007"
+        },
+        {
+          "assert": "noStaleSelection"
+        }
+      ],
+      "covers": [
+        "AT-007",
+        "UIA-09"
+      ]
+    },
+    {
+      "id": "E2E-CMP-08",
+      "fixture": "sync_fifo",
+      "mode": "draft",
+      "steps": [
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-003-A"
+        },
+        {
+          "action": "openCandidate",
+          "id": "TR-RTL-003-A"
+        },
+        {
+          "action": "reloadBrowser"
+        },
+        {
+          "assert": "selectionRestored"
+        },
+        {
+          "assert": "urlContainsNoLocalPathOrSecret"
+        },
+        {
+          "assert": "noApprovalCreated"
+        }
+      ],
+      "covers": [
+        "WEB-AT-04",
+        "AT-012"
+      ]
+    },
+    {
+      "id": "E2E-CMP-09",
+      "fixture": "sync_fifo",
+      "mode": "isolated-approved-fixture-required",
+      "steps": [
+        {
+          "action": "setFollow",
+          "value": true
+        },
+        {
+          "action": "selectRequirement",
+          "id": "REQ-FIFO-003-A"
+        },
+        {
+          "assert": "automaticReveal",
+          "id": "ANC-RTL-WR-ACCEPT"
+        },
+        {
+          "assert": "reviewState",
+          "value": "approved"
+        }
+      ],
+      "covers": [
+        "AT-001",
+        "WEB-AT-03"
+      ]
+    },
+    {
+      "id": "E2E-CMP-10",
+      "fixture": "sync_fifo",
+      "mode": "isolated-mutation-fixture-required",
+      "steps": [
+        {
+          "action": "modifySnapshotAfterOpeningReview"
+        },
+        {
+          "action": "submitReviewWithOldDigest"
+        },
+        {
+          "assert": "httpConflict",
+          "value": 409
+        },
+        {
+          "assert": "noApprovalCreated"
+        },
+        {
+          "assert": "reviewConflictVisible"
+        }
+      ],
+      "covers": [
+        "AT-018",
+        "WEB-AT-06"
+      ]
+    }
+  ]
+}
