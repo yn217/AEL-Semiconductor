@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.12（半導体固有契約の拡充）
+## 仕様書 v0.13（検証環境・証跡の拡充）
 
 | 文書 | 内容 |
 |---|---|
@@ -64,6 +64,18 @@
 | [52 Cache Coherency・Memory Ordering](docs/52-coherency-contract.md) | P1・拡張仕様初稿 |
 | [53 Chiplet・Die間接続](docs/53-chiplet-contract.md) | P2・拡張仕様初稿 |
 | [54 SoC全体の仕様整合性](docs/54-soc-consistency-contract.md) | P1・拡張仕様初稿 |
+| [55 UVM環境構造](docs/55-uvm-environment.md) | P0・検証詳細初稿 |
+| [56 検証パタン詳細記述](docs/56-verification-pattern-detail.md) | P0・検証詳細初稿 |
+| [57 Functional Coverage](docs/57-functional-coverage.md) | P0・検証詳細初稿 |
+| [58 Code Coverage](docs/58-code-coverage.md) | P1・検証詳細初稿 |
+| [59 SVA・Assertion](docs/59-sva-assertion.md) | P0・検証詳細初稿 |
+| [60 Formal Verification](docs/60-formal-verification.md) | P1・検証詳細初稿 |
+| [61 シミュレーション波形解析](docs/61-waveform-analysis.md) | P0・検証詳細初稿 |
+| [62 FAIL原因解析](docs/62-failure-analysis.md) | P0・検証詳細初稿 |
+| [63 Regression管理](docs/63-regression-management.md) | P1・検証詳細初稿 |
+| [64 Reference Model・Scoreboard](docs/64-reference-model-scoreboard.md) | P1・検証詳細初稿 |
+| [65 検証除外・Waiver](docs/65-verification-waiver.md) | P1・検証詳細初稿 |
+| [66 検証完了・Sign-off](docs/66-verification-signoff.md) | P0・検証詳細初稿 |
 
 [仕様書拡充計画（41〜100）](docs/specification-backlog.md)
 

@@ -1,6 +1,6 @@
-# 仕様書拡充計画 v0.12
+# 仕様書拡充計画 v0.13
 
-01〜40は既存、41〜54は初稿登録、55〜100は未作成の詳細化候補。文書数は完成率ではない。既存仕様との重複を整理し、型・API・fixture・受入を具体化してから実装する。
+01〜40は既存、41〜66は初稿登録、67〜100は未作成の詳細化候補。文書数は完成率ではない。既存仕様との重複を整理し、型・API・fixture・受入を具体化してから実装する。
 
 | No. | 文書 | 状態 |
 |---|---|---|
@@ -18,18 +18,18 @@
 | 52 | [Cache Coherency・Memory Ordering](52-coherency-contract.md) | 初稿 |
 | 53 | [Chiplet・Die間接続](53-chiplet-contract.md) | 初稿 |
 | 54 | [SoC全体の仕様整合性](54-soc-consistency-contract.md) | 初稿 |
-| 55 | UVM環境構造 | 未作成 |
-| 56 | 検証パタン詳細記述 | 未作成 |
-| 57 | Functional Coverage | 未作成 |
-| 58 | Code Coverage | 未作成 |
-| 59 | SVA・Assertion | 未作成 |
-| 60 | Formal Verification | 未作成 |
-| 61 | シミュレーション波形解析 | 未作成 |
-| 62 | FAIL原因解析 | 未作成 |
-| 63 | Regression管理 | 未作成 |
-| 64 | Reference Model・Scoreboard | 未作成 |
-| 65 | 検証除外・Waiver | 未作成 |
-| 66 | 検証完了・Sign-off | 未作成 |
+| 55 | [UVM環境構造](55-uvm-environment.md) | 初稿 |
+| 56 | [検証パタン詳細記述](56-verification-pattern-detail.md) | 初稿 |
+| 57 | [Functional Coverage](57-functional-coverage.md) | 初稿 |
+| 58 | [Code Coverage](58-code-coverage.md) | 初稿 |
+| 59 | [SVA・Assertion](59-sva-assertion.md) | 初稿 |
+| 60 | [Formal Verification](60-formal-verification.md) | 初稿 |
+| 61 | [シミュレーション波形解析](61-waveform-analysis.md) | 初稿 |
+| 62 | [FAIL原因解析](62-failure-analysis.md) | 初稿 |
+| 63 | [Regression管理](63-regression-management.md) | 初稿 |
+| 64 | [Reference Model・Scoreboard](64-reference-model-scoreboard.md) | 初稿 |
+| 65 | [検証除外・Waiver](65-verification-waiver.md) | 初稿 |
+| 66 | [検証完了・Sign-off](66-verification-signoff.md) | 初稿 |
 | 67 | 仕様書作成エディタ | 未作成 |
 | 68 | 検証パタン作成エディタ | 未作成 |
 | 69 | RTLコードビューワー詳細 | 未作成 |
