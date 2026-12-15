@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-003",
+  "title": "Full書き込み禁止",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003"
+  ],
+  "parent": null,
+  "verificationScope": "composite",
+  "statement": "pre[n]でfullの場合、wr_enが1でもwriteを受理しない。未受理writeではwrite pointerを更新せず、格納済みmemoryに書き込まない（reset edgeを除く）。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [],
+  "acceptance": []
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-001",
+  "title": "データ順序",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-001"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "受理されたwriteデータは、resetによる廃棄がない限り、受理されたreadに対してFIFO順で応答する。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "受理read/write",
+      "expected": "FIFO順で応答し、拒否されたアクセスは論理キューを変更しない",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "rd_valid",
+        "rd_data"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

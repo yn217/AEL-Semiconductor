@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-WR-GUARD",
+  "title": "ANC-RTL-WR-GUARD",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "9bbae8bec806de71fa6085964fc257230004a319a8e856cc51dbbcf899a9dbea"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 36,
+      "startColumn": 5,
+      "endLine": 36,
+      "endColumn": 34
+    }
+  }
+}

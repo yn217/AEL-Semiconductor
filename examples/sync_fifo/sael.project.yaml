@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "projectId": "DEMO-FIFO",
+  "title": "SAEL sync FIFO draft fixture",
+  "roots": {
+    "specs": [
+      "specs"
+    ],
+    "rtl": [
+      "rtl"
+    ],
+    "verif": [
+      "verif"
+    ],
+    "sidecar": ".sael"
+  },
+  "ignore": [
+    ".sael-cache/**"
+  ],
+  "defaultProfile": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "topModules": [
+        "sync_fifo"
+      ],
+      "orderedSources": [
+        "rtl/sync_fifo.sv",
+        "verif/fifo_sva.sv"
+      ],
+      "includeDirs": [],
+      "defines": {},
+      "parameterOverrides": {
+        "WIDTH": "32",
+        "DEPTH": "8"
+      },
+      "languageMode": "systemverilog",
+      "toolMode": "generic"
+    }
+  ]
+}

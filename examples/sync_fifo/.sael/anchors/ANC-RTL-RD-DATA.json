@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-RD-DATA",
+  "title": "ANC-RTL-RD-DATA",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "3799eb56e26adab71a63e2bbb22781ad112861c47d4da40928445a89caec7659"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 50,
+      "startColumn": 9,
+      "endLine": 50,
+      "endColumn": 32
+    }
+  }
+}

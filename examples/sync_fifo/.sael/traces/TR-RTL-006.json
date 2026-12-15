@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-RTL-006",
+  "title": "TR-RTL-006",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-FIFO-006"
+  },
+  "relation": "implemented_by",
+  "to": {
+    "id": "ART-RTL"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-RTL-WRAP",
+      "role": "implementation",
+      "order": 0
+    },
+    {
+      "anchorId": "ANC-RTL-WR-PTR",
+      "role": "implementation",
+      "order": 1
+    },
+    {
+      "anchorId": "ANC-RTL-RD-PTR",
+      "role": "implementation",
+      "order": 2
+    }
+  ],
+  "role": "implementation",
+  "rationale": "候補範囲。機能的な充足と構文アンカーは未レビュー。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

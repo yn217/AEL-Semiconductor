@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-FIFO-003-02",
+  "title": "Full連続write",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-FIFO-003-A",
+    "REQ-FIFO-003-B",
+    "REQ-FIFO-003-C",
+    "REQ-FIFO-004"
+  ],
+  "viewpoints": [
+    "BP"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "満杯、reset解除"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "posedge clk sequence",
+      "repeat": 3,
+      "action": "wr_en=1, rd_en=0を連続3edge"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "sample[n] (each applicable edge)",
+      "expected": "毎edge wr_accept=0",
+      "observables": [
+        "wr_accept"
+      ],
+      "obligationRefs": [
+        "OB-003-02-01"
+      ]
+    },
+    {
+      "id": "CP-02",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "毎edge wr_ptr保持",
+      "observables": [
+        "wr_ptr"
+      ],
+      "obligationRefs": [
+        "OB-003-02-02"
+      ]
+    },
+    {
+      "id": "CP-03",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "毎edge全memory保持",
+      "observables": [
+        "mem"
+      ],
+      "obligationRefs": [
+        "OB-003-02-03"
+      ]
+    },
+    {
+      "id": "CP-04",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "occupancy=DEPTH保持",
+      "observables": [
+        "occupancy"
+      ],
+      "obligationRefs": [
+        "OB-003-02-04"
+      ]
+    }
+  ]
+}

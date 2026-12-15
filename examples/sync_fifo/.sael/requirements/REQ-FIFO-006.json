@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-006",
+  "title": "Pointer wrap",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-006"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "受理時に対応pointerを1増加し、DEPTH-1から0へwrapする。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "rst_n=1",
+      "expected": "受理時のみ更新、wrap、範囲内",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "wr_ptr",
+        "rd_ptr"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

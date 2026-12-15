@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SPEC",
+  "title": "specs/fifo.md",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "spec",
+  "path": "specs/fifo.md",
+  "contentHash": "b2c40eb4a34abc018b85d15185d138b25170c365ab34c692c28461d1dcfbcdb5",
+  "profiles": [
+    "default"
+  ]
+}

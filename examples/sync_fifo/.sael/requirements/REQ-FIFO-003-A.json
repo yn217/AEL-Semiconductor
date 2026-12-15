@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-003-A",
+  "title": "Full受付禁止",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003-A"
+  ],
+  "parent": "REQ-FIFO-003",
+  "verificationScope": "leaf",
+  "statement": "pre[n]でfullの場合、wr_enが1でもwriteを受理しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "full && wr_en && rst_n",
+      "expected": "wr_accept=0",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "wr_accept"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

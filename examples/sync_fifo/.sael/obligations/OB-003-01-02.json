@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-003-01-02",
+  "title": "Full単発write / wr_ptr保持",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-FIFO-003-B",
+  "acceptanceId": "AC-01",
+  "viewpoint": "BND",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "満杯、reset解除; wr_en=1, rd_en=0",
+  "applicability": "applicable",
+  "reason": "評価用の仕様に基づく候補条件。レビュー前。",
+  "reviewId": null
+}

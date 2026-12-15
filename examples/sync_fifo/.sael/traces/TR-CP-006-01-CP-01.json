@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-CP-006-01-CP-01",
+  "title": "TR-CP-006-01-CP-01",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "VP-FIFO-006-01",
+    "fieldId": "CP-01"
+  },
+  "relation": "observed_by",
+  "to": {
+    "id": "ART-SVA"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-SVA-A-WRITE-WRAP",
+      "role": "check",
+      "order": 0
+    }
+  ],
+  "role": "check",
+  "rationale": "SVA候補。該当checkpointの全条件を確認できるか未レビュー。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-WR-PTR",
+  "title": "ANC-RTL-WR-PTR",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "558909643f35813fdf13198e9fa50da994b4b2fe67633d2d8823a6bad52eb529"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 38,
+      "startColumn": 7,
+      "endLine": 38,
+      "endColumn": 34
+    }
+  }
+}

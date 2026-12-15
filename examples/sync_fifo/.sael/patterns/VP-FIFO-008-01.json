@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-FIFO-008-01",
+  "title": "Read登録応答",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-FIFO-008"
+  ],
+  "viewpoints": [
+    "FUNC"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "occupancy=1、reset解除"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "posedge clk sequence",
+      "repeat": 1,
+      "action": "rd_en=1のedge後、次edgeは要求なし"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "受理edge後valid=1、次edge後valid=0",
+      "observables": [
+        "rd_valid"
+      ],
+      "obligationRefs": [
+        "OB-008-01-01"
+      ]
+    },
+    {
+      "id": "CP-02",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "非受理edge後data保持",
+      "observables": [
+        "rd_data"
+      ],
+      "obligationRefs": [
+        "OB-008-01-02"
+      ]
+    }
+  ]
+}

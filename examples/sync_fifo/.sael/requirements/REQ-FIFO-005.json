@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-005",
+  "title": "Reset",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-005"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "rst_n=0のedgeでoccupancy、read/write pointer、rd_valid、rd_dataを0へ初期化する。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "rst_n=0",
+      "expected": "状態、出力初期化、受付停止、旧データ無効",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "occupancy",
+        "wr_ptr",
+        "rd_ptr",
+        "rd_valid",
+        "rd_data",
+        "wr_accept",
+        "rd_accept"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

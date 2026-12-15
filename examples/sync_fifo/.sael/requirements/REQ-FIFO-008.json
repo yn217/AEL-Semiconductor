@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-008",
+  "title": "Read応答",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-008"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "受理されたreadに対して同じedgeのpost[n]でrd_valid=1、rd_dataにpre[n]のキュー先頭を登録。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "rst_n=1",
+      "expected": "受理edge後にvalid/data、非受理時valid=0/data保持",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "rd_valid",
+        "rd_data"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

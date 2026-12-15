@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "CMP-FIFO",
+  "title": "同期FIFO",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Component",
+  "profiles": [
+    "default"
+  ],
+  "parent": null,
+  "sourceAnchors": [
+    "ANC-SPEC-007"
+  ]
+}

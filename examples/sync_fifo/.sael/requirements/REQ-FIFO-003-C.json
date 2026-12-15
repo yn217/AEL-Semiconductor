@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-003-C",
+  "title": "Memory書き込み禁止",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003-C"
+  ],
+  "parent": "REQ-FIFO-003",
+  "verificationScope": "leaf",
+  "statement": "格納済みmemoryに書き込まない（reset edgeを除く）。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "!wr_accept && rst_n",
+      "expected": "memory writeなし",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "mem"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

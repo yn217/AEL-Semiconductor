@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-RD-GUARD",
+  "title": "ANC-RTL-RD-GUARD",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "6c57e1ce7ac83b5eaf7682f6d23a246360b7dee811a05acc3031468378fab930"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 49,
+      "startColumn": 7,
+      "endLine": 49,
+      "endColumn": 27
+    }
+  }
+}

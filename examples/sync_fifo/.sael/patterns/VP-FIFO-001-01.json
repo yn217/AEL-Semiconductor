@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-FIFO-001-01",
+  "title": "FIFO順序",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-FIFO-001",
+    "REQ-FIFO-008"
+  ],
+  "viewpoints": [
+    "FUNC"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "reset解除、空"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "posedge clk sequence",
+      "repeat": 1,
+      "action": "A,B,Cを3edgeでwrite後、3edge read"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "A,B,C順で応答",
+      "observables": [
+        "rd_data",
+        "rd_valid"
+      ],
+      "obligationRefs": [
+        "OB-001-01-01"
+      ]
+    },
+    {
+      "id": "CP-02",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "受理readごとに登録valid",
+      "observables": [
+        "rd_valid"
+      ],
+      "obligationRefs": [
+        "OB-001-01-02"
+      ]
+    }
+  ]
+}

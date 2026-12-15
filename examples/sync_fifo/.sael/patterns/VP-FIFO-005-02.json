@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-FIFO-005-02",
+  "title": "満杯resetと再開",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-FIFO-005"
+  ],
+  "viewpoints": [
+    "RST"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "満杯、reset解除"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "posedge clk sequence",
+      "repeat": 1,
+      "action": "reset edge後に解除、新データYをwrite、次edge read"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "旧データは有効応答しない",
+      "observables": [
+        "rd_data",
+        "rd_valid"
+      ],
+      "obligationRefs": [
+        "OB-005-02-01"
+      ]
+    },
+    {
+      "id": "CP-02",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "reset edge後empty=1, full=0",
+      "observables": [
+        "empty",
+        "full"
+      ],
+      "obligationRefs": [
+        "OB-005-02-02"
+      ]
+    }
+  ]
+}

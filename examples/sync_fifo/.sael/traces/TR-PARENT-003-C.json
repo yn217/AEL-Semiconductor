@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-PARENT-003-C",
+  "title": "TR-PARENT-003-C",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-FIFO-003"
+  },
+  "relation": "refines",
+  "to": {
+    "id": "REQ-FIFO-003-C"
+  },
+  "anchors": [],
+  "role": "refinement",
+  "rationale": "Full時の複合要求を分割",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

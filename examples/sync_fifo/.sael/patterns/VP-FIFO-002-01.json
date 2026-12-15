@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-FIFO-002-01",
+  "title": "Empty read拒否",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-FIFO-002"
+  ],
+  "viewpoints": [
+    "BND"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "空、reset解除"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "posedge clk sequence",
+      "repeat": 1,
+      "action": "rd_en=1, wr_en=0"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "sample[n] (each applicable edge)",
+      "expected": "rd_accept=0",
+      "observables": [
+        "rd_accept"
+      ],
+      "obligationRefs": [
+        "OB-002-01-01"
+      ]
+    },
+    {
+      "id": "CP-02",
+      "stimulusRef": "ST-01",
+      "timing": "post[n] / next sampled edge as specified",
+      "expected": "read pointer保持",
+      "observables": [
+        "rd_ptr"
+      ],
+      "obligationRefs": [
+        "OB-002-01-02"
+      ]
+    }
+  ]
+}

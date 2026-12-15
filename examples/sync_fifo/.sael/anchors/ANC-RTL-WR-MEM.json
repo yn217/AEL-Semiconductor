@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-WR-MEM",
+  "title": "ANC-RTL-WR-MEM",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "ac52a570b224eb5b8d2e63b7f269c83ca1ae873fd8c5e7a8141a2ff9251b5cd4"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 37,
+      "startColumn": 7,
+      "endLine": 37,
+      "endColumn": 30
+    }
+  }
+}

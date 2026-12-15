@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-005-02-02",
+  "title": "満杯resetと再開 / reset edge後empty=1, full=0",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-FIFO-005",
+  "acceptanceId": "AC-01",
+  "viewpoint": "RST",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "満杯、reset解除; reset edge後に解除、新データYをwrite、次edge read",
+  "applicability": "applicable",
+  "reason": "評価用の仕様に基づく候補条件。レビュー前。",
+  "reviewId": null
+}

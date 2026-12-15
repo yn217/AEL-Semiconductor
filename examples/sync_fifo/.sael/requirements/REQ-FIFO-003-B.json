@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-003-B",
+  "title": "Write pointer保持",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003-B"
+  ],
+  "parent": "REQ-FIFO-003",
+  "verificationScope": "leaf",
+  "statement": "未受理writeではwrite pointerを更新せず",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "!wr_accept && rst_n",
+      "expected": "wr_ptr保持",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "wr_ptr"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

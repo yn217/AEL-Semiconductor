@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-FIFO-002",
+  "title": "Empty読み出し禁止",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-002"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "pre[n]でemptyの場合、rd_enが1でもreadを受理せず、read pointerを更新しない（reset edgeを除く）。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "default WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "empty && rd_en && rst_n",
+      "expected": "rd_accept=0、read pointer保持",
+      "timing": "sample[n] / post[n] according to specs/fifo.md",
+      "observables": [
+        "rd_accept",
+        "rd_ptr"
+      ],
+      "exceptions": [
+        "reset precedence and applicability per original specification"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-RESET-WR",
+  "title": "ANC-RTL-RESET-WR",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "5d3aa002bf3c685016314b5ce247321254c35f5379cded13b0afda3251d80b0a"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 34,
+      "startColumn": 5,
+      "endLine": 35,
+      "endColumn": 20
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-VP-007-02-004",
+  "title": "TR-VP-007-02-004",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-FIFO-004"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "VP-FIFO-007-02"
+  },
+  "anchors": [],
+  "role": "verification",
+  "rationale": "パタンのcheckpointと義務を参照する候補。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

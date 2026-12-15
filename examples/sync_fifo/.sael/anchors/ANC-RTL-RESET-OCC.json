@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-RESET-OCC",
+  "title": "ANC-RTL-RESET-OCC",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "5653e0c8dc9f1664ca0fe4e40011b697393389f029777bc458957e06af64166b"
+  },
+  "snapshot": {
+    "contentHash": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "span": {
+      "startLine": 57,
+      "startColumn": 5,
+      "endLine": 58,
+      "endColumn": 23
+    }
+  }
+}
