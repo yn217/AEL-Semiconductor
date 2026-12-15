@@ -4,7 +4,7 @@
 
 **最優先は Workbench の左右比較ビュー。** 仕様書の一文、SystemVerilog の該当式、UVM パタン、SVA、検証証跡を双方向にたどり、設計者が原文を見ながら判断できるようにする。
 
-## 仕様書 v0.2（詳細設計案）
+## 仕様書 v0.3（詳細設計案）
 
 | 文書 | 内容 |
 |---|---|
@@ -19,8 +19,15 @@
 | [09 検証パタン・検証計画](docs/09-verification-planning.md) | 16観点、検証義務、期待結果単位のリンクと証跡 |
 | [10 関連付け解決・変更影響](docs/10-link-resolution-and-impact.md) | SV構文アンカー、変更影響、レビュー状態 |
 | [11 MVP実装指示](docs/11-mvp-implementation-plan.md) | 18開発タスク、依存、API契約、fixture、開発ルール |
+| [12 半導体専用仕様記述言語](docs/12-semiconductor-language.md) | 型、回路モデル、式、時間、単位、構成 |
+| [13 SV/UVM/SVA解析](docs/13-sv-ingestion-contract.md) | 解析段階、原文span、構文/シンボル/階層、技術スパイク |
+| [14 AIハーネス](docs/14-ai-harness.md) | 自動関連付け、検証義務キュー、独立レビュー、MCP |
+| [15 IP別検証観点](docs/15-hardware-verification-library.md) | FIFO、CDC、Arbiter、AXI、Cache、NoC、DMA |
+| [16 既存文書取り込み](docs/16-document-import-and-viewer.md) | Excel/CSV、Word、PDFの原文比較とアンカー |
+| [17 回路図・タイミング・差分ビュー](docs/17-diagram-timing-and-diff-viewer.md) | 双方向選択、元図維持、波形、旧新版比較 |
+| [18 大規模SoC・チーム運用](docs/18-project-and-team-operation.md) | 複数IP、構成、Gitレビュー、CI、規模別試験 |
 
-01〜06は基本仕様、07〜11は詳細化した追加仕様。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。MVPの範囲は11、後続機能は各文書の段階定義に従う。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 
 ## 方針
 
