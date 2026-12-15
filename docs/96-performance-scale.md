@@ -42,3 +42,6 @@ BenchmarkProfile {id,fixtureDigest,hardware,os,browser,buildDigest,cacheMode,ope
 - SCALE-D05: 100万候補を全件メモリ展開しない。
 - SCALE-D06: 増分と全再索引の判定一致。
 - SCALE-D07: 未測定は達成未確認。
+
+## v0.40 追加描画高速化
+[詳細仕様](rendering-advanced-optimization-contract.md)。候補仕様・未実測。

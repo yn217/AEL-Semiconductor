@@ -208,3 +208,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.37 非同期FIFO Oracle
 [詳細契約](docs/async-fifo-event-oracle-contract.md)・[固定系列](tests/contracts/async-fifo-event-vectors.json)。条件付き参照計算のみ、実RTL未済。
+
+## v0.40 追加描画高速化
+[詳細仕様](docs/rendering-advanced-optimization-contract.md)。候補仕様・未実測。

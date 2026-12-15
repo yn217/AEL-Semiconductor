@@ -15,3 +15,6 @@ rAF入力集約、dirty時のみ描画。pan/zoomはcamera、hover/selectionはo
 D1 1000 instance/5000 net/20000 segment、D2 10000/50000/200000（階層全体）。T1 100 signal×500 cycle、T2 1000×100000、疎/密別。V1 100万候補×20列、R1 100万RTL行project/10k行file。seed/digestと可視primitive数記録。合成と実IP別。正確性照合後性能測定、Playwrightとraw trace、30回nearest rank。GPU喪失、resize、DPR、theme、旧snapshot、連続選択、eviction、100回pane開閉後解放を検査。
 ## 8. 実装順
 P0 仮想化/token/計測/dirty更新。P1 Canvas2D/WebGL2比較、Worker/chunk/index/LOD。P2 GPU最適化/外部adapter。既存Diagram Harness/Timing Chart EditorのAPI互換未確認、再実装前に調査。正式schema/API変更なし。実装・実測未済。
+
+## v0.40 追加描画高速化
+[詳細仕様](rendering-advanced-optimization-contract.md)。候補仕様・未実測。

@@ -1,0 +1,115 @@
+{
+  "version": "0.40",
+  "cases": [
+    {
+      "id": "RAD-1",
+      "expected": "cameraのみ更新",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-2",
+      "expected": "instancing geometry一致",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-3",
+      "expected": "tile境界重複なし",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-4",
+      "expected": "旧新bounds無効化",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-5",
+      "expected": "binary破損拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-6",
+      "expected": "未知版拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-7",
+      "expected": "atomic publish",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-8",
+      "expected": "SoA ID対応",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-9",
+      "expected": "pyramid境界遷移",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-10",
+      "expected": "短pulse/XZ保持",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-11",
+      "expected": "signed bus",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-12",
+      "expected": "prefetch取消",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-13",
+      "expected": "foreground優先",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-14",
+      "expected": "SAB fallback",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-15",
+      "expected": "WASM一致",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-16",
+      "expected": "日本語glyph",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-17",
+      "expected": "品質復帰",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-18",
+      "expected": "idle描画0",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-19",
+      "expected": "buffer部分更新",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-20",
+      "expected": "GC/p99比較",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-21",
+      "expected": "compile時間",
+      "status": "not_run"
+    },
+    {
+      "id": "RAD-22",
+      "expected": "120Hz別評価",
+      "status": "not_run"
+    }
+  ]
+}
