@@ -27,10 +27,10 @@ project省略時はcwdから親へsael.project.yamlを探索、見つからな�
 |trace|PATH:LINE[:COLUMN]、Windowsのドライブ文字を末尾の数値から分離|
 |contract|PATH [--line N]。要求・制約候補・関連パタン・診断|
 |impact|--base REV --head REV。M3、未実装時は明示unsupported|
-|coverage|--by requirement|obligation|pattern。リンク/実行/実測coverageを別集計|
+|coverage|--by requirement / obligation / pattern。リンク/実行/実測coverageを別集計|
 |evidence import|MANIFEST [--dry-run]。schema/証跡/競合検査後に保存|
 |serve|--host 127.0.0.1 --port N。既定外部公開禁止|
-|export|--format csv|json [--output PATH]。書込先確認|
+|export|--output-format csv / json [--output PATH]。書込先確認|
 終了コード: 0=処理成功、1=チェック対象のblocking違反、2=設定・解析・内部エラー、130=ユーザー中断。inspect/traceで候補ゼロの場合は成功した検索と未解決を出力上区別し、失敗を空文字で隠さない。CIはcheckの結果で判定。
 check JSON: {schemaVersion,snapshotId,profileId,complete,summary:{blocking,errors,warnings,waived},diagnostics:[...]}。complete=falseの場合、strictで0を返さない。schema/型の壊れた入力はexit 2、参照等の規則違反はexit 1。診断順はseverity,ruleId,entityId,artifactId,spanの固定順。日時のような可変メタデータは決定論的比較対象から分離。
 
