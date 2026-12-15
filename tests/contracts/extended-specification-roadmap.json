@@ -1,15 +1,19 @@
 {
-  "version": "0.41",
+  "version": "0.47",
   "items": [
     {
       "id": "EXT-101",
       "title": "設計意図・判断",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/design-intent-rule-contract.md"
     },
     {
       "id": "EXT-102",
       "title": "禁止事項・不変条件",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/design-intent-rule-contract.md"
     },
     {
       "id": "EXT-103",
@@ -19,12 +23,16 @@
     {
       "id": "EXT-104",
       "title": "仕様RTL意味比較",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/spec-rtl-semantic-comparison-contract.md"
     },
     {
       "id": "EXT-105",
       "title": "暗黙仕様",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/implicit-specification-gap-contract.md"
     },
     {
       "id": "EXT-106",
@@ -34,12 +42,16 @@
     {
       "id": "EXT-107",
       "title": "曖昧性",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/implicit-specification-gap-contract.md"
     },
     {
       "id": "EXT-108",
       "title": "半導体DSL",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/semiconductor-rule-dsl-contract.md"
     },
     {
       "id": "EXT-109",
@@ -54,7 +66,9 @@
     {
       "id": "EXT-111",
       "title": "Cycle契約",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/cycle-accurate-temporal-contract.md"
     },
     {
       "id": "EXT-112",
@@ -179,17 +193,23 @@
     {
       "id": "EXT-136",
       "title": "AIルール遵守",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-change-gate-contract.md"
     },
     {
       "id": "EXT-137",
       "title": "作業前契約",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-change-gate-contract.md"
     },
     {
       "id": "EXT-138",
       "title": "編集後強制検査",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-change-gate-contract.md"
     },
     {
       "id": "EXT-139",
@@ -209,7 +229,9 @@
     {
       "id": "EXT-142",
       "title": "却下案管理",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/design-intent-rule-contract.md"
     },
     {
       "id": "EXT-143",
