@@ -1,5 +1,5 @@
 {
-  "version": "0.55",
+  "version": "0.56",
   "items": [
     {
       "id": "EXT-101",
@@ -124,7 +124,9 @@
     {
       "id": "EXT-119",
       "title": "HW/FW整合",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/hw-fw-consistency-contract.md"
     },
     {
       "id": "EXT-120",
