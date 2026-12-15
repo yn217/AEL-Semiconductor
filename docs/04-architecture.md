@@ -68,7 +68,7 @@ GET /api/v1/matrix?profile=...&cursor=...
 GET /api/v1/diagnostics
 POST /api/v1/proposals (draft only)
 POST /api/v1/reviews (human-confirmed, expected revision)
-共通応答: snapshotId, data, diagnostics, nextCursor, provenance。HTTP 400不正入力、404欠落、409版競合、422解決不能等。長い操作はjob ID+進捗+cancel、失敗時は旧snapshot維持。MVP read-only + draftレビューを優先し編集APIは後続。
+共通応答: snapshotId, data, diagnostics, nextCursor, provenance。HTTP 400不正入力、404欠落、409版競合、422解決不能等。長い操作はjob ID+進捗+cancel、失敗時は旧snapshot維持。MVPはRTL/仕様原文を閲覧専用とし、リンク提案と人によるレビュー・承認の書き込みAPIを実装する。原文編集APIは後続。
 
 ## 7. MCP / AI harness
 最初は読み取り専用の inspect_requirement, get_contract, locate_source, trace_from_source, list_missing_links, get_verification_patterns, get_diagnostics, impact_preview。入力はproject/profile/snapshotと明示的なID。最大出力・ページング・出所付き。AIがリンクやパタンを提案する際はdraftに保存し既存承認を変更できない。仕様変更、waiver、結果承認をAI単独で完了させない。
