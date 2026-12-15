@@ -22,4 +22,4 @@ commit result: BEGIN IMMEDIATE→run/target/input/lease token/expiry/revision検
 ## 6. GUI連携
 request context={project,snapshot,profile,endpoint,params,selectionToken,contextEpoch}。戻った応答はtoken/epoch/snapshot/profile一致時のみ選択反映。画面更新はサーバー結果に従い局所推定でPASS/approvalを作らない。書込中は二重submitを抑制し同じrequestIdで再送。409時は入力を保持、最新版差分と再ベース操作。503時は未索引理由と再取得、旧表示を保持。job APIは既存の整数Jobであり巨大件数を入れず、正確な進捗はCombPlanViewの10進文字列を使用。poll intervalは暫定1秒、非表示時停止/復帰時再取得、外部ネットワーク送信なし。
 ## 7. 検査範囲と未決
-[API・DB・queueの受入29件](../tests/contracts/combination-api-storage-cases.json) を登録。実サーバー、loader、正式schema統合、DDLの製品適用、並列worker、ファイルjournal、認証、完全cursor codec、独立レビューは未実施。既存13 pathの変更なしと候補refの構造検査を作成時に確認する。DDL smoke runnerは別途登録、実行結果は実際のログがある場合のみ記録。
+[API・DB・queueの受入29件](../tests/contracts/combination-api-storage-cases.json) を登録。実サーバー、loader、正式schema統合、DDLの製品適用、並列worker、ファイルjournal、認証、完全cursor codec、独立レビューは未実施。既存13 pathの変更なしと候補refの構造検査を作成時に確認する。[DDL smoke runner](../tests/contracts/check_combination_storage.py)を追加。SQLiteのメモリDBだけを使用し、外部キー、任意精度ordinal順、重複、snapshot分離、rollback、旧lease tokenの拒否述語、別DB保持を限定確認する。実worker・再起動回復・APIの合格証跡ではない。runnerは未実行。

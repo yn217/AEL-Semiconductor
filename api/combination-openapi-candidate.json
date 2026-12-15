@@ -6766,7 +6766,7 @@
             "minLength": 1
           },
           "record": {
-            "$ref": "#/components/schemas/CombRecord"
+            "$ref": "#/components/schemas/CombDraftRecord"
           }
         },
         "required": [
@@ -7312,6 +7312,25 @@
           "approvalRequired"
         ],
         "additionalProperties": false
+      },
+      "CombDraftRecord": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Comb_decisionTable"
+          },
+          {
+            "$ref": "#/components/schemas/Comb_operation"
+          },
+          {
+            "$ref": "#/components/schemas/Comb_interaction"
+          },
+          {
+            "$ref": "#/components/schemas/Comb_plan"
+          },
+          {
+            "$ref": "#/components/schemas/Comb_gap"
+          }
+        ]
       }
     }
   }
