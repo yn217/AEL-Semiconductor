@@ -1,5 +1,5 @@
 {
-  "version": "0.47",
+  "version": "0.48",
   "items": [
     {
       "id": "EXT-101",
@@ -61,7 +61,9 @@
     {
       "id": "EXT-110",
       "title": "既存設計導入",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/legacy-design-onboarding-contract.md"
     },
     {
       "id": "EXT-111",
