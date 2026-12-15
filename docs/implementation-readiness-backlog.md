@@ -117,3 +117,6 @@
 
 ## v0.27 API・永続化候補
 REV-02B部分進捗。追加13 API path、派生索引DDLと独立作業DB、CAS・lease・cursor・通信契約、受入29件を追加。正式schema/API/DB統合、ファイルjournal、実行試験はopen。
+
+## v0.28 カタログ・同一性・承認遷移
+追加4 kind、候補Schema/OpenAPI/DDL同期、形式試験31件、追加意味試験28件、限定正規化と遷移表を登録。正式loader/Review統合、完全なdigestベクタ、実行試験、全節レビューはopen。

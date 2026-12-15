@@ -29,3 +29,6 @@ S1/S2既存安全path・形式検査→S3 ID/局所ID/参照/型/profile→S4 �
 ## 7. 試験と残作業
 tests/contracts/combination-schema-cases.json は正常形式7件・異常形式14件。check_combination_schema.py はDraft202012Validatorでメタschemaと各期待を検査する補助runner（jsonschema依存、未実行）。combination-semantic-cases.json はCoreの20件の受入契約、未実装。fixtureは仮ID/仮digestの隔離例であり、実FIFOの仕様漏れや承認を主張しない。
 XREV-008/010/014/015に具体案を提示。正式な承認と既存loader統合、domain/resource/observableと適用判断の正本、完全なcanonical vectors、正式OpenAPI/DDL・独立レビュー・実試験は残る。MVP範囲を拡張しない。
+
+## v0.28 追加契約
+[手動カタログ・適用性](combination-catalog-contract.md) と [ケース同一性・承認遷移](combination-identity-review-contract.md) を優先する追加候補。追加型10 kind、resourceBindings必須。正式統合未済。

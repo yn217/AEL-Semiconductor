@@ -47,3 +47,6 @@ GREV-D01 候補から直接resolvedを拒否。GREV-D02 不足資料ありの確
 
 ## v0.26 追加型の統一候補
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
+
+## v0.28 承認遷移候補
+[ケース同一性・Gap承認遷移](combination-identity-review-contract.md) の表を追加型の実装候補に使用。旧Review履歴は保持。正式統合未済。
