@@ -1,0 +1,227 @@
+{
+  "version": "0.49",
+  "note": "Eleven simplified scalar cases checked in JS isolate; no four-state simulator or production evaluator executed. Hold guard is independent of validity.",
+  "vectors": [
+    {
+      "id": "VALID-E1",
+      "obligation": "value",
+      "guard": true,
+      "kind": "literal",
+      "expectedBits": "1010",
+      "actualBits": "1010",
+      "expected": "pass"
+    },
+    {
+      "id": "VALID-E2",
+      "obligation": "value",
+      "guard": true,
+      "kind": "literal",
+      "expectedBits": "1010",
+      "actualBits": "1011",
+      "expected": "fail"
+    },
+    {
+      "id": "VALID-E3",
+      "obligation": "value",
+      "guard": false,
+      "kind": "literal",
+      "expectedBits": "1010",
+      "actualBits": "XXXX",
+      "expected": "not_applicable"
+    },
+    {
+      "id": "VALID-E4",
+      "obligation": "hold",
+      "guard": true,
+      "kind": "hold",
+      "expectedBits": "1010",
+      "actualBits": "1011",
+      "expected": "fail"
+    },
+    {
+      "id": "VALID-E5",
+      "obligation": "reset",
+      "guard": true,
+      "kind": "literal",
+      "expectedBits": "0000",
+      "actualBits": "0001",
+      "expected": "fail"
+    },
+    {
+      "id": "VALID-E6",
+      "obligation": "value",
+      "guard": null,
+      "kind": "literal",
+      "expectedBits": "1010",
+      "actualBits": "1010",
+      "expected": "unknown"
+    },
+    {
+      "id": "VALID-E7",
+      "obligation": "value",
+      "guard": true,
+      "kind": "dont_care",
+      "expectedBits": null,
+      "actualBits": "XXXX",
+      "expected": "not_applicable"
+    },
+    {
+      "id": "VALID-E8",
+      "obligation": "value",
+      "guard": true,
+      "kind": "undefined",
+      "expectedBits": null,
+      "actualBits": "0000",
+      "expected": "unknown"
+    },
+    {
+      "id": "VALID-E9",
+      "obligation": "value",
+      "guard": true,
+      "kind": "literal",
+      "expectedBits": "1010",
+      "actualBits": null,
+      "expected": "unknown"
+    },
+    {
+      "id": "VALID-E10",
+      "obligation": "knownness",
+      "guard": true,
+      "kind": "literal",
+      "expectedBits": null,
+      "actualBits": "10XZ",
+      "expected": "fail"
+    },
+    {
+      "id": "VALID-E11",
+      "obligation": "knownness",
+      "guard": true,
+      "kind": "literal",
+      "expectedBits": null,
+      "actualBits": "1010",
+      "expected": "pass"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "VALID-D1",
+      "description": "partial mask",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D2",
+      "description": "all masked",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D3",
+      "description": "unknown mask",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D4",
+      "description": "mask width",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D5",
+      "description": "overlapping rules",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D6",
+      "description": "uncovered bits",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D7",
+      "description": "X/Z comparison policy",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D8",
+      "description": "case equality explicit",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D9",
+      "description": "Bool X conversion",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D10",
+      "description": "invalid hold",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D11",
+      "description": "reset invalid zero",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D12",
+      "description": "stall stability",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D13",
+      "description": "consumer consumption",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D14",
+      "description": "valid transition",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D15",
+      "description": "bubble",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D16",
+      "description": "phase mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D17",
+      "description": "profile isolation",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D18",
+      "description": "forbidden stimulus rejection",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D19",
+      "description": "forbidden output",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D20",
+      "description": "missing source",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D21",
+      "description": "stale evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D22",
+      "description": "zero applicable",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D23",
+      "description": "pattern reduction preservation",
+      "status": "not_run"
+    },
+    {
+      "id": "VALID-D24",
+      "description": "raw waveform retention",
+      "status": "not_run"
+    }
+  ]
+}
