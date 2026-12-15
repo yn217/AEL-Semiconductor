@@ -4,7 +4,7 @@ PRAGMA foreign_keys = ON;
 BEGIN;
 CREATE TABLE comb_record (
  snapshot_id TEXT NOT NULL REFERENCES snapshot(snapshot_id) ON DELETE CASCADE,
- entity_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('DecisionTable','OperationDefinition','InteractionCase','ExplorationPlan','GapRecord','GapAction')),
+ entity_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('DecisionTable','OperationDefinition','InteractionCase','ExplorationPlan','GapRecord','GapAction','DomainDefinition','ResourceDefinition','ObservableDefinition','CaseAssessment')),
  revision INTEGER NOT NULL CHECK(revision>0), content_digest TEXT NOT NULL,
  json TEXT NOT NULL CHECK(json_valid(json)),
  PRIMARY KEY(snapshot_id,entity_id),
