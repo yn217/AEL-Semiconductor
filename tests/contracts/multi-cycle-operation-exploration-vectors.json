@@ -1,0 +1,564 @@
+{
+  "version": "0.64",
+  "note": "4 BigInt cardinality and 6 hand-authored expected FIFO sequences checked in JS isolate against simple queue model; no actual RTL or independent oracle. Initial rd_data=0 for fixtures. No physical memory representation.",
+  "stepFields": [
+    "rst_n",
+    "wr_en",
+    "rd_en",
+    "wr_data"
+  ],
+  "expectedFields": [
+    "wr_accept",
+    "rd_accept",
+    "post_occupancy",
+    "post_wp",
+    "post_rp",
+    "post_rd_valid",
+    "post_rd_data"
+  ],
+  "counts": [
+    {
+      "i": 1,
+      "k": 8,
+      "h": 3,
+      "fixed": "512",
+      "upto": "584"
+    },
+    {
+      "i": 3,
+      "k": 4,
+      "h": 2,
+      "fixed": "48",
+      "upto": "60"
+    },
+    {
+      "i": 1,
+      "k": 8,
+      "h": 0,
+      "fixed": "1",
+      "upto": "0"
+    },
+    {
+      "i": 1,
+      "k": 2,
+      "h": 54,
+      "fixed": "18014398509481984",
+      "upto": "36028797018963966"
+    }
+  ],
+  "sequences": [
+    {
+      "name": "full simultaneous then write",
+      "initial": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "wp": 0,
+      "rp": 0,
+      "steps": [
+        [
+          1,
+          1,
+          1,
+          99
+        ],
+        [
+          1,
+          1,
+          0,
+          100
+        ]
+      ],
+      "expected": [
+        [
+          0,
+          1,
+          7,
+          0,
+          1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          8,
+          1,
+          1,
+          0,
+          0
+        ]
+      ],
+      "final": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        100
+      ]
+    },
+    {
+      "name": "empty simultaneous then read",
+      "initial": [],
+      "wp": 0,
+      "rp": 0,
+      "steps": [
+        [
+          1,
+          1,
+          1,
+          42
+        ],
+        [
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "expected": [
+        [
+          1,
+          0,
+          1,
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          0,
+          1,
+          1,
+          1,
+          42
+        ]
+      ],
+      "final": []
+    },
+    {
+      "name": "read then reset",
+      "initial": [
+        12,
+        13
+      ],
+      "wp": 2,
+      "rp": 0,
+      "steps": [
+        [
+          1,
+          0,
+          1,
+          0
+        ],
+        [
+          0,
+          1,
+          1,
+          99
+        ],
+        [
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "expected": [
+        [
+          0,
+          1,
+          1,
+          2,
+          1,
+          1,
+          12
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "final": []
+    },
+    {
+      "name": "wrap then write",
+      "initial": [
+        9
+      ],
+      "wp": 7,
+      "rp": 6,
+      "steps": [
+        [
+          1,
+          1,
+          0,
+          10
+        ],
+        [
+          1,
+          1,
+          0,
+          11
+        ]
+      ],
+      "expected": [
+        [
+          1,
+          0,
+          2,
+          0,
+          6,
+          0,
+          0
+        ],
+        [
+          1,
+          0,
+          3,
+          1,
+          6,
+          0,
+          0
+        ]
+      ],
+      "final": [
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "name": "repeated rejection then free then retry",
+      "initial": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "wp": 0,
+      "rp": 0,
+      "steps": [
+        [
+          1,
+          1,
+          0,
+          90
+        ],
+        [
+          1,
+          1,
+          0,
+          91
+        ],
+        [
+          1,
+          1,
+          1,
+          92
+        ],
+        [
+          1,
+          1,
+          0,
+          93
+        ]
+      ],
+      "expected": [
+        [
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          8,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          7,
+          0,
+          1,
+          1,
+          0
+        ],
+        [
+          1,
+          0,
+          8,
+          1,
+          1,
+          0,
+          0
+        ]
+      ],
+      "final": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        93
+      ]
+    },
+    {
+      "name": "middle simultaneous old head",
+      "initial": [
+        5,
+        6
+      ],
+      "wp": 2,
+      "rp": 0,
+      "steps": [
+        [
+          1,
+          1,
+          1,
+          7
+        ],
+        [
+          1,
+          0,
+          1,
+          0
+        ]
+      ],
+      "expected": [
+        [
+          1,
+          1,
+          2,
+          3,
+          1,
+          1,
+          5
+        ],
+        [
+          0,
+          1,
+          1,
+          3,
+          2,
+          1,
+          6
+        ]
+      ],
+      "final": [
+        7
+      ]
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "MCO-D1",
+      "description": "H zero observation",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D2",
+      "description": "final post versus next edge",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D3",
+      "description": "asynchronous tick",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D4",
+      "description": "missing time model",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D5",
+      "description": "same edge atomic",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D6",
+      "description": "non deterministic rule",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D7",
+      "description": "undefined successor",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D8",
+      "description": "priority conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D9",
+      "description": "prohibited stimulus",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D10",
+      "description": "environment assumption",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D11",
+      "description": "same ID different ordinal",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D12",
+      "description": "reset epoch",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D13",
+      "description": "open interval",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D14",
+      "description": "overlap",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D15",
+      "description": "delay partition boundary",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D16",
+      "description": "inflight bound",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D17",
+      "description": "reachable seed",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D18",
+      "description": "prefix UNSAT",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D19",
+      "description": "unknown branch descendants",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D20",
+      "description": "history sensitive merge",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D21",
+      "description": "pending sensitive merge",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D22",
+      "description": "independence proof",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D23",
+      "description": "partial order reduction",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D24",
+      "description": "high order coverage",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D25",
+      "description": "witness minimization",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D26",
+      "description": "SMT timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D27",
+      "description": "cursor atomicity",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D28",
+      "description": "stale lease",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D29",
+      "description": "budget partial",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D30",
+      "description": "scope outside",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D31",
+      "description": "memory write hold",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D32",
+      "description": "read external observation",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D33",
+      "description": "clock stop",
+      "status": "not_run"
+    },
+    {
+      "id": "MCO-D34",
+      "description": "GUI lane separation",
+      "status": "not_run"
+    }
+  ]
+}
