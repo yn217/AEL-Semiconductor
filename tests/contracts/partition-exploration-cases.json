@@ -1,0 +1,161 @@
+{
+  "version": "0.32",
+  "cases": [
+    {
+      "id": "PE-01",
+      "input": "分割穴",
+      "expected": "穴診断",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-02",
+      "input": "分割重複",
+      "expected": "重複診断",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-03",
+      "input": "空領域",
+      "expected": "完了不可",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-04",
+      "input": "仮定矛盾",
+      "expected": "完了不可",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-05",
+      "input": "非対応算術",
+      "expected": "unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-06",
+      "input": "X/Z未対応",
+      "expected": "unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-07",
+      "input": "非法刺激拒否期待",
+      "expected": "義務保持",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-08",
+      "input": "partition置換",
+      "expected": "旧ID再利用禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-09",
+      "input": "同一operation複数occurrence",
+      "expected": "別局所ID",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-10",
+      "input": "方向反転",
+      "expected": "別骨格",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-11",
+      "input": "同一資源別label",
+      "expected": "同一資源",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-12",
+      "input": "異domain未定義",
+      "expected": "unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-13",
+      "input": "三つ組優先",
+      "expected": "優先順のみ",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-14",
+      "input": "pairwise代替禁止",
+      "expected": "未探索保持",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-15",
+      "input": "prefix UNSAT単調制約",
+      "expected": "証明範囲付き省略候補",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-16",
+      "input": "RTL由来UNSAT",
+      "expected": "仕様除外禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-17",
+      "input": "timeout保留",
+      "expected": "unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-18",
+      "input": "予算停止",
+      "expected": "partial",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-19",
+      "input": "cursor rollback",
+      "expected": "cursor不変",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-20",
+      "input": "旧digest拒否",
+      "expected": "拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-21",
+      "input": "未知分母",
+      "expected": "率null",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-22",
+      "input": "FIFO full同時read/write",
+      "expected": "readのみ",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-23",
+      "input": "FIFO empty同時read/write",
+      "expected": "writeのみ",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-24",
+      "input": "FIFO reset memory非clear",
+      "expected": "clear要求なし",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-25",
+      "input": "FIFO pointer wrap",
+      "expected": "別観測",
+      "status": "not_run"
+    },
+    {
+      "id": "PE-26",
+      "input": "FIFO データ順序別義務",
+      "expected": "別観測",
+      "status": "not_run"
+    }
+  ]
+}

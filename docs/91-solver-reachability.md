@@ -39,3 +39,6 @@ TransitionModel {stateRefs,inputRefs,initialPredicate,transitionPredicate,domain
 witnessを時系列表へ変換しsolver由来と明示。RTLシミュレーション波形と別レーン。型・制約を再評価してモデル妥当性を検査し、不一致ならerror。cache keyはsnapshot/profile/model/assumption/query/bound/solver版/digest。timeoutを恒久UNSATとしてcacheしない。中断はworkerを停止しpartialを保存。モデル由来の到達不能は仕様要求の除外候補であり人レビュー必須。
 ### 8.6 受入
 SOL-D01 矛盾仮定で網羅性PASS禁止。SOL-D02 [0,7]でx<4とx>=4は重複なし・穴なし。SOL-D03 x<3とx>3で穴x=3。SOL-D04 方向付き包含の差を確認。SOL-D05 k=2で未到達、k=3で到達する状態を区別。SOL-D06 初期状態がtargetならk=0でSAT。SOL-D07 timeout/unsupportedは未判定。SOL-D08 異版cache拒否。SOL-D09 反例を実行証跡に昇格しない。
+
+## v0.32 条件分割・高次探索
+[詳細契約](condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。

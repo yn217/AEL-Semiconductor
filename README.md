@@ -193,3 +193,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.31 検証義務抽出・網羅性台帳
 [詳細仕様](docs/verification-obligation-discovery-contract.md) / [受入32件](tests/contracts/verification-discovery-cases.json)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。
+
+## v0.32 条件分割・高次探索
+[詳細契約](docs/condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。

@@ -63,3 +63,6 @@ EXP-D01 10動作の同時55、方向100、三つ組220。EXP-D02 120対象の50�
 
 ## v0.26 追加型の統一候補
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
+
+## v0.32 条件分割・高次探索
+[詳細契約](condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。

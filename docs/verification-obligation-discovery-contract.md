@@ -45,3 +45,6 @@ Aは原文→要求→義務→期待の順に確認。Bは原文と固定scope�
 Source Inventory画面: 原文単位、分類、要求対応、未取得、根拠。Verification Plan: acceptance×viewpoint表、partition展開、対象別キュー。左原文、右義務/パタン、下独立レビュー。未処理/未決/blocked/旧版を個別filter。分母クリックでキー一覧。AI生成停止後に残件数と再開ボタン。候補API GET /verification/discovery/scopes/{id}/targets と /source-units、POST /verification/discovery/jobs（expectedSnapshotId/profileId/scopeDigest）。既存正式APIへの追加は未実施。
 ## 10. 受入と残作業
 tests/contracts/verification-discovery-cases.jsonの32件は設計契約。正式schema/API/DDL、参照実装、独立oracle、実行試験は未済。観点17 IDへの統一は既存19に合わせた候補修正であり既存データ移行は未実施。
+
+## v0.32 条件分割・高次探索
+[詳細契約](condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。
