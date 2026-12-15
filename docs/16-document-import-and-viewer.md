@@ -1,7 +1,7 @@
 # 16 既存文書・検証表の取り込みと比較表示 v0.3
 
 ## 1. 対応形式と優先度
-MVP: Markdown、YAMLパタン、SVソース。M3以降: Excel/CSV検証表、Word仕様、HTML、PDF、既存要求管理システムのexport。形式ごとに原文保持とアンカー精度を別々に確認。原文の編集はMVP外。DOCX/XLSX/PDFはアダプターを実装するまで非対応と表示し、拡張子だけの対応を主張しない。
+MVP: Markdown、YAMLパタン、SVソース。M3以降: Excel/CSV検証表。M5以降: Word仕様、HTML、PDF、既存要求管理システムのexport。形式ごとに原文保持とアンカー精度を別々に確認。原文の編集はMVP外。DOCX/XLSX/PDFはアダプターを実装するまで非対応と表示し、拡張子だけの対応を主張しない。
 
 ## 2. 共通Import contract
 ImportSession = {sourceArtifactId, sourceHash, importerVersion, detectedFormat, selectedScopes, mapping, warnings, draftRecords}
