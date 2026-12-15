@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.25（横断レビュー第1回）
+## 仕様書 v0.26（組合せデータ契約候補）
 
 | 文書 | 内容 |
 |---|---|
@@ -175,3 +175,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.25 横断レビュー第1回
 [指摘・対応15件](docs/specification-cross-review-round1.md) / [100文書の棚卸し台帳](tests/contracts/specification-review-inventory.json)。重点整合を修正、正式機械契約と全節レビューは未完了。
+
+## v0.26 組合せ検証の機械可読契約
+[詳細データ契約](docs/combination-record-contract.md) / [追加6 kindの候補Schema](schemas/combination-record-candidate.schema.json) / [形式試験21件](tests/contracts/combination-schema-cases.json) / [意味試験20件](tests/contracts/combination-semantic-cases.json)。既存schema v1は非変更、試験未実行、正式統合は未完了。

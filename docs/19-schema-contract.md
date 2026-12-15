@@ -66,3 +66,6 @@ schemaは形式検査のみ。上記の外部参照・ハッシュ・承認・�
 
 ## 7. 検証と移行
 schema自身をmetaschemaで検証し、各kindの正常/異常fixture、未知version、重複キー、欠損参照、日付形式、範囲逆転、profile不一致、合成証跡を試験。schema変更は破壊的変更ならschemaVersion増加、旧版のdry-run migration、元データ保持。未知versionを推測で読まない。
+
+## v0.26 追加型のレビュー候補
+[組合せデータ契約](combination-record-contract.md) と schemas/combination-record-candidate.schema.json は隔離した追加型。現行record.schema.jsonの10 kindは変更しない。正式統合前は既存loaderで候補型を受け入れない。

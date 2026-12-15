@@ -111,3 +111,6 @@
 
 ## v0.25 重点横断レビュー
 [第1回指摘台帳](specification-cross-review-round1.md) を追加。監査GAPはreadiness:GAP-xxと表記。既存REMは全件openのまま。正式schema/API/DDL、全節レビュー、実行試験は未完了。
+
+## v0.26 機械契約候補
+追加6 kind、派生CaseEvaluation、形式試験21件、意味試験20件、schema検査runnerを追加。REV-02A部分進捗、正式統合・試験・残存正本型・canonical vectorsはopen。REV-02Bは次工程。

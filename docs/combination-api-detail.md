@@ -5,7 +5,7 @@
 |GET /decision-tables|snapshot,profile,cursor,limit|items:Table summary[]|
 |GET /decision-tables/{id}/cases|同上,filter,sort|items:Case[],total（文字列/null）|
 |GET /decision-tables/{id}/cases/{caseId}|snapshot,profile|Caseとセル根拠|
-|GET /operations|snapshotId,profileId,cursor,limit|OperationDefinition[]|
+|GET /operations|snapshot,profile,cursor,limit|OperationDefinition[]|
 |GET /interaction-cases|同上,operationA,operationB,relationKind|InteractionCase[]|
 |GET /interaction-matrix|snapshot,profile,relationKind|operationIds,cells（疎形式）,uniqueCaseCount|
 |GET /interaction-cases/{id}|snapshot,profile|InteractionCase|
@@ -19,3 +19,6 @@
 
 ## v0.25 引数規約
 応答envelopeのsnapshotId/profileIdは20を継承。GET queryはsnapshot/profile、書込の版照合はexpectedSnapshotId/profileId。baseSnapshotIdはdraftの由来としてのみ保持。旧案のquery aliasは実装しない。503と追加endpoint、書込payloadは正式OpenAPIレビュー対象。
+
+## v0.26 型参照
+[組合せデータ契約](combination-record-contract.md) の候補型に合わせて次回OpenAPI/DDLを改訂する。今回APIの正式追加なし。

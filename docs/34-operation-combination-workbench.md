@@ -152,3 +152,6 @@ Step: edge（0以上の整数）,domainRef,pre[],sample[],post[]。各値はobse
 行列はOperation IDの表示順。対角を表示。セルはcase件数、未定義候補、競合、未割当を別集計し、対称セルの総計は一度だけ。空セルは未登録と表示し対象外にしない。関係タブ変更は同一Operation選択を維持。選択ケースのedgeを昇順表示し、pre/sample/postを固定3列群とする。省略edgeは範囲表示。前後のpost/preが不一致なら診断し自動補正しない。M2の時系列は人が登録した期待であり実シミュレーションではない。
 ### 12.4 受入追加
 OPC-D01 同edge A/BとB/Aは同一参照、beforeは別。OPC-D02 同一動作2transactionの対角を保持。OPC-D03 異domain same_edgeを拒否。OPC-D04 offset逆転を拒否。OPC-D05 Full同時と次edge再writeを区別。OPC-D06 3動作手動登録を表示、未探索高次範囲を明示。OPC-D07 VALID提示とacceptを区別。OPC-D08 期待未定義を0に変換しない。
+
+## v0.26 追加型の統一候補
+[組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。

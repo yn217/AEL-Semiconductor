@@ -1,0 +1,126 @@
+{
+  "version": "0.26",
+  "status": "not_run",
+  "cases": [
+    {
+      "id": "CORE-01",
+      "input": "重複axis/partition/output/rule/step/occurrence/expectation ID",
+      "expected": "ID-001、該当record評価禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-02",
+      "input": "selectorに未登録axis/partitionまたは期待に未登録output",
+      "expected": "REF-001",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-03",
+      "input": "同一scopeの全既存Reviewなし、入力lifecycle=approved",
+      "expected": "承認されない",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-04",
+      "input": "Review targetDigest/profileDigest不一致または分岐",
+      "expected": "REV-001/002、承認無効",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-05",
+      "input": "同edge relationの両occurrence step edge不一致",
+      "expected": "COMB-003",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-06",
+      "input": "before minOffset>maxOffset、実step差が範囲外",
+      "expected": "COMB-003",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-07",
+      "input": "同domainでないOperation phase / step / relation",
+      "expected": "COMB-003、M2未対応",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-08",
+      "input": "同一operation二occurrenceで異transactionラベル",
+      "expected": "対角ケースを保持",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-09",
+      "input": "同edge A/B順序入替、局所IDとラベル改名のみ",
+      "expected": "同じペアsemantic key",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-10",
+      "input": "before方向反転、初期条件変更、異資源変更",
+      "expected": "別semantic key",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-11",
+      "input": "期待値のみ変更",
+      "expected": "同じcase record ID、異evaluationDigest、Review再評価",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-12",
+      "input": "高次caseの構造同型が不明",
+      "expected": "別record保持、統合候補のみ",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-13",
+      "input": "明示undefined/unknown/hold/0/false",
+      "expected": "別のkind/state",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-14",
+      "input": "禁止刺激と未承認到達不能",
+      "expected": "適用外にしない",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-15",
+      "input": "GapActionの前任分岐、循環、対象digest不一致",
+      "expected": "書込拒否/競合または無効",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-16",
+      "input": "Gap resolveに現行再評価・診断解消がない",
+      "expected": "resolved不可",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-17",
+      "input": "GapActionだけ存在し承認Reviewなし",
+      "expected": "状態変更なし",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-18",
+      "input": "検索資料欠落のconfirm",
+      "expected": "限定scopeを明示、全仕様欠落としない",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-19",
+      "input": "相反するresource same/distinct関係",
+      "expected": "COMB-004、評価不可",
+      "status": "not_run"
+    },
+    {
+      "id": "CORE-20",
+      "input": "期待値の観測step/phaseが存在しない、同観測対象同時点の複数期待",
+      "expected": "参照エラーまたは競合候補",
+      "status": "not_run"
+    }
+  ]
+}

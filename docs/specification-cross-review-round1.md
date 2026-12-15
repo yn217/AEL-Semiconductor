@@ -38,3 +38,6 @@ EXP-D02の120対象は手動有限列挙の停止試験としAI実行を要求�
 4. 同期FIFOの24行と時系列に独立oracleレビューを行い、実行runnerで確認。既存仮期待値を実績にしない。
 
 [文書棚卸し台帳](../tests/contracts/specification-review-inventory.json) は基準版の100文書のGit blob SHAを記録。focused_review_partialも逐条完了ではない。
+
+## v0.26 対応状況
+XREV-008/010/014/015は[具体契約案](combination-record-contract.md)を登録。状態を design_candidate とし、承認・正式統合・意味検査・完全なcanonical vectorが終わるまでclosedにしない。GET /operationsの残存query表記を修正。

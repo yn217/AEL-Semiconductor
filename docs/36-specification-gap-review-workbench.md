@@ -44,3 +44,6 @@ GapRecordはid,revision,kind,caseRefs,expectationRefs,requirementRefs,sourceAnch
 状態遷移: candidate→confirmed/rejected（人の操作）、confirmed/rejected→stale（根拠版変更）、stale→candidate（再評価）。confirmedのdispositionはopen→needs_input/draft_ready/awaiting_change→recheck→resolved。accepted_riskは明示承認と理由必須、PASSには数えない。rejectedは理由と反証根拠必須。resolvedには現行snapshotでの再評価参照と診断解消が必須。旧履歴を削除しない。
 追加APIの操作はexpectedRevision、expectedSnapshotId、profileIdを必須とし（保存draftのbaseSnapshotIdは由来情報）、競合は409、権限不足403、参照不正422。候補の生成は承認を伴わない。修正案は既存Proposal契約を再利用し、原文差分と旧digestを保存。M2では手動の直接影響リンクを表示し、推定影響は候補として区別。正本変更は既存Gitレビュー手順。
 GREV-D01 候補から直接resolvedを拒否。GREV-D02 不足資料ありの確認は限定範囲。GREV-D03 同時承認の後着を409。GREV-D04 旧snapshotの解決を拒否。GREV-D05 仕様解決後もRTL/検証不足を残す。GREV-D06 accepted_riskをPASSにしない。GREV-D07 変更案を作成しても原文digest不変。
+
+## v0.26 追加型の統一候補
+[組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。

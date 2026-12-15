@@ -60,3 +60,6 @@ CursorはplanId,revision,nextOrdinal（10進文字列の非負整数）, exhaust
 WorkItem遷移: queued→running→proposed/needs_review/blocked/failed/canceled。proposed/needs_review→reviewed（人の承認）、blocked/failed/canceled→queued（明示再試行）、任意状態→stale（入力版変更）。lease切れrunning→queued。lease tokenが一致しないworkerのcommitを拒否。試行数は取得時加算。M2は単一workerでも同じ契約を使用。AI実行はM4。
 停止時にtotalKnown,total,enumerated,evaluated,reviewed,blocked,failed,unknown,remaining,cursorを保存。列挙完了はexhaustedかつ全target登録。評価完了は全対象に有効判定（unknown/failedを除く）。レビュー完了は必要承認済み。各分母を別表示。予算上限はpartial。
 EXP-D01 10動作の同時55、方向100、三つ組220。EXP-D02 120対象の50件で停止し70件残る。EXP-D03 保存途中の障害でcursor進行なし。EXP-D04 同一target再登録なし。EXP-D05 2^54件の分母精度を維持し一括展開しない。EXP-D06 版変更で旧cursor拒否。EXP-D07 lease切れworkerの遅延commit拒否。
+
+## v0.26 追加型の統一候補
+[組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。

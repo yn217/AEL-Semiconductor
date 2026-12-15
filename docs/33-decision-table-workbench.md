@@ -73,3 +73,6 @@ DT-D01 重複ID/不明partition/空軸を拒否。DT-D02 literal 0、false、hol
 
 ## v0.25 横断整合
 Reviewの有効性は19の規範に従いCoreが導出する。拡張型の承認対象と正式schemaはREV-02Aで確定する。入力のreviewStateだけで承認しない。
+
+## v0.26 追加型の統一候補
+[組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
