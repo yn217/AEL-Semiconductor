@@ -28,3 +28,21 @@ bin表とcross matrixを仮想スクロール。セル選択で仕様条件、co
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 データ
+CoverageDefinition {id,covergroupRef,coverpointRefs,crossRefs,sampleEvent,iffRef?,options,sourceAnchors}。BinDefinition {id,parentRef,kind,rangeSpec,transitionSpec?,wildcard,atLeast,weight,sourceAnchors}。kind=normal/ignore/illegal。CoverageMeasurement {runId,definitionDigest,instanceRef,binRef,hitCount?,status,toolMetricRefs}。status=measured/not_collected/unsupported/unknown。未取得はnull、measuredの0と区別。
+### 9.2 集計
+通常binの分母を定義版・instance・profileで固定。ignore/illegalは通常bin hit率の分母と分離し、illegal hitは独立診断。atLeast以上でcoveredと判定できるのは測定値が既知の場合。未計測が残れば確定率を出さず、既知covered数と未計測数を併記。crossは実定義を使用し自動生成/除外されたbinを捏造しない。tool固有weight/goal/merge規則は原データを保持し互換性未確認なら再計算しない。単純bin率とtool報告率を別表示。
+### 9.3 義務との対応
+bin hitは刺激条件の観測であり期待値の正しさの証拠ではない。bin→義務対応は承認付き。仕様に必要な組合せがcovergroupにない場合は計画不足候補。未観測を到達不能としない。
+### 9.4 GUI
+covergroup/instance一覧、bin表、cross疎matrix。選択セルにsample event、iff、範囲、hit、run、原文を表示。大規模crossは可視範囲取得。分母をクリックして除外内訳。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- FCOV-D01: 6セル中ignore1なら通常分母5。
+- FCOV-D02: 3 covered/1 zero/1未計測は確定率なし。
+- FCOV-D03: atLeast=2でhit1は未達。
+- FCOV-D04: illegal hitを通常coveredに数えない。
+- FCOV-D05: coverage hitだけでcheckpoint PASSにしない。
+- FCOV-D06: 定義digest差のmerge拒否。

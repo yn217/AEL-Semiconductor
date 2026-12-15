@@ -28,3 +28,21 @@ A |=> BとA |-> Bを別期待時点として扱う。antecedent未成立によ�
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 型
+PropertyDefinition {id,kind,clockEvent,disableCondition?,antecedentRef?,consequentRef?,implicationKind?,delayRange?,sourceSpans}。AssertionInstance {definitionRef,bindTargetRef,instanceRef,profileId}。AttemptSummary {runId,assertionInstanceRef,attemptCount?,nonvacuousPassCount?,vacuousCount?,failCount?,disabledCount?,pendingCount?,toolSemanticsRef}。取得できない統計はnull。tool固有の数え方を明示。
+### 9.2 時間と根拠
+13のASTでclocking、disable iff、前件、後件、sampled value functions、bindを別spanにする。単一cycle前件Aの例ではA |-> Bは同じsample edgeのB、A |=> Bは次sample edgeのB。sequence前件は終端を基準とする。post NBAの期待を同edge sampled値で検査したと誤解しない。同期reset仕様とdisable iffの評価を同一視しない。非対応構文はunknown。
+### 9.3 結果評価
+assert/assume/coverを区別。attempt0、vacuousのみ、disabled、pending、実失敗を別表示。checkpointに必要な前件成立・観測・完了を照合し、vacuousのみや統計不明を自動PASSにしない。SVAが確認する範囲が仕様期待の一部なら残りの義務を保持。複数assertionの集約は承認済み規則のみ。
+### 9.4 GUI
+原文時点、property内の前件/後件/clock/disable、bind instance、attempt時系列を同期選択。期待タイミングと実測波形を分離。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- SVA-D01: 単一cycle Aの|->と|=>の時点差。
+- SVA-D02: attempt0をPASSにしない。
+- SVA-D03: vacuousのみを非空虚成功にしない。
+- SVA-D04: pendingを未完として保持。
+- SVA-D05: assumeをassert結果と混同しない。
+- SVA-D06: bind先別instanceを区別。

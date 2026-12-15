@@ -28,3 +28,19 @@ batch一覧、test×profile×seed表、失敗比較、再現コマンドの表�
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 型
+RegressionPlan {id,revision,snapshotId,profileRefs,testRefs,seedPolicy,requiredTargets,runnerPolicy}。TestTarget {testRef,profileId,seed,compileDigest,runOptionsDigest}。TestAttempt {attemptId,targetKey,runId?,retryOf?,start,end?,executionStatus,exitCode?,manifestRef?,diagnostics}。executionStatus=queued/running/completed/infra_error/timeout/canceled/not_run。検証判定はEvidenceRunのcheckpoint結果から別導出。runId再利用禁止。
+### 9.2 実行・取込
+計画対象を版固定。外部runnerへの実行は明示承認、引数配列・環境allowlist・timeout・出力制限を使用。未実行ターゲットをキューに残す。再試行は別attempt、初回FAILを保持。manifestはrunId+digestで冪等、同ID異digestは競合。compile failure/infra failure/verification failを別分類。exit0でもcheckpoint未評価はincomplete。複数seedの合成は24の承認済み規約のみ。
+### 9.3 GUI
+batch→test×profile×seed一覧→attempt履歴→checkpoint結果/ログ/波形。最新と基準runを区別。失敗比較は同一構成を優先し異版比較は明示。再現コマンドは引数と版を表示し、秘密は除去。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- REG-D01: 同seed異revisionは別run。
+- REG-D02: retry passでも初回fail保持。
+- REG-D03: manifest再取込冪等。
+- REG-D04: 同runId異digest競合。
+- REG-D05: timeout/infra/test fail区別。
+- REG-D06: exit0だけでPASS禁止。

@@ -28,3 +28,21 @@ X/Zを0にしない。異timescaleの時刻換算、dump gap、非同期edge、�
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 データ
+WaveArtifact {artifactRef,runId,format,tickUnit,sourceDigest,signalTableRef,coveredRanges}。SignalBinding {waveSignalId,instancePath,declaredRange,type,aliasGroup?,rtlSignalRef?,quality}。WaveEvent {signalId,tick,value,region?,sequenceWithinTick?}。tickは任意精度整数、時間単位は厳密な倍率で変換。valueは型付き0/1/X/Zまたは実数等の対応形式。dump gapは別区間。
+### 9.2 索引と取得
+VCD初期候補: header/scope/var/timescaleを読み、識別子aliasと階層を保持。時刻順イベント索引、一定間隔の状態checkpointまたは同等手法を作る。区間[t0,t1)取得ではt0直前の既知値と範囲内変化を返す。dump停止・未初期化・欠損範囲はunknown/gap。イベントがないことと観測なしを区別。FSDBは正規SDK/変換のみ。入力上限とキャンセルを用意。
+### 9.3 時点評価
+clock edgeとsample/postの対応は証跡の情報範囲に限定。VCD時刻だけでSV scheduling regionを復元しない。同一時刻の複数変化は取得できた順序を記録するがregionは推定しない。異domainは絶対時刻または因果リンクで対応。X/Zを0変換しない。
+### 9.4 GUI
+信号検索、階層、bit slice、radix、zoom/pan、共通cursor、checkpoint marker。期待図は別lane。可視範囲だけ取得し、間引き表示は「変化あり」を失わない集約（詳細zoomで原イベント）とする。既存Timing Chart Editorとの接続は95確定後。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- WAVE-D01: 1nsと1000psの時刻一致。
+- WAVE-D02: X/Zと0を区別。
+- WAVE-D03: dump gapを直前値で埋めない。
+- WAVE-D04: 区間先頭の直前値を取得。
+- WAVE-D05: 同tickからregionを推定しない。
+- WAVE-D06: 非同期clockの同cycle誤同期なし。

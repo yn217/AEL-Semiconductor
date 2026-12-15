@@ -28,3 +28,21 @@ Full FIFOでwrite拒否、pointer保持、occupancy保持を別checkpoint化。1
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 正本と拡張
+19のVerificationPatternのpreconditions/stimulus/expectedとIDを正本とする。後続のStepSchedule {stepRef,domainRef,eventRef,offset,repeat,dependsOn[],parallelGroup?}、ObservationBinding {patternRef,checkpointRef,signalRefs,phase,checkerAnchorRefs,expectedOrigin,sourceAnchorRefs}は別拡張案。MVPで未対応属性を実行しない。TBDはdraftに留め、期待値を0に補わない。
+### 9.2 検査
+前提→刺激→期待参照→観測→義務→承認→証跡の順に検査。step/checkpoint IDは順序から独立。dependsOn循環、未知step、repeat<=0、異domainのoffset混同を診断。自然言語のrepeat/終了条件は手動確認し自動実行しない。刺激のみ、観測点のみ、期待時点なしは不足。Pattern.requirementsと義務の要求集合は一致必須。
+### 9.3 FIFO詳細例
+pre: rst_n=1, occupancy=8, rd_en=0。3edge連続wr_en=1。CP1 sampleでwr_accept=0、CP2 postでwr_ptr保持、CP3 postでoccupancy=8、CP4 memory非更新。Full同時read/writeは別caseでwr_accept=0,rd_accept=1,post occupancy=7。仕様にある保持を独立checkpoint化し、1項目のPASSを残りへ流用しない。repeat全回の評価要否は明示する。
+### 9.4 GUI・判定
+68の表を再利用。期待セルから原文・SVA/scoreboardへ移動。09のstatusを維持し必須checkpoint failあり→fail、全pass→pass、それ以外incomplete、全て承認済みNAならNA。実行結果と鮮度を別管理。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- VPD-D01: Full readなしoccupancy=8保持。
+- VPD-D02: Full同時readありoccupancy=7。
+- VPD-D03: 4必須checkpointのうち1未評価はincomplete。
+- VPD-D04: 依存循環・未知stepを拒否。
+- VPD-D05: repeat途中のみ評価を全回PASSにしない。
+- VPD-D06: 期待TBDの承認を拒否。

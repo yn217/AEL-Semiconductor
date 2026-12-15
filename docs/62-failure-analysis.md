@@ -28,3 +28,19 @@ pointer不一致が先に観測され後でscoreboard failするfixtureで両者
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 データ
+FailureEvent {runId,checkpointRef,instanceRef,eventTime?,expected,actual,logAnchorRefs,waveRefs,classification}。CausalCandidate {failureRef,upstreamRefs,dependencyPaths,observedMismatchRefs,hypothesis,counterEvidenceRefs,missingEvidenceRefs,reviewState}。DebugSession {id,snapshotId,profileId,runId,selectedFailureRef,investigationHistory}。
+### 9.2 解析手順
+1 manifestと鮮度検査。2 checkpointから期待/観測/時点を復元。3 同runの先行不一致と時間関係を取得。4 75の構造依存を上流へ探索。5 波形/ログで実際の値と時点を照合。6 原因候補と反証を生成。7 人が原因分類（RTL、検証環境、仕様曖昧、構成、infra、未確定）を確認。時間的先行だけで因果を確定しない。欠落波形はmissingEvidence。再現実行は63の明示操作。
+### 9.3 表示
+最初の観測不一致、報告されたFAIL、原因候補を別列。原文とchecker/RTLを左右比較し、下部波形の前後範囲を同期。根拠不足の候補を確定表示しない。元runのFAILは修正後も履歴に残す。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- DBG-D01: pointer不一致と後続scoreboard FAIL両方保持。
+- DBG-D02: 先行時刻だけで原因確定しない。
+- DBG-D03: ログ欠落はmissingEvidence。
+- DBG-D04: 異runの波形を混ぜない。
+- DBG-D05: checker誤りの候補も保持。
+- DBG-D06: 修正後PASSで元FAILを消さない。

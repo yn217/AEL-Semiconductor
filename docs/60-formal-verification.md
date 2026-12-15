@@ -28,3 +28,19 @@ depth32反例なしを非有界証明にしない。矛盾する仮定による�
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 データ
+ProofTask {propertyRef,instanceRef,snapshotId,profileId,engine,modelDigest,assumptionRefs,cutpointRefs,blackboxRefs,initialStateRef,bound?,timeLimit}。Assumption {expressionRef,sourceAnchors,origin,reviewRef}。ProofResult {taskRef,toolStatus,normalizedStatus,proofScope,depth?,counterexampleRef?,proofArtifactRef?,diagnostics}。normalizedStatus=proven/bounded_no_cex/falsified/unknown/timeout/error/canceled。外部証明結果と91の条件solverを混同しない。
+### 9.2 受入判定
+model/assumption/initial state/abstraction/engine版を固定。仮定の充足可能性、前件cover到達性、vacuity、blackboxによる保証制限を確認。矛盾仮定はblocking、未確認はincomplete候補。bounded_no_cexは指定depthまでの結果。非有界保証が義務なら代用不可。明示された有界義務のみ同一範囲の結果をレビュー対象にできる。provenも対象propertyと仕様期待の対応レビューを要する。外部証明報告を独立証明検査済みとしない。
+### 9.3 反例とGUI
+反例のstep、domain、symbol/value、初期条件、仮定、違反propertyを保持。solver/formal由来と実sim波形を別表示。原文・仮定・property・結果を左右比較し、証明対象外を一覧化。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- FORM-D01: depth32反例なしは非有界provenでない。
+- FORM-D02: 矛盾仮定の合格禁止。
+- FORM-D03: cover未到達とproofを独立表示。
+- FORM-D04: blackbox範囲を表示。
+- FORM-D05: timeoutを未判定とする。
+- FORM-D06: formal反例をsim実測扱いしない。

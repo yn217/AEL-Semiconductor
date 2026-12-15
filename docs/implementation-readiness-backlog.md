@@ -102,3 +102,6 @@
 
 ## v0.22 詳細化
 37〜54の個別型・解析・動作組合せ・GUI・受入90項目と横断契約を追加。正式schema/API、実fixture、独立レビュー、試験runnerはopen。既存MVP範囲維持。
+
+## v0.23 詳細化
+55〜66、横断証跡契約、詳細受入72項目、固定期待値10件を追加。正式schema/API、EDA adapter、独立oracleレビュー、runnerはopen。MVP維持。

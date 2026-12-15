@@ -28,3 +28,19 @@ P1。既存09,24,36の詳細化。MVPは既存11の手動登録・閲覧・リ�
 
 ## 8. 未決事項
 正式schema/API、adapter実装、fixture実ファイル、性能測定、実ブラウザ試験は未実施。本書は初稿。
+
+## 9. 詳細実装契約 v0.23（レビュー案）
+### 9.1 契約
+19のWaiver正本を優先。拡張案 WaiverScope {ruleId,entityRef,profileId,instanceRef?,metricKind?,subjectDigest}、RiskRecord {category,rationale,evidenceRefs,impact,mitigation,owner,approvalRef,expiresAt,recheckConditions}。category=not_applicable/unreachable/known_defect/tool_limitation。NAは09/24の適用承認、既知FAIL受容はリスク承認であり別意味。
+### 9.2 有効性
+対象ID、rule、profile、意味digest、必要なinstance、承認履歴、期限をすべて照合。期限は基準時刻をUTCで固定し、expiresAt到達で無効。対象変更・根拠消失・仮定変更は再承認。期限なし許可は既存schemaと方針の明示確認まで追加しない。到達不能は91/60の範囲・仮定を確認。承認済みNAだけ該当適用分母から除外。既知FAILは元FAILを保持しrisk acceptedを別列。tool limitationをNAに自動変換しない。
+### 9.3 GUI
+除外前後の件数、根拠、影響、承認者、期限、再確認条件を表示。期限切れ・staleでは元不足を復活表示。提案→レビュー→承認/却下の操作を既存Reviewに委譲。
+共通のID・snapshot/profile・原文根拠は19/89に従う。正式拡張型と外部adapterは別契約レビュー。MVPの手動登録・閲覧・リンク範囲を維持。
+### 9.5 詳細受入（未実行）
+- WVR-D01: 期限ちょうど到達で無効。
+- WVR-D02: 別profileのwaiver拒否。
+- WVR-D03: 意味digest変更で再承認。
+- WVR-D04: 既知FAILをPASSにしない。
+- WVR-D05: tool制限を自動NAにしない。
+- WVR-D06: 承認なし除外は分母に残る。
