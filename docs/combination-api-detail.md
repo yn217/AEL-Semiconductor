@@ -22,3 +22,6 @@
 
 ## v0.26 型参照
 [組合せデータ契約](combination-record-contract.md) の候補型に合わせて次回OpenAPI/DDLを改訂する。今回APIの正式追加なし。
+
+## v0.27 機械契約候補
+[API・永続化・通信契約](combination-api-storage-contract.md) を追加。候補OpenAPIでは /gaps/{id} と /combination/proposals を追加し、GapActionは承認前draft、一覧のdata/envelopeを明示。旧表は経緯として残す。正式APIは未変更。

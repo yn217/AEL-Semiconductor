@@ -41,3 +41,6 @@ DB-AT-01: DDL実行、外部キー、原文範囲逆引き、孤立入力の診�
 DB-AT-02: 索引中の旧版閲覧、失敗時rollback、再構築結果一致。
 CLI-AT-01: JSON出力の決定論性、stdout/stderr分離、exit code、Windowsパス。
 CLI-AT-02: --dry-runでファイルhash不変、破損・期限切れwaiver・DEMO証跡を区別。
+
+## v0.27 追加機械契約候補
+[組合せAPI・永続化契約](combination-api-storage-contract.md) は隔離候補。既存API/DDLを変更せず追加path・派生索引・別作業DB・CASを定義。正式統合はREV-02Bでレビュー。

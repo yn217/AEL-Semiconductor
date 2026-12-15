@@ -114,3 +114,6 @@
 
 ## v0.26 機械契約候補
 追加6 kind、派生CaseEvaluation、形式試験21件、意味試験20件、schema検査runnerを追加。REV-02A部分進捗、正式統合・試験・残存正本型・canonical vectorsはopen。REV-02Bは次工程。
+
+## v0.27 API・永続化候補
+REV-02B部分進捗。追加13 API path、派生索引DDLと独立作業DB、CAS・lease・cursor・通信契約、受入29件を追加。正式schema/API/DB統合、ファイルjournal、実行試験はopen。

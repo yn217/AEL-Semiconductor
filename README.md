@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.26（組合せデータ契約候補）
+## 仕様書 v0.27（API・永続化契約候補）
 
 | 文書 | 内容 |
 |---|---|
@@ -178,3 +178,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.26 組合せ検証の機械可読契約
 [詳細データ契約](docs/combination-record-contract.md) / [追加6 kindの候補Schema](schemas/combination-record-candidate.schema.json) / [形式試験21件](tests/contracts/combination-schema-cases.json) / [意味試験20件](tests/contracts/combination-semantic-cases.json)。既存schema v1は非変更、試験未実行、正式統合は未完了。
+
+## v0.27 API・永続化詳細
+[詳細契約](docs/combination-api-storage-contract.md) / [OpenAPI候補](api/combination-openapi-candidate.json) / [派生索引](db/combination-index-candidate.sql) / [作業DB](db/combination-work-state-candidate.sql) / [受入29件](tests/contracts/combination-api-storage-cases.json)。既存正式契約は非変更。実装未済。
