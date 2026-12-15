@@ -1,0 +1,43 @@
+# 20 API・索引DB・CLI実装契約 v0.4
+
+本書、api/openapi.json、db/index-v1.sql は04/11を詳細化するMVP契約。OpenAPIの汎用object部分は19のrecord schemaで追加検査する。DDLは正本ではなく再構築可能な索引設計。未実装の段階でAPI稼働を宣言しない。
+
+## 1. API
+全閲覧リクエストは snapshot と profile を指定（current取得のみsnapshot不要）。snapshotはprofile固有。別profileの指定は409。一覧は cursor/limit で最大500件、順序はIDを含む安定順。cursorはsnapshot+filter+sortに結び付ける。traceはentity(+fieldId)またはartifact+line+columnのどちらかを指定。複数指定・欠落は400。sourceのstart/end行はinclusive、SourceSpanの末尾exclusiveとは異なる。範囲外、未解決、アクセス禁止を区別。
+文書ブロックはsourceSpanと要求IDを持つ。実際のMarkdown描画は原文と対応し、blocksだけで元文書の全表現を再現したと主張しない。文書原文はsource APIから取得できる。TraceResultには直接/間接、path、role、解決とレビュー状態を含む。空集合は検索成功かつ該当なし。部分索引・不明はdiagnosticsで明示。
+書込はexpectedSnapshotIdとprofile必須。レビューではtargetDigestも照合。サーバー側で内容検証、明示確認済みの人の操作だけ承認。ローカルのセッショントークンは本人性の証明ではない。共有環境は未対応。
+HTTP 400=構文/引数、401=未認証セッション、403=操作禁止、404=不存在、409=版/構成/競合、422=モデルや関連の検査エラー、500=内部失敗。エラーをHTTP 200+空データで隠さない。
+loopback限定、Host/Origin/CSRF/CSPは04に従う。port 8765は仮の既定値、競合時は明示案内。ジョブAPIは状態取得のみの初期契約。UIからの開始/取消は実装スパイクで契約追加し、取消不可を隠さない。
+
+## 2. 索引更新と保存
+snapshotはproject/profile/parser/schema/入力内容digestで同一性を定める。索引作成中は旧snapshotの参照を維持。新DBを作成して検査完了後にアトミック切替、途中の索引をreadyとして公開しない。部分解析の場合はpartialとし診断範囲を保持。旧版の参照有効期間はMVPで現行+直前を最低保持、破棄済みは404と再索引案内。
+SQLite foreign_keysを全接続で有効化。DDLの外部キーは解決済みの行を対象とし、存在しない参照を含む入力はrecordと診断に保持、解決済みtrace/anchorテーブルには無理に登録しない。UIでは未解決候補もrecordと診断から表示する。索引の制約で欠落を見えなくしない。
+検索は完全ID・symbol一致を最優先、次にFTS5 trigram（日本語含む）。3文字未満は制限付きのprefix/部分検索へフォールバック。SQL値はbind parameter、FTS入力はエスケープ。診断IDも検索可能にする。逆引きはartifact/spanのinterval検索→anchor→trace→requirement。範囲検索の実測次第でR-tree等を検討。
+表の集計はCoreで行う。snapshotごとに適用profileが固定されるため、構成違いをJOINしない。FTSの古いsnapshot行は明示削除。SQLiteの版/JSON/FTS5 trigram対応とDDL実行はDEV-001で検証する。未対応環境では明示エラーかテスト済み代替実装。
+
+## 3. CLI共通
+実行形式: sael [--project PATH] [--profile ID] [--format text|json] COMMAND。
+project省略時はcwdから親へsael.project.yamlを探索、見つからない場合はexit 2。profile省略時はprojectのdefaultProfile。format既定text。stdoutは成果物、stderrは進捗/ログ。jsonはUTF-8、機械出力に色や進捗文字を混ぜない。
+|command|引数・動作|
+|---|---|
+|init|--dry-run, --root PATH。既存ファイル上書き禁止|
+|index|--full, --dry-run（入力と影響だけ表示）|
+|check|--strict, --rule RULE, --baseline FILE。未解決/適用未決をstrictでblocking|
+|inspect|ENTITY [--field ID] [--depth N] [--limit N]|
+|trace|PATH:LINE[:COLUMN]、Windowsのドライブ文字を末尾の数値から分離|
+|contract|PATH [--line N]。要求・制約候補・関連パタン・診断|
+|impact|--base REV --head REV。M3、未実装時は明示unsupported|
+|coverage|--by requirement|obligation|pattern。リンク/実行/実測coverageを別集計|
+|evidence import|MANIFEST [--dry-run]。schema/証跡/競合検査後に保存|
+|serve|--host 127.0.0.1 --port N。既定外部公開禁止|
+|export|--format csv|json [--output PATH]。書込先確認|
+終了コード: 0=処理成功、1=チェック対象のblocking違反、2=設定・解析・内部エラー、130=ユーザー中断。inspect/traceで候補ゼロの場合は成功した検索と未解決を出力上区別し、失敗を空文字で隠さない。CIはcheckの結果で判定。
+check JSON: {schemaVersion,snapshotId,profileId,complete,summary:{blocking,errors,warnings,waived},diagnostics:[...]}。complete=falseの場合、strictで0を返さない。schema/型の壊れた入力はexit 2、参照等の規則違反はexit 1。診断順はseverity,ruleId,entityId,artifactId,spanの固定順。日時のような可変メタデータは決定論的比較対象から分離。
+
+## 4. 契約テスト
+API-AT-01: profile/snapshot競合、cursor再利用拒否、空結果と部分解析を区別。
+API-AT-02: OpenAPI応答検査、record schema検査、Unicode span変換。
+DB-AT-01: DDL実行、外部キー、原文範囲逆引き、孤立入力の診断。
+DB-AT-02: 索引中の旧版閲覧、失敗時rollback、再構築結果一致。
+CLI-AT-01: JSON出力の決定論性、stdout/stderr分離、exit code、Windowsパス。
+CLI-AT-02: --dry-runでファイルhash不変、破損・期限切れwaiver・DEMO証跡を区別。
