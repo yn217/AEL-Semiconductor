@@ -1,0 +1,255 @@
+{
+  "version": "0.53",
+  "note": "Six scalar handshake and four structural cycle vectors checked in JS isolate. DFS detects cycles, not full SCC enumeration or guard feasibility.",
+  "vectors": [
+    {
+      "valid": 0,
+      "ready": 0,
+      "expected": "idle",
+      "id": "BP-E1"
+    },
+    {
+      "valid": 0,
+      "ready": 1,
+      "expected": "idle",
+      "id": "BP-E2"
+    },
+    {
+      "valid": 1,
+      "ready": 0,
+      "expected": "stall",
+      "id": "BP-E3"
+    },
+    {
+      "valid": 1,
+      "ready": 1,
+      "expected": "accept",
+      "id": "BP-E4"
+    },
+    {
+      "valid": 1,
+      "ready": null,
+      "expected": "unknown",
+      "id": "BP-E5"
+    },
+    {
+      "valid": null,
+      "ready": 1,
+      "expected": "unknown",
+      "id": "BP-E6"
+    }
+  ],
+  "graphs": [
+    {
+      "edges": [
+        [
+          "a",
+          "b",
+          "comb"
+        ],
+        [
+          "b",
+          "a",
+          "comb"
+        ]
+      ],
+      "expected": true,
+      "id": "BP-G1"
+    },
+    {
+      "edges": [
+        [
+          "a",
+          "b",
+          "comb"
+        ],
+        [
+          "b",
+          "a",
+          "sequential"
+        ]
+      ],
+      "expected": false,
+      "id": "BP-G2"
+    },
+    {
+      "edges": [
+        [
+          "a",
+          "a",
+          "comb"
+        ]
+      ],
+      "expected": true,
+      "id": "BP-G3"
+    },
+    {
+      "edges": [
+        [
+          "a",
+          "b",
+          "comb"
+        ],
+        [
+          "b",
+          "c",
+          "comb"
+        ]
+      ],
+      "expected": false,
+      "id": "BP-G4"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "BP-D1",
+      "description": "guard exclusive cycle",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D2",
+      "description": "unknown blackbox",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D3",
+      "description": "partial graph",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D4",
+      "description": "registered ready capacity",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D5",
+      "description": "skid buffer absorption",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D6",
+      "description": "pre full simultaneous",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D7",
+      "description": "reservation in flight",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D8",
+      "description": "stall start",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D9",
+      "description": "stall recovery",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D10",
+      "description": "already stalled upstream",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D11",
+      "description": "multiple causes",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D12",
+      "description": "missing observation",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D13",
+      "description": "right censored",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D14",
+      "description": "zero denominator",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D15",
+      "description": "overlap cause counts",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D16",
+      "description": "AXI AW stall",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D17",
+      "description": "AXI W nonowner",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D18",
+      "description": "AXI B blocks AW",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D19",
+      "description": "NoC credit zero return",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D20",
+      "description": "NoC owner flit wait",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D21",
+      "description": "NoC pending output",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D22",
+      "description": "reset",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D23",
+      "description": "clock stop",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D24",
+      "description": "CDC time relation",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D25",
+      "description": "throughput byte validity",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D26",
+      "description": "stale snapshot",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D27",
+      "description": "fixed diagram overlay",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D28",
+      "description": "independent causal model",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D29",
+      "description": "mutation ready loop",
+      "status": "not_run"
+    },
+    {
+      "id": "BP-D30",
+      "description": "no deadlock inference",
+      "status": "not_run"
+    }
+  ]
+}
