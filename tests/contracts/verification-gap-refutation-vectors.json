@@ -1,0 +1,362 @@
+{
+  "version": "0.63",
+  "note": "4 finite set difference and 3 checkpoint set difference checks in JS isolate; 12 FIFO reference rows generated but not independently executed; no solver/RTL.",
+  "cases": [
+    {
+      "occ": 0,
+      "wr": 0,
+      "rd": 0,
+      "expected": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "occ": 0,
+      "wr": 0,
+      "rd": 1,
+      "expected": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "occ": 0,
+      "wr": 1,
+      "rd": 0,
+      "expected": [
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "occ": 0,
+      "wr": 1,
+      "rd": 1,
+      "expected": [
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "occ": 4,
+      "wr": 0,
+      "rd": 0,
+      "expected": [
+        0,
+        0,
+        4
+      ]
+    },
+    {
+      "occ": 4,
+      "wr": 0,
+      "rd": 1,
+      "expected": [
+        0,
+        1,
+        3
+      ]
+    },
+    {
+      "occ": 4,
+      "wr": 1,
+      "rd": 0,
+      "expected": [
+        1,
+        0,
+        5
+      ]
+    },
+    {
+      "occ": 4,
+      "wr": 1,
+      "rd": 1,
+      "expected": [
+        1,
+        1,
+        4
+      ]
+    },
+    {
+      "occ": 8,
+      "wr": 0,
+      "rd": 0,
+      "expected": [
+        0,
+        0,
+        8
+      ]
+    },
+    {
+      "occ": 8,
+      "wr": 0,
+      "rd": 1,
+      "expected": [
+        0,
+        1,
+        7
+      ]
+    },
+    {
+      "occ": 8,
+      "wr": 1,
+      "rd": 0,
+      "expected": [
+        0,
+        0,
+        8
+      ]
+    },
+    {
+      "occ": 8,
+      "wr": 1,
+      "rd": 1,
+      "expected": [
+        0,
+        1,
+        7
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "name": "all",
+      "omit": [],
+      "expected": []
+    },
+    {
+      "name": "full simultaneous",
+      "omit": [
+        11
+      ],
+      "expected": [
+        11
+      ]
+    },
+    {
+      "name": "empty simultaneous",
+      "omit": [
+        3
+      ],
+      "expected": [
+        3
+      ]
+    },
+    {
+      "name": "two holes",
+      "omit": [
+        3,
+        11
+      ],
+      "expected": [
+        3,
+        11
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "required": [
+        "accept",
+        "occ",
+        "hold",
+        "memory"
+      ],
+      "actual": [
+        "accept",
+        "occ"
+      ],
+      "expected": [
+        "hold",
+        "memory"
+      ]
+    },
+    {
+      "required": [
+        "accept",
+        "occ"
+      ],
+      "actual": [
+        "accept",
+        "occ"
+      ],
+      "expected": []
+    },
+    {
+      "required": [
+        "hold"
+      ],
+      "actual": [],
+      "expected": [
+        "hold"
+      ]
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "VGR-D1",
+      "description": "source missing",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D2",
+      "description": "unknown applicability",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D3",
+      "description": "TBD expectation",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D4",
+      "description": "unapproved mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D5",
+      "description": "inconsistent environment",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D6",
+      "description": "SAT unreachable",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D7",
+      "description": "bounded UNSAT",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D8",
+      "description": "solver timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D9",
+      "description": "X/Z",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D10",
+      "description": "condition overlap",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D11",
+      "description": "high order interaction",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D12",
+      "description": "reset",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D13",
+      "description": "pointer wrap",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D14",
+      "description": "memory hold",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D15",
+      "description": "read response",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D16",
+      "description": "phase mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D17",
+      "description": "wrong observable",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D18",
+      "description": "checker semantic mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D19",
+      "description": "mutation baseline fail",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D20",
+      "description": "mutation compile fail",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D21",
+      "description": "mutation survived",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D22",
+      "description": "equivalent proof",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D23",
+      "description": "mutation stimulus unreachable",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D24",
+      "description": "independent AI",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D25",
+      "description": "partial response",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D26",
+      "description": "50 stop",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D27",
+      "description": "resume",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D28",
+      "description": "stale digest",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D29",
+      "description": "unknown denominator",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D30",
+      "description": "new viewpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D31",
+      "description": "review gate",
+      "status": "not_run"
+    },
+    {
+      "id": "VGR-D32",
+      "description": "scope complete",
+      "status": "not_run"
+    }
+  ]
+}
