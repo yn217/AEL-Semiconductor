@@ -1,0 +1,79 @@
+# 11 MVP実装指示・契約・開発タスク v0.2
+
+## 1. 開発の優先順位
+Workbenchの左右比較の品質が最優先。M0で画面だけでなく操作できる実データfixtureを作成、M1で同じfixtureをCoreの解析結果に置き換え、M2で実運用可能なレビューまで到達する。新しいUIを毎段階で作り直さない。フロントエンドのmockと実APIは共通型を使用する。
+
+## 2. 具体的な開発タスク
+|ID|作業|依存|成果と完了条件|
+|---|---|---|---|
+|DEV-001|技術選定スパイク|なし|Windows/Linuxで起動、slang/Markdown/Monacoの位置情報を検証|
+|DEV-002|画面シェルとデザイントークン|なし|ナビ、2ペイン、関連バー、ライト/ダーク、リサイズ|
+|DEV-003|FIFO仕様・RTL・パタンfixture|なし|05/08/09の規範に沿う実ファイル、正解spanと失敗fixture|
+|DEV-004|タブ・選択・履歴状態管理|002,003|07の状態遷移、Follow、ピン留め、連続操作の試験|
+|DEV-005|Markdown/RTL比較表示|002,003,004|文/セル/式の精密ハイライト、双方向ジャンプ|
+|DEV-006|検証パタン表/詳細・SVA比較|005|同じ選択を保持して右タブを切替、期待ごとのトレース|
+|DEV-007|schemaとmodel loader|001,003|型、参照、ID、改版、エラーを検査|
+|DEV-008|Markdown source map|001,007|日本語/表/CRLF/選択位置の正確な変換|
+|DEV-009|SV source adapter|001,007|module、assign、always、条件式、SVAのspanとsymbol抽出|
+|DEV-010|resolver・index|008,009|一意/曖昧/欠落/変更を区別、逆引き、複数span|
+|DEV-011|CLI・rule engine|007,010|check/inspect/trace/contract、strictのexit code|
+|DEV-012|snapshot API|010,011|版を固定した応答、エラー/ページング/競合|
+|DEV-013|Workbench実API接続|006,012|mockを外しfixtureから索引した実データで同操作|
+|DEV-014|matrix・検証計画|013|要求/義務/パタン/実装/証跡の不足と分母を表示|
+|DEV-015|レビュー・リンク提案|012,013|sidecarへのdraft/承認/却下、競合防止、履歴|
+|DEV-016|証跡manifest取り込み|007,011|checkpoint判定、DEMO/stale/未実施/FAIL区別|
+|DEV-017|安全・性能・UI回帰|013–016|05/07/08/09/10のMVP受入、性能記録、操作証跡|
+|DEV-018|導入ガイド|017|新規/既存プロジェクトの再現手順、制限事項、トラブル対処|
+M0: DEV-002〜006（001も並行可）。M1: DEV-001,003,007〜012。M2: DEV-013〜018。M0のfixtureに基づく結果はDEMO表示。全タスクを一つの巨大PRにしない。
+
+## 3. API共通契約
+GET要求はsnapshotを明示。currentの指定は最初の取得のみ許可し、追跡操作では返された固定IDを使用。
+```json
+{
+  "snapshotId": "snap-001",
+  "profileId": "default",
+  "data": {
+    "selectedEntityId": "REQ-FIFO-003",
+    "links": [
+      {
+        "id": "TR-FIFO-003-A",
+        "relation": "implemented_by",
+        "direct": true,
+        "reviewState": "approved",
+        "resolutionState": "resolved",
+        "targetArtifactId": "ART-FIFO-RTL",
+        "spans": [
+          {"anchorId":"ANC-WR-01","role":"admission","startLine":42,"startColumn":3,"endLine":43,"endColumn":32}
+        ]
+      }
+    ]
+  },
+  "diagnostics": [],
+  "nextCursor": null
+}
+```
+上記は仮データ。start/endは02の規約。APIで構文解析の可否、内容版、証跡provenanceを確認できること。エラーは {code,message,diagnosticId,retryable,details} を含む。HTTP 200の空配列と未索引/unsupportedを混同しない。検索cursorはsnapshot/filterと結び付け、異なる条件では拒否。UI型はAPI schemaから生成または契約テストで一致を検証。
+
+## 4. MVP fixture契約
+examples/sync_fifo に以下を用意する（実装時）。
+- specs/fifo.md: 概要、信号表、write/read、full/empty、同時動作、reset、タイミング、例外。
+- rtl/sync_fifo.sv: 単一クロック同期reset、32bit、DEPTH=8、非fall-through、full同時read/writeではreadのみ、empty同時ではwriteのみ。05の要求を満たす。read latencyは1 accepted edge後の登録応答として具体的に定義し、SVAのsamplingと一致を確認する。
+- verif/fifo_sva.sv: 受付条件、pointer/occupancy更新、reset、wrap、順序性などを対象別に分ける。1 propertyで全仕様を確認済み扱いにしない。
+- verif/patterns/: 最低12パタン、各checkpoint、観点、適用性、リンク。
+- .sael/: 要求・アンカー・レビュー・構成。正しいリンク、不足、候補、stale、曖昧を含む表示用の複数fixture。
+- evidence/: DEMO manifestは実証跡と明確に区別。利用可能なシミュレータによる実結果は実行コマンド・ログとともに別管理。
+- tests/fixtures/: コメント挿入、条件反転、構文複製、削除、仕様変更、証跡不一致、文字コード、長文。
+正解spanはテストoracleとして独立に保持。実装が抽出したspanそのものを期待値に流用しない。
+
+## 5. 開発ルール
+新規コードは型と診断契約を明確にする。UIで判定ロジックを複製しない。RTLを正規表現のみで解析しない。承認済みリンク・証跡をテストや画面のために偽造しない。デモは分離。既存仕様に矛盾を見つけた場合は差分と根拠を提示し、勝手に仕様変更しない。
+各PRに対象DEV/要求/受入ID、実装範囲、未対応項目、再現コマンド、実行結果、UI変更ならスクリーンショットと操作記録を添付。FAILを隠すskipやハードコードを禁止。MUST未達なら未完とする。
+
+## 6. 未決事項とスパイク判定
+- 記述言語: 独自YAML+JSON SchemaをMVP仮採用。本家AEL/KCL互換は別の調査とライセンス確認が必要。
+- SV parser: slangのWindows配布、位置情報、マクロ、SVA、UVM対応を実測して決定。
+- backend: Python候補。API framework、依存バージョン、配布方式をDEV-001で決定。
+- ライセンス: 未決。第三者コードの取り込み前に確認。
+- 既存図/タイミングエディタ: API互換未確認、M4で契約を設計。
+- 性能: 03/05の目標値は未計測。計測条件と未達を報告する。
+以上は製品所有者が未指定のため提案として記録する。
