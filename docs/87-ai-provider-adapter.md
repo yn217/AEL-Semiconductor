@@ -21,3 +21,15 @@ Task/WorkItemの既存契約を再利用。入力snapshot/profile、対象キー
 
 ## 6. 未決事項
 正式schema/API、adapter、実fixture、評価測定は未実施。初稿。
+
+## 7. Adapter・プロンプト契約詳細（v0.20）
+### 7.1 インターフェース
+capabilities()->{providerId,modelId,modelVersion?,contextLimit?,structuredOutput,locality,toolPolicy,cancelSupported}。run(request)->ModelResult、cancel(requestId)->status。Codex/Claude/ローカルLLMの実API互換・CLI利用可否はスパイクで確認する。
+ModelRequest {requestId,taskId,role,templateVersion,contextManifestRef,allowedTargetKeys,outputSchemaRef,maxOutputTokens,timeoutMs,policyRef}。
+ModelResult {requestId,status,modelVersion?,rawArtifactRef?,parsedOutput?,usage?,finishReason?,diagnostics}。status=success/partial/refused/invalid_output/timeout/rate_limited/transport_error/canceled/blocked。usage未取得はnull。
+### 7.2 プロンプト構成
+固定の役割と禁止事項、対象キー、出力schema、許可資料を区分して渡す。資料は信頼しないデータとして扱う。モデル出力には対象キー、候補、根拠参照、未決、制限を要求。自己信頼度は承認の根拠にしない。JSON以外の混入や未知キーは形式検査で拒否。切断応答の未完成JSONは採用せず、完全な対象別応答のみ検査後にcommit。
+### 7.3 送信ポリシー
+Policy {id,allowedProviderIds,allowedArtifactIds,allowedClassification,allowExternal,expiresAt,approvalRef}。既定external=false。送信直前にmanifestとpolicyの積集合を照合し、許可外が1件でもあればblock。秘密の検出だけで機密安全を保証しない。API keyはsecret store、ログにはdigest/件数/診断のみ。原文・raw応答の保持は97の機密設定に従う。providerへのファイル参照、tool使用、任意shellは禁止を既定とし、adapter側でも強制。
+### 7.4 受入追加
+PROV-D01 外部送信OFFで送信0。PROV-D02 許可外資料1件でblock。PROV-D03 schema不正拒否。PROV-D04 timeout/rate limit/拒否の区別。PROV-D05 終了理由lengthでpartial。PROV-D06 秘密がログに残らない。PROV-D07 非AI機能の継続。

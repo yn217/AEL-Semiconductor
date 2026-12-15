@@ -157,3 +157,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.19 解析基盤詳細設計
 89〜92を詳細化。[解析試験契約](tests/contracts/analysis-engine-cases.json) と [幅違いinstance fixture](examples/analysis_fixture/README.md) を追加。M3拡張のレビュー案。実装・実行未済。
+
+## v0.20 AIハーネス詳細設計
+79〜88の処理契約、分業、生成・同値判定・網羅性・評価を詳細化。[共通プロンプト契約](docs/ai-harness-prompt-contract.md) / [AIハーネス試験契約](tests/contracts/ai-harness-cases.json)。M4設計案、実行未済。

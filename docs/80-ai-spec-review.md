@@ -21,3 +21,14 @@ Task/WorkItemの既存契約を再利用。入力snapshot/profile、対象キー
 
 ## 6. 未決事項
 正式schema/API、adapter、実fixture、評価測定は未実施。初稿。
+
+## 7. 独立レビュー詳細（v0.20）
+### 7.1 レビュー対象と観点
+ReviewPlan {id,snapshotId,profileId,sourceUnitRefs,requirementRefs,caseRefs,ruleSetVersion,scopeDigest}。ReviewTargetKeyは対象ID×ruleId×profile×case/expectation（適用時）。Coreがキーを発行しモデルに全件探索を委任しない。
+26のSR-01〜12を維持し、補助観点として条件の全域/排他、明示優先、保持、複数更新、順序/overlap、資源同一性、reset/error介入、構成端点、時間/観測を登録する。各観点は適用性、必要資料、検査方法（deterministic/model/human）、完了条件を持つ。観点ライブラリ改版で旧判定を再利用しない。
+### 7.2 出力
+FindingCandidate {targetKey,ruleId,classification,affectedRefs,sourceAnchorRefs,searchScope,missingUnits[],counterexample?,rationale,alternativeInterpretations[],proposedDisposition}。classification=missing_candidate/conflict_candidate/ambiguous/incomplete_search/no_finding_candidate/not_applicable_candidate。反例にはpre条件、動作、時点、期待の相違、根拠を保持。未取得がある場合はincomplete_searchを優先し、設計者の確認まで欠落を断定しない。
+### 7.3 二段レビュー
+A担当は原文から期待と不足を抽出。B担当はAの結論・自己評価を受けず、同じ対象と許可資料から独立判断。統合担当が両結果の和集合を取り、同一診断候補を束ねる。片側だけの指摘も消さない。機械検査のSAT/型診断は別根拠として提示。反証に失敗しても自動却下せずhuman reviewへ。AI自身の修正でレビュー合格を作らない。
+### 7.4 受入追加
+SR-D01 正常Full同時動作を欠落と誤報しない。SR-D02 一般規則も除いた隔離fixtureで欠落候補。SR-D03 規則矛盾と単なる重複を区別。SR-D04 検索不足でno_findingを確定しない。SR-D05 一方のみの指摘保持。SR-D06 BにA結論を渡さないことをmanifestで確認。

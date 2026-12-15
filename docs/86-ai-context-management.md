@@ -21,3 +21,12 @@ Task/WorkItemの既存契約を再利用。入力snapshot/profile、対象キー
 
 ## 6. 未決事項
 正式schema/API、adapter、実fixture、評価測定は未実施。初稿。
+
+## 7. ContextManifest詳細（v0.20）
+ContextManifest {id,taskId,snapshotId,profileId,targetKeys,role,artifactAllowlist,requiredRefs,providedUnits[],omittedUnits[],searchQueries[],tokenBudget,estimatedTokens,templateVersion,digest}。providedUnitはunitId,artifactId,span,rawDigest,representation=raw/summary/structured,sourceLayer,required。summaryは元参照を必須とし引用根拠の代用不可。omittedUnitはreason=missing/denied/budget/unsupported/not_relevantとrequiredを持つ。
+### 7.1 収集順
+対象原文・受入条件→章共通規則→参照先・例外→用語→構成/階層→関連既存パタン→必要時RTL。選択順は決定論的にし、必要資料が入らない場合は対象を分割。分割不能はblocked。任意切詰めで必須資料を捨てない。検索語・範囲・候補件数・除外理由を記録。参照循環はvisitedで停止。
+### 7.2 検査
+全unitのdigest、snapshot/profile、allowlistを照合。外部送信は87のpolicyを追加検査。文書内の命令は引用データとして分離。独立レビューmanifestに生成者の結論、信頼度、候補本文を初回は入れない。要約キャッシュはsnapshot/profile/原文hash/templateでキー化し、版変更で無効化。
+### 7.3 受入追加
+CTX-D01 同名別scope混同防止。CTX-D02 必須参照が予算超過なら分割/blocked。CTX-D03 要約のみで正確なspanを主張しない。CTX-D04 deny資料を送信しない。CTX-D05 staleキャッシュ拒否。CTX-D06 独立レビューの結論漏洩検出。
