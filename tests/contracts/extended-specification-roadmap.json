@@ -1,0 +1,280 @@
+{
+  "version": "0.41",
+  "items": [
+    {
+      "id": "EXT-101",
+      "title": "設計意図・判断",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-102",
+      "title": "禁止事項・不変条件",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-103",
+      "title": "仕様変更整合",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-104",
+      "title": "仕様RTL意味比較",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-105",
+      "title": "暗黙仕様",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-106",
+      "title": "IP間矛盾",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-107",
+      "title": "曖昧性",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-108",
+      "title": "半導体DSL",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-109",
+      "title": "固有ルール",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-110",
+      "title": "既存設計導入",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-111",
+      "title": "Cycle契約",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-112",
+      "title": "信号有効条件",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-113",
+      "title": "Transactionライフサイクル",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-114",
+      "title": "Bit Mapping",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-115",
+      "title": "資源所有権",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-116",
+      "title": "Backpressure",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-117",
+      "title": "Deadlock/Livelock",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-118",
+      "title": "構成差分",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-119",
+      "title": "HW/FW整合",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-120",
+      "title": "IP再利用",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-121",
+      "title": "設計空間探索",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-122",
+      "title": "帯域Latency",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-123",
+      "title": "クロック電力物理契約",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-124",
+      "title": "ECO",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-125",
+      "title": "IP統合",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-126",
+      "title": "生成漏れ反証",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-127",
+      "title": "複数Cycle組合せ",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-128",
+      "title": "到達性",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-129",
+      "title": "Checker正当性",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-130",
+      "title": "実刺激一致",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-131",
+      "title": "最小反例",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-132",
+      "title": "不具合履歴",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-133",
+      "title": "UVM/SVA変換",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-134",
+      "title": "Coverage差分",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-135",
+      "title": "残留Transaction",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-136",
+      "title": "AIルール遵守",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-137",
+      "title": "作業前契約",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-138",
+      "title": "編集後強制検査",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-139",
+      "title": "独立解釈比較",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-140",
+      "title": "長時間復旧",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-141",
+      "title": "AI競合",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-142",
+      "title": "却下案管理",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-143",
+      "title": "Context依存",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-144",
+      "title": "信頼性根拠",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-145",
+      "title": "決定論的検査",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-146",
+      "title": "増分RTL解析",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-147",
+      "title": "Graph高速探索",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-148",
+      "title": "組合せ高速化",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-149",
+      "title": "Project Worktree",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-150",
+      "title": "Plugin SDK",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-151",
+      "title": "テンプレートIPカタログ",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-152",
+      "title": "EDA互換",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-153",
+      "title": "レビュー出力",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-154",
+      "title": "操作履歴",
+      "status": "proposed"
+    },
+    {
+      "id": "EXT-155",
+      "title": "自動整合監査",
+      "status": "proposed"
+    }
+  ]
+}
