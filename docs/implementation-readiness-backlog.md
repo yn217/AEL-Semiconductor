@@ -108,3 +108,6 @@
 
 ## v0.24 詳細化
 93〜100の詳細契約、受入56項目、固定期待値10件を追加。33〜100の詳細設計登録完了。全100文書の逐条レビュー・正式Schema/API/DDL・fixture/runner・実装・実証跡はopen。[横断レビュー計画](specification-cross-review-plan.md)を追加。既存MVP範囲維持。
+
+## v0.25 重点横断レビュー
+[第1回指摘台帳](specification-cross-review-round1.md) を追加。監査GAPはreadiness:GAP-xxと表記。既存REMは全件openのまま。正式schema/API/DDL、全節レビュー、実行試験は未完了。

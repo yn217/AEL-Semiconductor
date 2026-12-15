@@ -21,7 +21,7 @@ project/snapshot/profile/instance、stable ID、選択tokenを保持。表示状
 
 ## 6. 操作体系・アクセシビリティ詳細（v0.21）
 ### 6.1 CommandRegistry
-Command {id,label,scope,enabledPredicate,execute,defaultBinding?,ariaLabel}。メニュー/toolbar/キーボードは同じcommandを呼ぶ。提案既定: Ctrl+Shift+F=全体検索（ブラウザ/OS競合は設定変更可）、F4/Shift+F4=次/前関連（競合確認後採用）、Esc=最前面popup閉鎖、Tab/Shift+Tab=focus移動。予約キー、IME composition、入力欄内の通常編集を横取りしない。ユーザー変更はproject外の個人設定。
+Command {id,label,scope,enabledPredicate,execute,defaultBinding?,ariaLabel}。メニュー/toolbar/キーボードは同じcommandを呼ぶ。提案既定: Ctrl+Shift+F=全体検索（ブラウザ/OS競合は設定変更可）、F8/Shift+F8=次/前関連（03を優先、競合確認と変更可能性を試験）、Esc=最前面popup閉鎖、Tab/Shift+Tab=focus移動。予約キー、IME composition、入力欄内の通常編集を横取りしない。ユーザー変更はproject外の個人設定。
 ### 6.2 Focus・ARIA
 pane tabはtablist/tab/tabpanel、gridは行列と選択状態、treeは展開状態、separatorは現在比率と矢印キー操作を提供。実装ライブラリの標準操作を優先。popup閉鎖で呼出元focusへ。dialogのみfocus trap、通常drawerはtrapなし。遅延取得完了時に勝手にfocus移動しない。live regionは重要な選択/エラー/件数変更を過剰通知しない。Canvasビューは表による等価操作を用意。
 ### 6.3 視認性

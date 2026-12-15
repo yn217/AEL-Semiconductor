@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.17（実装準備・残作業監査）
+## 仕様書 v0.25（横断レビュー第1回）
 
 | 文書 | 内容 |
 |---|---|
@@ -172,3 +172,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.24 EDA・運用・統合受入 詳細設計
 93〜100を詳細化。追加詳細化対象33〜100の68文書の詳細設計を登録済み。[システム受入56項目](tests/contracts/system-integration-detail-cases.json) / [固定期待値10件](tests/contracts/system-integration-oracles.json) / [次段階・横断レビュー計画](docs/specification-cross-review-plan.md)。仕様確定、正式契約、実装、実試験は未完了。
+
+## v0.25 横断レビュー第1回
+[指摘・対応15件](docs/specification-cross-review-round1.md) / [100文書の棚卸し台帳](tests/contracts/specification-review-inventory.json)。重点整合を修正、正式機械契約と全節レビューは未完了。

@@ -21,10 +21,10 @@ project/snapshot/profile/instance、stable ID、選択tokenを保持。表示状
 
 ## 6. Workspaceレイアウト・保存詳細（v0.21）
 ### 6.1 寸法
-07/23のCSS pxを規範とする。App44、Context36、比較toolbar36、Pane tabs34、Location28、Trace32、Status26。Navigator240（180..360、折畳40）、divider hit area8、2ペイン45:55。本文最小240px高、各pane360px幅を目標。1920×1080でnavigator開、1280×720では折畳を優先。ブラウザの実viewportから計算し物理解像度と混同しない。拡大で2pane下限を満たせない場合は単pane切替を後続検討として明示し、主要比較操作を隠さない。drawer開は120..480、本文下限でclamp。
+07/23のCSS pxを規範とする。App44、Context36、比較toolbar36、Pane tabs34、Location28、Trace32、Status26。Navigator240（180..360、折畳40）、divider hit area8、2ペイン45:55。本文最小240px高、各pane360px幅を目標。1920×1080でnavigator開、1280×720では折畳を優先。ブラウザの実viewportから計算し物理解像度と混同しない。拡大で2pane下限を満たせない場合は03のMUSTに従い明示的な単pane切替をMVPで提供し、両paneの選択・タブ・位置を保持する。drawer開は120..480、本文下限でclamp。
 ### 6.2 保存契約
 WorkspaceState {formatVersion,projectId,context,layoutMode,paneRatios,panes[],navigatorState,drawerState,filters,history,updatedAt}。viewStateはanchor/scroll/cursor/fold/search。保存先はブラウザ内のプロジェクト別個人設定候補、仕様やRTL本文、API keyは保存しない。旧snapshotが存在しない場合はタブをunavailableにし現行版への明示切替を提供。破損状態は既定を適用し診断。異project間にタブを復元しない。
 ### 6.3 操作
-dividerドラッグ中は比率を連続更新し、終了時に保存。double clickで既定比率へ戻す案。キーボード調整も提供。layout最大化は一時状態、復元用比率を保持。保存頻度はdebounce 300msの提案、書込失敗は通知し正本は不変。履歴とUI設定の上限は実測後確定。
+dividerドラッグ中は比率を連続更新し、終了時に保存。double clickは03に従い均等50:50へ変更する。新規workspaceの初期45:55とは区別。キーボード調整も提供。layout最大化は一時状態、復元用比率を保持。保存頻度はdebounce 300msの提案、書込失敗は通知し正本は不変。履歴とUI設定の上限は実測後確定。
 ### 6.4 受入追加
 LAY-D01 既定寸法と比率確認。LAY-D02 viewport変更で主要操作保持。LAY-D03 drawerで本文下限維持。LAY-D04 再起動でタブ/位置復元。LAY-D05 破損設定を安全に回復。LAY-D06 異project復元禁止。

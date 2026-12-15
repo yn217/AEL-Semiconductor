@@ -23,3 +23,5 @@ baseline commit/tree digest、対象文書/Schema/OpenAPI/DDL/fixtureのmanifest
 - 09/19の正式checkpoint状態と各拡張表示状態を分離。MVP正本への未知field追加禁止。
 ## 4. 判定
 レビュー記録は {reviewId,document,section,sourceDigest,reviewState,findingRefs,changeRefs,evidenceRefs}。未読を合格にしない。規範変更には根拠・差分・承認。正式契約変更は正常/異常fixtureを伴う。詳細化文書数100は実装準備完了を意味しない。
+## v0.25 第1回実績
+[横断レビュー第1回](specification-cross-review-round1.md) を参照。重点15件、文書整合11件（実装・承認未済）、正式契約の未決4件。全節レビューは未完了。

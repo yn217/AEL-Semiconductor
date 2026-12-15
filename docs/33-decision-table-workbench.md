@@ -32,7 +32,7 @@ Case: stableId（axis/partition IDの組から導出）, reachability, ruleMatch
 |DT-04|期待値はあるがRTL/Checker対応不明|琥珀「未リンク」|
 |DT-05|実行していない/古い版/判定なし|灰「未実施」/「旧版」|
 |DT-06|到達性・条件分割未確認|灰「未判定」|
-|DT-07|根拠付き禁止条件、到達不能または対象外|灰斜線「対象外」|
+|DT-07|承認済みの適用対象外（到達不能は別属性、除外には根拠と承認）|灰斜線「対象外」|
 |DT-08|現行の正式検証で期待と実測が不一致|赤「FAIL」|
 同一行で複数の不足を保持。仕様あり/検証計画あり/実装リンクあり/実行PASSは別軸。AIが原文から抽出できなかっただけでは仕様が存在しないとは断定しない。
 
@@ -59,14 +59,17 @@ DT-AT-08 不足のみ表示、2軸マトリクス、キーボード選択、CSV�
 Table: id, revision, componentRef, profileId, snapshotId, axes[], outputs[], rules[]。IDは空でない文字列、revisionは1以上。axes/outputsは各1以上、各配列内ID一意。Axis: id, label, phase(pre/sample/post), domainRef, partitions[]。Partition: id,label, predicateText, sourceAnchorRefs[], reviewState。M2のpredicateTextは説明であり実行しない。各partitionは人が排他性と全域性を確認する。未確認なら分母暫定。
 Rule: id, selector（axisId→partitionIdの集合、未指定軸は全partition）, expectations（outputId→Expectation）, priority（整数またはnull）, priorityAnchorRefs[], sourceAnchorRefs[], reviewState。Expectation: kind=literal/expression/hold/dont_care/undefined/unknown, value（literalのみ必須、0/falseを欠落扱いしない）, text（expression必須）, sourceAnchorRefs[]。hold/dont_careは根拠必須。M2は式の意味同値を自動判定しない。
 Case: id, tableId, selections（全軸を一つずつ選択）, applicability, reachability, stimulusLegality, cells[], evaluationDigest。各セルはoutputId, matchedRuleIds[], expectationCandidates[], specificationState, obligationRefs[], traceRefs[], evidenceRefs[], diagnostics[]。
-applicability=applicable/excluded/unknown、reachability=reachable/unreachable/unknown、stimulusLegality=allowed/forbidden/unknown。禁止刺激でも拒否期待があれば評価対象。除外には人の承認と根拠が必要。DT-07は承認済み除外に限定する案とし34/35との整合レビューを要求する。
+applicability=applicable/excluded/unknown、reachability=reachable/unreachable/unknown、stimulusLegality=allowed/forbidden/unknown。禁止刺激でも拒否期待があれば評価対象。除外には人の承認と根拠が必要。DT-07は承認済み除外に限定する。禁止刺激、到達不能だけではDT-07を付与しない。
 ### 10.2 評価手順
 1. snapshot/profile、参照、ID、軸とpartitionの存在を検証。不正な表は評価せず診断。
 2. axis ID順、partition ID順で直積を遅延列挙。表示順は別設定。case keyはtable IDとソート済みaxis/partitionペアのcanonical JSON。SHA-256でIDを導出し原キーも保存。snapshotは評価版であり意味IDに含めない。
 3. selectorの全条件が一致する規則を抽出。出力単位で候補を分離。未承認規則は候補欄のみ。
-4. 承認済み候補なしなら根拠未確認。人が検索範囲を確認して初めて仕様未定義。単一の明示期待はdefined。複数の完全一致候補は根拠を併合。異なるliteralはconflict。異なる自然言語/式はneeds_review。優先規則は全競合候補に明示順位と根拠があり最高順位が一意の場合だけ適用。同順位で異値ならconflict。
+4. 承認済み候補なしなら根拠未確認。人が検索範囲を確認して初めて仕様未定義。単一の承認済みliteral/expression/hold/dont_careはdefined。undefinedは明示された未定義規約または人による検索範囲付き欠落確認を必要とし、unknownは未判定のまま。definedは仕様の記述状態であり実行PASSではない。複数の完全一致候補は根拠を併合。異なるliteralはconflict。異なる自然言語/式はneeds_review。優先規則は全競合候補に明示順位と根拠があり最高順位が一意の場合だけ適用。同順位で異値ならconflict。
 5. 計画、実装リンク、実行、鮮度を既存24/20の規約で独立集計。セルのdefinedはPASSを意味しない。
 ### 10.3 UIと操作
 初期表示は全行、軸順は登録順、固定列はcase IDと状態。行クリックは詳細、セルクリックは該当期待と原文を選択。矢印キーでセル移動、Enterで根拠、Escで詳細閉鎖。フィルタ変更で選択が消えたら詳細に非表示理由を残す。CSVは現在フィルタの全行を対象とし、部分出力なら明示。式注入対策として文字列先頭の =,+,-,@ をエスケープする。
 ### 10.4 異常・試験
 DT-D01 重複ID/不明partition/空軸を拒否。DT-D02 literal 0、false、hold、undefinedを区別。DT-D03 競合規則に根拠のない順位を設定しても解決しない。DT-D04 行順変更でID不変。DT-D05 禁止刺激の拒否期待を除外しない。DT-D06 24行の固定oracleと照合。DT-D07 snapshot変更時に旧結果をstale表示。DT-D08 途中ページで中断し再開して欠落・重複なし。
+
+## v0.25 横断整合
+Reviewの有効性は19の規範に従いCoreが導出する。拡張型の承認対象と正式schemaはREV-02Aで確定する。入力のreviewStateだけで承認しない。
