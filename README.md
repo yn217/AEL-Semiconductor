@@ -46,9 +46,10 @@
 | [openapi.json](api/openapi.json) | WorkbenchローカルAPI |
 | [index-v1.sql](db/index-v1.sql) | SQLite索引DDL |
 | [同期FIFO機能仕様](examples/sync_fifo/specs/fifo.md) | 評価用原文、受付条件表、サイクル定義 |
+| [同期FIFOドラフト評価プロジェクト](examples/sync_fifo/README.md) | 参照RTL/SVA、12検証パタン、32 checkpoint/義務、実ファイルの候補トレース |
 | [AGENTS.md](AGENTS.md) | Codex/Claude等への実装ルール |
 
-これらは初期契約案。実装・metaschema/OpenAPI/DDL実行検証は未実施。最初にDEV-001で妥当性を確認する。
+これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。
 
 ## 方針
 
