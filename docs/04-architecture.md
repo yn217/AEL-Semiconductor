@@ -1,7 +1,7 @@
 # 04 実装アーキテクチャ v0.1
 
 ## 1. 推奨構成（暫定）
-Web Workbenchをローカルで動かす。UIはReact + TypeScript + Vite + Monaco候補。CoreはPython 3.12候補（迅速なモデル・CLI・EDAアダプター実装）、SQLite FTSをローカル索引に使用。必要ならRust等に部分移行。実ライブラリの版、ライセンス、Windowsビルドはスパイクで確認する。クラウド依存なし。Windows 10/11、Linuxを優先。ブラウザはChromium系を優先。
+Workbenchは標準ブラウザで使用するWebアプリケーションとする（MUST）。ローカルCore/APIがWeb UIを配信する。専用デスクトップGUIは必須としない。起動・配布・ブラウザ制約は[27](27-browser-workbench-runtime.md)を参照。UIはReact + TypeScript + Vite + Monaco候補。CoreはPython 3.12候補（迅速なモデル・CLI・EDAアダプター実装）、SQLite FTSをローカル索引に使用。必要ならRust等に部分移行。実ライブラリの版、ライセンス、Windowsビルドはスパイクで確認する。クラウド依存なし。Windows 10/11、Linuxを優先。ブラウザはChromium系を優先。
 ```
 specs/rtl/verif/.sael (user repository, read-only by default)
    -> import/parse -> normalized IR -> trace resolver -> index (SQLite)
