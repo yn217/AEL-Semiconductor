@@ -32,3 +32,6 @@ Experiment {id,goldDigest,baselineKind,modelVersion,templateDigest,retrievalDige
 失敗原因をretrieval_missing/context_missing/generation_error/validation_error/review_error/scheduler_lossに分類。故障fixtureと正常対照をペア化。改善前後を同一goldで比較し、新規誤報と既存改善を別列表示。gold変更は別versionと理由、再計測を要求。測定結果はrun manifestで保存しDEMOを除外。
 ### 7.4 受入追加
 QA-D01 3必要role中2検出でrecall=2/3。QA-D02 重複出力でrecall不変。QA-D03 空goldのN/A。QA-D04 正常対照誤報を計測。QA-D05 gold漏洩検出。QA-D06 50件停止で残数保持。QA-D07 未実行をPASSにしない。QA-D08 同一入力baseline比較。
+
+## v0.33 パタン削減・検出能力
+[詳細契約](verification-pattern-reduction-contract.md)。義務対応を保持する削減、故障注入、品質指標を追加。参照計算5件照合済み、Node runner全体と意味試験24件は未実行。正式統合未済。

@@ -33,3 +33,6 @@ EquivalenceCandidate {leftId,rightId,classification,scopeDigest,matchedCheckpoin
 MergeProposalにsurvivor、元ID、義務/期待対応、旧証跡、影響リンクを保持。承認前は元パタン維持。承認後も元IDは履歴とaliasとして保存し、旧実行結果を新期待へ自動移行しない。削除ではなく置換関係を記録。
 ### 7.4 受入追加
 EQ-D01 対称同edgeと逆順beforeを区別。EQ-D02 同刺激・別期待は統合不可。EQ-D03 包含方向反転を検出。EQ-D04 異profile別判定。EQ-D05 solver timeoutでunknown。EQ-D06 統合後の元ID・旧証跡保持。
+
+## v0.33 パタン削減・検出能力
+[詳細契約](verification-pattern-reduction-contract.md)。義務対応を保持する削減、故障注入、品質指標を追加。参照計算5件照合済み、Node runner全体と意味試験24件は未実行。正式統合未済。
