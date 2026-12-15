@@ -1,0 +1,150 @@
+{
+  "version": "0.44",
+  "note": "Six simplified scalar classification vectors checked in JS isolate; no source extraction or solver execution",
+  "vectors": [
+    {
+      "id": "GAP-E1",
+      "mode": "direct",
+      "complete": true,
+      "expectations": [
+        1
+      ],
+      "expected": "defined_direct"
+    },
+    {
+      "id": "GAP-E2",
+      "mode": "general",
+      "complete": true,
+      "expectations": [
+        1
+      ],
+      "expected": "defined_derived"
+    },
+    {
+      "id": "GAP-E3",
+      "mode": "missing",
+      "complete": true,
+      "expectations": [],
+      "expected": "missing_candidate"
+    },
+    {
+      "id": "GAP-E4",
+      "mode": "missing source",
+      "complete": false,
+      "expectations": [],
+      "expected": "incomplete_search"
+    },
+    {
+      "id": "GAP-E5",
+      "mode": "duplicate",
+      "complete": true,
+      "expectations": [
+        1,
+        1
+      ],
+      "expected": "defined_direct"
+    },
+    {
+      "id": "GAP-E6",
+      "mode": "conflict",
+      "complete": true,
+      "expectations": [
+        0,
+        1
+      ],
+      "expected": "conflict_candidate"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "GAP-D1",
+      "description": "MSHR正常merge/refill",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D2",
+      "description": "MSHR同時規則削除と一般規則再確認",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D3",
+      "description": "pre FREE導出",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D4",
+      "description": "reset受付優先未確認",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D5",
+      "description": "異phase比較拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D6",
+      "description": "同時充足可能な制約",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D7",
+      "description": "三規則の集合矛盾",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D8",
+      "description": "明示優先",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D9",
+      "description": "未承認優先",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D10",
+      "description": "solver timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D11",
+      "description": "SATと到達性分離",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D12",
+      "description": "禁止刺激拒否義務",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D13",
+      "description": "RTL由来根拠拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D14",
+      "description": "A/B独立",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D15",
+      "description": "片側指摘保持",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D16",
+      "description": "資料不足",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D17",
+      "description": "scope変更stale",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D18",
+      "description": "修正後再探索",
+      "status": "not_run"
+    }
+  ]
+}
