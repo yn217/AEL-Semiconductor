@@ -4,7 +4,7 @@
 
 **最優先は Workbench の左右比較ビュー。** 仕様書の一文、SystemVerilog の該当式、UVM パタン、SVA、検証証跡を双方向にたどり、設計者が原文を見ながら判断できるようにする。
 
-## 仕様書 v0.3（詳細設計案）
+## 仕様書 v0.4（実装契約案）
 
 | 文書 | 内容 |
 |---|---|
@@ -26,8 +26,25 @@
 | [16 既存文書取り込み](docs/16-document-import-and-viewer.md) | Excel/CSV、Word、PDFの原文比較とアンカー |
 | [17 回路図・タイミング・差分ビュー](docs/17-diagram-timing-and-diff-viewer.md) | 双方向選択、元図維持、波形、旧新版比較 |
 | [18 大規模SoC・チーム運用](docs/18-project-and-team-operation.md) | 複数IP、構成、Gitレビュー、CI、規模別試験 |
+| [19 MVPスキーマ契約](docs/19-schema-contract.md) | データ型、参照、検査順序、正規フィールド、診断 |
+| [20 API・索引DB・CLI](docs/20-api-index-cli-contract.md) | API応答、snapshot、SQLite、コマンド、終了コード |
+| [21 Workbenchコンポーネント](docs/21-workbench-component-contract.md) | 画面部品、共通Viewer、状態管理、UI品質 |
+| [22 評価fixture・テストオラクル](docs/22-fixture-test-oracles.md) | 同期FIFO、12パタン、サイクル期待値、12故障注入 |
 
-01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。MVPの範囲は11、後続機能は各文書の段階定義に従う。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+
+## 機械可読契約・開発資料
+
+| ファイル | 内容 |
+|---|---|
+| [project.schema.json](schemas/project.schema.json) | プロジェクト設定 |
+| [record.schema.json](schemas/record.schema.json) | 10種類のMVPレコード |
+| [openapi.json](api/openapi.json) | WorkbenchローカルAPI |
+| [index-v1.sql](db/index-v1.sql) | SQLite索引DDL |
+| [同期FIFO機能仕様](examples/sync_fifo/specs/fifo.md) | 評価用原文、受付条件表、サイクル定義 |
+| [AGENTS.md](AGENTS.md) | Codex/Claude等への実装ルール |
+
+これらは初期契約案。実装・metaschema/OpenAPI/DDL実行検証は未実施。最初にDEV-001で妥当性を確認する。
 
 ## 方針
 
