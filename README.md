@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.14（GUI・ビューワーの拡充）
+## 仕様書 v0.15（AIハーネスの拡充）
 
 | 文書 | 内容 |
 |---|---|
@@ -88,6 +88,16 @@
 | [76 レビュー・コメント画面](docs/76-review-comments.md) | P1・GUI詳細初稿 |
 | [77 Workspace・画面レイアウト](docs/77-workspace-layout.md) | P0・GUI詳細初稿 |
 | [78 GUI操作・アクセシビリティ](docs/78-accessibility.md) | P1・GUI詳細初稿 |
+| [79 AI仕様書作成ハーネス](docs/79-ai-spec-authoring.md) | P0・AI詳細初稿 |
+| [80 AI仕様書レビュー](docs/80-ai-spec-review.md) | P0・AI詳細初稿 |
+| [81 AI検証項目生成](docs/81-ai-verification-generation.md) | P0・AI詳細初稿 |
+| [82 検証項目の重複・同値判定](docs/82-verification-equivalence.md) | P0・AI詳細初稿 |
+| [83 仕様網羅性の評価](docs/83-spec-completeness.md) | P0・AI詳細初稿 |
+| [84 RTLからの仕様候補抽出](docs/84-rtl-intent-extraction.md) | P1・AI詳細初稿 |
+| [85 AIエージェント分業](docs/85-agent-orchestration.md) | P0・AI詳細初稿 |
+| [86 AIコンテキスト管理](docs/86-ai-context-management.md) | P0・AI詳細初稿 |
+| [87 AI実行・モデル接続](docs/87-ai-provider-adapter.md) | P1・AI詳細初稿 |
+| [88 AI品質評価・回帰試験](docs/88-ai-quality-regression.md) | P1・AI詳細初稿 |
 
 [仕様書拡充計画（41〜100）](docs/specification-backlog.md)
 
