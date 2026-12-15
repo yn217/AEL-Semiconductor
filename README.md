@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.13（検証環境・証跡の拡充）
+## 仕様書 v0.14（GUI・ビューワーの拡充）
 
 | 文書 | 内容 |
 |---|---|
@@ -76,6 +76,18 @@
 | [64 Reference Model・Scoreboard](docs/64-reference-model-scoreboard.md) | P1・検証詳細初稿 |
 | [65 検証除外・Waiver](docs/65-verification-waiver.md) | P1・検証詳細初稿 |
 | [66 検証完了・Sign-off](docs/66-verification-signoff.md) | P0・検証詳細初稿 |
+| [67 仕様書作成エディタ](docs/67-spec-editor.md) | P0・GUI詳細初稿 |
+| [68 検証パタン作成エディタ](docs/68-pattern-editor.md) | P0・GUI詳細初稿 |
+| [69 RTLコードビューワー詳細](docs/69-rtl-viewer.md) | P0・GUI詳細初稿 |
+| [70 多画面比較・同期表示](docs/70-multi-pane.md) | P0・GUI詳細初稿 |
+| [71 トレースグラフ](docs/71-trace-graph.md) | P0・GUI詳細初稿 |
+| [72 検証Coverage Dashboard](docs/72-coverage-dashboard.md) | P0・GUI詳細初稿 |
+| [73 FSMビジュアルエディタ](docs/73-fsm-editor.md) | P1・GUI詳細初稿 |
+| [74 Transactionタイムライン](docs/74-transaction-timeline.md) | P1・GUI詳細初稿 |
+| [75 信号・データフロー追跡](docs/75-signal-dataflow.md) | P1・GUI詳細初稿 |
+| [76 レビュー・コメント画面](docs/76-review-comments.md) | P1・GUI詳細初稿 |
+| [77 Workspace・画面レイアウト](docs/77-workspace-layout.md) | P0・GUI詳細初稿 |
+| [78 GUI操作・アクセシビリティ](docs/78-accessibility.md) | P1・GUI詳細初稿 |
 
 [仕様書拡充計画（41〜100）](docs/specification-backlog.md)
 

@@ -1,6 +1,6 @@
-# 仕様書拡充計画 v0.13
+# 仕様書拡充計画 v0.14
 
-01〜40は既存、41〜66は初稿登録、67〜100は未作成の詳細化候補。文書数は完成率ではない。既存仕様との重複を整理し、型・API・fixture・受入を具体化してから実装する。
+01〜40は既存、41〜78は初稿登録、79〜100は未作成の詳細化候補。文書数は完成率ではない。既存仕様との重複を整理し、型・API・fixture・受入を具体化してから実装する。
 
 | No. | 文書 | 状態 |
 |---|---|---|
@@ -30,18 +30,18 @@
 | 64 | [Reference Model・Scoreboard](64-reference-model-scoreboard.md) | 初稿 |
 | 65 | [検証除外・Waiver](65-verification-waiver.md) | 初稿 |
 | 66 | [検証完了・Sign-off](66-verification-signoff.md) | 初稿 |
-| 67 | 仕様書作成エディタ | 未作成 |
-| 68 | 検証パタン作成エディタ | 未作成 |
-| 69 | RTLコードビューワー詳細 | 未作成 |
-| 70 | 多画面比較・同期表示 | 未作成 |
-| 71 | トレースグラフ | 未作成 |
-| 72 | 検証Coverage Dashboard | 未作成 |
-| 73 | FSMビジュアルエディタ | 未作成 |
-| 74 | Transactionタイムライン | 未作成 |
-| 75 | 信号・データフロー追跡 | 未作成 |
-| 76 | レビュー・コメント画面 | 未作成 |
-| 77 | Workspace・画面レイアウト | 未作成 |
-| 78 | GUI操作・アクセシビリティ | 未作成 |
+| 67 | [仕様書作成エディタ](67-spec-editor.md) | 初稿 |
+| 68 | [検証パタン作成エディタ](68-pattern-editor.md) | 初稿 |
+| 69 | [RTLコードビューワー詳細](69-rtl-viewer.md) | 初稿 |
+| 70 | [多画面比較・同期表示](70-multi-pane.md) | 初稿 |
+| 71 | [トレースグラフ](71-trace-graph.md) | 初稿 |
+| 72 | [検証Coverage Dashboard](72-coverage-dashboard.md) | 初稿 |
+| 73 | [FSMビジュアルエディタ](73-fsm-editor.md) | 初稿 |
+| 74 | [Transactionタイムライン](74-transaction-timeline.md) | 初稿 |
+| 75 | [信号・データフロー追跡](75-signal-dataflow.md) | 初稿 |
+| 76 | [レビュー・コメント画面](76-review-comments.md) | 初稿 |
+| 77 | [Workspace・画面レイアウト](77-workspace-layout.md) | 初稿 |
+| 78 | [GUI操作・アクセシビリティ](78-accessibility.md) | 初稿 |
 | 79 | AI仕様書作成ハーネス | 未作成 |
 | 80 | AI仕様書レビュー | 未作成 |
 | 81 | AI検証項目生成 | 未作成 |
