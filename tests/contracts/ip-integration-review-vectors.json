@@ -1,0 +1,296 @@
+{
+  "version": "0.62",
+  "note": "4 BigInt interval, 4 explicit target bit coverage, 4 Boolean handshake checks in JS isolate; no RTL frontend or solver.",
+  "addr": [
+    {
+      "a": [
+        "4096",
+        "256"
+      ],
+      "b": [
+        "4352",
+        "256"
+      ],
+      "expected": false
+    },
+    {
+      "a": [
+        "4096",
+        "256"
+      ],
+      "b": [
+        "4224",
+        "256"
+      ],
+      "expected": true
+    },
+    {
+      "a": [
+        "9007199254740992",
+        "1"
+      ],
+      "b": [
+        "9007199254740993",
+        "1"
+      ],
+      "expected": false
+    },
+    {
+      "a": [
+        "0",
+        "8"
+      ],
+      "b": [
+        "2",
+        "1"
+      ],
+      "expected": true
+    }
+  ],
+  "bits": [
+    {
+      "width": 4,
+      "offsets": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "expected": "complete"
+    },
+    {
+      "width": 4,
+      "offsets": [
+        0,
+        1,
+        3
+      ],
+      "expected": "missing"
+    },
+    {
+      "width": 4,
+      "offsets": [
+        0,
+        1,
+        1,
+        2,
+        3
+      ],
+      "expected": "duplicate"
+    },
+    {
+      "width": 4,
+      "offsets": [
+        0,
+        1,
+        2,
+        4
+      ],
+      "expected": "out_of_range"
+    }
+  ],
+  "handshake": [
+    {
+      "valid": 0,
+      "ready": 0,
+      "expected": 0
+    },
+    {
+      "valid": 0,
+      "ready": 1,
+      "expected": 0
+    },
+    {
+      "valid": 1,
+      "ready": 0,
+      "expected": 0
+    },
+    {
+      "valid": 1,
+      "ready": 1,
+      "expected": 1
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "INT-D1",
+      "description": "same name different instance",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D2",
+      "description": "generate index",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D3",
+      "description": "wildcard binding",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D4",
+      "description": "positional port",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D5",
+      "description": "modport",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D6",
+      "description": "blackbox",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D7",
+      "description": "signed extension",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D8",
+      "description": "truncation",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D9",
+      "description": "unpacked shape",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D10",
+      "description": "replication",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D11",
+      "description": "resolved multiple drivers",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D12",
+      "description": "tri-state unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D13",
+      "description": "open input",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D14",
+      "description": "unused output",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D15",
+      "description": "tie-off polarity",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D16",
+      "description": "reserved bits",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D17",
+      "description": "producer guarantee",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D18",
+      "description": "reverse ready",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D19",
+      "description": "vacuous assumptions",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D20",
+      "description": "stall stability",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D21",
+      "description": "ID scope",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D22",
+      "description": "burst split",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D23",
+      "description": "response aggregation",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D24",
+      "description": "alias guard",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D25",
+      "description": "decode overflow",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D26",
+      "description": "reserved hole",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D27",
+      "description": "IRQ polarity",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D28",
+      "description": "IRQ clear",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D29",
+      "description": "CDC relation",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D30",
+      "description": "reset order",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D31",
+      "description": "isolation",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D32",
+      "description": "shared bandwidth",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D33",
+      "description": "cross-IP obligation",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D34",
+      "description": "diagram net identity",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D35",
+      "description": "incremental stale",
+      "status": "not_run"
+    },
+    {
+      "id": "INT-D36",
+      "description": "partial search",
+      "status": "not_run"
+    }
+  ]
+}
