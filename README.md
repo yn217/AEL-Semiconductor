@@ -187,3 +187,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.29 正規化参照実装
 [固定vector 11件](tests/contracts/combination-identity-vectors.json) / [参照実装](tests/contracts/reference/combination_identity.mjs) / [Node runner](tests/contracts/check_combination_identity.mjs)。canonical比較11件成功、固定2 hashを別計算。製品Core/正式統合・実行試験は未済。
+
+## v0.30 評価Digest・変更影響
+[詳細契約](docs/combination-digest-impact-contract.md) / [受入30件](tests/contracts/combination-digest-impact-cases.json)。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。

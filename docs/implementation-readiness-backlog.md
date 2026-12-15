@@ -123,3 +123,6 @@ REV-02B部分進捗。追加13 API path、派生索引DDLと独立作業DB、CAS
 
 ## v0.29 正規化参照実装
 限定canonical serializerと11 vector、Node runnerを追加。JSでcanonical比較11件成功、固定2 hashはPythonで別計算。ネットワーク制約でGit clone不可、既存Schema/DDL runner・Node runner全体は未実行。正式統合、評価digest、独立レビューはopen。
+
+## v0.30 評価Digest・変更影響
+[詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。

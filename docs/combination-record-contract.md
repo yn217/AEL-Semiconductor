@@ -32,3 +32,6 @@ XREV-008/010/014/015に具体案を提示。正式な承認と既存loader統合
 
 ## v0.28 追加契約
 [手動カタログ・適用性](combination-catalog-contract.md) と [ケース同一性・承認遷移](combination-identity-review-contract.md) を優先する追加候補。追加型10 kind、resourceBindings必須。正式統合未済。
+
+## v0.30 評価Digest・変更影響
+[詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。

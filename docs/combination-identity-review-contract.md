@@ -28,3 +28,6 @@ staleは入力意味変更により派生。旧chainを履歴に残し、現行g
 
 ## v0.29 参照実装と固定vector
 [参照実装](../tests/contracts/reference/combination_identity.mjs)、[固定vector](../tests/contracts/combination-identity-vectors.json)、[Node検査runner](../tests/contracts/check_combination_identity.mjs)を追加。Unicode scalar順は有効UTF-8のbyte順と一致するため、未対応surrogateを拒否した上で比較する。参照実装の前提はCoreの形式・参照・観測・承認検査完了であり、単独で製品の意味検査を代替しない。resource domain未確定は限定正規化の対象外。固定2 hashはPython hashlibで別計算。11 canonical vectorの期待はJS実行で照合済み。Node runner全体の実行は未済。評価digest、完全な参照解決、独立人レビューは残る。
+
+## v0.30 評価Digest・変更影響
+[詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。

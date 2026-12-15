@@ -69,3 +69,6 @@ schema自身をmetaschemaで検証し、各kindの正常/異常fixture、未知v
 
 ## v0.26 追加型のレビュー候補
 [組合せデータ契約](combination-record-contract.md) と schemas/combination-record-candidate.schema.json は隔離した追加型。現行record.schema.jsonの10 kindは変更しない。正式統合前は既存loaderで候補型を受け入れない。
+
+## v0.30 評価Digest・変更影響
+[詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
