@@ -1,0 +1,614 @@
+{
+  "version": "0.66",
+  "note": "Hand-authored expected verdicts; synthetic single-edge FIFO observation traces, only acceptance and occupancy. Not actual RTL/SVA/UVM or independent human-approved oracle.",
+  "cases": [
+    {
+      "id": "C01",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1,
+        "occ": 7
+      },
+      "checker": "all",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "correct_accept",
+      "executionComplete": true
+    },
+    {
+      "id": "C02",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 1,
+        "occ": 7
+      },
+      "checker": "all",
+      "oracleVerdict": "violating",
+      "expectedStatus": "correct_reject",
+      "executionComplete": true
+    },
+    {
+      "id": "C03",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 1,
+        "occ": 7
+      },
+      "checker": "occ_only",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C04",
+      "pre": 0,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 0,
+        "occ": 1
+      },
+      "checker": "all",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "correct_accept",
+      "executionComplete": true
+    },
+    {
+      "id": "C05",
+      "pre": 0,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 1,
+        "occ": 1
+      },
+      "checker": "occ_only",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C06",
+      "pre": 4,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 1,
+        "occ": 4
+      },
+      "checker": "all",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "correct_accept",
+      "executionComplete": true
+    },
+    {
+      "id": "C07",
+      "pre": 4,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 1,
+        "occ": 5
+      },
+      "checker": "all",
+      "oracleVerdict": "violating",
+      "expectedStatus": "correct_reject",
+      "executionComplete": true
+    },
+    {
+      "id": "C08",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1,
+        "occ": 7
+      },
+      "checker": "allow_full_bypass",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "false_positive",
+      "executionComplete": true
+    },
+    {
+      "id": "C09",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 1,
+        "ra": 1,
+        "occ": 8
+      },
+      "checker": "allow_full_bypass",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C10",
+      "pre": 4,
+      "rst": 0,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 0,
+        "occ": 0
+      },
+      "checker": "all",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "correct_accept",
+      "executionComplete": true
+    },
+    {
+      "id": "C11",
+      "pre": 4,
+      "rst": 0,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 0,
+        "occ": 4
+      },
+      "checker": "disable_reset",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C12",
+      "pre": 4,
+      "rst": 0,
+      "w": 1,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 0,
+        "occ": 4
+      },
+      "checker": "all",
+      "oracleVerdict": "violating",
+      "expectedStatus": "correct_reject",
+      "executionComplete": true
+    },
+    {
+      "id": "C13",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 0,
+      "observed": {
+        "wa": 1,
+        "ra": 0,
+        "occ": 8
+      },
+      "checker": "narrow_trigger",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C14",
+      "pre": 8,
+      "rst": 1,
+      "w": 1,
+      "r": 0,
+      "observed": {
+        "wa": 0,
+        "ra": 0,
+        "occ": 8
+      },
+      "checker": "narrow_trigger",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "inconclusive",
+      "executionComplete": true
+    },
+    {
+      "id": "C15",
+      "pre": 4,
+      "rst": 1,
+      "w": 0,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1
+      },
+      "checker": "all",
+      "oracleVerdict": "unknown",
+      "expectedStatus": "inconclusive",
+      "executionComplete": true
+    },
+    {
+      "id": "C16",
+      "pre": 4,
+      "rst": 1,
+      "w": 0,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1,
+        "occ": 3
+      },
+      "checker": "pre_occ",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "false_positive",
+      "executionComplete": true
+    },
+    {
+      "id": "C17",
+      "pre": 4,
+      "rst": 1,
+      "w": 0,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1,
+        "occ": 4
+      },
+      "checker": "pre_occ",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C18",
+      "pre": 4,
+      "rst": 1,
+      "w": 0,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1,
+        "occ": 4
+      },
+      "checker": "suppress_report",
+      "oracleVerdict": "violating",
+      "expectedStatus": "false_negative",
+      "executionComplete": true
+    },
+    {
+      "id": "C19",
+      "pre": 4,
+      "rst": 1,
+      "w": 0,
+      "r": 1,
+      "observed": {
+        "wa": 0,
+        "ra": 1,
+        "occ": 3
+      },
+      "checker": "all",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "correct_accept",
+      "executionComplete": true
+    },
+    {
+      "id": "C20",
+      "pre": 0,
+      "rst": 1,
+      "w": 0,
+      "r": 0,
+      "observed": {
+        "wa": 0,
+        "ra": 0,
+        "occ": 0
+      },
+      "checker": "all",
+      "oracleVerdict": "conformant",
+      "expectedStatus": "correct_accept",
+      "executionComplete": true
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "C01",
+      "oracle": "conformant",
+      "checker": "pass",
+      "status": "correct_accept"
+    },
+    {
+      "id": "C02",
+      "oracle": "violating",
+      "checker": "fail",
+      "status": "correct_reject"
+    },
+    {
+      "id": "C03",
+      "oracle": "violating",
+      "checker": "pass",
+      "status": "false_negative"
+    },
+    {
+      "id": "C04",
+      "oracle": "conformant",
+      "checker": "pass",
+      "status": "correct_accept"
+    },
+    {
+      "id": "C05",
+      "oracle": "violating",
+      "checker": "pass",
+      "status": "false_negative"
+    },
+    {
+      "id": "C06",
+      "oracle": "conformant",
+      "checker": "pass",
+      "status": "correct_accept"
+    },
+    {
+      "id": "C07",
+      "oracle": "violating",
+      "checker": "fail",
+      "status": "correct_reject"
+    },
+    {
+      "id": "C08",
+      "oracle": "conformant",
+      "checker": "fail",
+      "status": "false_positive"
+    },
+    {
+      "id": "C09",
+      "oracle": "violating",
+      "checker": "pass",
+      "status": "false_negative"
+    },
+    {
+      "id": "C10",
+      "oracle": "conformant",
+      "checker": "pass",
+      "status": "correct_accept"
+    },
+    {
+      "id": "C11",
+      "oracle": "violating",
+      "checker": "disabled",
+      "status": "false_negative"
+    },
+    {
+      "id": "C12",
+      "oracle": "violating",
+      "checker": "fail",
+      "status": "correct_reject"
+    },
+    {
+      "id": "C13",
+      "oracle": "violating",
+      "checker": "vacuous",
+      "status": "false_negative"
+    },
+    {
+      "id": "C14",
+      "oracle": "conformant",
+      "checker": "vacuous",
+      "status": "inconclusive"
+    },
+    {
+      "id": "C15",
+      "oracle": "unknown",
+      "checker": "unobserved",
+      "status": "inconclusive"
+    },
+    {
+      "id": "C16",
+      "oracle": "conformant",
+      "checker": "fail",
+      "status": "false_positive"
+    },
+    {
+      "id": "C17",
+      "oracle": "violating",
+      "checker": "pass",
+      "status": "false_negative"
+    },
+    {
+      "id": "C18",
+      "oracle": "violating",
+      "checker": "pass",
+      "status": "false_negative"
+    },
+    {
+      "id": "C19",
+      "oracle": "conformant",
+      "checker": "pass",
+      "status": "correct_accept"
+    },
+    {
+      "id": "C20",
+      "oracle": "conformant",
+      "checker": "pass",
+      "status": "correct_accept"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "CHK-D1",
+      "description": "pointer wrap/hold",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D2",
+      "description": "memory non-update",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D3",
+      "description": "read response data",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D4",
+      "description": "rd_valid",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D5",
+      "description": "rd_data hold",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D6",
+      "description": "wrong bind",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D7",
+      "description": "wrong instance",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D8",
+      "description": "clock mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D9",
+      "description": "SVA overlap/nonoverlap",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D10",
+      "description": "disable iff semantics",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D11",
+      "description": "sequence endpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D12",
+      "description": "pending window",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D13",
+      "description": "attempt zero",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D14",
+      "description": "X/Z comparison",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D15",
+      "description": "scoreboard observation race",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D16",
+      "description": "duplicate responses",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D17",
+      "description": "missing response",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D18",
+      "description": "wrong transaction ID",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D19",
+      "description": "epoch reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D20",
+      "description": "drain",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D21",
+      "description": "severity suppression actual adapter",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D22",
+      "description": "wrong checkpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D23",
+      "description": "first failure edge",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D24",
+      "description": "oracle independence",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D25",
+      "description": "contradictory assumptions",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D26",
+      "description": "unreachable injection",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D27",
+      "description": "bounded solver comparison",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D28",
+      "description": "unsupported semantics",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D29",
+      "description": "stale artifact",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D30",
+      "description": "normal RTL control",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D31",
+      "description": "RTL mutation",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D32",
+      "description": "external UVM/SVA execution",
+      "status": "not_run"
+    },
+    {
+      "id": "CHK-D33",
+      "description": "GUI and persistence",
+      "status": "not_run"
+    }
+  ]
+}
