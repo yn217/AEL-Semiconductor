@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.8（組合せ検証・仕様漏れ探索）
+## 仕様書 v0.9（動作組合せ・時系列検証）
 
 | 文書 | 内容 |
 |---|---|
@@ -43,8 +43,9 @@
 | [31 複雑IP評価fixture](docs/31-evaluation-ip-fixtures.md) | 非同期FIFO、AXI Write Arbiter、L2 MSHR、NoC Credit |
 | [32 ブラウザ導入・運用](docs/32-installation-and-operations.md) | Windows/Linux導入、起動停止、障害復旧 |
 | [33 組合せ検証・仕様漏れ探索](docs/33-decision-table-workbench.md) | 真理値表、期待値の欠落/競合、検証不足、セル単位の根拠 |
+| [34 動作組合せ・時系列検証](docs/34-operation-combination-workbench.md) | 動作ペア、同時/順序/重複、資源競合、サイクル表示、3動作以上 |
 
-01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。27はブラウザ実行形態の必須仕様、28は検索・索引詳細。29〜32は比較操作・レビュー・評価IP・運用の詳細仕様。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。27はブラウザ実行形態の必須仕様、28は検索・索引詳細。29〜32は比較操作・レビュー・評価IP・運用の詳細仕様。33/34はユーザー指定の組合せ検証機能。M2に手動の小規模決定表・動作組合せ画面を追加し、高度な自動探索は後続とする。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 
 ## 機械可読契約・開発資料
 
@@ -61,13 +62,14 @@
 | [AXI Write Arbiter仕様](examples/axi_write_arbiter/specs/axi_write_arbiter.md) | M3評価用、AW/W/B、owner保持 |
 | [L2 MSHR仕様](examples/l2_mshr/specs/l2_mshr.md) | M5評価用、同一line merge、資源競合 |
 | [NoC Credit仕様](examples/noc_credit/specs/noc_credit.md) | M5評価用、VC credit、packet lock |
+| [動作組合せ試験契約](tests/contracts/operation-combination-cases.json) | 同期FIFO 9ケース、4異常シナリオ（未実行） |
 | [AGENTS.md](AGENTS.md) | Codex/Claude等への実装ルール |
 
 これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。追加の4 IPは機能仕様ドラフトのみでRTL・SVA・実行結果は未作成。
 
 ## GUIプロトタイプ
 
-[デザイン方針と組合せ検証HTML](docs/mockups/README.md) — 発光なしのUIと決定表の試作。製品実装ではない。
+[デザイン方針と組合せ検証HTML](docs/mockups/README.md) — 発光なしのUIと決定表・動作組合せの設計参考。製品実装ではない。
 
 ## 方針
 
