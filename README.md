@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.6（ブラウザ実行形態・索引詳細）
+## 仕様書 v0.7（比較操作・複雑IP評価・導入仕様）
 
 | 文書 | 内容 |
 |---|---|
@@ -38,8 +38,12 @@
 | [26 AI精度評価・仕様作成レビュー](docs/26-evaluation-and-authoring-review.md) | 正解セット、precision/recall、仕様レビュー |
 | [27 ブラウザ版Workbench](docs/27-browser-workbench-runtime.md) | ブラウザUI、ローカル起動、配布、セキュリティ、E2E |
 | [28 大規模検索・索引](docs/28-search-and-snapshot-engine.md) | snapshot整合性、増分索引、検索、逆引き |
+| [29 ブラウザ比較作業シナリオ](docs/29-browser-comparison-workflows.md) | 実fixture IDによる左右比較、候補、複数範囲、履歴 |
+| [30 関連付けレビュー・差分画面](docs/30-link-review-and-diff-detail.md) | リンク作成、複数範囲、承認、変更影響 |
+| [31 複雑IP評価fixture](docs/31-evaluation-ip-fixtures.md) | 非同期FIFO、AXI Write Arbiter、L2 MSHR、NoC Credit |
+| [32 ブラウザ導入・運用](docs/32-installation-and-operations.md) | Windows/Linux導入、起動停止、障害復旧 |
 
-01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。27はブラウザ実行形態の必須仕様、28は検索・索引詳細。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。27はブラウザ実行形態の必須仕様、28は検索・索引詳細。29〜32は比較操作・レビュー・評価IP・運用の詳細仕様。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 
 ## 機械可読契約・開発資料
 
@@ -51,9 +55,14 @@
 | [index-v1.sql](db/index-v1.sql) | SQLite索引DDL |
 | [同期FIFO機能仕様](examples/sync_fifo/specs/fifo.md) | 評価用原文、受付条件表、サイクル定義 |
 | [同期FIFOドラフト評価プロジェクト](examples/sync_fifo/README.md) | 参照RTL/SVA、12検証パタン、32 checkpoint/義務、実ファイルの候補トレース |
+| [ブラウザE2Eシナリオ契約](tests/contracts/workbench-scenarios.json) | 10シナリオ、実fixture ID、未実行 |
+| [非同期FIFO仕様](examples/async_fifo/specs/async_fifo.md) | M3評価用、2domain、Gray pointer、reset |
+| [AXI Write Arbiter仕様](examples/axi_write_arbiter/specs/axi_write_arbiter.md) | M3評価用、AW/W/B、owner保持 |
+| [L2 MSHR仕様](examples/l2_mshr/specs/l2_mshr.md) | M5評価用、同一line merge、資源競合 |
+| [NoC Credit仕様](examples/noc_credit/specs/noc_credit.md) | M5評価用、VC credit、packet lock |
 | [AGENTS.md](AGENTS.md) | Codex/Claude等への実装ルール |
 
-これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。
+これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。追加の4 IPは機能仕様ドラフトのみでRTL・SVA・実行結果は未作成。
 
 ## 方針
 

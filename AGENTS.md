@@ -10,7 +10,8 @@ docs/11 のMVPを実装する。最優先は仕様書とRTL・検証パタンの
 - docs/19 + schemas/: MVPの正規データ契約（旧説明例より優先）
 - docs/20 + api/openapi.json + db/index-v1.sql: API・CLI・索引
 - docs/22 + examples/sync_fifo/specs/fifo.md: 評価回路の正本・期待値
-- docs/12–18: 主として後続仕様。MVPへ無断でスコープ追加しない。
+- docs/27, 29, 30, 32 + tests/contracts/workbench-scenarios.json: ブラウザ実行・比較・レビュー・E2E契約（未実行）
+- docs/12–18, 31: 主として後続仕様。MVPへ無断でスコープ追加しない。
 
 ## 実装・レビュー
 作業開始時に対象DEV/要求/受入IDを特定。既存差分と関連仕様を確認。変更は小規模に分け、正常・異常・回帰試験を作る。仕様矛盾は報告し、勝手に正本を変更しない。仮データと実データを区別。AI候補、承認、検証実行を混同しない。ハードコードでハイライトやPASSを見せない。
