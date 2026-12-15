@@ -1,5 +1,5 @@
 {
-  "version": "0.50",
+  "version": "0.51",
   "items": [
     {
       "id": "EXT-101",
@@ -89,7 +89,9 @@
     {
       "id": "EXT-114",
       "title": "Bit Mapping",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/bit-mapping-trace-contract.md"
     },
     {
       "id": "EXT-115",

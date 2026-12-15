@@ -1,0 +1,259 @@
+{
+  "version": "0.51",
+  "note": "Seven synthetic 2-state bit-index vectors checked in JS isolate; map is target LSB first, -1 denotes constant zero. Not an SV parser or segment engine.",
+  "vectors": [
+    {
+      "id": "BIT-E01",
+      "input": "10110010",
+      "map": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "expected": "10110010"
+    },
+    {
+      "id": "BIT-E02",
+      "input": "10110010",
+      "map": [
+        7,
+        6,
+        5,
+        4,
+        3,
+        2,
+        1,
+        0
+      ],
+      "expected": "01001101"
+    },
+    {
+      "id": "BIT-E03",
+      "input": "10110010",
+      "map": [
+        4,
+        5,
+        6,
+        7,
+        0,
+        1,
+        2,
+        3
+      ],
+      "expected": "00101011"
+    },
+    {
+      "id": "BIT-E04",
+      "input": "10110010",
+      "map": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "expected": "0010"
+    },
+    {
+      "id": "BIT-E05",
+      "input": "1010",
+      "map": [
+        0,
+        1,
+        2,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "expected": "11111010"
+    },
+    {
+      "id": "BIT-E06",
+      "input": "1010",
+      "map": [
+        0,
+        1,
+        2,
+        3,
+        -1,
+        -1,
+        -1,
+        -1
+      ],
+      "expected": "00001010"
+    },
+    {
+      "id": "BIT-E07",
+      "input": "1010",
+      "map": [
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        3,
+        3
+      ],
+      "expected": "11001100"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "BIT-D1",
+      "description": "ascending declaration",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D2",
+      "description": "multi packed dimensions",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D3",
+      "description": "unpacked identity",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D4",
+      "description": "segment composition reverse",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D5",
+      "description": "inverse fanout",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D6",
+      "description": "out of range",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D7",
+      "description": "unknown width",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D8",
+      "description": "target hole",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D9",
+      "description": "overlapping target",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D10",
+      "description": "intentional truncation",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D11",
+      "description": "guard exclusive",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D12",
+      "description": "guard unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D13",
+      "description": "dynamic index",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D14",
+      "description": "multiple drivers",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D15",
+      "description": "arithmetic dependency",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D16",
+      "description": "32 to 64 packing",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D17",
+      "description": "64 to 32 unpacking",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D18",
+      "description": "partial beat",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D19",
+      "description": "byte enable",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D20",
+      "description": "endian vs bit reversal",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D21",
+      "description": "stall hold",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D22",
+      "description": "reset flush",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D23",
+      "description": "FF boundary",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D24",
+      "description": "CDC boundary",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D25",
+      "description": "cycle detection",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D26",
+      "description": "budget partial",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D27",
+      "description": "profile stale",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D28",
+      "description": "X/Z preservation",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D29",
+      "description": "walking bit mutation",
+      "status": "not_run"
+    },
+    {
+      "id": "BIT-D30",
+      "description": "source span",
+      "status": "not_run"
+    }
+  ]
+}
