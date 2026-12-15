@@ -1,0 +1,13 @@
+# Oracleイベント実行契約 v0.35（候補）
+## 1. 範囲
+同期FIFO default 32×8を先行対象とする。既存24行oracleと33シナリオを維持。固定系列は独立承認前の候補。
+## 2. 入力
+fixtureId,sourceCommit,profile,cases。caseはid,events。eventはedge,domain,inputs,expectedSample,expectedPost。edgeは0始まり連続、先頭reset必須。入力はpre安定、sample受付、post NBA後。32bitデータは非負整数。X/Z対象外。期待値とDUT観測を別管理。
+## 3. 実行
+reset優先。受付はpre queue長で独立判定。readはpre head、writeは末尾。pointerは受理数mod8。非受理readはrd_data保持。resetは論理queue廃棄、物理memory clear不要。期待値にDUT受付を流用しない。
+## 4. 複数domain候補
+timeTickは非負正規10進文字列、単位をmanifest固定。同tick全domainのpreを取得し評価後一括commit。同domain同tick重複禁止。非同期resetは別event。時刻不明を同時とみなさない。
+## 5. 結果候補
+runId,vectorDigest,sourceDigest,profileDigest,oracleVersion,adapterVersion,checkpoints。checkpointはeventRef,phase,observable,requirementRefs,expected,actual,status,reason。欠落観測unknown、未実行not_run、旧版stale。必須FAILありfail、全必須PASSならpass、その他incomplete。環境違反別軸。
+## 6. 固定系列
+FIFO-SEQ-01はreset、empty同時要求、中間同時要求、drain、empty拒否の5edge。参照計算で35期待値一致。Full、wrap、reset中の残留データ、memory非更新は次の固定系列・構造検査で追加する。正式JSON Schema、結果schema、runner、実RTL、独立レビューは未完了。
