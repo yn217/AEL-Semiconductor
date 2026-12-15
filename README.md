@@ -4,7 +4,7 @@
 
 **最優先は Workbench の左右比較ビュー。** 仕様書の一文、SystemVerilog の該当式、UVM パタン、SVA、検証証跡を双方向にたどり、設計者が原文を見ながら判断できるようにする。
 
-## 仕様書 v0.4（実装契約案）
+## 仕様書 v0.5（実装契約・評価設計案）
 
 | 文書 | 内容 |
 |---|---|
@@ -30,8 +30,12 @@
 | [20 API・索引DB・CLI](docs/20-api-index-cli-contract.md) | API応答、snapshot、SQLite、コマンド、終了コード |
 | [21 Workbenchコンポーネント](docs/21-workbench-component-contract.md) | 画面部品、共通Viewer、状態管理、UI品質 |
 | [22 評価fixture・テストオラクル](docs/22-fixture-test-oracles.md) | 同期FIFO、12パタン、サイクル期待値、12故障注入 |
+| [23 Workbenchビジュアルデザイン](docs/23-workbench-visual-system.md) | デザイン基準、比較モード、レビュー操作、UX評価 |
+| [24 検証網羅性アルゴリズム](docs/24-verification-completeness-algorithm.md) | 条件分割、分母、5指標、検証不足分類 |
+| [25 設計制約・EDA結果](docs/25-eda-constraints-and-evidence.md) | SDC、STA、UPF、CDC/RDC、電力、面積、性能 |
+| [26 AI精度評価・仕様作成レビュー](docs/26-evaluation-and-authoring-review.md) | 正解セット、precision/recall、仕様レビュー |
 
-01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 
 ## 機械可読契約・開発資料
 
