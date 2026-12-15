@@ -1,0 +1,231 @@
+{
+  "version": "0.50",
+  "note": "Seven synthetic unique-key unordered ledger cases checked in JS isolate; no ID reuse, timing, resource or RTL evaluation.",
+  "vectors": [
+    {
+      "id": "LIFE-E01",
+      "events": [
+        [
+          "accept",
+          "A"
+        ],
+        [
+          "response",
+          "A"
+        ]
+      ],
+      "expected": "pass"
+    },
+    {
+      "id": "LIFE-E02",
+      "events": [
+        [
+          "response",
+          "A"
+        ]
+      ],
+      "expected": "fail"
+    },
+    {
+      "id": "LIFE-E03",
+      "events": [
+        [
+          "accept",
+          "A"
+        ],
+        [
+          "response",
+          "A"
+        ],
+        [
+          "response",
+          "A"
+        ]
+      ],
+      "expected": "fail"
+    },
+    {
+      "id": "LIFE-E04",
+      "events": [
+        [
+          "accept",
+          "A"
+        ]
+      ],
+      "expected": "pending"
+    },
+    {
+      "id": "LIFE-E05",
+      "events": [
+        [
+          "accept",
+          "A"
+        ],
+        [
+          "accept",
+          "B"
+        ],
+        [
+          "response",
+          "B"
+        ],
+        [
+          "response",
+          "A"
+        ]
+      ],
+      "expected": "pass"
+    },
+    {
+      "id": "LIFE-E06",
+      "events": [
+        [
+          "accept",
+          "A"
+        ],
+        [
+          "accept",
+          "A"
+        ]
+      ],
+      "expected": "fail"
+    },
+    {
+      "id": "LIFE-E07",
+      "events": [],
+      "expected": "not_applicable"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "LIFE-D1",
+      "description": "AW pending stall",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D2",
+      "description": "early W",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D3",
+      "description": "WLAST stall",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D4",
+      "description": "B stall owner hold",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D5",
+      "description": "B completion next edge AW",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D6",
+      "description": "LEN LAST environment violation",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D7",
+      "description": "BID environment violation",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D8",
+      "description": "MSHR merge refill same edge",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D9",
+      "description": "MSHR last waiter release",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D10",
+      "description": "MSHR pre FREE allocation",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D11",
+      "description": "NoC tail stall",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D12",
+      "description": "NoC single same edge",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D13",
+      "description": "NoC credit separate",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D14",
+      "description": "same ID ordering",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D15",
+      "description": "ID reuse epoch",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D16",
+      "description": "ambiguous correlation",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D17",
+      "description": "reset old response",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D18",
+      "description": "retry identity",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D19",
+      "description": "resource double allocation",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D20",
+      "description": "release deadline",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D21",
+      "description": "missing trace",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D22",
+      "description": "cross domain ordering",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D23",
+      "description": "initial checkpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D24",
+      "description": "stale",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D25",
+      "description": "history eviction",
+      "status": "not_run"
+    },
+    {
+      "id": "LIFE-D26",
+      "description": "budget partial",
+      "status": "not_run"
+    }
+  ]
+}

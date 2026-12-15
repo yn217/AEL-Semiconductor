@@ -1,5 +1,5 @@
 {
-  "version": "0.49",
+  "version": "0.50",
   "items": [
     {
       "id": "EXT-101",
@@ -82,7 +82,9 @@
     {
       "id": "EXT-113",
       "title": "Transactionライフサイクル",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/transaction-lifecycle-contract.md"
     },
     {
       "id": "EXT-114",
