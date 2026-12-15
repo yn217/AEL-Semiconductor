@@ -169,3 +169,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.23 検証環境詳細設計
 55〜66を詳細化。[検証環境横断実装契約](docs/verification-evidence-integration-detail.md) / [受入72項目](tests/contracts/verification-domain-detail-cases.json) / [固定期待値10件](tests/contracts/verification-evidence-oracles.json)。実装・実行未済。
+
+## v0.24 EDA・運用・統合受入 詳細設計
+93〜100を詳細化。追加詳細化対象33〜100の68文書の詳細設計を登録済み。[システム受入56項目](tests/contracts/system-integration-detail-cases.json) / [固定期待値10件](tests/contracts/system-integration-oracles.json) / [次段階・横断レビュー計画](docs/specification-cross-review-plan.md)。仕様確定、正式契約、実装、実試験は未完了。

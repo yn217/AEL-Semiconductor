@@ -24,3 +24,21 @@ P1。03/05/18/27/35を補完する初稿。既存MVPとschema v1の規範を維�
 
 ## 7. 未決事項
 正式schema/API、実装、実fixture、性能・受入測定は未実施。初稿。
+
+## 8. 詳細実装契約 v0.24（レビュー案）
+### 8.1 基準と計測単位
+03/05のP0目標を維持: 既存索引・ローカルで操作可能初期表示p95<=1500ms、cache済み選択→対向表示p95<=150ms、非cache 10k行ファイルopen p95<=500ms。基準データは10k要求/50kリンク/100万RTL行。Windows 10/11またはLinux、8core以上、RAM32GB、SSD、Chromiumは05の標準環境案。測定環境を保存し差を明示。初回索引は別計測で現時点の固定時間目標なし。
+BenchmarkProfile {id,fixtureDigest,hardware,os,browser,buildDigest,cacheMode,operations,repeatCount,seed}。Measurement {operationId,elapsedMs,peakCoreRssBytes?,peakBrowserMemoryBytes?,transferredBytes?,result,diagnostics}。ResourceBudget {scope,metric,limit?,policy,sourceRequirementRef}。未取得のmemoryはnull。
+### 8.2 測定
+各条件30回。warm-upの回数とcache消去方法を記録しcold/warm混在禁止。初期表示はnavigation開始から操作可能条件（本文/ナビ/選択操作が利用可）まで。選択はユーザーイベントから正しいtokenの対向highlightが表示された時点まで。openは要求開始から対象行描画まで。失敗・timeout・途中計測を除外して高速に見せない。p95は昇順n件のceil(0.95*n)番目を採用する提案（n=30で29番目）。p50/p95/max、失敗件数、測定生データを保存。
+### 8.3 スケールと異常
+ファイル/可視範囲取得、仮想表/ツリー、FTS、増分索引、世代cacheを利用。全RTLや組合せ直積をブラウザに一括転送しない。35の遅延列挙・cursorを使い100万候補は追加stress試験とする。メモリ上限・索引時間・DB容量は実測後に予算決定。制限到達はpartial/明示診断、旧snapshot保持。増分索引の内容一致を全再索引と比較してから性能を評価。
+既存05/11/19/20の規範を維持。未確定の拡張型は正式契約レビューを経る。
+### 8.6 詳細受入（未実行）
+- SCALE-D01: 03の3つのP0目標を同一fixtureで30回測定。
+- SCALE-D02: cold/warm別集計。
+- SCALE-D03: 30件p95は29番目（提案）。
+- SCALE-D04: timeoutを成功測定から隠さない。
+- SCALE-D05: 100万候補を全件メモリ展開しない。
+- SCALE-D06: 増分と全再索引の判定一致。
+- SCALE-D07: 未測定は達成未確認。

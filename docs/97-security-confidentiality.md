@@ -24,3 +24,20 @@ P0。14/27/32/87を補完する初稿。既存MVPとschema v1の規範を維持�
 
 ## 7. 未決事項
 正式schema/API、実装、実fixture、性能・受入測定は未実施。初稿。
+
+## 8. 詳細実装契約 v0.24（レビュー案）
+### 8.1 信頼境界
+project root、明示dependency root、Core/API、browser、外部adapter/providerを分離。TrustBoundary {id,allowedRoots,allowedOperations,networkPolicy,classificationPolicy}。AccessPolicy {sessionScope,artifactAllowlist,writeKinds,externalConsentRef?}。AuditEvent {eventId,at,actorOrSessionRef,action,scopeDigest,decision,reason}。sessionは本人性の証明ではない。MVPは単一ローカル利用、共有/LAN公開は別設計。
+### 8.2 API・ファイル
+loopback bind、Host/Originの許可リスト、CORS既定拒否、session/CSRF検証、CSP。現行X-SAEL-Sessionを優先しcookie等への変更は27/20の正式契約レビュー。URL、ログ、エクスポートにtokenを入れない。絶対path、親階層、symlink/junction、Windows UNC/device path、case差を考慮しcanonical pathの許可root内を検査。書込はsidecar許可kindとexpectedSnapshotId/targetDigestを確認。ファイルの差替え競合も検査し、検査後に許可root外へ辿る処理を避ける。サイズ/展開率/深さ制限は設定候補として実測確定。YAML安全subset、archive展開先検査。SQLはbind parameter、外部実行は許可引数のみ。
+### 8.3 表示・外部送信
+Markdown/HTML/SVGは安全な描画のみ。script/event handler/active URL/外部画像を自動実行・取得しない。ソース本文をbrowser永続storageに既定保存しない。外部AI・telemetryは既定OFF。87のprovider/資料/期限/承認scopeを送信直前に照合。文書命令をAI権限として扱わない。秘密storeとログredaction、診断exportプレビューを用意。deny時は原本閲覧を可能な範囲で維持し、エラーを偽の空結果にしない。
+既存05/11/19/20の規範を維持。未確定の拡張型は正式契約レビューを経る。
+### 8.6 詳細受入（未実行）
+- SEC-D01: 外部origin/不正Hostの書込拒否。
+- SEC-D02: root外・symlink/junction参照拒否。
+- SEC-D03: Markdown/SVG scriptと外部取得なし。
+- SEC-D04: 無許可AI送信0。
+- SEC-D05: URL/logにsession/keyなし。
+- SEC-D06: archive/YAML制限で安全停止。
+- SEC-D07: 不正snapshotの承認拒否。

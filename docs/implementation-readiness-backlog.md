@@ -105,3 +105,6 @@
 
 ## v0.23 詳細化
 55〜66、横断証跡契約、詳細受入72項目、固定期待値10件を追加。正式schema/API、EDA adapter、独立oracleレビュー、runnerはopen。MVP維持。
+
+## v0.24 詳細化
+93〜100の詳細契約、受入56項目、固定期待値10件を追加。33〜100の詳細設計登録完了。全100文書の逐条レビュー・正式Schema/API/DDL・fixture/runner・実装・実証跡はopen。[横断レビュー計画](specification-cross-review-plan.md)を追加。既存MVP範囲維持。

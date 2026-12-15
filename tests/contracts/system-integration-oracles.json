@@ -1,0 +1,154 @@
+{
+  "version": "0.24",
+  "status": "spec-derived-not-executed",
+  "note": "設計案の固定期待値。独立レビュー・runner未実施。",
+  "cases": [
+    {
+      "id": "EDA-D04",
+      "input": {
+        "runId": "R1",
+        "existingDigest": "A",
+        "incomingDigest": "A"
+      },
+      "expected": {
+        "duplicateRun": false,
+        "operation": "idempotent"
+      }
+    },
+    {
+      "id": "EDA-D05",
+      "input": {
+        "runId": "R1",
+        "existingDigest": "A",
+        "incomingDigest": "B"
+      },
+      "expected": {
+        "httpStatus": 409,
+        "existingUnchanged": true
+      }
+    },
+    {
+      "id": "MIG-D03",
+      "input": {
+        "state": "publishing",
+        "newGenerationValidated": false
+      },
+      "expected": {
+        "mixedGenerationPublished": false
+      }
+    },
+    {
+      "id": "EXT-D01",
+      "input": {
+        "artifactDigest": "old",
+        "currentDigest": "new"
+      },
+      "expected": {
+        "autoReveal": false,
+        "status": "stale"
+      }
+    },
+    {
+      "id": "SCALE-D03",
+      "input": {
+        "sortedElapsedMs": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30
+        ],
+        "quantile": 0.95,
+        "method": "nearest_rank"
+      },
+      "expected": {
+        "p95Ms": 29
+      }
+    },
+    {
+      "id": "SEC-D04",
+      "input": {
+        "allowExternal": false,
+        "artifactAllowed": true
+      },
+      "expected": {
+        "externalRequests": 0
+      }
+    },
+    {
+      "id": "BKP-D03",
+      "input": {
+        "manifestDigest": "A",
+        "observedDigest": "B"
+      },
+      "expected": {
+        "activate": false
+      }
+    },
+    {
+      "id": "REL-D01",
+      "input": {
+        "mustStatuses": [
+          "pass",
+          "not_run"
+        ]
+      },
+      "expected": {
+        "decision": "not_ready"
+      }
+    },
+    {
+      "id": "REL-D03",
+      "input": {
+        "evidence": [
+          {
+            "freshness": "stale",
+            "result": "pass"
+          },
+          {
+            "synthetic": true,
+            "result": "pass"
+          }
+        ]
+      },
+      "expected": {
+        "validEvidenceCount": 0
+      }
+    },
+    {
+      "id": "REL-D07",
+      "input": {
+        "actor": "ai",
+        "requestedDecision": "approved"
+      },
+      "expected": {
+        "approved": false
+      }
+    }
+  ]
+}

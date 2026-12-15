@@ -1,0 +1,342 @@
+{
+  "version": "0.24",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "EDA-D01",
+      "document": "93-eda-adapter.md",
+      "assertion": "対応版外のレポートでunsupported",
+      "status": "not_run"
+    },
+    {
+      "id": "EDA-D02",
+      "document": "93-eda-adapter.md",
+      "assertion": "途中切断でcomplete=false",
+      "status": "not_run"
+    },
+    {
+      "id": "EDA-D03",
+      "document": "93-eda-adapter.md",
+      "assertion": "ps/ns換算と元単位を保持",
+      "status": "not_run"
+    },
+    {
+      "id": "EDA-D04",
+      "document": "93-eda-adapter.md",
+      "assertion": "同runId同digest再取込冪等",
+      "status": "not_run"
+    },
+    {
+      "id": "EDA-D05",
+      "document": "93-eda-adapter.md",
+      "assertion": "同runId異digestで409",
+      "status": "not_run"
+    },
+    {
+      "id": "EDA-D06",
+      "document": "93-eda-adapter.md",
+      "assertion": "未知metricを0/PASSにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "EDA-D07",
+      "document": "93-eda-adapter.md",
+      "assertion": "無許可外部実行を拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D01",
+      "document": "94-schema-migration.md",
+      "assertion": "dry-runで全正本hash不変",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D02",
+      "document": "94-schema-migration.md",
+      "assertion": "未知schemaVersion拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D03",
+      "document": "94-schema-migration.md",
+      "assertion": "途中停止で混在世代公開なし",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D04",
+      "document": "94-schema-migration.md",
+      "assertion": "移行後ID・参照・履歴維持",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D05",
+      "document": "94-schema-migration.md",
+      "assertion": "意味変更した承認は要再レビュー",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D06",
+      "document": "94-schema-migration.md",
+      "assertion": "同plan再実行で重複なし",
+      "status": "not_run"
+    },
+    {
+      "id": "MIG-D07",
+      "document": "94-schema-migration.md",
+      "assertion": "派生DB破損から再構築",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D01",
+      "document": "95-external-integration.md",
+      "assertion": "古いartifact digestの追従拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D02",
+      "document": "95-external-integration.md",
+      "assertion": "同名別instanceを区別",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D03",
+      "document": "95-external-integration.md",
+      "assertion": "元図の配置・配線digest不変",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D04",
+      "document": "95-external-integration.md",
+      "assertion": "correlation tokenで循環停止",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D05",
+      "document": "95-external-integration.md",
+      "assertion": "異domain cycle誤同期なし",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D06",
+      "document": "95-external-integration.md",
+      "assertion": "外部停止で本体閲覧継続",
+      "status": "not_run"
+    },
+    {
+      "id": "EXT-D07",
+      "document": "95-external-integration.md",
+      "assertion": "未対応mappingは架空生成しない",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D01",
+      "document": "96-performance-scale.md",
+      "assertion": "03の3つのP0目標を同一fixtureで30回測定",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D02",
+      "document": "96-performance-scale.md",
+      "assertion": "cold/warm別集計",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D03",
+      "document": "96-performance-scale.md",
+      "assertion": "30件p95は29番目（提案）",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D04",
+      "document": "96-performance-scale.md",
+      "assertion": "timeoutを成功測定から隠さない",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D05",
+      "document": "96-performance-scale.md",
+      "assertion": "100万候補を全件メモリ展開しない",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D06",
+      "document": "96-performance-scale.md",
+      "assertion": "増分と全再索引の判定一致",
+      "status": "not_run"
+    },
+    {
+      "id": "SCALE-D07",
+      "document": "96-performance-scale.md",
+      "assertion": "未測定は達成未確認",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D01",
+      "document": "97-security-confidentiality.md",
+      "assertion": "外部origin/不正Hostの書込拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D02",
+      "document": "97-security-confidentiality.md",
+      "assertion": "root外・symlink/junction参照拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D03",
+      "document": "97-security-confidentiality.md",
+      "assertion": "Markdown/SVG scriptと外部取得なし",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D04",
+      "document": "97-security-confidentiality.md",
+      "assertion": "無許可AI送信0",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D05",
+      "document": "97-security-confidentiality.md",
+      "assertion": "URL/logにsession/keyなし",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D06",
+      "document": "97-security-confidentiality.md",
+      "assertion": "archive/YAML制限で安全停止",
+      "status": "not_run"
+    },
+    {
+      "id": "SEC-D07",
+      "document": "97-security-confidentiality.md",
+      "assertion": "不正snapshotの承認拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D01",
+      "document": "98-backup-recovery.md",
+      "assertion": "dirty sourceを対象に含めるか明示",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D02",
+      "document": "98-backup-recovery.md",
+      "assertion": "中断backupは無効",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D03",
+      "document": "98-backup-recovery.md",
+      "assertion": "hash破損でactivation拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D04",
+      "document": "98-backup-recovery.md",
+      "assertion": "容量不足で旧project維持",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D05",
+      "document": "98-backup-recovery.md",
+      "assertion": "秘密は既定除外",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D06",
+      "document": "98-backup-recovery.md",
+      "assertion": "旧版backupを94と連携",
+      "status": "not_run"
+    },
+    {
+      "id": "BKP-D07",
+      "document": "98-backup-recovery.md",
+      "assertion": "index再構築結果一致",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D01",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "全必要成果物のmanifest棚卸し",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D02",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "正常対照と単独mutation分離",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D03",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "幅不一致検出",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D04",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "reset順序不足検出",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D05",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "credit漏れとordering違反を別検出",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D06",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "仕様欠落と実行FAILを分離",
+      "status": "not_run"
+    },
+    {
+      "id": "SOCFX-D07",
+      "document": "99-soc-evaluation-fixture.md",
+      "assertion": "未実行/DEMOを実績除外",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D01",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "MUST未実装でnot_ready",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D02",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "未実行契約をPASSにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D03",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "旧版/DEMOを受入証跡から除外",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D04",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "後続scopeをMVPに混入しない",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D05",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "未承認NAで合格不可",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D06",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "性能・安全・E2E根拠不足で合格不可",
+      "status": "not_run"
+    },
+    {
+      "id": "REL-D07",
+      "document": "100-product-integration-acceptance.md",
+      "assertion": "人以外のrelease承認拒否",
+      "status": "not_run"
+    }
+  ]
+}

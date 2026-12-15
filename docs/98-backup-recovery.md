@@ -24,3 +24,20 @@ P0。20/28/32/94を補完する初稿。既存MVPとschema v1の規範を維持�
 
 ## 7. 未決事項
 正式schema/API、実装、実fixture、性能・受入測定は未実施。初稿。
+
+## 8. 詳細実装契約 v0.24（レビュー案）
+### 8.1 対象
+BackupManifest {backupId,formatVersion,createdAt,projectId,snapshotRefs,schemaVersions,files[],excludedRefs,scopeDigest}。file {relativePath,kind,byteLength,sha256,required}。kind=source/sidecar/review/evidence/config。派生indexは任意で再構築可。秘密・認証情報・キャッシュは既定除外。外部artifact参照のみを保存する場合は原本未同梱と明示し復元可能性を区別。Git commitだけではdirty fileや外部証跡のbackupとみなさない。
+### 8.2 Backup
+scopeと容量を提示→整合版固定/書込制御→stagingへ複製→manifest生成→全hashと参照確認→確定。作成中の入力変更は検出して失敗または明示再実行。中断backupをvalidとしない。保存先の機密条件を97で確認し外部送信は無断で行わない。
+### 8.3 Restore
+RestoreReport {backupRef,targetRoot,preflightStatus,missingFiles,invalidFiles,versionIssues,validationResult,activationState}。既存projectへの上書きは明示承認と事前backup。別領域へ展開→path/hash/schema/ID/参照検査→必要に応じ94の移行→再索引→比較→世代切替。失敗時は旧project維持。index破損のみなら正本再構築を優先。容量不足・権限・途中停止はRecoveryJournalに残す。RPO/RTOは測定対象として記録し数値未確定。復元後も旧runの鮮度は入力digestから再判定し自動PASSにしない。
+既存05/11/19/20の規範を維持。未確定の拡張型は正式契約レビューを経る。
+### 8.6 詳細受入（未実行）
+- BKP-D01: dirty sourceを対象に含めるか明示。
+- BKP-D02: 中断backupは無効。
+- BKP-D03: hash破損でactivation拒否。
+- BKP-D04: 容量不足で旧project維持。
+- BKP-D05: 秘密は既定除外。
+- BKP-D06: 旧版backupを94と連携。
+- BKP-D07: index再構築結果一致。
