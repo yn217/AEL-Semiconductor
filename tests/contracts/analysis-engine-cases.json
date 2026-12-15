@@ -1,0 +1,142 @@
+{
+  "version": "0.19",
+  "status": "design-contract-not-executed",
+  "note": "仕様案から作成した固定期待値。独立レビュー、実装試験なし。",
+  "expression": [
+    {
+      "id": "EXPR-D01-A",
+      "expr": "255 + 1",
+      "type": "Int",
+      "expected": {
+        "status": "value",
+        "value": "256"
+      }
+    },
+    {
+      "id": "EXPR-D01-B",
+      "expr": "8'hff + 8'h01",
+      "type": "Bits",
+      "expected": {
+        "status": "unsupported"
+      }
+    },
+    {
+      "id": "EXPR-D02-A",
+      "expr": "-7 / 3",
+      "expected": {
+        "status": "value",
+        "value": "-2"
+      }
+    },
+    {
+      "id": "EXPR-D02-B",
+      "expr": "-7 % 3",
+      "expected": {
+        "status": "value",
+        "value": "-1"
+      }
+    },
+    {
+      "id": "EXPR-D03-A",
+      "expr": "4'b10xz === 4'b10xz",
+      "expected": {
+        "status": "value",
+        "value": true
+      }
+    },
+    {
+      "id": "EXPR-D03-B",
+      "expr": "4'b10xz == 4'b10xz",
+      "expected": {
+        "status": "unknown"
+      }
+    },
+    {
+      "id": "EXPR-D06-A",
+      "expr": "clog2(0)",
+      "expected": {
+        "status": "error"
+      }
+    },
+    {
+      "id": "EXPR-D06-B",
+      "expr": "wrap_inc(7,8)",
+      "expected": {
+        "status": "value",
+        "value": "0"
+      }
+    }
+  ],
+  "solver": [
+    {
+      "id": "SOL-D02",
+      "domain": "0<=x && x<=7",
+      "conditions": [
+        "x<4",
+        "x>=4"
+      ],
+      "expected": {
+        "overlap": "unsat",
+        "gap": "unsat"
+      }
+    },
+    {
+      "id": "SOL-D03",
+      "domain": "0<=x && x<=7",
+      "conditions": [
+        "x<3",
+        "x>3"
+      ],
+      "expected": {
+        "gap": "sat",
+        "witness": {
+          "x": "3"
+        }
+      }
+    },
+    {
+      "id": "SOL-D05",
+      "initial": 0,
+      "transition": "s_next=s+1",
+      "target": 3,
+      "expected": [
+        {
+          "bound": 2,
+          "status": "unsat"
+        },
+        {
+          "bound": 3,
+          "status": "sat"
+        }
+      ]
+    },
+    {
+      "id": "SOL-D06",
+      "initial": 0,
+      "target": 0,
+      "bound": 0,
+      "expected": {
+        "status": "sat"
+      }
+    }
+  ],
+  "elaboration": [
+    {
+      "id": "ELAB-D01",
+      "instances": [
+        {
+          "path": "top.u8",
+          "width": 8
+        },
+        {
+          "path": "top.u16",
+          "width": 16
+        }
+      ],
+      "expected": {
+        "definitionCount": 1,
+        "instanceCount": 2
+      }
+    }
+  ]
+}

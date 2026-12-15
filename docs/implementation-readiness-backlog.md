@@ -90,3 +90,6 @@
 
 ## v0.18 詳細化
 33〜36の型・評価・状態遷移・異常試験、combination-api-detail.md、FIFO固定24行oracleを追加。契約レビュー・正式Schema/OpenAPI/DDL・独立oracleレビュー・実装試験はopenのまま。
+
+## v0.19 詳細化
+89〜92のIR、式評価、solver、elaboration契約と評価候補を追加。12のBits算術未対応・13のL1/L3区別を維持。正式型/APIと独立試験はopen。

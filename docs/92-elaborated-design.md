@@ -24,3 +24,18 @@ filelist、include、define、top、parameter override、generate、interface/mo
 
 ## 7. 未決事項
 正式schema/API、実装、実fixture、性能・受入測定は未実施。初稿。
+
+## 8. M3 Elaboration詳細（v0.19、レビュー案）
+### 8.1 入力とAdapter境界
+13のCompileProfileを優先し、profile ID、topModules、compilationUnits、orderedSources、includeDirs、defines、parameterOverrides、libraryMappings、languageMode、toolMode、allowedEnvironmentを固定。parser executable/version、引数配列、全参照file digest、外部ライブラリallowlistを入力digestに含める。include順とdefine順、compilation unitのmacro scopeを維持。shell展開禁止。MVP L1必須、M3でL3を拡張。
+Adapter: probe()->capabilities、parse(profile,snapshot)->ParseResult、elaborate(profile,snapshot)->ElaborationResult。各結果にstage,quality,coveredFiles,coveredScopes,diagnostics,inputDigest,toolVersion。未対応項目を明示しL1成功からL3成功を推定しない。
+### 8.2 パイプライン
+1. project root内のfilelist/include解決、循環検査。2. 前処理、macro定義・呼出・展開のspan対応。3. syntax parse。4. package/import/typedef/parameter依存解決。5. topごとにinstance展開。6. generate if/for、instance array、override、bind、interface/modportを解決。7. port actual式・方向・幅変換を89のConnectionへ正規化。8. processとread/write/control依存を抽出。9. 参照・span・品質検査後snapshot公開。失敗scopeを列挙し旧snapshotを保護。再帰展開・未解決parameterに有限上限を設け診断。
+### 8.3 Instance・Parameter
+pathSegmentsは {kind=instance/generate/array_index,name,index?}。表示pathの文字列連結だけをidentityに使わない。escaped identifier、generate配列、同名別scopeを保持。定義参照は別ID。parameterBinding {parameterRef,source=default/instance_override/profile_override/derived,value?,typeRef,expressionSpan,resolution}。採用値の優先規則はSV frontendの解決結果を使用し、未知の場合は推測しない。幅はelaborationで解決した値と元式を保持。generate非選択枝はsyntaxには残るがactive instanceに含めない。
+### 8.4 接続・依存
+named/positional/implicit接続を区別し、未接続端子と未解決接続を別状態にする。連結・part-select・cast・extensionを89へ変換。inout/ref/interfaceは専用kindまたはunsupported。LHS/RHS/guard/clock/resetの原文spanを個別保存。blocking/NBAとcontinuous assignmentを区別し、複数processの順序を断定しない。function、動的index、alias、blackboxは保守的/unknown。構造driver/loadを実時間の伝搬と同一視しない。
+### 8.5 変更影響
+変更ファイル→include依存→definition→instance→接続/型/依存→trace候補の順に無効化。define/parameter/filelist変更はprofile digestに反映。単純な行移動による承認の扱いは10/19を維持。変更後の旧instance IDは自動で永続アンカーに置換せず再解決候補を作る。全再解析との比較試験が成立するまでは増分最適化を任意とする。
+### 8.6 受入
+ELAB-D01 同じmodule WIDTH=8/16の2instance。ELAB-D02 generate for 0..2と非選択枝。ELAB-D03 named/positional/未接続。ELAB-D04 連結と幅変換。ELAB-D05 macro定義・呼出span。ELAB-D06 package/typedef未解決時partial。ELAB-D07 blackbox端子を捏造しない。ELAB-D08 複数driverの型・scope区別。ELAB-D09 profile変更で旧結果を現行としない。ELAB-D10 Windows/Linux同一入力の正規化結果比較（parser版と経路差を記録）。

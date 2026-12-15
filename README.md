@@ -154,3 +154,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.18 組合せ検証詳細設計
 [API・永続化詳細](docs/combination-api-detail.md) / [FIFO決定表oracle](tests/contracts/fifo-decision-oracle.json)。33〜36を詳細化。正式契約レビューと実行試験は未完了。
+
+## v0.19 解析基盤詳細設計
+89〜92を詳細化。[解析試験契約](tests/contracts/analysis-engine-cases.json) と [幅違いinstance fixture](examples/analysis_fixture/README.md) を追加。M3拡張のレビュー案。実装・実行未済。

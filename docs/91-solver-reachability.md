@@ -24,3 +24,18 @@ bitvector式のSAT/UNSAT/UNKNOWN/TIMEOUTと遷移系の到達性を分離。初�
 
 ## 7. 未決事項
 正式schema/API、実装、実fixture、性能・受入測定は未実施。初稿。
+
+## 8. M3 Solver詳細契約（v0.19、レビュー案）
+### 8.1 対象
+初期対象は承認済みの二値Bool、有限幅既知bitvector、対応するInt式。非対応演算、4-state、動的外部関数はunknown/unsupportedとし二値化しない。solver製品の選定は実測後。M2は手動根拠・有限列挙のみ。
+### 8.2 リクエストと結果
+SolverTask {id,kind,snapshotId,profileId,modelDigest,assumptions[],queryExprRef,transitionModelRef?,bound?,timeoutMs,resourceLimit,adapterVersion}。kind=satisfiability/overlap/gap/equivalence/inclusion/reachability/invariant_bounded。assumptionはid,exprRef,origin,sourceAnchorRefs,reviewState。未承認仮定は既定の正式判定に使用しない。
+SolverResult {taskId,status,scope,assumptionStatus,witness?,proofArtifactRef?,diagnostics,elapsedMs,inputDigest,solverVersion}。status=sat/unsat/unknown/timeout/error/canceled/unsupported。scope=condition_only/bounded/unbounded（初期M3はunbounded証明を提供しない）。assumptionStatus=consistent/inconsistent/unknown。SAT witnessは変数ID、型、値、時点を保持。証明成果物がない場合はsolverの結果報告であり独立証明検査済みとしない。
+### 8.3 クエリ構成
+合法領域D、承認済み仮定A、条件Ci、期待Ei。まずSAT(D∧A)を検査。UNSATなら仮定矛盾/空領域を報告し下流の網羅性合格を禁止。overlap=D∧A∧Ci∧Cj。gap=D∧A∧¬(C1∨…∨Cn)。空規則集合のORはfalse。期待競合はoverlapにEiとEjの不一致を追加し、同一観測点・型・時点の場合のみ評価。equivalence=D∧A∧(P XOR Q)。inclusion(P⊆Q)=D∧A∧P∧¬Q。UNSATは指定領域内での結果。仕様上の禁止動作はDから無断除去しない。
+### 8.4 有界到達性
+TransitionModel {stateRefs,inputRefs,initialPredicate,transitionPredicate,domainRef,assumptionRefs,sourceLayer}。単一domain、明示pre/postを初期対象。k edge以内の到達性は I(s0)∧AND_{i=0..k-1} T(si,ui,s{i+1})∧OR_{i=0..k} Target(si) だけではk未満で終了する経路を取りこぼす可能性があるため、0..kの各長さjについて I∧T^j∧Target(sj) を個別に検査（または同値のincremental方式）。いずれかSATならwitness、全てUNSATならbounded_no_witness、途中unknownなら未判定。初期状態集合が未定義なら開始しない。遷移の未定義を自己ループで補完しない。
+### 8.5 反例・キャッシュ・異常
+witnessを時系列表へ変換しsolver由来と明示。RTLシミュレーション波形と別レーン。型・制約を再評価してモデル妥当性を検査し、不一致ならerror。cache keyはsnapshot/profile/model/assumption/query/bound/solver版/digest。timeoutを恒久UNSATとしてcacheしない。中断はworkerを停止しpartialを保存。モデル由来の到達不能は仕様要求の除外候補であり人レビュー必須。
+### 8.6 受入
+SOL-D01 矛盾仮定で網羅性PASS禁止。SOL-D02 [0,7]でx<4とx>=4は重複なし・穴なし。SOL-D03 x<3とx>3で穴x=3。SOL-D04 方向付き包含の差を確認。SOL-D05 k=2で未到達、k=3で到達する状態を区別。SOL-D06 初期状態がtargetならk=0でSAT。SOL-D07 timeout/unsupportedは未判定。SOL-D08 異版cache拒否。SOL-D09 反例を実行証跡に昇格しない。
