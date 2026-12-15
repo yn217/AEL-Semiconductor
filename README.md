@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.11（半導体固有の設計契約）
+## 仕様書 v0.12（半導体固有契約の拡充）
 
 | 文書 | 内容 |
 |---|---|
@@ -50,6 +50,22 @@
 | [38 データパス・数値演算仕様](docs/38-datapath-numeric-contract.md) | 半導体固有の記述・比較・検証契約 |
 | [39 IP間インターフェース・接続契約](docs/39-interface-contract-workbench.md) | 半導体固有の記述・比較・検証契約 |
 | [40 クロック・リセット・CDC/RDC仕様](docs/40-clock-reset-domain-workbench.md) | 半導体固有の記述・比較・検証契約 |
+| [41 FSM・状態遷移](docs/41-fsm-contract.md) | P0・拡張仕様初稿 |
+| [42 メモリ・SRAM](docs/42-memory-contract.md) | P0・拡張仕様初稿 |
+| [43 Arbitration・Scheduling](docs/43-arbitration-contract.md) | P1・拡張仕様初稿 |
+| [44 Parameter・Configuration](docs/44-configuration-contract.md) | P0・拡張仕様初稿 |
+| [45 割込み・例外処理](docs/45-interrupt-contract.md) | P1・拡張仕様初稿 |
+| [46 ECC・Parity・RAS](docs/46-ras-contract.md) | P1・拡張仕様初稿 |
+| [47 電力ドメイン・低消費電力](docs/47-power-contract.md) | P1・拡張仕様初稿 |
+| [48 性能・帯域・Latency](docs/48-performance-contract.md) | P1・拡張仕様初稿 |
+| [49 DFT・Scan・MBIST](docs/49-dft-contract.md) | P2・拡張仕様初稿 |
+| [50 アドレス空間・メモリマップ](docs/50-address-space-contract.md) | P1・拡張仕様初稿 |
+| [51 Transaction・Ordering](docs/51-transaction-ordering-contract.md) | P0・拡張仕様初稿 |
+| [52 Cache Coherency・Memory Ordering](docs/52-coherency-contract.md) | P1・拡張仕様初稿 |
+| [53 Chiplet・Die間接続](docs/53-chiplet-contract.md) | P2・拡張仕様初稿 |
+| [54 SoC全体の仕様整合性](docs/54-soc-consistency-contract.md) | P1・拡張仕様初稿 |
+
+[仕様書拡充計画（41〜100）](docs/specification-backlog.md)
 
 01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。27はブラウザ実行形態の必須仕様、28は検索・索引詳細。29〜32は比較操作・レビュー・評価IP・運用の詳細仕様。33/34はユーザー指定の組合せ検証機能。M2に手動の小規模決定表・動作組合せ画面を追加し、高度な自動探索は後続とする。35/36は33/34の探索・レビュー詳細。M2の手動機能をDEV-019/020に含め、solverはM3、AIはM4。37〜40はCSR・数値演算・IP間接続・クロック/リセットの後続拡張。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 

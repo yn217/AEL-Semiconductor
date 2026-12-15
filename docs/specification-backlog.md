@@ -1,0 +1,68 @@
+# 仕様書拡充計画 v0.12
+
+01〜40は既存、41〜54は初稿登録、55〜100は未作成の詳細化候補。文書数は完成率ではない。既存仕様との重複を整理し、型・API・fixture・受入を具体化してから実装する。
+
+| No. | 文書 | 状態 |
+|---|---|---|
+| 41 | [FSM・状態遷移](41-fsm-contract.md) | 初稿 |
+| 42 | [メモリ・SRAM](42-memory-contract.md) | 初稿 |
+| 43 | [Arbitration・Scheduling](43-arbitration-contract.md) | 初稿 |
+| 44 | [Parameter・Configuration](44-configuration-contract.md) | 初稿 |
+| 45 | [割込み・例外処理](45-interrupt-contract.md) | 初稿 |
+| 46 | [ECC・Parity・RAS](46-ras-contract.md) | 初稿 |
+| 47 | [電力ドメイン・低消費電力](47-power-contract.md) | 初稿 |
+| 48 | [性能・帯域・Latency](48-performance-contract.md) | 初稿 |
+| 49 | [DFT・Scan・MBIST](49-dft-contract.md) | 初稿 |
+| 50 | [アドレス空間・メモリマップ](50-address-space-contract.md) | 初稿 |
+| 51 | [Transaction・Ordering](51-transaction-ordering-contract.md) | 初稿 |
+| 52 | [Cache Coherency・Memory Ordering](52-coherency-contract.md) | 初稿 |
+| 53 | [Chiplet・Die間接続](53-chiplet-contract.md) | 初稿 |
+| 54 | [SoC全体の仕様整合性](54-soc-consistency-contract.md) | 初稿 |
+| 55 | UVM環境構造 | 未作成 |
+| 56 | 検証パタン詳細記述 | 未作成 |
+| 57 | Functional Coverage | 未作成 |
+| 58 | Code Coverage | 未作成 |
+| 59 | SVA・Assertion | 未作成 |
+| 60 | Formal Verification | 未作成 |
+| 61 | シミュレーション波形解析 | 未作成 |
+| 62 | FAIL原因解析 | 未作成 |
+| 63 | Regression管理 | 未作成 |
+| 64 | Reference Model・Scoreboard | 未作成 |
+| 65 | 検証除外・Waiver | 未作成 |
+| 66 | 検証完了・Sign-off | 未作成 |
+| 67 | 仕様書作成エディタ | 未作成 |
+| 68 | 検証パタン作成エディタ | 未作成 |
+| 69 | RTLコードビューワー詳細 | 未作成 |
+| 70 | 多画面比較・同期表示 | 未作成 |
+| 71 | トレースグラフ | 未作成 |
+| 72 | 検証Coverage Dashboard | 未作成 |
+| 73 | FSMビジュアルエディタ | 未作成 |
+| 74 | Transactionタイムライン | 未作成 |
+| 75 | 信号・データフロー追跡 | 未作成 |
+| 76 | レビュー・コメント画面 | 未作成 |
+| 77 | Workspace・画面レイアウト | 未作成 |
+| 78 | GUI操作・アクセシビリティ | 未作成 |
+| 79 | AI仕様書作成ハーネス | 未作成 |
+| 80 | AI仕様書レビュー | 未作成 |
+| 81 | AI検証項目生成 | 未作成 |
+| 82 | 検証項目の重複・同値判定 | 未作成 |
+| 83 | 仕様網羅性の評価 | 未作成 |
+| 84 | RTLからの仕様候補抽出 | 未作成 |
+| 85 | AIエージェント分業 | 未作成 |
+| 86 | AIコンテキスト管理 | 未作成 |
+| 87 | AI実行・モデル接続 | 未作成 |
+| 88 | AI品質評価・回帰試験 | 未作成 |
+| 89 | 半導体共通IR詳細 | 未作成 |
+| 90 | 式評価・条件解析エンジン | 未作成 |
+| 91 | SAT/SMT・到達性解析 | 未作成 |
+| 92 | RTL Elaborated Design解析 | 未作成 |
+| 93 | EDAツールAdapter | 未作成 |
+| 94 | スキーマ移行・互換性 | 未作成 |
+| 95 | 外部ツール連携契約 | 未作成 |
+| 96 | 性能・スケーラビリティ | 未作成 |
+| 97 | セキュリティ・機密情報保護 | 未作成 |
+| 98 | バックアップ・障害復旧 | 未作成 |
+| 99 | 総合評価用SoCプロジェクト | 未作成 |
+| 100 | 製品統合仕様・最終受入基準 | 未作成 |
+
+最終段階で全仕様の横断整合性レビューを行う。左右比較、組合せ検証を優先し、既存MVPを無断拡張しない。
