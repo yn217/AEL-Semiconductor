@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.15（AIハーネスの拡充）
+## 仕様書 v0.16（100仕様書初稿・統合受入）
 
 | 文書 | 内容 |
 |---|---|
@@ -98,6 +98,18 @@
 | [86 AIコンテキスト管理](docs/86-ai-context-management.md) | P0・AI詳細初稿 |
 | [87 AI実行・モデル接続](docs/87-ai-provider-adapter.md) | P1・AI詳細初稿 |
 | [88 AI品質評価・回帰試験](docs/88-ai-quality-regression.md) | P1・AI詳細初稿 |
+| [89 半導体共通IR詳細](docs/89-semiconductor-ir.md) | P0・基盤/統合初稿 |
+| [90 式評価・条件解析エンジン](docs/90-expression-engine.md) | P0・基盤/統合初稿 |
+| [91 SAT/SMT・到達性解析](docs/91-solver-reachability.md) | P0・基盤/統合初稿 |
+| [92 RTL Elaborated Design解析](docs/92-elaborated-design.md) | P0・基盤/統合初稿 |
+| [93 EDAツールAdapter](docs/93-eda-adapter.md) | P1・基盤/統合初稿 |
+| [94 スキーマ移行・互換性](docs/94-schema-migration.md) | P0・基盤/統合初稿 |
+| [95 外部ツール連携契約](docs/95-external-integration.md) | P1・基盤/統合初稿 |
+| [96 性能・スケーラビリティ](docs/96-performance-scale.md) | P1・基盤/統合初稿 |
+| [97 セキュリティ・機密情報保護](docs/97-security-confidentiality.md) | P0・基盤/統合初稿 |
+| [98 バックアップ・障害復旧](docs/98-backup-recovery.md) | P0・基盤/統合初稿 |
+| [99 総合評価用SoCプロジェクト](docs/99-soc-evaluation-fixture.md) | P1・基盤/統合初稿 |
+| [100 製品統合仕様・最終受入基準](docs/100-product-integration-acceptance.md) | P0・基盤/統合初稿 |
 
 [仕様書拡充計画（41〜100）](docs/specification-backlog.md)
 
