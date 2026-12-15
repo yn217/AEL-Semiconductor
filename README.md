@@ -190,3 +190,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](docs/combination-digest-impact-contract.md) / [受入30件](tests/contracts/combination-digest-impact-cases.json)。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+
+## v0.31 検証義務抽出・網羅性台帳
+[詳細仕様](docs/verification-obligation-discovery-contract.md) / [受入32件](tests/contracts/verification-discovery-cases.json)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。

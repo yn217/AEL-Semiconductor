@@ -126,3 +126,6 @@ REV-02B部分進捗。追加13 API path、派生索引DDLと独立作業DB、CAS
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+
+## v0.31 検証義務抽出・網羅性台帳
+[詳細仕様](verification-obligation-discovery-contract.md)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。

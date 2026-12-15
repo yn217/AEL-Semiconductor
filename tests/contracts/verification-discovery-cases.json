@@ -1,0 +1,198 @@
+{
+  "version": "0.31",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "SRC-01",
+      "input": "表セルと行列ヘッダ",
+      "expected": "文脈付き単位",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-02",
+      "input": "未解析図",
+      "expected": "blocked、完了不可",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-03",
+      "input": "脚注に例外",
+      "expected": "独立抽出",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-04",
+      "input": "親見出しと子本文",
+      "expected": "二重計上なし",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-05",
+      "input": "未取得参照資料",
+      "expected": "blocked",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-06",
+      "input": "規範文に要求対応なし",
+      "expected": "不足候補",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-07",
+      "input": "複数anchorの要求",
+      "expected": "全根拠保持",
+      "status": "not_run"
+    },
+    {
+      "id": "REQ-01",
+      "input": "拒否とpointer保持とoccupancy保持",
+      "expected": "独立checkpoint候補",
+      "status": "not_run"
+    },
+    {
+      "id": "REQ-02",
+      "input": "OR条件",
+      "expected": "ANDへ変換しない",
+      "status": "not_run"
+    },
+    {
+      "id": "REQ-03",
+      "input": "期待不明",
+      "expected": "TBD",
+      "status": "not_run"
+    },
+    {
+      "id": "REQ-04",
+      "input": "親子要求",
+      "expected": "leafのみ分母",
+      "status": "not_run"
+    },
+    {
+      "id": "VIEW-01",
+      "input": "CDC/RDC",
+      "expected": "別ID、17観点",
+      "status": "not_run"
+    },
+    {
+      "id": "VIEW-02",
+      "input": "未登録観点",
+      "expected": "not_assessed",
+      "status": "not_run"
+    },
+    {
+      "id": "VIEW-03",
+      "input": "未承認NA",
+      "expected": "未決",
+      "status": "not_run"
+    },
+    {
+      "id": "PART-01",
+      "input": "DEPTH=1",
+      "expected": "端点重複排除",
+      "status": "not_run"
+    },
+    {
+      "id": "PART-02",
+      "input": "分割全域不明",
+      "expected": "unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "PART-03",
+      "input": "禁止刺激",
+      "expected": "拒否期待維持",
+      "status": "not_run"
+    },
+    {
+      "id": "PART-04",
+      "input": "同資源/異資源",
+      "expected": "別対象",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-01",
+      "input": "120キー中50有効",
+      "expected": "70残",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-02",
+      "input": "50候補40キー",
+      "expected": "80残",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-03",
+      "input": "5要求3応答",
+      "expected": "2再queue",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-04",
+      "input": "空応答",
+      "expected": "完了なし",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-05",
+      "input": "cursor保存中断",
+      "expected": "対象消失なし",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-06",
+      "input": "lease失効応答",
+      "expected": "隔離",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-07",
+      "input": "旧inputDigest",
+      "expected": "stale",
+      "status": "not_run"
+    },
+    {
+      "id": "QUEUE-08",
+      "input": "予算停止",
+      "expected": "partial",
+      "status": "not_run"
+    },
+    {
+      "id": "REV-01",
+      "input": "Bのみ発見",
+      "expected": "union保持",
+      "status": "not_run"
+    },
+    {
+      "id": "REV-02",
+      "input": "レビュー未実行",
+      "expected": "no_finding禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "REV-03",
+      "input": "RTLのみの期待",
+      "expected": "TBD候補",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-01",
+      "input": "未知分母",
+      "expected": "率null",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-02",
+      "input": "全生成、人承認0、既存パタンなし",
+      "expected": "計画充足0",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-03",
+      "input": "scope変更",
+      "expected": "旧分母保持",
+      "status": "not_run"
+    }
+  ]
+}

@@ -41,3 +41,6 @@ CoverageScope {id,snapshotId,profileId,catalogDigest,partitionDigest,ruleSetDige
 完了条件は対象scope固定、cursor消化、資料不足なし、適用未決なし、対象評価済み、必要レビュー済み。ただし未知要求の不在を証明するものではない。scope変更で再評価し旧分母を保持。
 ### 7.3 受入追加
 COMP-D01 100対象・10承認除外・60評価なら60/90。COMP-D02 未承認除外は分母残留。COMP-D03 0/0とunknownで率なし。COMP-D04 未取得図注で原文網羅完了不可。COMP-D05 高次未探索の表示。COMP-D06 旧scopeとの混在禁止。
+
+## v0.31 検証義務抽出・網羅性台帳
+[詳細仕様](verification-obligation-discovery-contract.md)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。

@@ -4,7 +4,7 @@
 P0。14/24/26/35/36を補完。M2手動、M3決定論的探索、M4 AIを維持。既存MVPを拡張しない。
 
 ## 2. 機能要求
-09の義務と35の探索ケースを入力に、刺激・期待・観測・checker・時点を候補生成。16観点を適用性付きで展開。件数上限を完了条件にしない。
+09の義務と35の探索ケースを入力に、刺激・期待・観測・checker・時点を候補生成。17観点ID（16表示分類、CDC/RDC別）を適用性付きで展開。件数上限を完了条件にしない。
 
 ## 3. 処理契約
 対象キー単位で生成、型検査、根拠検査、重複候補判定、独立反証。未処理cursorと失敗を保存し再開。
@@ -25,7 +25,7 @@ Task/WorkItemの既存契約を再利用。入力snapshot/profile、対象キー
 ## 7. 検証項目生成詳細（v0.20）
 ### 7.1 対象分割
 Coreは09のleaf Requirement→Acceptance→Obligationと35の探索Case/Expectationを結合。対象キーはobligationId, profileId, caseId?, expectationId?, viewpointVersion。obligation未登録のケースは別の義務提案タスク。同じ意味の既存義務は82で統合候補とし無断増殖させない。
-各対象で適用性を確認し、対象外候補、仕様未決、生成可能、資料不足を区別。条件分割は正常、端点、禁止刺激、保持、同時、時間、reset、error、構成等を16観点の適用範囲で展開。
+各対象で適用性を確認し、対象外候補、仕様未決、生成可能、資料不足を区別。条件分割は正常、端点、禁止刺激、保持、同時、時間、reset、error、構成等を17観点IDの適用範囲で展開。
 ### 7.2 入出力契約
 GenerationRequest {targetKey, requirementRefs, obligationRefs, caseRef?, expectationRefs, approvedSpecAnchors, contextManifestRef, existingPatternRefs, methodCandidates}。
 PatternCandidateは09/19のVerificationPattern形を再利用し、preconditions, stimulus, expected, observables, obligationRefs, profiles, method, limitationsを必須検査。候補ごとにsourceAnchorRefs、expectedOrigin=approved_spec/derived_candidate/TBD、detectionRationale（どの異常を検出するか）を付加する。RTLは観測点やchecker探索の参考であり、期待値の正本ではない。TBDは実行可能な期待として登録しない。
@@ -37,3 +37,6 @@ PatternCandidateは09/19のVerificationPattern形を再利用し、preconditions
 対象別一覧で観点、前提、刺激、期待、時点、観測、根拠、重複、未処理理由を表示。左に仕様、右に生成パタン、下部に反証。フィルタと選択を保持したまま次の未処理へ移動。
 ### 7.5 受入追加
 GEN-D01 120対象の50件停止で70残。GEN-D02 50候補/40対象なら80残。GEN-D03 5対象要求に3対象応答で2件再キュー。GEN-D04 刺激のみのパタンを拒否。GEN-D05 TBDを期待値に捏造しない。GEN-D06 Full時pointer保持とoccupancy更新を別checkpoint。GEN-D07 重複候補でも元義務を消さない。GEN-D08 古い応答を拒否。
+
+## v0.31 検証義務抽出・網羅性台帳
+[詳細仕様](verification-obligation-discovery-contract.md)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。

@@ -93,3 +93,6 @@ VP-AT-03: test成功かつcheckpoint未評価ならパタン成功にしない�
 VP-AT-04: full時の同時read/writeとreadなしを別パタンにし、occupancy期待を区別。
 VP-AT-05: 一部checkpoint失敗でパタンFAIL、古い結果/DEMOは現行実績から除外。
 VP-AT-06: 証跡再取込が冪等、競合や欠損は検出。
+
+## v0.31 検証義務抽出・網羅性台帳
+[詳細仕様](verification-obligation-discovery-contract.md)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。
