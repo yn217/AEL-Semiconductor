@@ -6,7 +6,7 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
-## 仕様書 v0.28（カタログ・同一性・承認契約候補）
+## 仕様書 v0.29（正規化参照実装）
 
 | 文書 | 内容 |
 |---|---|
@@ -184,3 +184,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.28 カタログ・同一性・承認遷移
 [手動カタログ](docs/combination-catalog-contract.md) / [同一性・承認遷移](docs/combination-identity-review-contract.md) / [追加意味試験28件](tests/contracts/combination-identity-review-cases.json)。追加Schema候補10 kind、形式検査31件、OpenAPI候補27 path。正式統合・試験未実施。
+
+## v0.29 正規化参照実装
+[固定vector 11件](tests/contracts/combination-identity-vectors.json) / [参照実装](tests/contracts/reference/combination_identity.mjs) / [Node runner](tests/contracts/check_combination_identity.mjs)。canonical比較11件成功、固定2 hashを別計算。製品Core/正式統合・実行試験は未済。

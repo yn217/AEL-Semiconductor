@@ -120,3 +120,6 @@ REV-02B部分進捗。追加13 API path、派生索引DDLと独立作業DB、CAS
 
 ## v0.28 カタログ・同一性・承認遷移
 追加4 kind、候補Schema/OpenAPI/DDL同期、形式試験31件、追加意味試験28件、限定正規化と遷移表を登録。正式loader/Review統合、完全なdigestベクタ、実行試験、全節レビューはopen。
+
+## v0.29 正規化参照実装
+限定canonical serializerと11 vector、Node runnerを追加。JSでcanonical比較11件成功、固定2 hashはPythonで別計算。ネットワーク制約でGit clone不可、既存Schema/DDL runner・Node runner全体は未実行。正式統合、評価digest、独立レビューはopen。

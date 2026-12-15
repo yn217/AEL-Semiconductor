@@ -25,3 +25,6 @@ occurrences各要素=[operationId,phaseId,edge,transactionOrdinal,sortedResource
 staleは入力意味変更により派生。旧chainを履歴に残し、現行gap revisionについて再評価してcandidate/openから新chainを開始する案。旧headを消さず版別に保持。snapshotだけの変更で意味digestが一致する場合、既存19のレビュー有効性を検査する。resolveはRTL/検証PASSを意味しない。分岐・循環は状態確定禁止。Review APIの追加kind承認、再評価digest、ファイルjournalは正式統合で検査。
 ## 4. 検査
 [同一性・遷移の試験契約](../tests/contracts/combination-identity-review-cases.json)。正規化の限定範囲と期待結果を記述。参照実装・独立hash検証・実Core試験は未完了。正式候補への追加規則であり旧schema v1には影響しない。
+
+## v0.29 参照実装と固定vector
+[参照実装](../tests/contracts/reference/combination_identity.mjs)、[固定vector](../tests/contracts/combination-identity-vectors.json)、[Node検査runner](../tests/contracts/check_combination_identity.mjs)を追加。Unicode scalar順は有効UTF-8のbyte順と一致するため、未対応surrogateを拒否した上で比較する。参照実装の前提はCoreの形式・参照・観測・承認検査完了であり、単独で製品の意味検査を代替しない。resource domain未確定は限定正規化の対象外。固定2 hashはPython hashlibで別計算。11 canonical vectorの期待はJS実行で照合済み。Node runner全体の実行は未済。評価digest、完全な参照解決、独立人レビューは残る。
