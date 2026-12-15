@@ -1,0 +1,227 @@
+{
+  "version": "0.55",
+  "note": "Seven positive depth width and four Cartesian cardinality vectors checked in JS isolate; no SV elaboration or solver.",
+  "vectors": [
+    {
+      "id": "CFG-E1",
+      "depth": "1",
+      "addressWidth": 1,
+      "occupancyWidth": 1
+    },
+    {
+      "id": "CFG-E2",
+      "depth": "2",
+      "addressWidth": 1,
+      "occupancyWidth": 2
+    },
+    {
+      "id": "CFG-E3",
+      "depth": "3",
+      "addressWidth": 2,
+      "occupancyWidth": 2
+    },
+    {
+      "id": "CFG-E4",
+      "depth": "4",
+      "addressWidth": 2,
+      "occupancyWidth": 3
+    },
+    {
+      "id": "CFG-E5",
+      "depth": "8",
+      "addressWidth": 3,
+      "occupancyWidth": 4
+    },
+    {
+      "id": "CFG-E6",
+      "depth": "9",
+      "addressWidth": 4,
+      "occupancyWidth": 4
+    },
+    {
+      "id": "CFG-E7",
+      "depth": "9007199254740993",
+      "addressWidth": 54,
+      "occupancyWidth": 54
+    }
+  ],
+  "counts": [
+    {
+      "axes": [
+        3,
+        5
+      ],
+      "expected": "15"
+    },
+    {
+      "axes": [],
+      "expected": "1"
+    },
+    {
+      "axes": [
+        3,
+        0
+      ],
+      "expected": "0"
+    },
+    {
+      "axes": [
+        1000000000,
+        1000000000
+      ],
+      "expected": "1000000000000000000"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "CFG-X1",
+      "description": "dependency cycle",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X2",
+      "description": "unknown override",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X3",
+      "description": "localparam override",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X4",
+      "description": "typed signed value",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X5",
+      "description": "4-state parameter",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X6",
+      "description": "generate branch",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X7",
+      "description": "generate index alignment",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X8",
+      "description": "partial not deleted",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X9",
+      "description": "same module different width",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X10",
+      "description": "legal elaboration error",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X11",
+      "description": "illegal elaboration success",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X12",
+      "description": "unknown domain",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X13",
+      "description": "constraint prefix pruning",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X14",
+      "description": "dependent parameter count",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X15",
+      "description": "pairwise incomplete",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X16",
+      "description": "cursor stale",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X17",
+      "description": "negative build test",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X18",
+      "description": "depth1 no middle",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X19",
+      "description": "depth3 wrap",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X20",
+      "description": "depth9 wrap",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X21",
+      "description": "width truncation",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X22",
+      "description": "profile obligation applicability",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X23",
+      "description": "unknown applicability",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X24",
+      "description": "evidence reuse rejection",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X25",
+      "description": "approved derived evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X26",
+      "description": "environment mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X27",
+      "description": "adapter mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X28",
+      "description": "reset variant",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X29",
+      "description": "CDC variant",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-X30",
+      "description": "full vs incremental comparison",
+      "status": "not_run"
+    }
+  ]
+}
