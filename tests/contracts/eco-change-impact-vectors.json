@@ -1,0 +1,317 @@
+{
+  "version": "0.61",
+  "note": "4 graph union closure, 4 scalar reuse decisions, 4 simplified gate decisions checked in JS isolate; no actual RTL/EDA.",
+  "graphs": [
+    {
+      "old": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "next": [
+        [
+          "a",
+          "d"
+        ]
+      ],
+      "start": "a",
+      "expected": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ]
+    },
+    {
+      "old": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ]
+      ],
+      "next": [],
+      "start": "a",
+      "expected": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "old": [],
+      "next": [
+        [
+          "x",
+          "y"
+        ]
+      ],
+      "start": "a",
+      "expected": [
+        "a"
+      ]
+    },
+    {
+      "old": [
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "next": [
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "start": "a",
+      "expected": [
+        "a",
+        "b",
+        "c"
+      ]
+    }
+  ],
+  "reuse": [
+    {
+      "same": true,
+      "complete": true,
+      "proof": true,
+      "expected": "reuse_candidate"
+    },
+    {
+      "same": false,
+      "complete": true,
+      "proof": true,
+      "expected": "rerun"
+    },
+    {
+      "same": true,
+      "complete": false,
+      "proof": true,
+      "expected": "unknown"
+    },
+    {
+      "same": true,
+      "complete": true,
+      "proof": false,
+      "expected": "unknown"
+    }
+  ],
+  "gate": [
+    {
+      "checks": [
+        "pass",
+        "pass"
+      ],
+      "review": true,
+      "base": true,
+      "expected": "eligible"
+    },
+    {
+      "checks": [
+        "pass",
+        "fail"
+      ],
+      "review": true,
+      "base": true,
+      "expected": "blocked"
+    },
+    {
+      "checks": [
+        "pass",
+        "unknown"
+      ],
+      "review": true,
+      "base": true,
+      "expected": "incomplete"
+    },
+    {
+      "checks": [
+        "pass"
+      ],
+      "review": true,
+      "base": false,
+      "expected": "stale"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "ECO-D1",
+      "description": "rename ambiguity",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D2",
+      "description": "flatten mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D3",
+      "description": "bit slice",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D4",
+      "description": "guard unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D5",
+      "description": "FF propagation",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D6",
+      "description": "blackbox",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D7",
+      "description": "budget cutoff",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D8",
+      "description": "clock shared impact",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D9",
+      "description": "coupling impact",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D10",
+      "description": "combinational equivalence",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D11",
+      "description": "sequential equivalence",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D12",
+      "description": "retiming mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D13",
+      "description": "reset assumption",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D14",
+      "description": "scan mode",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D15",
+      "description": "bounded proof",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D16",
+      "description": "allowed behavior delta",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D17",
+      "description": "outside delta equivalence",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D18",
+      "description": "spare cell",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D19",
+      "description": "Vt swap",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D20",
+      "description": "STA corners",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D21",
+      "description": "CDC RDC",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D22",
+      "description": "DRC LVS",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D23",
+      "description": "IR EM",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D24",
+      "description": "SDF stale",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D25",
+      "description": "annotation coverage",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D26",
+      "description": "mandatory smoke",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D27",
+      "description": "set cover checkpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D28",
+      "description": "uncovered obligation",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D29",
+      "description": "budget mandatory",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D30",
+      "description": "coverage denominator",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D31",
+      "description": "waiver scope",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D32",
+      "description": "rollback conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D33",
+      "description": "manifest consistency",
+      "status": "not_run"
+    },
+    {
+      "id": "ECO-D34",
+      "description": "AI runner mutation",
+      "status": "not_run"
+    }
+  ]
+}
