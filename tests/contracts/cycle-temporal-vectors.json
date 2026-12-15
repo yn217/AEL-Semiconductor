@@ -1,0 +1,168 @@
+{
+  "version": "0.46",
+  "note": "Seven synthetic exact-offset scalar cases checked in JS isolate, assuming one response and explicit early response prohibition; no temporal engine or RTL execution.",
+  "vectors": [
+    {
+      "id": "TIME-E1",
+      "trigger": 2,
+      "response": 4,
+      "end": 4,
+      "complete": true,
+      "min": 2,
+      "max": 2,
+      "expected": "pass"
+    },
+    {
+      "id": "TIME-E2",
+      "trigger": 2,
+      "response": 5,
+      "end": 5,
+      "complete": true,
+      "min": 2,
+      "max": 2,
+      "expected": "fail"
+    },
+    {
+      "id": "TIME-E3",
+      "trigger": 2,
+      "response": null,
+      "end": 3,
+      "complete": true,
+      "min": 2,
+      "max": 2,
+      "expected": "pending"
+    },
+    {
+      "id": "TIME-E4",
+      "trigger": 2,
+      "response": null,
+      "end": 4,
+      "complete": true,
+      "min": 2,
+      "max": 2,
+      "expected": "fail"
+    },
+    {
+      "id": "TIME-E5",
+      "trigger": 2,
+      "response": null,
+      "end": 4,
+      "complete": false,
+      "min": 2,
+      "max": 2,
+      "expected": "unknown"
+    },
+    {
+      "id": "TIME-E6",
+      "trigger": 2,
+      "response": 3,
+      "end": 4,
+      "complete": true,
+      "min": 2,
+      "max": 2,
+      "expected": "fail"
+    },
+    {
+      "id": "TIME-E7",
+      "trigger": 2,
+      "response": 2,
+      "end": 4,
+      "complete": true,
+      "min": 2,
+      "max": 2,
+      "expected": "fail"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "TIME-D1",
+      "description": "same edge phase order",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D2",
+      "description": "qualified stall count",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D3",
+      "description": "missing qualifier",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D4",
+      "description": "clock stop",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D5",
+      "description": "cross domain local edge rejection",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D6",
+      "description": "absolute tick BigInt",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D7",
+      "description": "reset abort",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D8",
+      "description": "reset unspecified",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D9",
+      "description": "epoch reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D10",
+      "description": "duplicate response",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D11",
+      "description": "same ID ordering",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D12",
+      "description": "unbounded pending",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D13",
+      "description": "hold endpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D14",
+      "description": "forbid endpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D15",
+      "description": "zero trigger",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D16",
+      "description": "missing phase",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D17",
+      "description": "stale",
+      "status": "not_run"
+    },
+    {
+      "id": "TIME-D18",
+      "description": "pending budget",
+      "status": "not_run"
+    }
+  ]
+}
