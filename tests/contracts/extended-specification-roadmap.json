@@ -1,5 +1,5 @@
 {
-  "version": "0.57",
+  "version": "0.58",
   "items": [
     {
       "id": "EXT-101",
@@ -138,7 +138,9 @@
     {
       "id": "EXT-121",
       "title": "設計空間探索",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/architecture-design-space-exploration-contract.md"
     },
     {
       "id": "EXT-122",
