@@ -1,0 +1,222 @@
+{
+  "version": "0.52",
+  "note": "Eight synthetic exclusive single-edge cases checked in JS isolate; attempted operations are already accepted events, not raw requests. No generation, shared, reset or RTL evaluation.",
+  "vectors": [
+    {
+      "pre": null,
+      "release": null,
+      "acquire": "A",
+      "policy": "pre_free_only",
+      "expected": "A",
+      "id": "OWN-E1"
+    },
+    {
+      "pre": "A",
+      "release": null,
+      "acquire": "B",
+      "policy": "pre_free_only",
+      "expected": "fail",
+      "id": "OWN-E2"
+    },
+    {
+      "pre": "A",
+      "release": "A",
+      "acquire": null,
+      "policy": "pre_free_only",
+      "expected": null,
+      "id": "OWN-E3"
+    },
+    {
+      "pre": "A",
+      "release": "B",
+      "acquire": null,
+      "policy": "pre_free_only",
+      "expected": "fail",
+      "id": "OWN-E4"
+    },
+    {
+      "pre": "A",
+      "release": "A",
+      "acquire": "B",
+      "policy": "pre_free_only",
+      "expected": "fail",
+      "id": "OWN-E5"
+    },
+    {
+      "pre": "A",
+      "release": "A",
+      "acquire": "B",
+      "policy": "release_then_acquire",
+      "expected": "B",
+      "id": "OWN-E6"
+    },
+    {
+      "pre": null,
+      "release": "A",
+      "acquire": null,
+      "policy": "pre_free_only",
+      "expected": "fail",
+      "id": "OWN-E7"
+    },
+    {
+      "pre": "A",
+      "release": null,
+      "acquire": null,
+      "policy": "pre_free_only",
+      "expected": "A",
+      "id": "OWN-E8"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "OWN-D1",
+      "description": "two concurrent acquisitions",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D2",
+      "description": "shared compatibility",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D3",
+      "description": "shared last holder",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D4",
+      "description": "counted capacity",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D5",
+      "description": "reservation capacity",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D6",
+      "description": "reservation cancel",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D7",
+      "description": "atomic transfer",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D8",
+      "description": "stale generation release",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D9",
+      "description": "reset epoch",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D10",
+      "description": "unknown owner correlation",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D11",
+      "description": "FIFO full simultaneous",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D12",
+      "description": "FIFO empty simultaneous",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D13",
+      "description": "FIFO middle simultaneous",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D14",
+      "description": "MSHR all entries merge",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D15",
+      "description": "MSHR waiter full",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D16",
+      "description": "MSHR line uniqueness",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D17",
+      "description": "MSHR merge refill",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D18",
+      "description": "MSHR last response reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D19",
+      "description": "NoC pending selection",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D20",
+      "description": "NoC head lock",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D21",
+      "description": "NoC tail stall",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D22",
+      "description": "NoC single",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D23",
+      "description": "NoC zero credit return",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D24",
+      "description": "NoC cross VC",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D25",
+      "description": "environment return overflow",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D26",
+      "description": "deadline pending",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D27",
+      "description": "CDC order unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D28",
+      "description": "partial trace",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D29",
+      "description": "stale snapshot",
+      "status": "not_run"
+    },
+    {
+      "id": "OWN-D30",
+      "description": "history eviction",
+      "status": "not_run"
+    }
+  ]
+}

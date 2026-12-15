@@ -1,5 +1,5 @@
 {
-  "version": "0.51",
+  "version": "0.52",
   "items": [
     {
       "id": "EXT-101",
@@ -96,7 +96,9 @@
     {
       "id": "EXT-115",
       "title": "資源所有権",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/resource-ownership-contract.md"
     },
     {
       "id": "EXT-116",
