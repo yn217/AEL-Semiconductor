@@ -28,3 +28,23 @@ die階層、link状態表、両端契約、検証ログを比較。 共通左右
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+Die {instanceRefs,domainRefs}; Link {endpoints,laneRefs,payloadFormat,clockRelation,creditContract,retryContract,trainingFsmRef}; Lane {width,status,repairMapping}; TrainingRule {state,trigger,next,acceptAllowed,recovery}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+両端幅、lane mapping、format、training、credit単位を照合。link activeと受付許可を分離。片側reset、lane劣化、retry、再training時のin-flightとcredit再初期化を確認。BER/物理timingは外部測定。商用規格準拠を推測しない。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+training×要求、active×lane fault、retry×credit return、片側reset×in-flight、power down×wake、degraded幅。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+die階層、両端契約、link状態、lane表、ログ比較。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- D2D-D01: training中受付規則不足。
+- D2D-D02: 片側reset in-flight未定義。
+- D2D-D03: lane劣化mapping不一致。
+- D2D-D04: credit単位差。
+- D2D-D05: 再training後受付条件未確認。

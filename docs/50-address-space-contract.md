@@ -28,3 +28,23 @@ byte/word単位、base/size、alias、remap、権限、decode優先、境界跨�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+AddressSpace {addressBits,unit,regionRefs}; Region {base,size,targetRef,permissions,decodeCondition,priority,aliasRef,translationRef}; Translation {kind,sourceSpaceRef,targetSpaceRef,offset,mappingRef}; Access {address,lengthBytes,operation,privilege,securityContext,burstKind}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+byte正規化後の半開区間[base,base+size)で比較。size>0、上限<=2^addressBits（byte addressの場合）。任意精度でoverflow検査。重複=max(start)<min(end)、隣接は非重複。alias/remapは根拠・mode・decode優先を照合。アクセス全byteまたは規定burst address列を検査。decode miss/権限違反/跨ぎの応答と副作用を別判定。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+base-1/base/end-1/end、aligned/misaligned、権限、remap、burst跨ぎ、alias、reset。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+区間表・重複箇所・アクセス行からdecode RTL/エラー仕様へ。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- ADDR-D01: [0x1000,0x1100)と[0x1100,0x1200)非重複。
+- ADDR-D02: [0x1000,0x1100)と[0x1080,0x1180)重複。
+- ADDR-D03: 0x10ffの2byteアクセス跨ぎ。
+- ADDR-D04: 明示alias別分類。
+- ADDR-D05: アドレス上限overflow。

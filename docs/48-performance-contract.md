@@ -28,3 +28,23 @@ P1。37〜40を補完する後続拡張。既存MVPの実装順序とschema v1�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+Metric {kind,unit,eventStart,eventEnd,aggregation,limit,comparison,scope}; Workload {trafficPattern,requestSize,concurrency,backpressure,profile}; MeasurementWindow {warmup,start,end,includeIncomplete,clockRef}; Measurement {metricRef,sampleCount,value,distribution,provenance}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+帯域=受理済payload bit総数/実時間。byte/sは÷8、GBは10^9 byte。理論ピーク=幅×周波数×転送数/edge。latencyのrequest/accept/response基準を固定。percentile方式を記録し平均/最大と区別。測定窓の未完了処理は規約必須。異domain cycleは時刻換算が必要。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+負荷0/低/飽和、burst、stall、outstanding、構成、clock変更、warmup、mixed traffic。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+予算対実測、分布、transaction timeline、資源別stall候補。因果断定は証拠必須。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- PERF-D01: 256bit×1GHz×1=32GB/s理論。
+- PERF-D02: 仮50%受理で16GB/s。
+- PERF-D03: 最大要求を平均で代替しない。
+- PERF-D04: 測定窓不明はunknown。
+- PERF-D05: 異domain cycle直接加算拒否。

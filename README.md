@@ -163,3 +163,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.21 GUI・ビューワー詳細設計
 67〜78の画面、操作、状態、データ型、異常処理を詳細化。[GUI横断実装契約](docs/workbench-ui-implementation-detail.md) / [操作試験契約](tests/contracts/workbench-detail-cases.json)。既存MVPと後続を分離。実ブラウザ試験未実施。
+
+## v0.22 半導体固有仕様詳細設計
+37〜54を詳細化。[横断実装契約](docs/hardware-domain-integration-detail.md) / [受入契約前半45件](tests/contracts/hardware-domain-detail-part1.json) / [後半45件](tests/contracts/hardware-domain-detail-part2.json)。後続拡張案、実装・試験未実施。

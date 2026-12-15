@@ -1,0 +1,276 @@
+{
+  "version": "0.22",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "RAS-D01",
+      "document": "46-ras-contract.md",
+      "assertion": "仮SECDED 1bit訂正",
+      "status": "not_run"
+    },
+    {
+      "id": "RAS-D02",
+      "document": "46-ras-contract.md",
+      "assertion": "仮SECDED 2bit検出",
+      "status": "not_run"
+    },
+    {
+      "id": "RAS-D03",
+      "document": "46-ras-contract.md",
+      "assertion": "3bit以上保証外",
+      "status": "not_run"
+    },
+    {
+      "id": "RAS-D04",
+      "document": "46-ras-contract.md",
+      "assertion": "scrub×write優先未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "RAS-D05",
+      "document": "46-ras-contract.md",
+      "assertion": "注入点/観測点の不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "PWR-D01",
+      "document": "47-power-contract.md",
+      "assertion": "遮断前isolation根拠不足",
+      "status": "not_run"
+    },
+    {
+      "id": "PWR-D02",
+      "document": "47-power-contract.md",
+      "assertion": "仮restore前受付禁止の違反",
+      "status": "not_run"
+    },
+    {
+      "id": "PWR-D03",
+      "document": "47-power-contract.md",
+      "assertion": "retained/non-retained分離",
+      "status": "not_run"
+    },
+    {
+      "id": "PWR-D04",
+      "document": "47-power-contract.md",
+      "assertion": "in-flight処理TBD",
+      "status": "not_run"
+    },
+    {
+      "id": "PWR-D05",
+      "document": "47-power-contract.md",
+      "assertion": "旧UPF証跡stale",
+      "status": "not_run"
+    },
+    {
+      "id": "PERF-D01",
+      "document": "48-performance-contract.md",
+      "assertion": "256bit×1GHz×1=32GB/s理論",
+      "status": "not_run"
+    },
+    {
+      "id": "PERF-D02",
+      "document": "48-performance-contract.md",
+      "assertion": "仮50%受理で16GB/s",
+      "status": "not_run"
+    },
+    {
+      "id": "PERF-D03",
+      "document": "48-performance-contract.md",
+      "assertion": "最大要求を平均で代替しない",
+      "status": "not_run"
+    },
+    {
+      "id": "PERF-D04",
+      "document": "48-performance-contract.md",
+      "assertion": "測定窓不明はunknown",
+      "status": "not_run"
+    },
+    {
+      "id": "PERF-D05",
+      "document": "48-performance-contract.md",
+      "assertion": "異domain cycle直接加算拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "DFT-D01",
+      "document": "49-dft-contract.md",
+      "assertion": "未割当memory検出",
+      "status": "not_run"
+    },
+    {
+      "id": "DFT-D02",
+      "document": "49-dft-contract.md",
+      "assertion": "test解除後初期化未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "DFT-D03",
+      "document": "49-dft-contract.md",
+      "assertion": "shift/capture区別",
+      "status": "not_run"
+    },
+    {
+      "id": "DFT-D04",
+      "document": "49-dft-contract.md",
+      "assertion": "FAIL/未実行区別",
+      "status": "not_run"
+    },
+    {
+      "id": "DFT-D05",
+      "document": "49-dft-contract.md",
+      "assertion": "旧ATPG構成不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "ADDR-D01",
+      "document": "50-address-space-contract.md",
+      "assertion": "[0x1000,0x1100)と[0x1100,0x1200)非重複",
+      "status": "not_run"
+    },
+    {
+      "id": "ADDR-D02",
+      "document": "50-address-space-contract.md",
+      "assertion": "[0x1000,0x1100)と[0x1080,0x1180)重複",
+      "status": "not_run"
+    },
+    {
+      "id": "ADDR-D03",
+      "document": "50-address-space-contract.md",
+      "assertion": "0x10ffの2byteアクセス跨ぎ",
+      "status": "not_run"
+    },
+    {
+      "id": "ADDR-D04",
+      "document": "50-address-space-contract.md",
+      "assertion": "明示alias別分類",
+      "status": "not_run"
+    },
+    {
+      "id": "ADDR-D05",
+      "document": "50-address-space-contract.md",
+      "assertion": "アドレス上限overflow",
+      "status": "not_run"
+    },
+    {
+      "id": "ORD-D01",
+      "document": "51-transaction-ordering-contract.md",
+      "assertion": "仮同ID順序保証で逆順違反",
+      "status": "not_run"
+    },
+    {
+      "id": "ORD-D02",
+      "document": "51-transaction-ordering-contract.md",
+      "assertion": "仮異ID順序自由で逆順合法",
+      "status": "not_run"
+    },
+    {
+      "id": "ORD-D03",
+      "document": "51-transaction-ordering-contract.md",
+      "assertion": "重複応答検出",
+      "status": "not_run"
+    },
+    {
+      "id": "ORD-D04",
+      "document": "51-transaction-ordering-contract.md",
+      "assertion": "reset flush後の旧応答規約確認",
+      "status": "not_run"
+    },
+    {
+      "id": "ORD-D05",
+      "document": "51-transaction-ordering-contract.md",
+      "assertion": "完了境界outstanding更新",
+      "status": "not_run"
+    },
+    {
+      "id": "COH-D01",
+      "document": "52-coherency-contract.md",
+      "assertion": "仮単一write権限invariantの二重owner違反",
+      "status": "not_run"
+    },
+    {
+      "id": "COH-D02",
+      "document": "52-coherency-contract.md",
+      "assertion": "eviction×snoop未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "COH-D03",
+      "document": "52-coherency-contract.md",
+      "assertion": "dirty data source未確認",
+      "status": "not_run"
+    },
+    {
+      "id": "COH-D04",
+      "document": "52-coherency-contract.md",
+      "assertion": "barrier観測規約不足",
+      "status": "not_run"
+    },
+    {
+      "id": "COH-D05",
+      "document": "52-coherency-contract.md",
+      "assertion": "別lineを同line競合にしない",
+      "status": "not_run"
+    },
+    {
+      "id": "D2D-D01",
+      "document": "53-chiplet-contract.md",
+      "assertion": "training中受付規則不足",
+      "status": "not_run"
+    },
+    {
+      "id": "D2D-D02",
+      "document": "53-chiplet-contract.md",
+      "assertion": "片側reset in-flight未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "D2D-D03",
+      "document": "53-chiplet-contract.md",
+      "assertion": "lane劣化mapping不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "D2D-D04",
+      "document": "53-chiplet-contract.md",
+      "assertion": "credit単位差",
+      "status": "not_run"
+    },
+    {
+      "id": "D2D-D05",
+      "document": "53-chiplet-contract.md",
+      "assertion": "再training後受付条件未確認",
+      "status": "not_run"
+    },
+    {
+      "id": "SOC-D01",
+      "document": "54-soc-consistency-contract.md",
+      "assertion": "IP単体合法でも接続幅不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "SOC-D02",
+      "document": "54-soc-consistency-contract.md",
+      "assertion": "address重複",
+      "status": "not_run"
+    },
+    {
+      "id": "SOC-D03",
+      "document": "54-soc-consistency-contract.md",
+      "assertion": "reset順序矛盾",
+      "status": "not_run"
+    },
+    {
+      "id": "SOC-D04",
+      "document": "54-soc-consistency-contract.md",
+      "assertion": "未取得IPでpartial",
+      "status": "not_run"
+    },
+    {
+      "id": "SOC-D05",
+      "document": "54-soc-consistency-contract.md",
+      "assertion": "IP改版で依存証跡stale",
+      "status": "not_run"
+    }
+  ]
+}

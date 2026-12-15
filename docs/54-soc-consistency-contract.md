@@ -28,3 +28,23 @@ IP単体で合法でも接続幅、reset順序、アドレス重複が矛盾す�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+IntegrationContract {topRef,ipBindings,connectionRefs,addressSpaceRefs,domainRefs,powerRefs,interruptRoutes,performanceBudgets,profileRef}; IpBinding {instanceRef,definitionRef,versionDigest,profileRef,contractRefs}; Finding {ruleId,affectedRefs,sourceAnchors,classification,dependencyRefs}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+IP版/構成→階層→port/接続→address→clock/reset/power→interrupt→transaction/性能→証跡。37〜53の個別検査を利用し原因と派生影響を分離。未取得IPはpartial。接続両端契約とelaboration比較。変更依存closureで再評価。局所PASSをSoC PASSに昇格しない。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+複数IP同時動作、共有資源、reset/power境界、address重複、backpressure伝搬、IRQ競合、構成差。IP跨ぎ義務を個別生成。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+階層診断から両IP原文/RTL、元回路図の選択経路、影響範囲。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- SOC-D01: IP単体合法でも接続幅不一致。
+- SOC-D02: address重複。
+- SOC-D03: reset順序矛盾。
+- SOC-D04: 未取得IPでpartial。
+- SOC-D05: IP改版で依存証跡stale。

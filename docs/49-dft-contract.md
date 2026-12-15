@@ -28,3 +28,23 @@ test mode解除時の初期化不足と未試験memoryを検出。 評価用の�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+TestMode {entryConditions,exitConditions,clockRefs,resetRules,scanEnableRule,allowedFunctionalOperations}; ScanChain {orderedElementRefs,clockDomainRef,modeRef}; MemoryTest {memoryRef,algorithmRef,coverageScope,startEvent,doneEvent,resultRule,repairPolicy}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+functional/test mode排他とclock/reset切替を検査。scan shift/captureを別phase。対象memory一覧とMBIST割当を照合。開始、完了、FAIL、repair、復帰初期化を別期待。ATPG coverageを機能検証coverageと混同しない。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+mode entry/exit、scan enable×clock/reset、MBIST start×functional request、done×repair、FAIL×復帰。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+mode表、chain一覧、memory割当、外部DFT報告と原文比較。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- DFT-D01: 未割当memory検出。
+- DFT-D02: test解除後初期化未定義。
+- DFT-D03: shift/capture区別。
+- DFT-D04: FAIL/未実行区別。
+- DFT-D05: 旧ATPG構成不一致。

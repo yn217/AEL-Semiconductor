@@ -28,3 +28,23 @@ P1。37〜40を補完する後続拡張。既存MVPの実装順序とschema v1�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+PowerDomain {instanceRefs,supplyRefs,stateRefs,retentionRefs,isolationRefs}; PowerState {supplyStatus,clockPolicy,resetPolicy,allowedOperationRefs}; PowerTransition {from,to,steps,guards,timeoutPolicy}; Isolation {boundaryRef,clampValue,enableCondition}; Retention {targetRef,saveEvent,restoreEvent,validityRule}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+採用仕様の部分順序からisolation、save、clock停止、power off、power good、restore、reset、受付再開の制約を抽出。矛盾する順序は循環として検出。未定義を一般的な電源制御順で埋めない。in-flight drain/abort/保持を個別期待。UPFとpower-aware実測は別証跡。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+on/off/retention/transition、要求×power down、wake×reset、save×write、restore×受付、isolation×境界出力。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+電源状態表と順序表、UPF/RTL/波形。domain色と文字併用。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- PWR-D01: 遮断前isolation根拠不足。
+- PWR-D02: 仮restore前受付禁止の違反。
+- PWR-D03: retained/non-retained分離。
+- PWR-D04: in-flight処理TBD。
+- PWR-D05: 旧UPF証跡stale。
