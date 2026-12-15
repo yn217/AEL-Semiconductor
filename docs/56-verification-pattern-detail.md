@@ -46,3 +46,6 @@ pre: rst_n=1, occupancy=8, rd_en=0。3edge連続wr_en=1。CP1 sampleでwr_accept
 - VPD-D04: 依存循環・未知stepを拒否。
 - VPD-D05: repeat途中のみ評価を全回PASSにしない。
 - VPD-D06: 期待TBDの承認を拒否。
+
+## v0.34 IP別Oracle
+[詳細契約](ip-independent-oracle-contract.md)。5 IP原文照合、33シナリオ候補。実行・独立gold承認・正式統合未済。

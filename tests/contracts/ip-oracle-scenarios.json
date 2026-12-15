@@ -1,0 +1,385 @@
+{
+  "version": "0.34",
+  "sourceCommit": "a0215d3cdb703d1177f4567ac57c0e70686c6b46",
+  "status": "spec-derived-draft-not-executed",
+  "cases": [
+    {
+      "id": "SF-01",
+      "ip": "sync_fifo",
+      "requirementRefs": [
+        "REQ-FIFO-001",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "pre": "queue=[11,22], wr=1 data=33, rd=1",
+      "expected": "accept=1/1; queue=[22,33]; rd_valid=1; rd_data=11",
+      "mutationCandidate": "read_new_data",
+      "status": "not_run"
+    },
+    {
+      "id": "SF-02",
+      "ip": "sync_fifo",
+      "requirementRefs": [
+        "REQ-FIFO-003",
+        "REQ-FIFO-007"
+      ],
+      "pre": "queue=[0,1,2,3,4,5,6,7], wr=1 data=99, rd=1",
+      "expected": "accept=0/1; queue=[1,2,3,4,5,6,7]; wr_ptr hold; no memory write",
+      "mutationCandidate": "full_bypass",
+      "status": "not_run"
+    },
+    {
+      "id": "SF-03",
+      "ip": "sync_fifo",
+      "requirementRefs": [
+        "REQ-FIFO-002",
+        "REQ-FIFO-007"
+      ],
+      "pre": "queue=[], wr=1 data=9, rd=1",
+      "expected": "accept=1/0; queue=[9]; rd_valid=0; rd_data hold",
+      "mutationCandidate": "empty_bypass",
+      "status": "not_run"
+    },
+    {
+      "id": "SF-04",
+      "ip": "sync_fifo",
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "pre": "queue=[11], rst_n=0, wr=1, rd=1",
+      "expected": "accept=0/0; queue=[]; pointers=0; rd_valid=0; rd_data=0",
+      "mutationCandidate": "reset_missing",
+      "status": "not_run"
+    },
+    {
+      "id": "SF-05",
+      "ip": "sync_fifo",
+      "requirementRefs": [
+        "REQ-FIFO-006"
+      ],
+      "pre": "wr_ptr=7, legal write accepted",
+      "expected": "wr_ptr=0",
+      "mutationCandidate": "wrap_missing",
+      "status": "not_run"
+    },
+    {
+      "id": "AF-01",
+      "ip": "async_fifo",
+      "requirementRefs": [
+        "REQ-AF-001",
+        "REQ-AF-005"
+      ],
+      "pre": "local full=1, w_ready=1, wr_en=1; remote read accepted",
+      "expected": "write rejected at this edge; no overflow",
+      "mutationCandidate": "raw_remote_bypass",
+      "status": "not_run"
+    },
+    {
+      "id": "AF-02",
+      "ip": "async_fifo",
+      "requirementRefs": [
+        "REQ-AF-002"
+      ],
+      "pre": "binary pointer 7→8 on accepted write",
+      "expected": "Gray 4→12; one bit changed",
+      "mutationCandidate": "gray_binary",
+      "status": "not_run"
+    },
+    {
+      "id": "AF-03",
+      "ip": "async_fifo",
+      "requirementRefs": [
+        "REQ-AF-002"
+      ],
+      "pre": "receiver samples Gray 0 then 3 after two sender updates",
+      "expected": "no receiver one-bit-change requirement",
+      "mutationCandidate": "false_gray_checker",
+      "status": "not_run"
+    },
+    {
+      "id": "AF-04",
+      "ip": "async_fifo",
+      "requirementRefs": [
+        "REQ-AF-003"
+      ],
+      "pre": "first sync stage directly drives functional flag",
+      "expected": "structural violation",
+      "mutationCandidate": "stage1_use",
+      "status": "not_run"
+    },
+    {
+      "id": "AF-05",
+      "ip": "async_fifo",
+      "requirementRefs": [
+        "REQ-AF-006",
+        "REQ-AF-007"
+      ],
+      "pre": "read clock stopped during reset release",
+      "expected": "no fixed release deadline; traffic waits for both ready",
+      "mutationCandidate": "false_deadline",
+      "status": "not_run"
+    },
+    {
+      "id": "AF-06",
+      "ip": "async_fifo",
+      "requirementRefs": [
+        "REQ-AF-005"
+      ],
+      "pre": "pre queue=[41], both local accepts legal, write=42",
+      "expected": "read=41; queue=[42]",
+      "mutationCandidate": "new_data_read",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-01",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-001",
+        "REQ-AWA-007"
+      ],
+      "pre": "IDLE, pointer=0, both AWVALID=1",
+      "expected": "only input0 accepted; owner=0",
+      "mutationCandidate": "dual_accept",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-02",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-002"
+      ],
+      "pre": "AW_PENDING, target AWREADY=0, other AW changes",
+      "expected": "held AW payload and owner unchanged",
+      "mutationCandidate": "stall_switch",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-03",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-003"
+      ],
+      "pre": "AW_PENDING, early WVALID=1",
+      "expected": "no W handshake",
+      "mutationCandidate": "early_w",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-04",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-004"
+      ],
+      "pre": "WRITE, final WLAST=1, target WREADY=0",
+      "expected": "counter and owner hold; no RESP transition",
+      "mutationCandidate": "last_without_handshake",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-05",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-005"
+      ],
+      "pre": "RESP, BVALID=1, owner BREADY=0, new AWVALID=1",
+      "expected": "B routed to owner; owner holds; no new AW accept",
+      "mutationCandidate": "early_release",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-06",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-005",
+        "REQ-AWA-006"
+      ],
+      "pre": "owner0 B handshake; both request next edge",
+      "expected": "owner released; pointer=1; next input1 selected",
+      "mutationCandidate": "rr_update_missing",
+      "status": "not_run"
+    },
+    {
+      "id": "AW-07",
+      "ip": "axi_write_arbiter",
+      "requirementRefs": [
+        "REQ-AWA-004",
+        "REQ-AWA-005"
+      ],
+      "pre": "illegal LEN/LAST or BID mismatch",
+      "expected": "environment violation; recovery TBD",
+      "mutationCandidate": "invented_recovery",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-01",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-002"
+      ],
+      "pre": "four occupied distinct lines; new distinct line",
+      "expected": "stall; no allocation",
+      "mutationCandidate": "overallocate",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-02",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-003"
+      ],
+      "pre": "all entries occupied; same WAIT_REFILL line, one waiter",
+      "expected": "merge; two waiters; no extra memory command",
+      "mutationCandidate": "merge_requires_free",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-03",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-003"
+      ],
+      "pre": "same WAIT_REFILL line, two waiters, another FREE",
+      "expected": "stall; no duplicate allocation",
+      "mutationCandidate": "duplicate_line",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-04",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-006"
+      ],
+      "pre": "WAIT_REFILL sent entry, waiter=[A], merge B and refill same edge",
+      "expected": "RESPOND; waiters=[A,B]; refill data held",
+      "mutationCandidate": "lost_merge",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-05",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-006"
+      ],
+      "pre": "all occupied; last response frees entry, new distinct line same edge",
+      "expected": "new request stalls; entry FREE post",
+      "mutationCandidate": "same_edge_reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-06",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-005",
+        "REQ-MSHR-006"
+      ],
+      "pre": "RESPOND line A, final response and same-line request",
+      "expected": "request stalls; entry FREE post",
+      "mutationCandidate": "respond_merge",
+      "status": "not_run"
+    },
+    {
+      "id": "MS-07",
+      "ip": "l2_mshr",
+      "requirementRefs": [
+        "REQ-MSHR-004",
+        "REQ-MSHR-005"
+      ],
+      "pre": "pending memory command or response stalled; competing candidate appears",
+      "expected": "selection and payload hold",
+      "mutationCandidate": "stall_switch",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-01",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-001"
+      ],
+      "pre": "coordinated reset",
+      "expected": "credit=[4,4]; owner invalid",
+      "mutationCandidate": "credit_reset",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-02",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-002"
+      ],
+      "pre": "pre credit=0, return=1, send request",
+      "expected": "no send; post credit=1",
+      "mutationCandidate": "credit_bypass",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-03",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-002"
+      ],
+      "pre": "pre credit=[2,1], accepted send VC0, return VC1",
+      "expected": "post=[1,2]",
+      "mutationCandidate": "vc_mix",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-04",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-002"
+      ],
+      "pre": "pre credit=2, same VC send=1 return=1",
+      "expected": "post=2",
+      "mutationCandidate": "lost_return",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-05",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-004",
+        "REQ-NOC-005",
+        "REQ-NOC-006"
+      ],
+      "pre": "owner tail valid, ready=0",
+      "expected": "owner holds; no pop; no send debit",
+      "mutationCandidate": "tail_early_release",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-06",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-004"
+      ],
+      "pre": "owner waiting for body, other head eligible",
+      "expected": "no other packet send",
+      "mutationCandidate": "interleave",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-07",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-002"
+      ],
+      "pre": "credit=4, no send, return=1",
+      "expected": "environment violation; recovery TBD",
+      "mutationCandidate": "saturate_hide",
+      "status": "not_run"
+    },
+    {
+      "id": "NC-08",
+      "ip": "noc_credit",
+      "requirementRefs": [
+        "REQ-NOC-002"
+      ],
+      "pre": "credit=4, send=1, return=1",
+      "expected": "arithmetic post=4; reachability separately judged",
+      "mutationCandidate": "false_reachability",
+      "status": "not_run"
+    }
+  ]
+}
