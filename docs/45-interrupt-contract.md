@@ -28,3 +28,23 @@ mask中発生と解除、clearと再発生同時の期待不足を検出。 評�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+InterruptSource {triggerKind,polarity,domainRef,pendingRule,maskStage,clearRule,priorityRef,routeRefs}; Route {sourceRef,destinationRef,aggregationRule,domainCrossingRef}; ExceptionRule {cause,reportingEvent,recoveryAction,sideEffects,priority}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+raw event/pending/mask/IRQ/ackを別観測。maskがpending生成か通知のみを抑止するか明示。edge/level再通知、clear×set、複数source優先、reset保持を検査。CSRは37、CDCは40と照合。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+event×mask、event×clear、unmask×pending、複数source、level継続、reset×発生。pending/IRQ/cause/他source保持を別期待。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+発生源→CSR→通知先、イベント表と原文/RTL/波形。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- IRQ-D01: 仮通知のみmask中 pending=1,IRQ=0。
+- IRQ-D02: unmask後pendingならIRQ=1。
+- IRQ-D03: clear×set優先不足。
+- IRQ-D04: level再通知未定義。
+- IRQ-D05: 他source pending保持。

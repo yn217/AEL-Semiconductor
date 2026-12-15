@@ -28,3 +28,23 @@ depth、幅、bank、byte mask、read latency、同一アドレスread/write、w
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+Memory {depth,width,bankCount,addressMapping,initializationPolicy,portRefs}; MemoryPort {kind,domainRef,acceptRule,readLatency,writeMaskGranularity}; CollisionRule {portPair,operationPair,addressRelation,maskRelation,timingRelation,readResult,writeResult,priority,sourceAnchors}。readResult=old/new/no_change/undefined/unknown。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+address範囲/mask粒度検査、bank/row変換を明示。port組合せの同address、異address同bank、異bank、mask重複を分類。read latencyの受付/提示/受理時点を区別。old/new/no_changeのread応答とmemory更新を別判定。重複write優先不足を診断。異domain共通edge禁止。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+read/read、read/write、write/write、mask全部/一部/なし、初期化/reset、bank競合、端点address、ECC/scrub×write。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+port組合せとpre/post memory、read応答、macro仕様/RTLを比較。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- MEM-D01: 仮old-data old=0x12,new=0x34→read=0x12。
+- MEM-D02: 仮new-data→read=0x34。
+- MEM-D03: no-changeは前回出力保持。
+- MEM-D04: 重複write優先不足。
+- MEM-D05: 異domain衝突時点未定義。

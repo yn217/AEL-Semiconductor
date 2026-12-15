@@ -28,3 +28,23 @@ DEPTH=1/非2冪/最大値、非法値、未検証profileを区別。 評価用�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+Parameter {typeRef,legalDomain,defaultValue,dependencyRefs,derivedExprRef,sourceAnchors}; VariantConstraint {predicateRef,reason}; Profile {parameterBindings,compileProfileRef,applicability,approvalRef}; VariantResult {legalStatus,elaborationRef,obligationRefs,evidenceRefs}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+依存graphをtopological sort、循環診断。default/overrideの出所を保持。型/合法域/制約を検査しunknownを非法にしない。幅は12/90。全構成空間と選定profileを分離、無限/未知分母は率なし。generate差は92のactive instanceで確認。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+min/max/default、非2冪、依存parameter、enable/disable、非法組合せ、同一定義異instance。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+profile差分のparameter、幅、instance、適用要求、義務/証跡。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- CFG-D01: 仮DEPTH=1 pointer幅1。
+- CFG-D02: DEPTH=3 pointer幅2。
+- CFG-D03: 仮合法域>=1で0非法。
+- CFG-D04: 合法未検証profileは未実施。
+- CFG-D05: 依存式循環診断。

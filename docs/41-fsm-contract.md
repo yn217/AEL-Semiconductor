@@ -28,3 +28,23 @@ IDLEでstartとreset同時成立時の優先未定義を検出。条件が成立
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+Fsm {stateType,stateRefs,resetRule,illegalStatePolicy,transitionRefs}; State {encoding,label,invariants}; Transition {fromRef,toRef,guardRef,priority,priorityAnchors,actions,timing,sourceAnchors}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+符号幅/重複、初期状態、参照を検査。pre状態ごとのguardを33/91へ渡し重複と穴を区別。優先根拠なしの同時成立を解決しない。保持は明示self-loopまたは規則。状態更新と出力/資源副作用は別期待。illegal encoding回復と到達性を分離。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+状態×イベント×reset×空き×error、start×abort/reset、終了×再開始、自己遷移。状態/出力/資源保持を個別確認。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+73の図/表/RTL case/if/SVA同期。配置変更で意味不変。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- FSM-D01: IDLE start×reset優先不足。
+- FSM-D02: 保持未定義候補。
+- FSM-D03: 重複符号拒否。
+- FSM-D04: 到達不能と未判定を分離。
+- FSM-D05: 自己遷移の副作用保持。

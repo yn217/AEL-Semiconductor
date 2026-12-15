@@ -17,3 +17,23 @@ stageごとの演算、入力/出力幅、valid/ready、latency、initiation int
 signed INT8積をsigned INT16で表現、4項の数学的和をsigned INT18で保持する仮仕様。[-128,-128,-128,-128]同士の積和は65536。INT16累積なら誤りを検出する。別fixtureで右shift 1のnearest-evenを定義し、3→2、5→2、-3→-2、-5→-2。演算途中の切詰めと最終量子化を区別。実行結果ではなく独立oracle候補。
 ## 7. 受入
 NUM-AT-01 幅/符号不一致。02 積和境界。03 正負tie丸め。04 saturationとwrap区別。05 stall時のstage保持。06 未対応浮動小数点条件をunknown表示。07 仕様式/RTL/ベクトルの双方向比較。08 参照モデル改版で証跡stale。
+
+## 8. 詳細実装契約 v0.22（後続拡張案）
+### 8.1 データ型
+DataFormat {width,signed,encoding,fractionBits,scale,zeroPoint,laneCount,laneOrder}; NumericOperation {operandRefs,resultRef,mathDefinition,intermediateFormats,rounding,overflowPolicy,exceptionPolicy,referenceModelRef}; PipelineStage {inputRefs,outputRefs,acceptEvent,produceEvent,stallRule,flushRule,latency,ii}; ErrorBudget {metric,limit,domain,zeroReferencePolicy}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 8.2 解析規則
+数学的値と段ごとのbit精度を分離。整数積和は値域の積/和から必要幅を計算。nearest-evenは絶対値の商qと余りrで2rと除数を比較しtieかつq奇数で増分、最後に符号を戻す。飽和とwrapを別規約。浮動小数点の特殊値・FTZ・丸めは採用範囲のみ。90の未対応Bits算術は外部oracleまたは未評価。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 8.3 組合せ探索
+min/max/0/±1、tie前後、累積長、mask/lane、overflow、accept×stall、valid×flush、reset×出力提示。値、valid、tag、保持、例外を別期待。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 8.4 GUI・連携
+stage表、operand幅、式/RTL/参照モデル、入力・中間値・期待/実測、radix切替。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 8.5 受入（仮fixture、未実行）
+- NUM-D01: INT8 -128同士4積の和65536。
+- NUM-D02: nearest-even 3,5,-3,-5→2,2,-2,-2。
+- NUM-D03: 仮INT8飽和128→127とwrap→-128。
+- NUM-D04: stall中tag/data保持。
+- NUM-D05: NaN規約未定義をunknown。

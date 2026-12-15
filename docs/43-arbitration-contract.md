@@ -28,3 +28,23 @@ P1。37〜40を補完する後続拡張。既存MVPの実装順序とschema v1�
 
 ## 8. 未決事項
 具体的なschema/API、fixture実ファイル、性能予算、実装試験は未確定。P0は詳細化優先度でありMVPへの自動追加ではない。
+
+## 9. 詳細実装契約 v0.22（後続拡張案）
+### 9.1 データ型
+Arbiter {requesterRefs,eligibilityRule,policy,grantRepresentation,grantEvent,acceptEvent,pointerUpdateEvent,lockRule,fairnessRef}; Fairness {bound,unit,assumptions,scope}; GrantRecord {requesterRef,presentEvent,acceptEvent,lockOwner,pointerPre,pointerPost}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 9.2 解析規則
+eligible=request∧許可条件。grant提示と受理を区別。RR開始点、wrap、更新時点を明示。stall中grant保持の要否、lock開始/終了、owner消滅の処理を確認。公平性は継続要求と下流進捗等の仮定付き。有限実行のみで無限飢餓なしを保証しない。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 9.3 組合せ探索
+request bitmask、pointer、lock、ready、撤回、reset、grant提示×stall、最終beat受理×新要求、lock中error。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 9.4 GUI・連携
+requester条件表、grant/accept時系列、pointer更新式。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 9.5 受入（仮fixture、未実行）
+- ARB-D01: 3要求同時の選択根拠。
+- ARB-D02: 仮受理時更新でstall中pointer保持。
+- ARB-D03: 仮stall中owner保持。
+- ARB-D04: lock解放境界。
+- ARB-D05: 公平性仮定不足。

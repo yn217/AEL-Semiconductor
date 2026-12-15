@@ -16,3 +16,23 @@ Clock/Reset tree、domain別階層、crossing matrix、reset sequence tableを�
 非同期のA/B間で単bit levelを2-FFで受ける仮仕様。source pulseの最小幅が未定義ならpulse転送保証なし。別のreset fixtureではB停止中にreset解除要求が来る場合、同期解除の完了はBのedgeに依存する。停止中に完了したと推測しない。具体的な解除段数と受付時点はfixtureの規則で固定。
 ## 7. 受入
 CRD-AT-01 同周波数非同期を区別。02 2/3段の仕様差。03 multi-bit coherence不足。04 reset解除順序と停止中の未定義。05 reconvergence候補。06 SDC/CDC証跡の版・mode不一致。07 waiver期限。08 domain matrixから原文/RTLへ双方向移動。09 異domain cycle混同なし。
+
+## 8. 詳細実装契約 v0.22（後続拡張案）
+### 8.1 データ型
+ClockDomain {clockRef,edge,kind,sourceRef,frequencyRange,modeRefs,stopPolicy}; ClockRelation {a,b,relation,phaseConstraint,mode,sourceAnchors}; ResetDomain {signalRef,polarity,assertion,deassertion,targetClockRefs,syncStages,minWidth,releaseCondition}; CrossingIntent {sourceEndpoint,destinationEndpoint,transferKind,syncMethod,stages,stabilityWindow,pulseInterval,resetRelation,clockStopPolicy}。
+共通ID、snapshot/profile、instance、原文anchorは89/19に従う。
+### 8.2 解析規則
+mode別domain関係を検査。同周波数は同期証拠でない。2/3段同期は仕様と構造を比較し安全証明と分離。multi-bit独立同期とcoherent transferを区別。Gray/handshake/pulse/async FIFO別分類。同期解除は対象clock edge依存。reconvergence、ICG enable/test enable、clock mux切替を個別確認。STA/CDC/RDC証跡は25で照合。
+Coreで判定しUIで重複実装しない。根拠不足はunknown。
+### 8.3 組合せ探索
+source/dest clock run/stop、reset、pulse幅/間隔、mode、片側reset×in-flight、停止×解除、mux切替×要求、ICG enable×test enable。MTBFには技術根拠必須。
+33〜35に登録、09の義務へ対応付ける。未探索と対象外を区別。
+### 8.4 GUI・連携
+domain matrix→crossing→同期回路/SDC/原文/証跡。異domain共通cycle禁止。
+20の版固定APIと共通Viewerを使用。正式型/APIは別レビュー。
+### 8.5 受入（仮fixture、未実行）
+- CRD-D01: 同周波数asyncを保持。
+- CRD-D02: 2/3段差の診断。
+- CRD-D03: pulse幅未記述で保証unknown。
+- CRD-D04: B停止中同期解除完了を推測しない。
+- CRD-D05: waiver期限・mode・版不一致。
