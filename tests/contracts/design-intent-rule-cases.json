@@ -1,0 +1,105 @@
+{
+  "version": "0.42",
+  "cases": [
+    {
+      "id": "INTENT-1",
+      "expected": "選択案一意",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-2",
+      "expected": "未決null",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-3",
+      "expected": "却下理由必須",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-4",
+      "expected": "AI理由捏造拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-5",
+      "expected": "承認偽装拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-6",
+      "expected": "変更でstale",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-7",
+      "expected": "supersedes循環拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-8",
+      "expected": "scope違い拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-9",
+      "expected": "条件false非適用",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-10",
+      "expected": "条件unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-11",
+      "expected": "predicate違反",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-12",
+      "expected": "正常対照",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-13",
+      "expected": "不完全graph経路なしunknown",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-14",
+      "expected": "経路ありfail",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-15",
+      "expected": "完全graph経路なしpass",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-16",
+      "expected": "有限trace証明扱い禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-17",
+      "expected": "却下案再提案レビュー",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-18",
+      "expected": "CAS競合",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-19",
+      "expected": "自然言語非評価",
+      "status": "not_run"
+    },
+    {
+      "id": "INTENT-20",
+      "expected": "異domain拒否",
+      "status": "not_run"
+    }
+  ]
+}
