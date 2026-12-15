@@ -4,7 +4,7 @@
 
 **最優先は Workbench の左右比較ビュー。** 仕様書の一文、SystemVerilog の該当式、UVM パタン、SVA、検証証跡を双方向にたどり、設計者が原文を見ながら判断できるようにする。
 
-## 仕様書 v0.1（設計案）
+## 仕様書 v0.2（詳細設計案）
 
 | 文書 | 内容 |
 |---|---|
@@ -14,8 +14,13 @@
 | [04 実装アーキテクチャ](docs/04-architecture.md) | パーサ、CLI、API、MCP、セキュリティ |
 | [05 検証・受入基準・ロードマップ](docs/05-acceptance.md) | FIFO実例、故障注入、性能、実装順序 |
 | [06 Workbench ワイヤーフレーム](docs/06-viewer-wireframes.md) | 具体的な画面配置と操作例 |
+| [07 Workbench 実装詳細](docs/07-workbench-interaction-detail.md) | 画面一覧、ペイン・タブ、双方向操作、画面品質、10受入基準 |
+| [08 仕様書取り込み・仕様記述](docs/08-specification-authoring.md) | 正本、原文アンカー、要求の粒度、Import Wizard、版管理 |
+| [09 検証パタン・検証計画](docs/09-verification-planning.md) | 16観点、検証義務、期待結果単位のリンクと証跡 |
+| [10 関連付け解決・変更影響](docs/10-link-resolution-and-impact.md) | SV構文アンカー、変更影響、レビュー状態 |
+| [11 MVP実装指示](docs/11-mvp-implementation-plan.md) | 18開発タスク、依存、API契約、fixture、開発ルール |
 
-各文書は初期提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
+01〜06は基本仕様、07〜11は詳細化した追加仕様。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 
 ## 方針
 
