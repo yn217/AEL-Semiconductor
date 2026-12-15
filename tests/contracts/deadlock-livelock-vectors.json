@@ -1,0 +1,251 @@
+{
+  "version": "0.54",
+  "note": "Six synthetic complete finite graph terminal reachability checks in JS isolate. Not a deadlock or fairness proof engine; terminal reachability does not imply eventual completion.",
+  "vectors": [
+    {
+      "id": "DL-E01",
+      "initial": "a",
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ]
+      ],
+      "terminal": [],
+      "expected": "no_terminal_reachable"
+    },
+    {
+      "id": "DL-E02",
+      "initial": "a",
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ],
+        [
+          "b",
+          "done"
+        ]
+      ],
+      "terminal": [
+        "done"
+      ],
+      "expected": "terminal_reachable"
+    },
+    {
+      "id": "DL-E03",
+      "initial": "a",
+      "edges": [],
+      "terminal": [
+        "a"
+      ],
+      "expected": "terminal_reachable"
+    },
+    {
+      "id": "DL-E04",
+      "initial": "a",
+      "edges": [
+        [
+          "x",
+          "done"
+        ]
+      ],
+      "terminal": [
+        "done"
+      ],
+      "expected": "no_terminal_reachable"
+    },
+    {
+      "id": "DL-E05",
+      "initial": "a",
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "done"
+        ]
+      ],
+      "terminal": [
+        "done"
+      ],
+      "expected": "terminal_reachable"
+    },
+    {
+      "id": "DL-E06",
+      "initial": "a",
+      "edges": [
+        [
+          "a",
+          "a"
+        ]
+      ],
+      "terminal": [
+        "done"
+      ],
+      "expected": "no_terminal_reachable"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "DL-D1",
+      "description": "AND wait closure",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D2",
+      "description": "OR escape",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D3",
+      "description": "multiple capacity",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D4",
+      "description": "guard exclusive",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D5",
+      "description": "unreachable cycle",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D6",
+      "description": "external release",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D7",
+      "description": "local deadlock other progress",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D8",
+      "description": "idle terminal",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D9",
+      "description": "reset abort",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D10",
+      "description": "clock stopped",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D11",
+      "description": "credit return dependency",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D12",
+      "description": "NoC owner flit wait",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D13",
+      "description": "AXI response dependency",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D14",
+      "description": "DMA Cache NoC synthetic",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D15",
+      "description": "routing VC escape",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D16",
+      "description": "weak fairness",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D17",
+      "description": "strong fairness",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D18",
+      "description": "fairness vacuity",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D19",
+      "description": "contradictory assumptions",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D20",
+      "description": "lasso full state",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D21",
+      "description": "lasso progress",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D22",
+      "description": "lasso unfair",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D23",
+      "description": "starvation other progress",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D24",
+      "description": "finite repeated trace",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D25",
+      "description": "bounded no counterexample",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D26",
+      "description": "solver timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D27",
+      "description": "blackbox partial",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D28",
+      "description": "shortest prefix",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D29",
+      "description": "stale scope",
+      "status": "not_run"
+    },
+    {
+      "id": "DL-D30",
+      "description": "witness to verification pattern",
+      "status": "not_run"
+    }
+  ]
+}
