@@ -18,3 +18,14 @@ project/snapshot/profile/instance、stable ID、選択tokenを保持。表示状
 
 ## 5. 未決事項
 正式型/API、詳細コンポーネント、性能測定、実ブラウザ試験は未実施。初稿。
+
+## 6. Coverage画面詳細（v0.21）
+M2は24の計画/リンク/実行/結果の一覧。測定Functional/Code Coverage統合はM3以降。
+### 6.1 画面
+上部にscope/IP/profile/snapshot/run filter、集計条件、鮮度。中央はIP階層表で義務数、計画充足、実装リンク、実行、PASS、未決、除外を列表示。測定coverageは別タブでmetric/instance/bin別に表示。巨大KPIカードで本文を占有しない。各セルは分子/分母と状態を表示し、分母不明はダッシュと理由。
+### 6.2 集計データ
+MetricSlice {scopeDigest,metricKind,numerator?,denominator?,excludedCount,unknownCount,staleCount,syntheticCount,memberRefs,aggregationPolicyRef}。各指標の計数単位は24/57/58を優先。異metricやprofileを平均しない。分母が0/nullなら率なし。計画承認と実行PASSを独立。測定未取得を0 hitにしない。承認済みwaiverは65の規則に従い既知FAILをPASSへ変換しない。
+### 6.3 操作
+指標クリック→該当member一覧→義務/checkpoint→Compareへ。集計と詳細のscopeDigestを照合し、フィルタが変われば新規取得。旧応答を破棄。CSV出力は同一scopeと分母内訳を添付。未知件数は推定しない。
+### 6.4 受入追加
+COVUI-D01 分母0/nullで率なし。COVUI-D02 旧PASS/DEMO除外。COVUI-D03 0 hit/未計測分離。COVUI-D04 100%計画でも未実行を表示。COVUI-D05 drilldownの件数と根拠一致。COVUI-D06 filter連続変更の誤集計なし。

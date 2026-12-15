@@ -18,3 +18,12 @@ project/snapshot/profile/instance、stable ID、選択tokenを保持。表示状
 
 ## 5. 未決事項
 正式型/API、詳細コンポーネント、性能測定、実ブラウザ試験は未実施。初稿。
+
+## 6. Transaction画面詳細（v0.21、後続）
+### 6.1 時間モデル
+TimelineEvent {id,transactionRef,instanceRef,domainRef,eventKind,localEdge?,phase?,absoluteTime?,artifactRef?,origin}。eventKind=request/accept/start/complete/response/stall/retry/abort/reset。origin=expected/observed/solver_candidate。絶対時刻は整数tickと単位/基準を保持。異domainのlocalEdgeを直接比較しない。区間は開始/終了イベント参照、未完了はopen_end。
+### 6.2 レイアウト・操作
+上部にrun/profile/filter/時刻軸。縦laneはinstance→channel→transaction、横軸はcycleまたは共通時刻。期待、実測、solver由来を別laneで表示。受理点はmarker、実行中は区間、stallは区別したパターン。ズーム、pan、cursor、ID検索、区間選択、lane折畳を提供。長い時系列は可視範囲のみ取得し、dump gapを連続線で埋めない。
+選択イベントから仕様、RTL、パタン、実測波形へ移動。順序違反は51/64の判定結果を表示し、UIが異IDの逆順を一律FAILにしない。reset中断・応答なし・未観測を分離。
+### 6.3 受入追加
+TIME-D01 VALID提示とacceptを区別。TIME-D02 異domainのlocalEdge誤同期なし。TIME-D03 open_endと欠落観測を区別。TIME-D04 期待/実測のprovenance分離。TIME-D05 同ID順序違反と異ID合法逆順。TIME-D06 区間取得とgap表示。

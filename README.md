@@ -160,3 +160,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.20 AIハーネス詳細設計
 79〜88の処理契約、分業、生成・同値判定・網羅性・評価を詳細化。[共通プロンプト契約](docs/ai-harness-prompt-contract.md) / [AIハーネス試験契約](tests/contracts/ai-harness-cases.json)。M4設計案、実行未済。
+
+## v0.21 GUI・ビューワー詳細設計
+67〜78の画面、操作、状態、データ型、異常処理を詳細化。[GUI横断実装契約](docs/workbench-ui-implementation-detail.md) / [操作試験契約](tests/contracts/workbench-detail-cases.json)。既存MVPと後続を分離。実ブラウザ試験未実施。

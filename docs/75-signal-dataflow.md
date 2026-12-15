@@ -18,3 +18,13 @@ project/snapshot/profile/instance、stable ID、選択tokenを保持。表示状
 
 ## 5. 未決事項
 正式型/API、詳細コンポーネント、性能測定、実ブラウザ試験は未実施。初稿。
+
+## 6. 信号依存Viewer詳細（v0.21、M3以降）
+### 6.1 データ
+SignalPathQuery {snapshotId,profileId,instanceRef,signalRef,selection,direction,maxDepth,nodeBudget,includeControl,stopAtSequential}。selectionは89のEndpoint selection。PathEdge {dependencyRef,fromEndpoint,toEndpoint,kind,guardRefs,certainty,boundary,sourceSpans}。kind=data/control/connect/clock/reset。certainty=exact/conservative/unknown。構造依存と実測伝搬は別の結果型。
+### 6.2 探索
+89/92の逆索引からdriver/loadを辿る。bitMappingを使いsliceの重なる部分を伝搬候補として追跡。動的indexや未知幅は保守的に表示。visitedはinstance/signal/slice/direction、循環は明示。初期設定はFF/CDC境界で停止、ユーザーが次段を展開。MUX guardは条件として表示し、実際に選択された入力と断定しない。
+### 6.3 画面
+元の階層回路図を固定し、選択経路だけを低彩度の補助強調で表示。既存図にないendpointは未対応として一覧に出し、架空配線を描かない。左右比較の一方でRTL参照、もう一方で回路図/仕様。階層移動時はparent pathと選択を保持。既存図エディタへの接続は95の契約確定後。
+### 6.4 受入追加
+FLOW-D01 同名別instanceを分離。FLOW-D02 部分sliceと逆方向添字。FLOW-D03 MUX guardと動的indexの不確実性。FLOW-D04 FF境界の停止/展開。FLOW-D05 循環で停止。FLOW-D06 元図配置・配線不変。
