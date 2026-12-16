@@ -107,3 +107,21 @@ fixtureは合成データと許諾済み実出力を区別。商用出力は公�
 
 ## 13. 実装順
 P0 既存schema対応表・互換性registry、P1 manifest/原本/staging、P2 共通診断と階層mapping、P3 simulation/lint、P4 STA/CDC、P5 formal/coverage、P6 synthesis/physical、P7 GUI差分、P8 性能/隔離/互換性試験。各製品は実fixture・版・ライセンス確認後に対応宣言。既存MVPの範囲は変更しない。
+
+
+## 14. 追加詳細：実行構成・増分取り込み・判定の安全性
+### 14.1 実行構成の同一性
+RunFingerprintはsource snapshot、ordered filelist、include/define、elaboration parameter、top、tool executable/version、adapter、command options、environment digest、test/seed、mode/corner、入力artifact digestを種別ごとに固定。秘密値は保存せず必要に応じローカルで安全な参照を保持。manifestの自己申告と実行証跡による確認済み値を区別。SDF GLSはnetlist/SDF digest、annotation対象・成功/失敗件数、min/typ/max、timescale、timing check設定を追加しRTL simulationと区別。annotation不足や無効化されたtiming checkを隠さない。
+### 14.2 増分取り込み
+ArtifactCursor {runId, artifactIdentity, generation, byteOffset, prefixDigest, parserStateDigest, adapterDigest, sequence}。追記中ログは暫定表示のみ。完全レコード境界でcheckpointを作り、途中のUTF-8文字・複数行診断を次chunkへ保持。truncate、rotation、prefix変更、parser版変更時は旧cursorを無効化し再parse。mtime/sizeだけで同一性を判定しない。最終artifact digestと完了証跡を確認し、全体parseと正規化結果・rawLocator・診断が一致した場合のみ確定。旧leaseの公開拒否、staging原子的commit。複数artifactの必須集合が未完ならrunはpartial。tail表示を正式PASSにしない。
+### 14.3 種別別の判定
+Simulation: UVM severity集計、test終了、scoreboard drain、期待checkpoint、assertionのdisabled/vacuous/attempt数を独立保持。ログ中のPASS文字列やexit 0のみでは合格不可。
+Coverage: code/functional/assertionを分離し、bin ID・構成・除外・分母・merge policyを固定。異なる分母の率を単純平均しない。
+STA/CTS: propagated/ideal clock、setup/hold、clock uncertainty、OCV条件、path group、launch/capture、skew定義、latency、unconstrained endpoint、例外適用範囲を保持。WNSが非負でも未解析pathがあれば全体timing closureとはしない。CTS前後はstageを区別し同条件のみ差分評価。
+Power/Area: dynamic/leakage、activity source、計測窓、PVT、階層集計方式、SRAM/physical-only cellの包含を保持。mWとWは換算可能でも異負荷・異modeは比較不能。
+CDC/RDC: waiverは診断抑制と設計修正を区別。同期段数・Gray bus・reset解除等の判断根拠を保持しデジタル解析のみでmetastability安全を保証しない。
+### 14.4 Workbench連携
+仕様要求の選択から関連EDA recordを表示し、原本位置、RTL/netlist mapping、検証checkpoint、図・timingへジャンプ。AI判断欄は右/下ドックの両方に対応し、サブスクリプションAIへの質問bundleは明示許可時のみ作成・転送。EDA証跡とAI解釈を別表示しAI回答で実測値や承認を上書きしない。診断差分の「解消」は同一対象・条件・解析範囲が確認された場合のみ。対象消失や解析対象外は別分類。
+### 14.5 追加受入（未実行）
+AT-152-23 GLS annotation不足、24 timing check無効、25 UVM drain未完、26 vacuous assertion、27 chunk境界の複数行/UTF-8、28 truncate/rotation、29 増分と全体parse一致、30 旧lease拒否、31 unconstrained endpoint、32 CTS前後条件差、33 電力負荷差、34 診断対象消失、35 AI判断とEDA実証跡分離、36 右/下ドック根拠連携。
+既存性能目標は候補のまま。実EDA製品版・正規出力・ライセンス・実fixture、実行性能は未確認。正式schema/API/DDL変更なし。
