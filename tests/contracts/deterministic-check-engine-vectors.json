@@ -1,0 +1,2503 @@
+{
+  "version": "0.78",
+  "scope": "Synthetic normalized graph, finite single-valued decision table, prevalidated plan/result flags, small DAG classification. Not full graph completeness, EDA analysis or real concurrency. FIFO cases use manually normalized ra,wa acceptance pair values for 12 pre-occupancy/request partitions; no full FIFO behavior execution.",
+  "cases": [
+    {
+      "id": "DET-G01",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "DET-G02",
+      "kind": "graph",
+      "nodes": [
+        "c",
+        "a",
+        "b"
+      ],
+      "edges": [
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "DET-G03",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e3",
+          "from": "a",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e3"
+        ]
+      }
+    },
+    {
+      "id": "DET-G04",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-G05",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": false,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "DET-G06",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "possible",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "unknown",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "DET-G07",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": false,
+      "expected": {
+        "verdict": "unknown",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-G08",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": false,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "DET-G09",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-G10",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "control",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-G11",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "control",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data",
+        "control"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "DET-G12",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": true,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-G13",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "back",
+          "from": "b",
+          "to": "a",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-G14",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        },
+        {
+          "id": "back",
+          "from": "b",
+          "to": "a",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "a",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "path": [
+          "e1",
+          "back"
+        ]
+      }
+    },
+    {
+      "id": "DET-G15",
+      "kind": "graph",
+      "nodes": [
+        "a",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "certainty": "certain",
+          "sequential": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "kinds": [
+        "data"
+      ],
+      "stopAtSequential": true,
+      "direct": false,
+      "complete": true,
+      "expected": {
+        "verdict": "unknown",
+        "path": []
+      }
+    },
+    {
+      "id": "DET-T01",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            },
+            {
+              "applies": false,
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "legal": true,
+          "rules": [
+            {
+              "applies": false,
+              "expected": 0
+            },
+            {
+              "applies": true,
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "complete": true,
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "DET-T02",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": false,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "complete": true,
+        "diagnostics": [
+          [
+            "1",
+            "gap"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T03",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            },
+            {
+              "applies": true,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "complete": true,
+        "diagnostics": [
+          [
+            "1",
+            "overlap"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T04",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            },
+            {
+              "applies": true,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": false,
+      "complete": true,
+      "expected": {
+        "verdict": "pass",
+        "complete": true,
+        "diagnostics": [
+          [
+            "1",
+            "overlap"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T05",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            },
+            {
+              "applies": true,
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "exclusive": false,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "complete": true,
+        "diagnostics": [
+          [
+            "1",
+            "overlap"
+          ],
+          [
+            "1",
+            "conflict"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T06",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": null,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "unknown",
+        "complete": false,
+        "diagnostics": [
+          [
+            "1",
+            "unknown_condition"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T07",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": null
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "unknown",
+        "complete": false,
+        "diagnostics": [
+          [
+            "1",
+            "unknown_expected"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T08",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": false,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "unknown",
+        "complete": false,
+        "diagnostics": [
+          [
+            "$domain",
+            "empty_domain"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T09",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": false,
+      "expected": {
+        "verdict": "unknown",
+        "complete": false,
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "DET-T10",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": false,
+              "expected": 1
+            }
+          ]
+        },
+        {
+          "id": "2",
+          "legal": true,
+          "rules": [
+            {
+              "applies": null,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "complete": false,
+        "diagnostics": [
+          [
+            "1",
+            "gap"
+          ],
+          [
+            "2",
+            "unknown_condition"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T11",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "2",
+          "legal": true,
+          "rules": [
+            {
+              "applies": null,
+              "expected": 0
+            }
+          ]
+        },
+        {
+          "id": "1",
+          "legal": true,
+          "rules": [
+            {
+              "applies": false,
+              "expected": 1
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "fail",
+        "complete": false,
+        "diagnostics": [
+          [
+            "1",
+            "gap"
+          ],
+          [
+            "2",
+            "unknown_condition"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-T12",
+      "kind": "table",
+      "rows": [
+        {
+          "id": "1",
+          "legal": null,
+          "rules": [
+            {
+              "applies": true,
+              "expected": 0
+            }
+          ]
+        }
+      ],
+      "exclusive": true,
+      "complete": true,
+      "expected": {
+        "verdict": "unknown",
+        "complete": false,
+        "diagnostics": [
+          [
+            "1",
+            "unknown_domain"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-A01",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "scoped_pass",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A02",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "scoped_pass",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A03",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [
+          "b"
+        ],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A04",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "timeout",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A05",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "fail",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "fail",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A06",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "fail",
+          "scopeComplete": false,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "fail",
+        "complete": false,
+        "missing": [
+          "b"
+        ],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A07",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "not_applicable",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true,
+          "naApproved": true
+        }
+      ],
+      "expected": {
+        "state": "scoped_pass",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A08",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "not_applicable",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A09",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "not_applicable",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true,
+          "naApproved": true
+        },
+        {
+          "key": "b",
+          "verdict": "not_applicable",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true,
+          "naApproved": true
+        }
+      ],
+      "expected": {
+        "state": "not_applicable",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A10",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A11",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [],
+      "emptyApproved": true,
+      "expected": {
+        "state": "no_targets_reviewed",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A12",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": false,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A13",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "waived",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A14",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "o",
+          "verdict": "fail",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "scoped_pass",
+        "complete": true,
+        "missing": [],
+        "optionalFailures": [
+          "o"
+        ]
+      }
+    },
+    {
+      "id": "DET-A15",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "invalid_result",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A16",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "old",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "invalid_result",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A17",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": false,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "invalid_result",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A18",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": false
+        }
+      ],
+      "expected": {
+        "state": "invalid_result",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A19",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "x",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "invalid_result",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A20",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "b"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [
+        {
+          "key": "a",
+          "verdict": "pass",
+          "scopeComplete": true,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        },
+        {
+          "key": "b",
+          "verdict": "pass",
+          "scopeComplete": false,
+          "plan": "P1",
+          "trusted": true,
+          "inputMatches": true
+        }
+      ],
+      "expected": {
+        "state": "incomplete",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-A21",
+      "kind": "aggregate",
+      "plan": "P1",
+      "required": [
+        "a",
+        "a"
+      ],
+      "optional": [
+        "o"
+      ],
+      "enumerationComplete": true,
+      "results": [],
+      "expected": {
+        "state": "invalid_plan",
+        "complete": false,
+        "missing": [],
+        "optionalFailures": []
+      }
+    },
+    {
+      "id": "DET-D01",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {},
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "a",
+          "c"
+        ],
+        "blocked": [
+          "b"
+        ]
+      }
+    },
+    {
+      "id": "DET-D02",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": true,
+          "verdict": "pass",
+          "scopeComplete": true,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "b",
+          "c"
+        ],
+        "blocked": []
+      }
+    },
+    {
+      "id": "DET-D03",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": true,
+          "verdict": "fail",
+          "scopeComplete": true,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "c"
+        ],
+        "blocked": [
+          "b"
+        ]
+      }
+    },
+    {
+      "id": "DET-D04",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_artifact"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": true,
+          "verdict": "fail",
+          "scopeComplete": true,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "b",
+          "c"
+        ],
+        "blocked": []
+      }
+    },
+    {
+      "id": "DET-D05",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_artifact"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": true,
+          "verdict": "pass",
+          "scopeComplete": true,
+          "artifactComplete": false
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "c"
+        ],
+        "blocked": [
+          "b"
+        ]
+      }
+    },
+    {
+      "id": "DET-D06",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "ordering_only"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": true,
+          "verdict": "timeout",
+          "scopeComplete": true,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "b",
+          "c"
+        ],
+        "blocked": []
+      }
+    },
+    {
+      "id": "DET-D07",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": false,
+          "finished": true,
+          "verdict": "pass",
+          "scopeComplete": true,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "c"
+        ],
+        "blocked": [
+          "b"
+        ]
+      }
+    },
+    {
+      "id": "DET-D08",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        },
+        {
+          "from": "b",
+          "to": "a",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {},
+      "expected": {
+        "state": "invalid_plan",
+        "ready": [],
+        "blocked": []
+      }
+    },
+    {
+      "id": "DET-D09",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "z",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {},
+      "expected": {
+        "state": "invalid_plan",
+        "ready": [],
+        "blocked": []
+      }
+    },
+    {
+      "id": "DET-D10",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "a",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {},
+      "expected": {
+        "state": "invalid_plan",
+        "ready": [],
+        "blocked": []
+      }
+    },
+    {
+      "id": "DET-D11",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": false,
+          "verdict": "pass",
+          "scopeComplete": true,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "c"
+        ],
+        "blocked": [
+          "b"
+        ]
+      }
+    },
+    {
+      "id": "DET-D12",
+      "kind": "dependency",
+      "keys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "kind": "requires_pass"
+        }
+      ],
+      "results": {
+        "a": {
+          "current": true,
+          "finished": true,
+          "verdict": "pass",
+          "scopeComplete": false,
+          "artifactComplete": true
+        }
+      },
+      "expected": {
+        "state": "valid_plan",
+        "ready": [
+          "c"
+        ],
+        "blocked": [
+          "b"
+        ]
+      }
+    },
+    {
+      "id": "DET-FIFO-01",
+      "kind": "table",
+      "exclusive": true,
+      "complete": true,
+      "rows": [
+        {
+          "id": "empty-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "empty-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "empty-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "empty-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "middle-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "middle-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "middle-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        },
+        {
+          "id": "middle-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "11"
+            }
+          ]
+        },
+        {
+          "id": "full-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "full-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "full-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        },
+        {
+          "id": "full-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "pass",
+        "complete": true,
+        "diagnostics": []
+      }
+    },
+    {
+      "id": "DET-FIFO-02",
+      "kind": "table",
+      "exclusive": true,
+      "complete": true,
+      "rows": [
+        {
+          "id": "empty-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "empty-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "empty-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "empty-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "middle-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "middle-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "middle-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        },
+        {
+          "id": "middle-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "11"
+            }
+          ]
+        },
+        {
+          "id": "full-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "full-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "full-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        },
+        {
+          "id": "full-11",
+          "legal": true,
+          "rules": []
+        }
+      ],
+      "expected": {
+        "verdict": "fail",
+        "complete": true,
+        "diagnostics": [
+          [
+            "full-11",
+            "gap"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "DET-FIFO-03",
+      "kind": "table",
+      "exclusive": true,
+      "complete": true,
+      "rows": [
+        {
+          "id": "empty-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "empty-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "empty-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "empty-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "middle-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "middle-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "01"
+            }
+          ]
+        },
+        {
+          "id": "middle-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        },
+        {
+          "id": "middle-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "11"
+            }
+          ]
+        },
+        {
+          "id": "full-00",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "full-10",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "00"
+            }
+          ]
+        },
+        {
+          "id": "full-01",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            }
+          ]
+        },
+        {
+          "id": "full-11",
+          "legal": true,
+          "rules": [
+            {
+              "applies": true,
+              "expected": "10"
+            },
+            {
+              "applies": true,
+              "expected": "11"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "verdict": "fail",
+        "complete": true,
+        "diagnostics": [
+          [
+            "full-11",
+            "overlap"
+          ],
+          [
+            "full-11",
+            "conflict"
+          ]
+        ]
+      }
+    }
+  ]
+}
