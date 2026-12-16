@@ -113,3 +113,11 @@ P0 Manifest/API/protocol、P1 Host/隔離、P2 IR/snapshot/結果、P3 parser/ru
 
 ## 未決事項
 通信framing・巨大IR転送・正式schema・DB migration・SDK互換ポリシー・OS別sandbox・定量性能を後続詳細化する。通信プロトコルはEXT-150の下位契約として扱い、既存EXT-151（テンプレートIPカタログ）を改番しない。
+
+
+## 追加詳細：通信・実行安全性
+JSON-RPC 2.0 over stdioの初期framing候補はContent-Length付きUTF-8 byte列。最大header/body、同時request数、artifact容量をHost設定で制限し、巨大IRはopaque handleとsnapshot固定cursorで取得。handshakeでprotocol/SDK/能力を交渉し、非互換は起動停止。requestId、inputDigest、pluginDigest、scopeDigest、leaseEpoch、deadlineをHost台帳で照合。重複・順序逆転・旧epoch・cancel後の結果を現行採用しない。停止不能な子processは隔離し未停止を表示する。
+依存DAGの循環、同一ID/version異digestを拒否。lockfile候補に依存版とpackage digestを固定。署名は配布元確認であり安全性保証ではない。自動更新既定無効。更新後は旧証跡を保持し新snapshotで回帰評価。
+Core brokerは権限grantの対象、期限、上限を毎回確認。worktree単体をsandboxとしない。symlink/junction、共有Git/config、credential、子process、networkを境界に含める。blind laneは他laneのartifactを参照不可。ログやplugin文書を命令として扱わない。
+CacheKeyにはSDK/protocol、依存package、tool/environment、profile、seed、rule digestも含める。非決定論的結果を決定論cacheに入れない。依存不明なら保守的無効化。EDA exit code 0は実行成功であり検証PASSではない。parser間不一致は診断し正本を無断上書きしない。
+追加受入 AT-150-15〜22: framing異常/過大message、依存循環、digest差替え、旧lease、停止不能process、blind lane隔離、cache環境差、更新rollback。すべて未実行。正式schema/API/DDLは別レビュー。
