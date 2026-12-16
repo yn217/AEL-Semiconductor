@@ -1,0 +1,3289 @@
+{
+  "version": "0.99",
+  "kind": "git-blob-inventory",
+  "baselineCommit": "452508e3e5122b468e4a7a4407f404bc6b256c83",
+  "baselineTree": "78534d7ca43dada986d12d26e649ca92a0ec2a07",
+  "recursive": true,
+  "truncated": false,
+  "blobCount": 468,
+  "totalBytes": 2709874,
+  "scopeNote": "Git tree inventory only. Git blob SHA is not a SHA256 artifact digest. targeted_read means read for this readiness assessment, not full requirement review, approval, or execution. This snapshot excludes the v0.99 additions themselves.",
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "blobSha": "d3fef20134cefcaae2377a3e5cef551d4a3354cd",
+      "mode": "100644",
+      "bytes": 3325,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "README.md",
+      "blobSha": "5f37b8bf1542cc8f29ec16294a8d789c4baf6ad3",
+      "mode": "100644",
+      "bytes": 21840,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "api/combination-openapi-candidate.json",
+      "blobSha": "e28ccc86dd14c2e54c340a4c055cc6ffc168f875",
+      "mode": "100644",
+      "bytes": 217909,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "api/openapi.json",
+      "blobSha": "0b8982c7ab04af0ea7077be68167c9653eb9438b",
+      "mode": "100644",
+      "bytes": 68050,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "db/combination-index-candidate.sql",
+      "blobSha": "e6055d9126f3c1dc3c54543e8d6f9b01c30d683f",
+      "mode": "100644",
+      "bytes": 4599,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "db/combination-work-state-candidate.sql",
+      "blobSha": "b3a48e3c400b352dea5e420f5d5b2544b15f86c3",
+      "mode": "100644",
+      "bytes": 3422,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "db/index-v1.sql",
+      "blobSha": "7f3cf99f67d739cf4d2c2c1e65e9a2635dfd7684",
+      "mode": "100644",
+      "bytes": 5797,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/01-product-requirements.md",
+      "blobSha": "e004b5c7fefd19abd3bebc52db1c9dd23917e9c4",
+      "mode": "100644",
+      "bytes": 6410,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/02-trace-model.md",
+      "blobSha": "45d140463e3c66400ea1123cc8b50b80b6f978e0",
+      "mode": "100644",
+      "bytes": 8524,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/03-workbench.md",
+      "blobSha": "409d734741efba8082266e5ac1b665e3fe1c916f",
+      "mode": "100644",
+      "bytes": 12858,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/04-architecture.md",
+      "blobSha": "017c6ec523b99f97f1acf4c6e1c3f5287f626c62",
+      "mode": "100644",
+      "bytes": 7529,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/05-acceptance.md",
+      "blobSha": "303238d5c225ea4323bbb71afc7210c2c56b46ed",
+      "mode": "100644",
+      "bytes": 8427,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/06-viewer-wireframes.md",
+      "blobSha": "ef91a4acf4df5730f01bac8671da6981e2bd0e1e",
+      "mode": "100644",
+      "bytes": 13588,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/07-workbench-interaction-detail.md",
+      "blobSha": "0522201560299f103fc649cda760850ba9575f9b",
+      "mode": "100644",
+      "bytes": 10035,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/08-specification-authoring.md",
+      "blobSha": "e62a22a3f12511d89575794feedf239c26e77837",
+      "mode": "100644",
+      "bytes": 6063,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/09-verification-planning.md",
+      "blobSha": "a4e50c19eb1c370389b5fa06e40a1220a55f01c0",
+      "mode": "100644",
+      "bytes": 7980,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/10-link-resolution-and-impact.md",
+      "blobSha": "ee08b6a4003d8bb7e07db2d1989ebb49921aa1fd",
+      "mode": "100644",
+      "bytes": 6101,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/100-product-integration-acceptance.md",
+      "blobSha": "f621d84c5e83cad3d7e9a021bd35009297a4c216",
+      "mode": "100644",
+      "bytes": 4417,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/11-mvp-implementation-plan.md",
+      "blobSha": "ccc2162d9c81706e7a2716ab6d32ba6ed1a0c2b7",
+      "mode": "100644",
+      "bytes": 7450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/12-semiconductor-language.md",
+      "blobSha": "2f74fb01fd0a2c06bf01386e31d755c8a1293cad",
+      "mode": "100644",
+      "bytes": 7777,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/13-sv-ingestion-contract.md",
+      "blobSha": "5f90d372fe4a1a870fc7ef0caa5be9476d8c1173",
+      "mode": "100644",
+      "bytes": 5953,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/14-ai-harness.md",
+      "blobSha": "e879951034f2562c4fabc120a473d6d71a0f4cb5",
+      "mode": "100644",
+      "bytes": 6425,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/15-hardware-verification-library.md",
+      "blobSha": "2c1b844eb4ddddef08c890f8435e8940435e8ca1",
+      "mode": "100644",
+      "bytes": 7046,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/16-document-import-and-viewer.md",
+      "blobSha": "704c6f682124c375a99ab6f4752a282734cf7a82",
+      "mode": "100644",
+      "bytes": 5959,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/17-diagram-timing-and-diff-viewer.md",
+      "blobSha": "16515d682b4721451f2e949a346bfedf548fd841",
+      "mode": "100644",
+      "bytes": 6164,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/18-project-and-team-operation.md",
+      "blobSha": "477d170164d31f7c810aa1b58faf8b06d56ae0bd",
+      "mode": "100644",
+      "bytes": 4817,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/19-schema-contract.md",
+      "blobSha": "1cbd24d8ef2ac34dd65c3fd9115344aee30030b3",
+      "mode": "100644",
+      "bytes": 7374,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/20-api-index-cli-contract.md",
+      "blobSha": "5074db8a29ea510b970d3a9a47aed0961a3e9048",
+      "mode": "100644",
+      "bytes": 6228,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/21-workbench-component-contract.md",
+      "blobSha": "a44947c01f0d1b99aef4d87d8bfdc5f36e0d77b0",
+      "mode": "100644",
+      "bytes": 5065,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/22-fixture-test-oracles.md",
+      "blobSha": "448a47c78d45325c60dc3a252c4bae3a7e12fe3a",
+      "mode": "100644",
+      "bytes": 5452,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/23-workbench-visual-system.md",
+      "blobSha": "529ddea710f0616f39df352d5425a8e383d2d510",
+      "mode": "100644",
+      "bytes": 6961,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/24-verification-completeness-algorithm.md",
+      "blobSha": "d5b7e5000b88e4f2d5752daf2d3d4e6cd6869ebf",
+      "mode": "100644",
+      "bytes": 6934,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/25-eda-constraints-and-evidence.md",
+      "blobSha": "3680000276216003f10b40facec6858e27df6a47",
+      "mode": "100644",
+      "bytes": 5915,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/26-evaluation-and-authoring-review.md",
+      "blobSha": "b9edac77451cd093616e9939aef5f23260cfdafc",
+      "mode": "100644",
+      "bytes": 5167,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/27-browser-workbench-runtime.md",
+      "blobSha": "4ca50798b90128d19188425fe55c1b04d02b163f",
+      "mode": "100644",
+      "bytes": 7406,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/28-search-and-snapshot-engine.md",
+      "blobSha": "1ac5323e85abc0891f9db81a12ae56a6c1d58a8c",
+      "mode": "100644",
+      "bytes": 4348,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/29-browser-comparison-workflows.md",
+      "blobSha": "fe5b455e5161eeb1f093470e1aa9ec4e2929c3e6",
+      "mode": "100644",
+      "bytes": 7106,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/30-link-review-and-diff-detail.md",
+      "blobSha": "7463e7a2b7b636655fe086015404432c533a1646",
+      "mode": "100644",
+      "bytes": 5248,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/31-evaluation-ip-fixtures.md",
+      "blobSha": "c8a99aded2d595b612fa396be5b9eeb365aed78d",
+      "mode": "100644",
+      "bytes": 3379,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/32-installation-and-operations.md",
+      "blobSha": "79b57aac818b819363f787f47b662e2159c64b35",
+      "mode": "100644",
+      "bytes": 3931,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/33-decision-table-workbench.md",
+      "blobSha": "0c6f0c50a7ab3f58880066131c7adaa63bdedd04",
+      "mode": "100644",
+      "bytes": 11022,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/34-operation-combination-workbench.md",
+      "blobSha": "49ae21e3e4225facf04b42298ac71ceb5246027f",
+      "mode": "100644",
+      "bytes": 17075,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/35-operation-extraction-and-exploration.md",
+      "blobSha": "c70fdb32e50c26c04c1e07ce45bba7dd35e8a023",
+      "mode": "100644",
+      "bytes": 10303,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/36-specification-gap-review-workbench.md",
+      "blobSha": "688f6d635734c0a8856026a0f52723a9bde2bf2d",
+      "mode": "100644",
+      "bytes": 7109,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/37-register-map-workbench.md",
+      "blobSha": "32dde7226fa4645fd41b18f508b04a624863e8a1",
+      "mode": "100644",
+      "bytes": 4702,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/38-datapath-numeric-contract.md",
+      "blobSha": "96311178d1c93b87a105460eefc215fbcf139a0e",
+      "mode": "100644",
+      "bytes": 4850,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/39-interface-contract-workbench.md",
+      "blobSha": "10db89119cd2db3ef7ae4cd24951d218d5e9193a",
+      "mode": "100644",
+      "bytes": 4182,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/40-clock-reset-domain-workbench.md",
+      "blobSha": "fef276b9db9819e51277b92a563f248aef8316ed",
+      "mode": "100644",
+      "bytes": 4956,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/41-fsm-contract.md",
+      "blobSha": "430833032772b973b203002bb239569be4c64bfd",
+      "mode": "100644",
+      "bytes": 3760,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/42-memory-contract.md",
+      "blobSha": "b4ba6f68fef693c8284b93200f11acbbe53a2914",
+      "mode": "100644",
+      "bytes": 3882,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/43-arbitration-contract.md",
+      "blobSha": "8677aea9416d0efbd5ddbfd0df1901cbde5c01dd",
+      "mode": "100644",
+      "bytes": 3746,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/44-configuration-contract.md",
+      "blobSha": "da2334805ae1867f00635073877fd0a6879d8a30",
+      "mode": "100644",
+      "bytes": 3698,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/45-interrupt-contract.md",
+      "blobSha": "15165a076e0319487736e7220556e0ffc4de148d",
+      "mode": "100644",
+      "bytes": 3604,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/46-ras-contract.md",
+      "blobSha": "9824cbe2a2939917de32c9b34435a1035e7a30c2",
+      "mode": "100644",
+      "bytes": 3769,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/47-power-contract.md",
+      "blobSha": "537d18cc6ff3ca9e88c033c446c9ee3bcba104a8",
+      "mode": "100644",
+      "bytes": 3847,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/48-performance-contract.md",
+      "blobSha": "9a468cdea3447dc002f8abdeb5743a1319c65f94",
+      "mode": "100644",
+      "bytes": 3791,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/49-dft-contract.md",
+      "blobSha": "98a8985325ed24cfeb9f648f87dfd972af674c4f",
+      "mode": "100644",
+      "bytes": 3623,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/50-address-space-contract.md",
+      "blobSha": "f8d6ea3d0f146a6e8e42508ff581089a5ade33a0",
+      "mode": "100644",
+      "bytes": 3864,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/51-transaction-ordering-contract.md",
+      "blobSha": "c4e4cc1a489fa822e95831702074c7649c00a873",
+      "mode": "100644",
+      "bytes": 3759,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/52-coherency-contract.md",
+      "blobSha": "763ccb02e9a44bb33f95cb158a9e023c53df260d",
+      "mode": "100644",
+      "bytes": 3821,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/53-chiplet-contract.md",
+      "blobSha": "f79376c6201071a319123c1b7b3497e0e1e83d68",
+      "mode": "100644",
+      "bytes": 3639,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/54-soc-consistency-contract.md",
+      "blobSha": "d0fcb7a20a5fb2679b15ae4c59b1a7b8cd8976ef",
+      "mode": "100644",
+      "bytes": 3821,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/55-uvm-environment.md",
+      "blobSha": "d7b1011e86643930ab17bf370351aea1453143ba",
+      "mode": "100644",
+      "bytes": 4933,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/56-verification-pattern-detail.md",
+      "blobSha": "dea339badff03cc21ce17a51364f4de138a96578",
+      "mode": "100644",
+      "bytes": 4623,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/57-functional-coverage.md",
+      "blobSha": "058996bdf32680ebe63c5b4072aac07363a39969",
+      "mode": "100644",
+      "bytes": 4503,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/58-code-coverage.md",
+      "blobSha": "7c0754d720cfbef411ba973e88d33a2426837c7d",
+      "mode": "100644",
+      "bytes": 4210,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/59-sva-assertion.md",
+      "blobSha": "d762a1bf413acbca8a7e45e2420694431597467a",
+      "mode": "100644",
+      "bytes": 4328,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/60-formal-verification.md",
+      "blobSha": "eadaf5ac188c18094eb5ff7e373638963217e7a6",
+      "mode": "100644",
+      "bytes": 4183,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/61-waveform-analysis.md",
+      "blobSha": "7b3ba71567bcc2ac87d2202811bf90e24f933648",
+      "mode": "100644",
+      "bytes": 4508,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/62-failure-analysis.md",
+      "blobSha": "9fbf31222323d28d0a3c336ecdf6d9830eed0e79",
+      "mode": "100644",
+      "bytes": 4067,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/63-regression-management.md",
+      "blobSha": "03907b7b207ad62eb7764ce246e42814d2868c6c",
+      "mode": "100644",
+      "bytes": 4023,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/64-reference-model-scoreboard.md",
+      "blobSha": "65c75b43a9c942950092be0cd106635d59e2f591",
+      "mode": "100644",
+      "bytes": 4257,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/65-verification-waiver.md",
+      "blobSha": "d37e1b32998ed952c481c2ba88729bc64c031d25",
+      "mode": "100644",
+      "bytes": 3949,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/66-verification-signoff.md",
+      "blobSha": "b6f87f0b41ac417b7dc392476b0031b1934482b4",
+      "mode": "100644",
+      "bytes": 4341,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/67-spec-editor.md",
+      "blobSha": "05cd15bb62914484cf3734f1f0a74e5bec8d6624",
+      "mode": "100644",
+      "bytes": 3299,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/68-pattern-editor.md",
+      "blobSha": "725fcfd3ceb28e0e079ed2911bbc7789c4384c40",
+      "mode": "100644",
+      "bytes": 3197,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/69-rtl-viewer.md",
+      "blobSha": "b9fc3baf40ea7bbbe762f55856d04a4c524f6e1f",
+      "mode": "100644",
+      "bytes": 2940,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/70-multi-pane.md",
+      "blobSha": "5160af66680b1cf90398b85b20f20f0baf9e532d",
+      "mode": "100644",
+      "bytes": 3573,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/71-trace-graph.md",
+      "blobSha": "975252e03bb0e87c7d08e0921c384bca6a024544",
+      "mode": "100644",
+      "bytes": 2852,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/72-coverage-dashboard.md",
+      "blobSha": "ba7a220980cee91fe829af5ee2561f3ce35e8048",
+      "mode": "100644",
+      "bytes": 2713,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/73-fsm-editor.md",
+      "blobSha": "6a97701ed5bae63572146a047d83d81a079c681a",
+      "mode": "100644",
+      "bytes": 2413,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/74-transaction-timeline.md",
+      "blobSha": "a20a45a109fcef2a4f2fca95d77f21b575ad8e72",
+      "mode": "100644",
+      "bytes": 2647,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/75-signal-dataflow.md",
+      "blobSha": "4eaca8dd29effd5584ebcbbcfe73501fce806f9c",
+      "mode": "100644",
+      "bytes": 2712,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/76-review-comments.md",
+      "blobSha": "1ff71672deae7e8b061145c63fd82097eae64d89",
+      "mode": "100644",
+      "bytes": 2539,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/77-workspace-layout.md",
+      "blobSha": "37ff177891732980a785ec6dce2156ccc9ed1d50",
+      "mode": "100644",
+      "bytes": 3050,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/78-accessibility.md",
+      "blobSha": "07ee031b211c793ed2b349711b47454e17542bb1",
+      "mode": "100644",
+      "bytes": 3065,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/79-ai-spec-authoring.md",
+      "blobSha": "2d3c9523202704a1efa12354e1b884535709ad23",
+      "mode": "100644",
+      "bytes": 3994,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/80-ai-spec-review.md",
+      "blobSha": "d52d14cc4fb21bfc83a68726d51429e809488701",
+      "mode": "100644",
+      "bytes": 3429,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/81-ai-verification-generation.md",
+      "blobSha": "fabff26917e8d9be516ef9b357eeefc3c0c97152",
+      "mode": "100644",
+      "bytes": 4560,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/82-verification-equivalence.md",
+      "blobSha": "19cea774a649b3b9e140b84f698442e17cbf07f3",
+      "mode": "100644",
+      "bytes": 3615,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/83-spec-completeness.md",
+      "blobSha": "7fc9ae17706933f378f9ec4eb96410ae4ae9200d",
+      "mode": "100644",
+      "bytes": 3425,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/84-rtl-intent-extraction.md",
+      "blobSha": "d48bc382842a0ae31bd791a8ab055beace0e1f7e",
+      "mode": "100644",
+      "bytes": 2798,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/85-agent-orchestration.md",
+      "blobSha": "3851469bb16ebc7d414e00c7f5d99e667fe1a11b",
+      "mode": "100644",
+      "bytes": 3502,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/86-ai-context-management.md",
+      "blobSha": "20cef06470150312f977e80de55c106c70cdedcb",
+      "mode": "100644",
+      "bytes": 2888,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/87-ai-provider-adapter.md",
+      "blobSha": "344083c9d35a65df4fc827ac54094d98de0cc639",
+      "mode": "100644",
+      "bytes": 3387,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/88-ai-quality-regression.md",
+      "blobSha": "c84e2fafaa604f2cb4f3cd1b1e80f620992ab2a1",
+      "mode": "100644",
+      "bytes": 3770,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/89-semiconductor-ir.md",
+      "blobSha": "9d046b5acc26ebfaa31d50ad04ffdeba14ff20b6",
+      "mode": "100644",
+      "bytes": 6121,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/90-expression-engine.md",
+      "blobSha": "08ba7897ba8a653733663bdd55c6ec2caf9e2118",
+      "mode": "100644",
+      "bytes": 5634,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/91-solver-reachability.md",
+      "blobSha": "0a3aa44bc7b9945ba2daa18dd6440eee17db737c",
+      "mode": "100644",
+      "bytes": 5325,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/92-elaborated-design.md",
+      "blobSha": "1dac43934e60dfd4eb081f768412d5af28584a68",
+      "mode": "100644",
+      "bytes": 5143,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/93-eda-adapter.md",
+      "blobSha": "1679c2c9b4ba8643a2c19fe4c3539269f88f28c2",
+      "mode": "100644",
+      "bytes": 3952,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/94-schema-migration.md",
+      "blobSha": "0ebba0ffd35d86bb23cf7cd0377e0959fd77cbd1",
+      "mode": "100644",
+      "bytes": 3975,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/95-external-integration.md",
+      "blobSha": "cb2084a513c3d997cee5269c46c8fd03b5307486",
+      "mode": "100644",
+      "bytes": 3883,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/96-performance-scale.md",
+      "blobSha": "db77370e580447aa4efe0bd868c1d26854e6f680",
+      "mode": "100644",
+      "bytes": 4194,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/97-security-confidentiality.md",
+      "blobSha": "8641a26fe76934dd874e7fe17e6d0551518aa2a5",
+      "mode": "100644",
+      "bytes": 3912,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/98-backup-recovery.md",
+      "blobSha": "bac10824a501ef8998a7377982b0ca9859efdbbb",
+      "mode": "100644",
+      "bytes": 3536,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/99-soc-evaluation-fixture.md",
+      "blobSha": "f1e1405d4798aa2ffc0264950f3818da55f4a9ab",
+      "mode": "100644",
+      "bytes": 4290,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/agent-implementation-playbook.md",
+      "blobSha": "86f311df399ddb87b20fca9488e34375fcbbc21d",
+      "mode": "100644",
+      "bytes": 10131,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/ai-change-gate-contract.md",
+      "blobSha": "3247524454a0eba7e910dc8feb9b4240993be53b",
+      "mode": "100644",
+      "bytes": 4406,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/ai-evidence-reliability-contract.md",
+      "blobSha": "64a0f0077a98a272a1b35b31b4429e139f15eed8",
+      "mode": "100644",
+      "bytes": 14181,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/ai-harness-prompt-contract.md",
+      "blobSha": "f8a0cfa1ff39eac13777709bb317a6fa45d898a8",
+      "mode": "100644",
+      "bytes": 1679,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/architecture-design-space-exploration-contract.md",
+      "blobSha": "bb1e8dfd375ac8285a69436513aee8f0bd2223b4",
+      "mode": "100644",
+      "bytes": 5553,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/async-fifo-event-oracle-contract.md",
+      "blobSha": "1284fc6b67a245f21a95e1c8ddf994c4d3a23f42",
+      "mode": "100644",
+      "bytes": 2457,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/async-fifo-exploration-contract.md",
+      "blobSha": "e48142db3cb6a340c487407da5772d955b4bcee7",
+      "mode": "100644",
+      "bytes": 2859,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/backpressure-propagation-contract.md",
+      "blobSha": "4e7c7d922373591edc56713462f1e325cabdb542",
+      "mode": "100644",
+      "bytes": 4666,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/bit-mapping-trace-contract.md",
+      "blobSha": "840af1f40980159b1ac68a382908c4743133c33b",
+      "mode": "100644",
+      "bytes": 3937,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/checker-correctness-contract.md",
+      "blobSha": "f28acf012b2a1f259806e9f256e12b8ff917acce",
+      "mode": "100644",
+      "bytes": 6097,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/clock-power-physical-consistency-contract.md",
+      "blobSha": "e38b3fa5e16c8fdd026ad5f0c64b8ee20ba8e94c",
+      "mode": "100644",
+      "bytes": 5556,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-api-detail.md",
+      "blobSha": "737493ef952ca9c139ec2a91dff638841a0500b8",
+      "mode": "100644",
+      "bytes": 3284,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-api-storage-contract.md",
+      "blobSha": "61cee57534c203eade5e8e57a137419834acacd5",
+      "mode": "100644",
+      "bytes": 9350,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-catalog-contract.md",
+      "blobSha": "8edce462fb33d30b419ae33674e37a5175d22255",
+      "mode": "100644",
+      "bytes": 3887,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-digest-impact-contract.md",
+      "blobSha": "eb625606633e2f9e15bbde8d16955dd3e3b3bd29",
+      "mode": "100644",
+      "bytes": 9333,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-fast-exploration-contract.md",
+      "blobSha": "8ee1cf8f99058e9a8c225efe33ffde8879e4101d",
+      "mode": "100644",
+      "bytes": 17428,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-identity-review-contract.md",
+      "blobSha": "807f9a95ff560980931fa274eeaade4c6b47b8e0",
+      "mode": "100644",
+      "bytes": 5491,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/combination-record-contract.md",
+      "blobSha": "aa16bfaf7ca68e39f80daf71e10907cdd16b4d3c",
+      "mode": "100644",
+      "bytes": 8511,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/condition-partition-exploration-contract.md",
+      "blobSha": "dee433147614bbebc2b340e8401a746dd033c77e",
+      "mode": "100644",
+      "bytes": 5679,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/context-dependency-contract.md",
+      "blobSha": "bb374c9283568fe4dac47ac7f95d8d79c2937404",
+      "mode": "100644",
+      "bytes": 11112,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/continuous-consistency-audit-contract.md",
+      "blobSha": "2cf9a78f486fb3a5ecfb9d77d9644246d69359ec",
+      "mode": "100644",
+      "bytes": 11376,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/counterexample-minimization-contract.md",
+      "blobSha": "f6f2d540f429ffdcebf9fd1012f4d93324b40f84",
+      "mode": "100644",
+      "bytes": 7027,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/coverage-delta-analysis-contract.md",
+      "blobSha": "e18b69418be184860bd231bd793b2462f8819e00",
+      "mode": "100644",
+      "bytes": 8805,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/cycle-accurate-temporal-contract.md",
+      "blobSha": "1cffa9fa996ea07ff944ceac31228a651c6dc637",
+      "mode": "100644",
+      "bytes": 4540,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/deadlock-livelock-analysis-contract.md",
+      "blobSha": "f09795ce8818d0091b03dda7e97fddafc9c2b6f9",
+      "mode": "100644",
+      "bytes": 5139,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/defect-knowledge-regression-contract.md",
+      "blobSha": "97bf2a4c80ac59fb801f65c48c4335b9cb1fbde6",
+      "mode": "100644",
+      "bytes": 8586,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/design-intent-rule-contract.md",
+      "blobSha": "1040dbf73367f46fe42d02c528837f3fc3b74166",
+      "mode": "100644",
+      "bytes": 3882,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/deterministic-check-engine-contract.md",
+      "blobSha": "1349bd29b3cd0f3f179004ce5adb07cecf32a807",
+      "mode": "100644",
+      "bytes": 16410,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/eco-change-impact-contract.md",
+      "blobSha": "b5b167b3d0af4d0696088bab14fe817dd5a7a07f",
+      "mode": "100644",
+      "bytes": 5144,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/eda-compatibility-contract.md",
+      "blobSha": "d6206ecea080cdd3cf9dc587bad676df08e1107d",
+      "mode": "100644",
+      "bytes": 9881,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/extended-specification-roadmap.md",
+      "blobSha": "a99290eb32b8f8a07a5b80734b5234bb0fe390ba",
+      "mode": "100644",
+      "bytes": 1663,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/graph-fast-search-contract.md",
+      "blobSha": "74b8adc1a09bfe707f813480fcc4e5826ee00da6",
+      "mode": "100644",
+      "bytes": 16422,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/hardware-domain-integration-detail.md",
+      "blobSha": "e1cb973af0535e60477cc31483991bb845e3edc3",
+      "mode": "100644",
+      "bytes": 2149,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/hw-fw-consistency-contract.md",
+      "blobSha": "9246882a71f5e6b6ec2752b04d8447630dba2355",
+      "mode": "100644",
+      "bytes": 4775,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/implementation-readiness-backlog.md",
+      "blobSha": "d023de4d7bcdec1d9743de63d21f26d7e45d9643",
+      "mode": "100644",
+      "bytes": 12237,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/implicit-specification-gap-contract.md",
+      "blobSha": "8156e33b1cbe79566a5c4a884343f26fa817b94d",
+      "mode": "100644",
+      "bytes": 4076,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/incremental-rtl-analysis-contract.md",
+      "blobSha": "ee2d419c5df226075387c2a58b1117a581608cf0",
+      "mode": "100644",
+      "bytes": 16789,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/independent-interpretation-contract.md",
+      "blobSha": "9fb0bd954c5fc9bf4bf352051bdce3a705c1c0a2",
+      "mode": "100644",
+      "bytes": 9517,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/ip-independent-oracle-contract.md",
+      "blobSha": "5d4dc879510a61e04d88e350c4bed3fbc1fffcbc",
+      "mode": "100644",
+      "bytes": 4139,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/ip-integration-review-contract.md",
+      "blobSha": "bc53666e6c0c66f049d31df84c672c1a1af4aedc",
+      "mode": "100644",
+      "bytes": 5025,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/ip-reuse-product-variant-contract.md",
+      "blobSha": "f3e671e052befdf928162cd6eade90358634bc5c",
+      "mode": "100644",
+      "bytes": 4624,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/legacy-design-onboarding-contract.md",
+      "blobSha": "7dd8218fd433bb2c72bac334ef268fc8497cbcef",
+      "mode": "100644",
+      "bytes": 4146,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/long-running-agent-recovery-contract.md",
+      "blobSha": "94ea084eda23e913412b7e471b2ad8c358cd3eec",
+      "mode": "100644",
+      "bytes": 9457,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/mockups/README.md",
+      "blobSha": "d10409ff58fc0752f5d047e60acf4b100526d755",
+      "mode": "100644",
+      "bytes": 1780,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/mockups/decision-table-reference.svg",
+      "blobSha": "ea3c3114f136bd098178a7b6b95b22cc7f377694",
+      "mode": "100644",
+      "bytes": 36170,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/mockups/decision-table.html",
+      "blobSha": "ee41d3fb8da3641fa5ee348cb0842cdeb50f87c3",
+      "mode": "100644",
+      "bytes": 9036,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/mockups/operation-combination-reference.svg",
+      "blobSha": "68e978a0f1e19c05e5c90566ad93fb6593bedeef",
+      "mode": "100644",
+      "bytes": 15410,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/multi-cycle-operation-exploration-contract.md",
+      "blobSha": "94fe64889b01de19827ebf5cbb99117c908ea53e",
+      "mode": "100644",
+      "bytes": 6915,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/operation-history-contract.md",
+      "blobSha": "35899466b7e879609b0c674fa80b12317dda85b5",
+      "mode": "100644",
+      "bytes": 9216,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/oracle-event-execution-contract.md",
+      "blobSha": "c5d0fedf420dad69f0c59b47aedbe1587f957faa",
+      "mode": "100644",
+      "bytes": 2939,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/parallel-agent-conflict-contract.md",
+      "blobSha": "2aac8020767c915d3313c194b57c0644bfcd69cf",
+      "mode": "100644",
+      "bytes": 8426,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/parameter-variant-exploration-contract.md",
+      "blobSha": "7d351804ea0958f6ff23768e444ceff68bb1b4bb",
+      "mode": "100644",
+      "bytes": 4548,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/performance-model-execution-contract.md",
+      "blobSha": "2bce663113a179ddd51e98888789b5ab15acf311",
+      "mode": "100644",
+      "bytes": 5450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/plugin-sdk-contract.md",
+      "blobSha": "69b2331f10103ec5b40fd021ca13f41cf8baee3d",
+      "mode": "100644",
+      "bytes": 10759,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/project-worktree-contract.md",
+      "blobSha": "c54200dfa63ecb29aa429b138932ac1f6bc273c6",
+      "mode": "100644",
+      "bytes": 7145,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/reachability-exclusion-contract.md",
+      "blobSha": "bdc6b9f656df5fb3310cdd1c58c9c2ab7d26068c",
+      "mode": "100644",
+      "bytes": 6525,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/rendering-advanced-optimization-contract.md",
+      "blobSha": "71ec197b7f0ef230ba8998d9a04f352c6046841a",
+      "mode": "100644",
+      "bytes": 2854,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/rendering-performance-contract.md",
+      "blobSha": "7af0986401a5c22c869e3de604bdcf0b6520e2b2",
+      "mode": "100644",
+      "bytes": 3522,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/residual-transaction-drain-contract.md",
+      "blobSha": "735ff5242b4805cb328179adf2de0aea44d84302",
+      "mode": "100644",
+      "bytes": 8645,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/resource-ownership-contract.md",
+      "blobSha": "2f6cda7cf1faf423df126e1bd0eec7090c50ee48",
+      "mode": "100644",
+      "bytes": 4375,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/review-export-contract.md",
+      "blobSha": "97a01db587d6f68ee38740e290e8bcf7719c3f87",
+      "mode": "100644",
+      "bytes": 8334,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/semiconductor-rule-dsl-contract.md",
+      "blobSha": "eafa970ba5d4b94ebf9193034d6080e40d75baf6",
+      "mode": "100644",
+      "bytes": 4067,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/signal-validity-contract.md",
+      "blobSha": "2d1fdb4873961f28ca8ecc0e3ff7ca4ef38976d4",
+      "mode": "100644",
+      "bytes": 3995,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/spec-rtl-semantic-comparison-contract.md",
+      "blobSha": "7afae40db96648bfd1137a2d31b90f6fc509ce6b",
+      "mode": "100644",
+      "bytes": 3869,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/specification-backlog.md",
+      "blobSha": "ac0ccf59d5f0aa70bb556068995b74889444e839",
+      "mode": "100644",
+      "bytes": 7366,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/specification-cross-review-plan.md",
+      "blobSha": "403c4707481cfb075831c1cf8248a09b4f5994fe",
+      "mode": "100644",
+      "bytes": 2632,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/specification-cross-review-round1.md",
+      "blobSha": "0ca7d2583571d93dc7501fe97ef7ca8448d52a1a",
+      "mode": "100644",
+      "bytes": 5780,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/specification-cross-review-round2.md",
+      "blobSha": "704f5eae2c1543bedf1d2ebfca21626868cf6316",
+      "mode": "100644",
+      "bytes": 7044,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/stimulus-conformance-contract.md",
+      "blobSha": "83c0a55a2d301acd3fd63e8249777557b1fa85c4",
+      "mode": "100644",
+      "bytes": 7208,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/template-ip-catalog-contract.md",
+      "blobSha": "87a86758e5db16b0ccc033c099575f1f4a4ec5b1",
+      "mode": "100644",
+      "bytes": 9514,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/transaction-lifecycle-contract.md",
+      "blobSha": "e6d81bb863e919665939dc6716b89dadb9f95e0a",
+      "mode": "100644",
+      "bytes": 4436,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/unified-analysis-engine-contract.md",
+      "blobSha": "c3aa13b70ee77894d4035badfbab9d0de5a27063",
+      "mode": "100644",
+      "bytes": 8163,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-api-contract.md",
+      "blobSha": "7b70bec1a9ded370636067081da93a47b7449480",
+      "mode": "100644",
+      "bytes": 7481,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-data-model-contract.md",
+      "blobSha": "91feb4187de041448adf8c8c5ace98e922ae85da",
+      "mode": "100644",
+      "bytes": 7823,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-implementation-task-contract.md",
+      "blobSha": "0561a74bec85e2cec30ab4389932a107c9e655ef",
+      "mode": "100644",
+      "bytes": 7367,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-performance-benchmark-contract.md",
+      "blobSha": "04c0d0a759992d2ef00f399be61959b316722a49",
+      "mode": "100644",
+      "bytes": 8745,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-storage-contract.md",
+      "blobSha": "702eae390194ed7c6f9ce31f678f14e74feedf36",
+      "mode": "100644",
+      "bytes": 10577,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-test-oracle-contract.md",
+      "blobSha": "026f03cec98490c3ff5fea3cfb49c03aac6e222d",
+      "mode": "100644",
+      "bytes": 8754,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/unified-workbench-contract.md",
+      "blobSha": "85d3a8fcd2f2e01027cf6bf01bbc714aa0a55a5e",
+      "mode": "100644",
+      "bytes": 7693,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "docs/verification-code-generation-contract.md",
+      "blobSha": "8c5f9787446a083f56cac470cfc4ea6e0040cf90",
+      "mode": "100644",
+      "bytes": 8832,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/verification-evidence-integration-detail.md",
+      "blobSha": "bfb361a18a842bbfbda942c3f5b02631f35ef00d",
+      "mode": "100644",
+      "bytes": 2191,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/verification-gap-refutation-contract.md",
+      "blobSha": "365fb1939e41b23143d17bd3650ae0daf3b319df",
+      "mode": "100644",
+      "bytes": 4615,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/verification-obligation-discovery-contract.md",
+      "blobSha": "400a41ece4d08ab9fccdca152722d7856e628d2e",
+      "mode": "100644",
+      "bytes": 8564,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/verification-pattern-reduction-contract.md",
+      "blobSha": "b56a515eb769532de1d79fdc6eb71deef77ef38f",
+      "mode": "100644",
+      "bytes": 4876,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "docs/workbench-ui-implementation-detail.md",
+      "blobSha": "7d98ccf5a618a7eb79036877016a519fd1189cbc",
+      "mode": "100644",
+      "bytes": 2099,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/analysis_fixture/README.md",
+      "blobSha": "1dff0271f474cfaec9f41b3d2b8cf43189eb7d45",
+      "mode": "100644",
+      "bytes": 350,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/analysis_fixture/rtl/width_instances.sv",
+      "blobSha": "ed64f3a02c99b7951a417270e8e9820d95789b51",
+      "mode": "100644",
+      "bytes": 341,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/async_fifo/specs/async_fifo.md",
+      "blobSha": "59c86d7deae46da07c598e8ed454302e79b4ecbb",
+      "mode": "100644",
+      "bytes": 4795,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/axi_write_arbiter/specs/axi_write_arbiter.md",
+      "blobSha": "bb4b2571218c089886362311de5f83803741ce57",
+      "mode": "100644",
+      "bytes": 4037,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/l2_mshr/specs/l2_mshr.md",
+      "blobSha": "c4280dcb2dd8a68655b7b6ed8b3ca72ae839984b",
+      "mode": "100644",
+      "bytes": 4239,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/noc_credit/specs/noc_credit.md",
+      "blobSha": "e1693e98513b5e8eccc6840cb1a7bc68b988d8f2",
+      "mode": "100644",
+      "bytes": 4210,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-OCC.json",
+      "blobSha": "334725b88972602d4464fd911640783b7f0ced4a",
+      "mode": "100644",
+      "bytes": 549,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RD-ACCEPT.json",
+      "blobSha": "780253ad9969baf0519b308ca794cc6c4d421290",
+      "mode": "100644",
+      "bytes": 561,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RD-DATA.json",
+      "blobSha": "f3917484873a1670379915dc0d4acfaf233debff",
+      "mode": "100644",
+      "bytes": 557,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RD-GUARD.json",
+      "blobSha": "43d061ee369ae3e72bcc3815061790b6f514473f",
+      "mode": "100644",
+      "bytes": 559,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RD-PTR.json",
+      "blobSha": "e8b321a2628ac75fa701adcdbc49d60a607e25d4",
+      "mode": "100644",
+      "bytes": 555,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RD-VALID.json",
+      "blobSha": "e2733d791d8f09d409f7122dfade2bc959bb35ee",
+      "mode": "100644",
+      "bytes": 559,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RESET-OCC.json",
+      "blobSha": "eb8572938d222566eb96e9e8f63baf566b9055de",
+      "mode": "100644",
+      "bytes": 561,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RESET-RD.json",
+      "blobSha": "bfbccbf699ff34738ff7ef4a07388c9080b0c804",
+      "mode": "100644",
+      "bytes": 559,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-RESET-WR.json",
+      "blobSha": "4dda986088e1ba9698ec37717234dbaaed1c834c",
+      "mode": "100644",
+      "bytes": 559,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-WR-ACCEPT.json",
+      "blobSha": "422b517dbeff972662d95439970c024c74d304bc",
+      "mode": "100644",
+      "bytes": 561,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-WR-GUARD.json",
+      "blobSha": "cf67bf454de795a4518079359ca93bc0db6a379c",
+      "mode": "100644",
+      "bytes": 559,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-WR-MEM.json",
+      "blobSha": "ac02921836102a4f17f051ff885f6f3cc484ddd7",
+      "mode": "100644",
+      "bytes": 555,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-WR-PTR.json",
+      "blobSha": "b2d9ac37b4c9cf4002837744345554caf42a82da",
+      "mode": "100644",
+      "bytes": 555,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-RTL-WRAP.json",
+      "blobSha": "22788497c070bdc9fd3d1118405349e062d64b9f",
+      "mode": "100644",
+      "bytes": 551,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-001.json",
+      "blobSha": "ad88c8bd139d980e977f46ea915faaca347a60a2",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-002.json",
+      "blobSha": "72fdcd55d62902e59bb34415bd25f1c813660c15",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-003-A.json",
+      "blobSha": "713131fca283a660eed1f41384a9afd607cfdc0f",
+      "mode": "100644",
+      "bytes": 556,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-003-B.json",
+      "blobSha": "01cb493f530d828d3baf6e64cc019802a7c222cc",
+      "mode": "100644",
+      "bytes": 557,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-003-C.json",
+      "blobSha": "382b2bb9d164feeb6c3d00dedf1486f17a9dc70c",
+      "mode": "100644",
+      "bytes": 557,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-003.json",
+      "blobSha": "cf408b9aef20593617888d095b195c2ee3d1b21f",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-004.json",
+      "blobSha": "6b2cb7fee4dfc5edb9d92c6bb454d73e24f2477d",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-005.json",
+      "blobSha": "be6d5eadb96b0666e12b909957f6b3f538e82ec0",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-006.json",
+      "blobSha": "80814a0d8a6f3f4e42da8c8312f2f53f5e8d7acf",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-007.json",
+      "blobSha": "d4ea9e6c8b8d2de74a66ba49b0a6f07120664cc0",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SPEC-008.json",
+      "blobSha": "30cdcfdfbe6a62c733c33ec4ad0c5fee646c7d6f",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-EMPTY-REJECT.json",
+      "blobSha": "841873bbe6f742dfd0244642a8c364414b50a680",
+      "mode": "100644",
+      "bytes": 571,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-EMPTY-SIMULTANEOUS.json",
+      "blobSha": "63ab83c976ca9249d37d2e5652403ea127dd41c1",
+      "mode": "100644",
+      "bytes": 583,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-FULL-REJECT.json",
+      "blobSha": "b508e2e8ca6d4536dcf6158b5b96d7739dfaefad",
+      "mode": "100644",
+      "bytes": 569,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-FULL-SIMULTANEOUS.json",
+      "blobSha": "5992574a3e849618d29c954e31f38b219020ea6a",
+      "mode": "100644",
+      "bytes": 581,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-MEM-HOLD.json",
+      "blobSha": "6ca98970763338ff7d4b595970e0b654b2483494",
+      "mode": "100644",
+      "bytes": 563,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-OCC-UPDATE.json",
+      "blobSha": "d79715a715f0c594dca58a35ba75863b63dbbeb7",
+      "mode": "100644",
+      "bytes": 567,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-READ-DATA-HOLD.json",
+      "blobSha": "298c77b8db4c560e7d3913a762553e19f9e67658",
+      "mode": "100644",
+      "bytes": 575,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-READ-HOLD.json",
+      "blobSha": "4afe50dda6ce3c810813993ee801129996153de1",
+      "mode": "100644",
+      "bytes": 565,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-READ-VALID.json",
+      "blobSha": "dad05ef7e82b015b65d2d1e126fcbdea89ca418d",
+      "mode": "100644",
+      "bytes": 567,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-READ-WRAP.json",
+      "blobSha": "bf4c783f3d8aac2117a912f4df26143bbc8fea24",
+      "mode": "100644",
+      "bytes": 565,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-RESET-ADMISSION.json",
+      "blobSha": "80135bf48079556d84510b57aba965b084440980",
+      "mode": "100644",
+      "bytes": 577,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-RESET.json",
+      "blobSha": "201b9ef8f50c12b2356f98b3f079acecedc59833",
+      "mode": "100644",
+      "bytes": 557,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-WRITE-HOLD.json",
+      "blobSha": "f949cbafdcdc85fc352ba4954d0c02588f66dca8",
+      "mode": "100644",
+      "bytes": 567,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/anchors/ANC-SVA-A-WRITE-WRAP.json",
+      "blobSha": "8f21dc0ad630b2aa77b96abb1699ed4773ef9afe",
+      "mode": "100644",
+      "bytes": 567,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/artifacts/ART-RTL.json",
+      "blobSha": "a29c0f6a998f992a3efd25983fdb646ab7f62240",
+      "mode": "100644",
+      "bytes": 335,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/artifacts/ART-SPEC.json",
+      "blobSha": "346e1722783d8621d7628454c18b5b2dd68123e1",
+      "mode": "100644",
+      "bytes": 331,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/artifacts/ART-SVA.json",
+      "blobSha": "58d206fb3021e2677034c3fe195c41a293a0d61b",
+      "mode": "100644",
+      "bytes": 337,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/model/CMP-FIFO.json",
+      "blobSha": "9c1f1cb9be5cb1c9eb5b0ca299b6b81edb0edd2f",
+      "mode": "100644",
+      "bytes": 254,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-001-01-01.json",
+      "blobSha": "5abaee95b9f6cd811ad831eede83d41ceee9c6b2",
+      "mode": "100644",
+      "bytes": 536,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-001-01-02.json",
+      "blobSha": "b716413fcb5d7aca8463399b2425694e5cca760b",
+      "mode": "100644",
+      "bytes": 549,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-002-01-01.json",
+      "blobSha": "3122877a6cc721e7018518e59023eaea6eab6edb",
+      "mode": "100644",
+      "bytes": 514,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-002-01-02.json",
+      "blobSha": "bbdc20e70cf29026c576a69d947a67b9dfd7177c",
+      "mode": "100644",
+      "bytes": 521,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-01-01.json",
+      "blobSha": "53ad337dc5278dc81b305f5965c7c66ed9f7ea81",
+      "mode": "100644",
+      "bytes": 518,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-01-02.json",
+      "blobSha": "8c6273dc3d49d8a0863e14dc3128c81b9d0c4f71",
+      "mode": "100644",
+      "bytes": 519,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-01-03.json",
+      "blobSha": "d430e6131d7944fafe2ebb3bd84f278cf0a06f72",
+      "mode": "100644",
+      "bytes": 522,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-02-01.json",
+      "blobSha": "1be983c20929f1933353bc2e3f58c4bd8d35f6a6",
+      "mode": "100644",
+      "bytes": 539,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-02-02.json",
+      "blobSha": "cc203ec55f9d04f910c2dd38fb371c29ff439e39",
+      "mode": "100644",
+      "bytes": 540,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-02-03.json",
+      "blobSha": "c379bd224ba433d95a56a5e74994331422718d8b",
+      "mode": "100644",
+      "bytes": 542,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-02-04.json",
+      "blobSha": "6113a49d0b03e7a777cd4cd65d4c3a19da55a442",
+      "mode": "100644",
+      "bytes": 539,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-03-01.json",
+      "blobSha": "9d58ebec236e23f94525d086117f0d26952b1237",
+      "mode": "100644",
+      "bytes": 527,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-03-02.json",
+      "blobSha": "5995d12cb5e388e8883e5fddc882f919331ed147",
+      "mode": "100644",
+      "bytes": 525,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-03-03.json",
+      "blobSha": "512906aaed06eca0be9e890fd73010c3bfad74bb",
+      "mode": "100644",
+      "bytes": 525,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-03-04.json",
+      "blobSha": "64e72dadaf59bdc5907a7ad51c9ca154d93b77f8",
+      "mode": "100644",
+      "bytes": 527,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-003-03-05.json",
+      "blobSha": "a42f515bafa1f69e5667f740b81f033d0bd63a65",
+      "mode": "100644",
+      "bytes": 528,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-004-01-01.json",
+      "blobSha": "e2a33204267f3f26c5894a9f6c14a696f6260334",
+      "mode": "100644",
+      "bytes": 530,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-004-01-02.json",
+      "blobSha": "a69b452afedf2a81139b19f04c8ec635f3478968",
+      "mode": "100644",
+      "bytes": 533,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-004-01-03.json",
+      "blobSha": "7821558c9218bbd8238775b29cb92cce34a2f4b9",
+      "mode": "100644",
+      "bytes": 536,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-005-01-01.json",
+      "blobSha": "70275fb024e54c45f4f86d1667da73c3257c6608",
+      "mode": "100644",
+      "bytes": 534,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-005-01-02.json",
+      "blobSha": "06c0133f66e2b7ebd71f81bd4a59fb20b3418c54",
+      "mode": "100644",
+      "bytes": 548,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-005-02-01.json",
+      "blobSha": "10d0f4ba6fd1a6c040f6825eaeca74ed8a1aeaac",
+      "mode": "100644",
+      "bytes": 591,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-005-02-02.json",
+      "blobSha": "a4b1883af46d579e1fb3f116891a2d94de1eb0b8",
+      "mode": "100644",
+      "bytes": 583,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-006-01-01.json",
+      "blobSha": "4707cdfe0a58d5656ee19eb1a880a4287192e08f",
+      "mode": "100644",
+      "bytes": 557,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-006-01-02.json",
+      "blobSha": "f4af5441817004554b17c6d325e6508476aed885",
+      "mode": "100644",
+      "bytes": 556,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-006-01-03.json",
+      "blobSha": "d660566a9118c94a2aa5d8f4b01db6ce95ad6761",
+      "mode": "100644",
+      "bytes": 548,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-007-01-01.json",
+      "blobSha": "d5998bb340e1327e40f138b1a0b16d1c0ac912eb",
+      "mode": "100644",
+      "bytes": 522,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-007-01-02.json",
+      "blobSha": "b1bda838958e73ce03b80607905cdf41ba3716aa",
+      "mode": "100644",
+      "bytes": 523,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-007-02-01.json",
+      "blobSha": "4c9c4cd1c378aea47c330a938c002665e499c076",
+      "mode": "100644",
+      "bytes": 552,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-007-02-02.json",
+      "blobSha": "ae044869f43c43174914cbcc469f5e2ec56a3141",
+      "mode": "100644",
+      "bytes": 570,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-008-01-01.json",
+      "blobSha": "eb149f545648a39f076ce30122918473bc46e880",
+      "mode": "100644",
+      "bytes": 578,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/obligations/OB-008-01-02.json",
+      "blobSha": "f09def4a0530bd323559404bff2a2f654e883c69",
+      "mode": "100644",
+      "bytes": 564,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-001-01.json",
+      "blobSha": "b07610924de6671401efce2484f2c88d265d77d0",
+      "mode": "100644",
+      "bytes": 1187,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-002-01.json",
+      "blobSha": "00932061b526bfad0464b5b5bcd0ad76406d42c1",
+      "mode": "100644",
+      "bytes": 1105,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-003-01.json",
+      "blobSha": "65e6a365ef0a4bcee6c1bcc65b078daf799b4ba7",
+      "mode": "100644",
+      "bytes": 1411,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-003-02.json",
+      "blobSha": "89e6bb6a09dddb6394581c185d900f82d264c113",
+      "mode": "100644",
+      "bytes": 1743,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-003-03.json",
+      "blobSha": "be47fcf95b38b621b50c3fff3bf3e7864fe15376",
+      "mode": "100644",
+      "bytes": 2013,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-004-01.json",
+      "blobSha": "3a509d0ce353513772f505fd9702f70831929f39",
+      "mode": "100644",
+      "bytes": 1453,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-005-01.json",
+      "blobSha": "28f58caebf8c98228dab04ec3187a25bbe8edafc",
+      "mode": "100644",
+      "bytes": 1230,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-005-02.json",
+      "blobSha": "79eacfc29bb5d00ee64cd8a80ad6eecca1113367",
+      "mode": "100644",
+      "bytes": 1233,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-006-01.json",
+      "blobSha": "ee87c297e5473bc22f776ce3c75abc1c5a81c6bd",
+      "mode": "100644",
+      "bytes": 1458,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-007-01.json",
+      "blobSha": "dca15848146a3fe6976d104e07f5050dcaa2b011",
+      "mode": "100644",
+      "bytes": 1154,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-007-02.json",
+      "blobSha": "ee080af928fa9496e1e6b6e26bc20ecff67c68b5",
+      "mode": "100644",
+      "bytes": 1193,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/patterns/VP-FIFO-008-01.json",
+      "blobSha": "46b8b4cf913d8df11dc6400542ddfeb677975d42",
+      "mode": "100644",
+      "bytes": 1185,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-001.json",
+      "blobSha": "587259df8cfef2c3febc4b5a6e6cfff4173776d7",
+      "mode": "100644",
+      "bytes": 1064,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-002.json",
+      "blobSha": "1fad4d2641bd4f25edfa2ff120c5479791277ba9",
+      "mode": "100644",
+      "bytes": 1018,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-003-A.json",
+      "blobSha": "f0eaf2a07ad18b4d97773148a66ebc1d49b5791b",
+      "mode": "100644",
+      "bytes": 930,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-003-B.json",
+      "blobSha": "e2a33bd411bbd598de12241e5e0f40d20f61397b",
+      "mode": "100644",
+      "bytes": 910,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-003-C.json",
+      "blobSha": "b70dba5aa226e1e4bf13a6161b46aefa053d582e",
+      "mode": "100644",
+      "bytes": 937,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-003.json",
+      "blobSha": "8d2744ee4484ed43ca445cc75868389761236dfe",
+      "mode": "100644",
+      "bytes": 668,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-004.json",
+      "blobSha": "8b72c0d067d70eb3a12631db511f1af51ed97c19",
+      "mode": "100644",
+      "bytes": 943,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-005.json",
+      "blobSha": "7e3e0cd8cacf8fabb6e75aa48dafa783d9a1e7d3",
+      "mode": "100644",
+      "bytes": 1083,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-006.json",
+      "blobSha": "78b68384312709109dced5839cef237f3a713448",
+      "mode": "100644",
+      "bytes": 946,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-007.json",
+      "blobSha": "f8244cc2c3fd7435240ad335a104b2079cdb115d",
+      "mode": "100644",
+      "bytes": 964,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/requirements/REQ-FIFO-008.json",
+      "blobSha": "255a18ef1a02d0d31f5aa560b5778d576d6d9e7e",
+      "mode": "100644",
+      "bytes": 1008,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-001-01-CP-02.json",
+      "blobSha": "ee8ee452d36a5e86f2a1c04d66537a94eecc0401",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-002-01-CP-01.json",
+      "blobSha": "419057e479a79a180ab26d56f88a4cd967ef4e5f",
+      "mode": "100644",
+      "bytes": 589,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-002-01-CP-02.json",
+      "blobSha": "e15734b81112f0cfac0e351ef395e48e2b9b52b6",
+      "mode": "100644",
+      "bytes": 586,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-01-CP-01.json",
+      "blobSha": "7f9a0d884bfca167b92178ba7644dc4d52fe5790",
+      "mode": "100644",
+      "bytes": 588,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-01-CP-02.json",
+      "blobSha": "cbee424848e85b469bf38f9a35bf916b577a41ff",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-01-CP-03.json",
+      "blobSha": "2ecc9965298c70cd9bed952e9cab6d829c44727f",
+      "mode": "100644",
+      "bytes": 585,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-02-CP-01.json",
+      "blobSha": "ad681be63836bbe244bdd69ffb25941c6654c79f",
+      "mode": "100644",
+      "bytes": 588,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-02-CP-02.json",
+      "blobSha": "7ce74abbc9d36586f733865e2c5e1fe87c03d733",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-02-CP-03.json",
+      "blobSha": "b6051bb9f716546ea00f07d3531c9d187410da53",
+      "mode": "100644",
+      "bytes": 585,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-02-CP-04.json",
+      "blobSha": "55222b4c446727a974108663ea8f5a9666d1f4c0",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-03-CP-01.json",
+      "blobSha": "caab7dbcf5c1006d27b7a0a96946eab3b6de9b95",
+      "mode": "100644",
+      "bytes": 588,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-03-CP-02.json",
+      "blobSha": "3bc826be55b0f55f331b7b090bf2b1462d07f755",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-03-CP-03.json",
+      "blobSha": "dfbd1f883053c0d133854e1c44c9ab4837a7f5d7",
+      "mode": "100644",
+      "bytes": 585,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-03-CP-04.json",
+      "blobSha": "b46b85245e75020b2906040ce4f47c69c3d9cc7f",
+      "mode": "100644",
+      "bytes": 594,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-003-03-CP-05.json",
+      "blobSha": "c651de34a9e639d121c06a24fcad96d352920523",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-004-01-CP-02.json",
+      "blobSha": "1f355f02787a8006fb8a9524c82e920d371e251d",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-005-01-CP-01.json",
+      "blobSha": "e5b90a937109bdec555d9a76a2547ec78250bda5",
+      "mode": "100644",
+      "bytes": 592,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-005-01-CP-02.json",
+      "blobSha": "3c85168a0403c520883fdfd51eb48170d3f4ed78",
+      "mode": "100644",
+      "bytes": 582,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-005-02-CP-02.json",
+      "blobSha": "70cfcd77fb381881459b4cd72b827f4e688eeec7",
+      "mode": "100644",
+      "bytes": 582,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-006-01-CP-01.json",
+      "blobSha": "6418b6717f438d49d8bfca92a0dcd1792a055565",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-006-01-CP-02.json",
+      "blobSha": "d1aebc2333dbae8bdba0160555bce48514a3a888",
+      "mode": "100644",
+      "bytes": 586,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-007-01-CP-01.json",
+      "blobSha": "ab7c1fc2f4c4d4f84cd864c14245562c5b6642ac",
+      "mode": "100644",
+      "bytes": 595,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-007-01-CP-02.json",
+      "blobSha": "5f0fa20a37bc50a81bf2368769f8a107c30ec73d",
+      "mode": "100644",
+      "bytes": 586,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-007-02-CP-02.json",
+      "blobSha": "642b4b705273213d37b1eb5002fd9ea5a08d4b83",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-008-01-CP-01.json",
+      "blobSha": "af238a94a4a25496a1d384a834854995a9ee42e4",
+      "mode": "100644",
+      "bytes": 587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-CP-008-01-CP-02.json",
+      "blobSha": "329254566e0384091385d21e35a025369ac17ba3",
+      "mode": "100644",
+      "bytes": 591,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-PARENT-003-A.json",
+      "blobSha": "48887f6fc494dd8839c9f04d97cc802fdb567de1",
+      "mode": "100644",
+      "bytes": 418,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-PARENT-003-B.json",
+      "blobSha": "cb5bfac17769d12727ea7d1b3efa7ec96734b0ae",
+      "mode": "100644",
+      "bytes": 418,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-PARENT-003-C.json",
+      "blobSha": "7c321e722b3e92bc5474e7ffbaedc525dc454aa1",
+      "mode": "100644",
+      "bytes": 418,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-001.json",
+      "blobSha": "fdda0b13cd2a9e096c555878e99e004a39ada0e9",
+      "mode": "100644",
+      "bytes": 851,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-002.json",
+      "blobSha": "c44689bb50fb807b5d9cc99d5ac8a3c9e1e40f1e",
+      "mode": "100644",
+      "bytes": 757,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-003-A.json",
+      "blobSha": "e5700bd57efd99397ca89689450b0452c01846fa",
+      "mode": "100644",
+      "bytes": 565,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-003-B.json",
+      "blobSha": "fb36e6b757839a45228e558c2ddb40773652257a",
+      "mode": "100644",
+      "bytes": 662,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-003-C.json",
+      "blobSha": "a955dc8ca87a42ef42c25acd986662cb713cdaf4",
+      "mode": "100644",
+      "bytes": 662,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-004.json",
+      "blobSha": "a147c39084713f66a78388ce17e3b26ffba1cc26",
+      "mode": "100644",
+      "bytes": 553,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-005.json",
+      "blobSha": "3cfdcf1503947694da90a483fdef9cba7632c691",
+      "mode": "100644",
+      "bytes": 961,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-006.json",
+      "blobSha": "4dafcf959b471c8f78eabf1ab7323bc9f6979037",
+      "mode": "100644",
+      "bytes": 750,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-007.json",
+      "blobSha": "47304eadbfc26c34b37a630c96c4b86ddacfc3bf",
+      "mode": "100644",
+      "bytes": 660,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-RTL-008.json",
+      "blobSha": "d7ed9ad070063963f46bbc231e7c39530432d599",
+      "mode": "100644",
+      "bytes": 757,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-001-01-001.json",
+      "blobSha": "4162fa7d95ed848778e566b1046ae046cb47132b",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-001-01-008.json",
+      "blobSha": "c3b3ef20d01fb255d0cb1104f8889744e95f487e",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-002-01-002.json",
+      "blobSha": "1003316204c6f52541cc736426d084fc592c2093",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-01-003-A.json",
+      "blobSha": "13c2f8e48cc317b82c1c8b607b59f80021aea046",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-01-003-B.json",
+      "blobSha": "c3b63d8637518c6ba96f4d3bcae55fc88fe10d0b",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-01-003-C.json",
+      "blobSha": "7ba8792603732d85154f506e4373c7cad64cc5e4",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-02-003-A.json",
+      "blobSha": "6ba9cbe989a16c9f254d2d560c7a19e8b0c68386",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-02-003-B.json",
+      "blobSha": "373d097f083dffbd43fce5646a7fdd2009f69d2e",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-02-003-C.json",
+      "blobSha": "5722974513d3fb603074ae4e90dd82ba3baa9587",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-02-004.json",
+      "blobSha": "97f8f59b72d6ad13d75ab5163e60e5ff7ac8636e",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-03-003-A.json",
+      "blobSha": "eba34f798f55f571cd778cff4b6e53cdcd56c2c6",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-03-003-B.json",
+      "blobSha": "e448a2ff2e6f81ee139937a21a30314a0b3378c2",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-03-003-C.json",
+      "blobSha": "58e55c62a0f9b5731eaadd41433264832c60027c",
+      "mode": "100644",
+      "bytes": 456,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-03-004.json",
+      "blobSha": "f270e1e943f3156043714da9f4af790a861aa3a8",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-003-03-007.json",
+      "blobSha": "e78acb8f095b18c99e1997e4658097a7deeca7d3",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-004-01-001.json",
+      "blobSha": "6c3e404a229f5dc2122b7dcd03cb34acb0b02640",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-004-01-004.json",
+      "blobSha": "0b50d2c3244a08b66842082380fc449f414afc16",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-004-01-007.json",
+      "blobSha": "774728751ba3f05a1c97ce0ae24c368b03eeef72",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-005-01-005.json",
+      "blobSha": "ec9ccefd9d89832ebd8f1c4d2b3fe536243f17d3",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-005-02-005.json",
+      "blobSha": "9e44cb20a7b06a47900218b00de550434e2efc13",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-006-01-001.json",
+      "blobSha": "f0b6878a832cf998a44d1a92a3f0f141030cc767",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-006-01-006.json",
+      "blobSha": "40449d7b66625a198bae390eddce606aa1d08c68",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-007-01-002.json",
+      "blobSha": "d11b8dfc7c32683bec55482d71d1902d4222b200",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-007-01-007.json",
+      "blobSha": "5c61abb892c2708d656f39cd0ac3118df3a8659d",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-007-02-004.json",
+      "blobSha": "71e164e2c2fa35b3f029954392468db8485ba353",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-007-02-007.json",
+      "blobSha": "ff4741c15fc4d37cf1a71af2c9c6a56b73751ea2",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/.sael/traces/TR-VP-008-01-008.json",
+      "blobSha": "b876184be5cbb42ef710b5a83cf0fdc7022aa7d5",
+      "mode": "100644",
+      "bytes": 450,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/README.md",
+      "blobSha": "ad0b14a8a428313deadadca1c414eb7afe74ff8d",
+      "mode": "100644",
+      "bytes": 1258,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+      "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+      "mode": "100644",
+      "bytes": 1901,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/sael.project.yaml",
+      "blobSha": "5d5d6b6188009e6e53ebd8b280c5d2009f043b59",
+      "mode": "100644",
+      "bytes": 706,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/specs/fifo.md",
+      "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+      "mode": "100644",
+      "bytes": 4749,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "examples/sync_fifo/verif/fifo_sva.sv",
+      "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+      "mode": "100644",
+      "bytes": 2606,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "schemas/combination-record-candidate.schema.json",
+      "blobSha": "e9b2bc15320489c70ed1587c6c936c85aafdf511",
+      "mode": "100644",
+      "bytes": 56290,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "schemas/fifo-oracle-vector-candidate.schema.json",
+      "blobSha": "d3fae48c2f90db0245e408999e22969405f571ce",
+      "mode": "100644",
+      "bytes": 4658,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "schemas/project.schema.json",
+      "blobSha": "204188ec95e5ffd485b97ffe4280b1440ba88732",
+      "mode": "100644",
+      "bytes": 3190,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "schemas/record.schema.json",
+      "blobSha": "0e946053e70da9e4d259794bb2cf24e1b2712c42",
+      "mode": "100644",
+      "bytes": 36600,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/ai-change-gate-vectors.json",
+      "blobSha": "97186bde225f95dc49ab2f4ac51c7dc277013968",
+      "mode": "100644",
+      "bytes": 4182,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/ai-evidence-reliability-vectors.json",
+      "blobSha": "0789d75b4e07f7be9abad07c412cb804b8f93941",
+      "mode": "100644",
+      "bytes": 29748,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/ai-harness-cases.json",
+      "blobSha": "8b4ea60a0a8d75f608c2a202c2f9368152338f34",
+      "mode": "100644",
+      "bytes": 3138,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/analysis-engine-cases.json",
+      "blobSha": "98cebe925b8fc75c888d382362a9ae1460bdde64",
+      "mode": "100644",
+      "bytes": 2526,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/architecture-design-space-vectors.json",
+      "blobSha": "220e844fb5dd456fcdbabc248edcc1a9e221ab58",
+      "mode": "100644",
+      "bytes": 5105,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/async-fifo-clock-vectors.json",
+      "blobSha": "cd72b9a54266312cd72edb02fe4bd0d5116d2427",
+      "mode": "100644",
+      "bytes": 1360,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/async-fifo-event-vectors.json",
+      "blobSha": "de2a538b73a4d2b08e005d4cb05b896dc06007d8",
+      "mode": "100644",
+      "bytes": 9394,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/backpressure-propagation-vectors.json",
+      "blobSha": "39d13fc71504bffe1a3c03d68a02f93c70689774",
+      "mode": "100644",
+      "bytes": 4740,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/bit-mapping-trace-vectors.json",
+      "blobSha": "65ac2879e3123ef7553e4cc08586d1e6eea9190b",
+      "mode": "100644",
+      "bytes": 4668,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_ai_evidence_reliability.mjs",
+      "blobSha": "cebec43bcae38f81705f9f9e8159702b6bee3392",
+      "mode": "100644",
+      "bytes": 3882,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_clock.mjs",
+      "blobSha": "50045480a78cd81db884538a1b5e6c962e25d182",
+      "mode": "100644",
+      "bytes": 534,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_events.mjs",
+      "blobSha": "3fddc35bf36ee4abe12e9e331619647e5f6b40ed",
+      "mode": "100644",
+      "bytes": 1478,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_fast_exploration.mjs",
+      "blobSha": "29d22d457482dc773fadf747befdd0542f5d60d9",
+      "mode": "100644",
+      "bytes": 8069,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_identity.mjs",
+      "blobSha": "412470d4de476e8d56ed832e3da9e6226aac96ca",
+      "mode": "100644",
+      "bytes": 1052,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_schema.py",
+      "blobSha": "26addd4fede7a6f10492cb1fd0cc5937018b7503",
+      "mode": "100644",
+      "bytes": 986,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_storage.py",
+      "blobSha": "1e89d21dac5e6ac3fd2fafdc3705bee6eacb16b4",
+      "mode": "100644",
+      "bytes": 3931,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_context_dependency.mjs",
+      "blobSha": "56df3be67a45f113680853bc96e0731ff699427f",
+      "mode": "100644",
+      "bytes": 2605,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_deterministic_check_engine.mjs",
+      "blobSha": "b20720b5ae216677769405e5b55807be99d42c02",
+      "mode": "100644",
+      "bytes": 5796,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_fifo_oracle_sequences.mjs",
+      "blobSha": "969ae239a3cd964cc21eeebed74a3f750ec6404f",
+      "mode": "100644",
+      "bytes": 1158,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_graph_fast_search.mjs",
+      "blobSha": "801a0dc17aa4cf51b1fa955a02e2db54bcae2bcc",
+      "mode": "100644",
+      "bytes": 7298,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_incremental_rtl_analysis.mjs",
+      "blobSha": "7b68ed59756745fc56d086dfff8a104e99e0c0fa",
+      "mode": "100644",
+      "bytes": 5069,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_partition_exploration.mjs",
+      "blobSha": "ff5a5e5f93d73ec2cf3e9257e0c45b04b2c63a02",
+      "mode": "100644",
+      "bytes": 1266,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/check_pattern_reduction.mjs",
+      "blobSha": "51d2cc32bdba8da53275e859304eed725f824ef3",
+      "mode": "100644",
+      "bytes": 996,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/checker-correctness-reference.mjs",
+      "blobSha": "1064d418a421630abdb8baa46f4488e242aef191",
+      "mode": "100644",
+      "bytes": 1651,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/checker-correctness-vectors.json",
+      "blobSha": "cc2acc76bdf400a1140b0863e582d104218075e2",
+      "mode": "100644",
+      "bytes": 12314,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/clock-power-physical-consistency-vectors.json",
+      "blobSha": "b1ad1bf33c8ff957cd19e895a2bf80772ffb38b5",
+      "mode": "100644",
+      "bytes": 5003,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-api-storage-cases.json",
+      "blobSha": "8c2471f17cf782adb78317504b45eae0df22dc17",
+      "mode": "100644",
+      "bytes": 4568,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-digest-impact-cases.json",
+      "blobSha": "cc7f692a89451d0b2568392bfb8bc6f7dee3c965",
+      "mode": "100644",
+      "bytes": 4344,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-fast-exploration-vectors.json",
+      "blobSha": "88175437bc458018b73326402f71fa851202202f",
+      "mode": "100644",
+      "bytes": 27652,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-identity-review-cases.json",
+      "blobSha": "cc72e65a67e5223756d33691cc0a98340d776fec",
+      "mode": "100644",
+      "bytes": 4230,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-identity-vectors.json",
+      "blobSha": "89f09f6a0f2aa3eb752f22fa9e53e9d05c33290d",
+      "mode": "100644",
+      "bytes": 81303,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-schema-cases.json",
+      "blobSha": "b8792ec04f22e1c3bb9c5866e4aee93ed197a0bc",
+      "mode": "100644",
+      "bytes": 63571,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/combination-semantic-cases.json",
+      "blobSha": "50e8c0e561eadb476dc3a056d48bb019fd4c0bd7",
+      "mode": "100644",
+      "bytes": 3623,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/context-dependency-vectors.json",
+      "blobSha": "8e0bac3818a4f7a65f7360de8ab0b8120b868648",
+      "mode": "100644",
+      "bytes": 31546,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/counterexample-minimization-reference.mjs",
+      "blobSha": "4933253da6858c8e6d4888deb1eaf6f456866b81",
+      "mode": "100644",
+      "bytes": 2349,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/counterexample-minimization-vectors.json",
+      "blobSha": "98a9a7cc7c03f057ed7f6be895d1cbb9d0f89ebd",
+      "mode": "100644",
+      "bytes": 9306,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/coverage-delta-analysis-reference.mjs",
+      "blobSha": "f2f69943138aac6d0d4ee3badca0ffa2bd317a56",
+      "mode": "100644",
+      "bytes": 2523,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/coverage-delta-analysis-vectors.json",
+      "blobSha": "883401a10552662e0263f53083072e8c3a3dd45c",
+      "mode": "100644",
+      "bytes": 27515,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/cycle-temporal-vectors.json",
+      "blobSha": "3ae1b54e10e06a4330294ab95a20b836e7fd9fc4",
+      "mode": "100644",
+      "bytes": 3340,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/deadlock-livelock-vectors.json",
+      "blobSha": "6adb26893ca3356ea127183b74c0a6db996b63d5",
+      "mode": "100644",
+      "bytes": 4790,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/defect-knowledge-regression-reference.mjs",
+      "blobSha": "db54733781a1e9f68e84f2d379fa7646b8fd952a",
+      "mode": "100644",
+      "bytes": 1330,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/defect-knowledge-regression-vectors.json",
+      "blobSha": "1e8d78ff2fcef60bd0df4b1bee82c77a5d4ed0f3",
+      "mode": "100644",
+      "bytes": 17375,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/design-intent-rule-cases.json",
+      "blobSha": "5da488dde8404edda5a3a54b7618a1e500e86067",
+      "mode": "100644",
+      "bytes": 2125,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/deterministic-check-engine-vectors.json",
+      "blobSha": "c772ea1ea28d23bd1220674b28c67616117fac45",
+      "mode": "100644",
+      "bytes": 48127,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/eco-change-impact-vectors.json",
+      "blobSha": "9711d9afdd92537a915739ffd44c9a78f53b61c5",
+      "mode": "100644",
+      "bytes": 5618,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/extended-specification-roadmap.json",
+      "blobSha": "6b51a3028af30abd2572ecfa369ca686920b00e8",
+      "mode": "100644",
+      "bytes": 10884,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/fifo-decision-oracle.json",
+      "blobSha": "9267f11a8d9ad582343bce84be41bf4f7174d11b",
+      "mode": "100644",
+      "bytes": 9317,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "tests/contracts/fifo-oracle-sequences.json",
+      "blobSha": "27063a81b0edb5e7a290a7e8c51702ad6b355df0",
+      "mode": "100644",
+      "bytes": 13471,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/graph-fast-search-vectors.json",
+      "blobSha": "c3901d85e3a9f58d2c2d54b00b1815c9b87431a7",
+      "mode": "100644",
+      "bytes": 46442,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/hardware-domain-detail-part1.json",
+      "blobSha": "93a044b4fb0cc1342657c98a95fe00a4a2469bc3",
+      "mode": "100644",
+      "bytes": 7383,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/hardware-domain-detail-part2.json",
+      "blobSha": "1c390fb5155700ee73c903dfcaec238cbce239a2",
+      "mode": "100644",
+      "bytes": 7242,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/hw-fw-consistency-vectors.json",
+      "blobSha": "9559217f16108894c7a0f647349fb4086856871a",
+      "mode": "100644",
+      "bytes": 4580,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/implicit-specification-gap-vectors.json",
+      "blobSha": "5af6046cb33e37ef7406839682e71dc304a9ae89",
+      "mode": "100644",
+      "bytes": 3088,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/incremental-rtl-analysis-vectors.json",
+      "blobSha": "8e4f956f7cf8436a527db5b602c70158679b82ab",
+      "mode": "100644",
+      "bytes": 47286,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/independent-interpretation-reference.mjs",
+      "blobSha": "c006490ca1205ac931cd71451dd42eb1662d76bf",
+      "mode": "100644",
+      "bytes": 2316,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/independent-interpretation-vectors.json",
+      "blobSha": "22b854c6b2b4681683e3c01d1715ebd2cced9df0",
+      "mode": "100644",
+      "bytes": 31546,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/ip-integration-review-vectors.json",
+      "blobSha": "2edcde9b2f12d863be37fcb80262e06b273ff590",
+      "mode": "100644",
+      "bytes": 5250,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/ip-oracle-scenarios.json",
+      "blobSha": "8074f08bc796be2a499aa17956394ac5a57fc314",
+      "mode": "100644",
+      "bytes": 10501,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/ip-reuse-product-variant-vectors.json",
+      "blobSha": "742a4e9fb1e15dc07ad032a0327c43524cd4cb49",
+      "mode": "100644",
+      "bytes": 4795,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/legacy-design-onboarding-vectors.json",
+      "blobSha": "6989222c04c3cd9ce74546df4a14469cae707a03",
+      "mode": "100644",
+      "bytes": 3606,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/long-running-agent-recovery-reference.mjs",
+      "blobSha": "81a986cb9f7c237c95261fb4de664e23a9710bc8",
+      "mode": "100644",
+      "bytes": 2723,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/long-running-agent-recovery-vectors.json",
+      "blobSha": "fb4713f8f954221524a97f8b77cc54264e742bee",
+      "mode": "100644",
+      "bytes": 22340,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/multi-cycle-operation-exploration-vectors.json",
+      "blobSha": "2c04b3379343945edd65dfb7de2f8cd2d72e07fa",
+      "mode": "100644",
+      "bytes": 8854,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/operation-combination-cases.json",
+      "blobSha": "6e9abca5aa73fb7480e525f0e060e320d9b414a1",
+      "mode": "100644",
+      "bytes": 5970,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/parallel-agent-conflict-reference.mjs",
+      "blobSha": "5eeae4dc163846c7027a5782e34c326e7c9ee87d",
+      "mode": "100644",
+      "bytes": 1452,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/parallel-agent-conflict-vectors.json",
+      "blobSha": "9c312ebea8097ae7498ba77f60c745e6a4878f86",
+      "mode": "100644",
+      "bytes": 9503,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/parameter-variant-vectors.json",
+      "blobSha": "fe2259e01922fe15d387209126b358642837ec84",
+      "mode": "100644",
+      "bytes": 4492,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/partition-exploration-cases.json",
+      "blobSha": "ac4f3abbdc22dd27a17806d9dc485c198bffe7cf",
+      "mode": "100644",
+      "bytes": 3421,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/partition-exploration-vectors.json",
+      "blobSha": "ded9990f93881ce0a89560797fc9d2b014852e8d",
+      "mode": "100644",
+      "bytes": 2465,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/pattern-reduction-cases.json",
+      "blobSha": "20768a2f5d4240be1a6f973f78e77a3b1eef2e37",
+      "mode": "100644",
+      "bytes": 3137,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/pattern-reduction-vectors.json",
+      "blobSha": "7f4b5dfaab78f7871090729f5c193e2f518fcba3",
+      "mode": "100644",
+      "bytes": 2131,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/performance-model-execution-vectors.json",
+      "blobSha": "1dfd1fa53de5cf7a4978ff0c90f06fb9e52b0817",
+      "mode": "100644",
+      "bytes": 5006,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/reachability-exclusion-vectors.json",
+      "blobSha": "ed2a4c005aa4cd535aaa9aadf501ee2ed6eff872",
+      "mode": "100644",
+      "bytes": 6594,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/reference/combination_identity.mjs",
+      "blobSha": "669e9b44f28f8d0287a0bedc4c32a1cd1427e16e",
+      "mode": "100644",
+      "bytes": 5188,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/remaining-work.json",
+      "blobSha": "2ef3445e6b646b84fac90b3ca2a853f044fc6704",
+      "mode": "100644",
+      "bytes": 16371,
+      "reviewScope": "targeted_read"
+    },
+    {
+      "path": "tests/contracts/rendering-advanced-cases.json",
+      "blobSha": "10affcd08f4d3bb5190749cff982704dd4864164",
+      "mode": "100644",
+      "bytes": 2194,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/rendering-performance-cases.json",
+      "blobSha": "06343ac947a77ecd428c4afcfe726e0489aad139",
+      "mode": "100644",
+      "bytes": 1711,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/residual-transaction-drain-reference.mjs",
+      "blobSha": "ec36865a4fcddbfb8c9e3bdbf001f91e02cc6992",
+      "mode": "100644",
+      "bytes": 1760,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/residual-transaction-drain-vectors.json",
+      "blobSha": "58737d878f79f20fd47adbb312178ffd03030ad7",
+      "mode": "100644",
+      "bytes": 19181,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/resource-ownership-vectors.json",
+      "blobSha": "e28db1b511cae3418f065b6aa7ba6a5423666d2d",
+      "mode": "100644",
+      "bytes": 4668,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/rule-dsl-vectors.json",
+      "blobSha": "57f187c36e91a5ce569e68e0aacff49e4789bbcc",
+      "mode": "100644",
+      "bytes": 2587,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/signal-validity-vectors.json",
+      "blobSha": "723bbceecb5473500005bf52eb60200be7c7c8e9",
+      "mode": "100644",
+      "bytes": 4927,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/spec-rtl-comparison-vectors.json",
+      "blobSha": "3e20aa20baa1e2cf662a65b59c50973df65db4ed",
+      "mode": "100644",
+      "bytes": 4684,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/specification-review-inventory.json",
+      "blobSha": "6f49cdca61ed1dea14124d1aa550f40390811604",
+      "mode": "100644",
+      "bytes": 22442,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/stimulus-conformance-reference.mjs",
+      "blobSha": "c26edeeef12b3553033c140dd262f09af7cee4bc",
+      "mode": "100644",
+      "bytes": 1369,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/stimulus-conformance-vectors.json",
+      "blobSha": "ac67831bf90918e5d10687874e062512313169ac",
+      "mode": "100644",
+      "bytes": 99926,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/system-integration-detail-cases.json",
+      "blobSha": "32e278dd9c54b7dbdb2c62d10cc5520f9fa2fb95",
+      "mode": "100644",
+      "bytes": 9340,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/system-integration-oracles.json",
+      "blobSha": "28b451d33af28cd5a119878117df5cc13ea0e52b",
+      "mode": "100644",
+      "bytes": 2734,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/transaction-lifecycle-vectors.json",
+      "blobSha": "41c8c9b71872f5f2fb3c457c597bbf21d65c3055",
+      "mode": "100644",
+      "bytes": 4305,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/verification-code-generation-reference.mjs",
+      "blobSha": "e9aadbee4aa680a75f88f9457bfd9563360828b3",
+      "mode": "100644",
+      "bytes": 1938,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/verification-code-generation-vectors.json",
+      "blobSha": "347e949a48121d37c5003555b84ad1ee996bb96b",
+      "mode": "100644",
+      "bytes": 20460,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/verification-discovery-cases.json",
+      "blobSha": "681aed936484beecb7d7a03a04d982abfcad1f5e",
+      "mode": "100644",
+      "bytes": 4314,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/verification-domain-detail-cases.json",
+      "blobSha": "c1c7ba445e685541558668c843c623143cca36aa",
+      "mode": "100644",
+      "bytes": 12075,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/verification-evidence-oracles.json",
+      "blobSha": "056ed68e09d37c77a22ff297c779283ed79dc3de",
+      "mode": "100644",
+      "bytes": 2692,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/verification-gap-refutation-vectors.json",
+      "blobSha": "e80a60f09fe8a73402e84292b65ec7d59edc5b7c",
+      "mode": "100644",
+      "bytes": 5923,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/workbench-detail-cases.json",
+      "blobSha": "e6159f76ce5fbf9a58c70d1e7e2014711a93156a",
+      "mode": "100644",
+      "bytes": 4269,
+      "reviewScope": "inventory_only"
+    },
+    {
+      "path": "tests/contracts/workbench-scenarios.json",
+      "blobSha": "1657c8a26931810e81d21b13fee2b8ee5b696460",
+      "mode": "100644",
+      "bytes": 7544,
+      "reviewScope": "inventory_only"
+    }
+  ]
+}
