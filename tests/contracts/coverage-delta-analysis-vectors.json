@@ -1,0 +1,1326 @@
+{
+  "version": "0.71",
+  "note": "24 synthetic fixture cases verified in JS isolate, fixed-ID 1:1 comparison with pre-resolved semantic labels and eligibility. Required IDs stand in for 1:1 mappings; missing list is only known absence, never proof of full coverage. No solver, UCIS, real RTL or tool measurement.",
+  "cases": [
+    {
+      "id": "COV01",
+      "description": "retained hit",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 2
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 3
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:retained_hit"
+        ],
+        "oldRate": 1,
+        "newRate": 1,
+        "commonDelta": 0
+      }
+    },
+    {
+      "id": "COV02",
+      "description": "lost hit",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:lost_hit"
+        ],
+        "oldRate": 1,
+        "newRate": 0,
+        "commonDelta": -1
+      }
+    },
+    {
+      "id": "COV03",
+      "description": "gained hit",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:gained_hit"
+        ],
+        "oldRate": 0,
+        "newRate": 1,
+        "commonDelta": 1
+      }
+    },
+    {
+      "id": "COV04",
+      "description": "below threshold positive hit",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 2,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 2,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:retained_below"
+        ],
+        "oldRate": 0,
+        "newRate": 0,
+        "commonDelta": 0
+      }
+    },
+    {
+      "id": "COV05",
+      "description": "unmeasured not zero",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": null
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:unknown"
+        ],
+        "oldRate": 1,
+        "newRate": null,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV06",
+      "description": "same ID modified predicate",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s2",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:modified"
+        ],
+        "oldRate": 1,
+        "newRate": 1,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV07",
+      "description": "atLeast changed",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 2,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:modified"
+        ],
+        "oldRate": 1,
+        "newRate": 0,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV08",
+      "description": "removed bin remains obligatory",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:retained_hit",
+          "b:removed"
+        ],
+        "oldRate": 0.5,
+        "newRate": 1,
+        "commonDelta": 0,
+        "missingObligations": [
+          "b"
+        ]
+      },
+      "required": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "id": "COV09",
+      "description": "new bin",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:retained_hit",
+          "b:added"
+        ],
+        "oldRate": 1,
+        "newRate": 0.5,
+        "commonDelta": 0
+      }
+    },
+    {
+      "id": "COV10",
+      "description": "incomplete new inventory",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": false,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:retained_hit",
+          "b:unknown_presence"
+        ],
+        "oldRate": 0.5,
+        "newRate": null,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV11",
+      "description": "incomplete old inventory",
+      "oldMembers": [],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": false,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:unknown_presence"
+        ],
+        "oldRate": null,
+        "newRate": 1,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV12",
+      "description": "new approved exclude",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "excluded",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:eligibility_changed"
+        ],
+        "oldRate": 1,
+        "newRate": null,
+        "commonDelta": null,
+        "missingObligations": [
+          "a"
+        ]
+      },
+      "required": [
+        "a"
+      ]
+    },
+    {
+      "id": "COV13",
+      "description": "unresolved eligibility",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "undecided",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:eligibility_changed"
+        ],
+        "oldRate": 1,
+        "newRate": null,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV14",
+      "description": "measurement incompatible",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": false,
+      "expected": {
+        "deltas": [
+          "a:not_comparable"
+        ],
+        "oldRate": 1,
+        "newRate": 0,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV15",
+      "description": "same total conceals lost and gained",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:lost_hit",
+          "b:gained_hit"
+        ],
+        "oldRate": 0.5,
+        "newRate": 0.5,
+        "commonDelta": 0
+      }
+    },
+    {
+      "id": "COV16",
+      "description": "partial measurement in common set",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        },
+        {
+          "id": "b",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": null
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:lost_hit",
+          "b:unknown"
+        ],
+        "oldRate": 1,
+        "newRate": null,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV17",
+      "description": "empty denominator",
+      "oldMembers": [],
+      "newMembers": [],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [],
+        "oldRate": null,
+        "newRate": null,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV18",
+      "description": "both excluded",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "excluded",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "excluded",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:not_applicable"
+        ],
+        "oldRate": null,
+        "newRate": null,
+        "commonDelta": null
+      }
+    },
+    {
+      "id": "COV19",
+      "description": "required target absent if complete",
+      "oldMembers": [],
+      "newMembers": [],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [],
+        "oldRate": null,
+        "newRate": null,
+        "commonDelta": null,
+        "missingObligations": [
+          "x"
+        ]
+      },
+      "required": [
+        "x"
+      ]
+    },
+    {
+      "id": "COV20",
+      "description": "incomplete inventory unresolved obligation",
+      "oldMembers": [],
+      "newMembers": [],
+      "oldComplete": true,
+      "newComplete": false,
+      "comparable": true,
+      "expected": {
+        "deltas": [],
+        "oldRate": null,
+        "newRate": null,
+        "commonDelta": null,
+        "missingObligations": []
+      },
+      "required": [
+        "x"
+      ]
+    },
+    {
+      "id": "COV21",
+      "description": "duplicate ID invalid",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "newMembers": [],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "error": "duplicate_id"
+      }
+    },
+    {
+      "id": "COV22",
+      "description": "negative count invalid",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": -1
+        }
+      ],
+      "newMembers": [],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "error": "invalid_member"
+      }
+    },
+    {
+      "id": "COV23",
+      "description": "unapproved exclusion not normal denominator",
+      "oldMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "a",
+          "semantic": "s1",
+          "eligibility": "undecided",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "a:eligibility_changed"
+        ],
+        "oldRate": 1,
+        "newRate": null,
+        "commonDelta": null,
+        "missingObligations": []
+      },
+      "required": [
+        "a"
+      ]
+    },
+    {
+      "id": "COV24",
+      "description": "FIFO 11/12 to 11/11",
+      "oldMembers": [
+        {
+          "id": "f00",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f01",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f02",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f03",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f04",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f05",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f06",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f07",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f08",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f09",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f10",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f11",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 0
+        }
+      ],
+      "newMembers": [
+        {
+          "id": "f00",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f01",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f02",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f03",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f04",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f05",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f06",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f07",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f08",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f09",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        },
+        {
+          "id": "f10",
+          "semantic": "s1",
+          "eligibility": "normal",
+          "threshold": 1,
+          "hits": 1
+        }
+      ],
+      "oldComplete": true,
+      "newComplete": true,
+      "comparable": true,
+      "expected": {
+        "deltas": [
+          "f00:retained_hit",
+          "f01:retained_hit",
+          "f02:retained_hit",
+          "f03:retained_hit",
+          "f04:retained_hit",
+          "f05:retained_hit",
+          "f06:retained_hit",
+          "f07:retained_hit",
+          "f08:retained_hit",
+          "f09:retained_hit",
+          "f10:retained_hit",
+          "f11:removed"
+        ],
+        "oldRate": 0.9166666666666666,
+        "newRate": 1,
+        "commonDelta": 0,
+        "missingObligations": [
+          "f11"
+        ]
+      },
+      "required": [
+        "f11"
+      ]
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "COV01",
+      "deltas": [
+        "a:retained_hit"
+      ],
+      "oldRate": 1,
+      "newRate": 1,
+      "commonDelta": 0
+    },
+    {
+      "id": "COV02",
+      "deltas": [
+        "a:lost_hit"
+      ],
+      "oldRate": 1,
+      "newRate": 0,
+      "commonDelta": -1
+    },
+    {
+      "id": "COV03",
+      "deltas": [
+        "a:gained_hit"
+      ],
+      "oldRate": 0,
+      "newRate": 1,
+      "commonDelta": 1
+    },
+    {
+      "id": "COV04",
+      "deltas": [
+        "a:retained_below"
+      ],
+      "oldRate": 0,
+      "newRate": 0,
+      "commonDelta": 0
+    },
+    {
+      "id": "COV05",
+      "deltas": [
+        "a:unknown"
+      ],
+      "oldRate": 1,
+      "newRate": null,
+      "commonDelta": null
+    },
+    {
+      "id": "COV06",
+      "deltas": [
+        "a:modified"
+      ],
+      "oldRate": 1,
+      "newRate": 1,
+      "commonDelta": null
+    },
+    {
+      "id": "COV07",
+      "deltas": [
+        "a:modified"
+      ],
+      "oldRate": 1,
+      "newRate": 0,
+      "commonDelta": null
+    },
+    {
+      "id": "COV08",
+      "deltas": [
+        "a:retained_hit",
+        "b:removed"
+      ],
+      "oldRate": 0.5,
+      "newRate": 1,
+      "commonDelta": 0,
+      "missingObligations": [
+        "b"
+      ]
+    },
+    {
+      "id": "COV09",
+      "deltas": [
+        "a:retained_hit",
+        "b:added"
+      ],
+      "oldRate": 1,
+      "newRate": 0.5,
+      "commonDelta": 0
+    },
+    {
+      "id": "COV10",
+      "deltas": [
+        "a:retained_hit",
+        "b:unknown_presence"
+      ],
+      "oldRate": 0.5,
+      "newRate": null,
+      "commonDelta": null
+    },
+    {
+      "id": "COV11",
+      "deltas": [
+        "a:unknown_presence"
+      ],
+      "oldRate": null,
+      "newRate": 1,
+      "commonDelta": null
+    },
+    {
+      "id": "COV12",
+      "deltas": [
+        "a:eligibility_changed"
+      ],
+      "oldRate": 1,
+      "newRate": null,
+      "commonDelta": null,
+      "missingObligations": [
+        "a"
+      ]
+    },
+    {
+      "id": "COV13",
+      "deltas": [
+        "a:eligibility_changed"
+      ],
+      "oldRate": 1,
+      "newRate": null,
+      "commonDelta": null
+    },
+    {
+      "id": "COV14",
+      "deltas": [
+        "a:not_comparable"
+      ],
+      "oldRate": 1,
+      "newRate": 0,
+      "commonDelta": null
+    },
+    {
+      "id": "COV15",
+      "deltas": [
+        "a:lost_hit",
+        "b:gained_hit"
+      ],
+      "oldRate": 0.5,
+      "newRate": 0.5,
+      "commonDelta": 0
+    },
+    {
+      "id": "COV16",
+      "deltas": [
+        "a:lost_hit",
+        "b:unknown"
+      ],
+      "oldRate": 1,
+      "newRate": null,
+      "commonDelta": null
+    },
+    {
+      "id": "COV17",
+      "deltas": [],
+      "oldRate": null,
+      "newRate": null,
+      "commonDelta": null
+    },
+    {
+      "id": "COV18",
+      "deltas": [
+        "a:not_applicable"
+      ],
+      "oldRate": null,
+      "newRate": null,
+      "commonDelta": null
+    },
+    {
+      "id": "COV19",
+      "deltas": [],
+      "oldRate": null,
+      "newRate": null,
+      "commonDelta": null,
+      "missingObligations": [
+        "x"
+      ]
+    },
+    {
+      "id": "COV20",
+      "deltas": [],
+      "oldRate": null,
+      "newRate": null,
+      "commonDelta": null,
+      "missingObligations": []
+    },
+    {
+      "id": "COV21",
+      "error": "duplicate_id"
+    },
+    {
+      "id": "COV22",
+      "error": "invalid_member"
+    },
+    {
+      "id": "COV23",
+      "deltas": [
+        "a:eligibility_changed"
+      ],
+      "oldRate": 1,
+      "newRate": null,
+      "commonDelta": null,
+      "missingObligations": []
+    },
+    {
+      "id": "COV24",
+      "deltas": [
+        "f00:retained_hit",
+        "f01:retained_hit",
+        "f02:retained_hit",
+        "f03:retained_hit",
+        "f04:retained_hit",
+        "f05:retained_hit",
+        "f06:retained_hit",
+        "f07:retained_hit",
+        "f08:retained_hit",
+        "f09:retained_hit",
+        "f10:retained_hit",
+        "f11:removed"
+      ],
+      "oldRate": 0.9166666666666666,
+      "newRate": 1,
+      "commonDelta": 0,
+      "missingObligations": [
+        "f11"
+      ]
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "COV-D1",
+      "description": "inventory partial unknown counts",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D2",
+      "description": "semantic predicate equivalence",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D3",
+      "description": "contradictory assumptions",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D4",
+      "description": "split proof and hit reclassification",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D5",
+      "description": "merge overlap counting",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D6",
+      "description": "rename approved mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D7",
+      "description": "instance reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D8",
+      "description": "wildcard and four state",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D9",
+      "description": "transition sequence semantics",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D10",
+      "description": "sample event changed",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D11",
+      "description": "iff changed",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D12",
+      "description": "run-set compatibility",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D13",
+      "description": "tool weighting and goals",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D14",
+      "description": "code AST branch mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D15",
+      "description": "toggle direction mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D16",
+      "description": "FSM transition mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D17",
+      "description": "expired waiver",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D18",
+      "description": "RTL change obligation impact",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D19",
+      "description": "old pass stale",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D20",
+      "description": "checker correctness independent",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D21",
+      "description": "actual stimulus match",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D22",
+      "description": "UCIS adapter",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D23",
+      "description": "real simulator coverage",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D24",
+      "description": "resume frontier",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D25",
+      "description": "GUI matrix and denominator drilldown",
+      "status": "not_run"
+    },
+    {
+      "id": "COV-D26",
+      "description": "independent reviewer",
+      "status": "not_run"
+    }
+  ]
+}
