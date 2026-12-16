@@ -1,5 +1,5 @@
 {
-  "version": "0.67",
+  "version": "0.68",
   "items": [
     {
       "id": "EXT-101",
@@ -208,7 +208,9 @@
     {
       "id": "EXT-131",
       "title": "最小反例",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/counterexample-minimization-contract.md"
     },
     {
       "id": "EXT-132",

@@ -1,0 +1,438 @@
+{
+  "version": "0.68",
+  "note": "16 hand-authored expectations tested in JS isolate. Single deletion and finite subsequence enumeration (<=16 tokens); no real RTL or independent oracle. Fixed synthetic replay, attempt budget excludes baseline and final replay. Global minimum scoped to original input subsequences only.",
+  "cases": [
+    {
+      "id": "CE01",
+      "kind": "fifo",
+      "input": "IWWWWWWWWIBI",
+      "seed": 0,
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": "WWWWWWWWB"
+    },
+    {
+      "id": "CE02",
+      "kind": "fifo",
+      "input": "WWRWWWWWWWB",
+      "seed": 0,
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": "WWWWWWWWB"
+    },
+    {
+      "id": "CE03",
+      "kind": "fifo",
+      "input": "IWB",
+      "seed": 8,
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": "B"
+    },
+    {
+      "id": "CE04",
+      "kind": "fifo",
+      "input": "WWWWWWWB",
+      "seed": 0,
+      "budget": 100,
+      "minimum": "not_reproduced",
+      "expected": null
+    },
+    {
+      "id": "CE05",
+      "kind": "fifo",
+      "input": "WWWWWWWWB",
+      "seed": 0,
+      "budget": 0,
+      "minimum": "best_found",
+      "expected": "WWWWWWWWB"
+    },
+    {
+      "id": "CE06",
+      "kind": "table",
+      "input": "ABC",
+      "outcomes": {
+        "ABC": "reproduced",
+        "A": "reproduced"
+      },
+      "budget": 100,
+      "minimum": "local_minimal",
+      "expected": "ABC",
+      "global": false
+    },
+    {
+      "id": "CE07",
+      "kind": "table",
+      "input": "ABC",
+      "outcomes": {
+        "ABC": "reproduced",
+        "A": "reproduced"
+      },
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": "A"
+    },
+    {
+      "id": "CE08",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "reproduced",
+        "A": "unknown"
+      },
+      "budget": 100,
+      "minimum": "best_found",
+      "expected": "AB"
+    },
+    {
+      "id": "CE09",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "reproduced",
+        "A": "different_failure",
+        "B": "invalid"
+      },
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": "AB"
+    },
+    {
+      "id": "CE10",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "different_failure"
+      },
+      "budget": 100,
+      "minimum": "different_failure",
+      "expected": null
+    },
+    {
+      "id": "CE11",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "flaky"
+      },
+      "budget": 100,
+      "minimum": "flaky",
+      "expected": null
+    },
+    {
+      "id": "CE12",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "timeout"
+      },
+      "budget": 100,
+      "minimum": "timeout",
+      "expected": null
+    },
+    {
+      "id": "CE13",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "reproduced",
+        "": "reproduced"
+      },
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": ""
+    },
+    {
+      "id": "CE14",
+      "kind": "table",
+      "input": "AB",
+      "outcomes": {
+        "AB": "reproduced",
+        "A": "reproduced",
+        "": "timeout"
+      },
+      "budget": 100,
+      "minimum": "best_found",
+      "expected": "A"
+    },
+    {
+      "id": "CE15",
+      "kind": "table",
+      "input": "ABC",
+      "outcomes": {
+        "ABC": "reproduced",
+        "BC": "reproduced",
+        "C": "reproduced"
+      },
+      "budget": 1,
+      "minimum": "best_found",
+      "expected": "BC"
+    },
+    {
+      "id": "CE16",
+      "kind": "fifo",
+      "input": "WWWWWWWWBB",
+      "seed": 0,
+      "budget": 100,
+      "minimum": "global_minimum_scoped",
+      "expected": "WWWWWWWWB"
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "CE01",
+      "minimum": "global_minimum_scoped",
+      "best": "WWWWWWWWB",
+      "attempts": 99,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE02",
+      "minimum": "global_minimum_scoped",
+      "best": "WWWWWWWWB",
+      "attempts": 59,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE03",
+      "minimum": "global_minimum_scoped",
+      "best": "B",
+      "attempts": 3,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE04",
+      "minimum": "not_reproduced",
+      "best": null,
+      "attempts": 0
+    },
+    {
+      "id": "CE05",
+      "minimum": "best_found",
+      "best": "WWWWWWWWB",
+      "attempts": 0,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE06",
+      "minimum": "local_minimal",
+      "best": "ABC",
+      "attempts": 3,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE07",
+      "minimum": "global_minimum_scoped",
+      "best": "A",
+      "attempts": 5,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE08",
+      "minimum": "best_found",
+      "best": "AB",
+      "attempts": 3,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE09",
+      "minimum": "global_minimum_scoped",
+      "best": "AB",
+      "attempts": 3,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE10",
+      "minimum": "different_failure",
+      "best": null,
+      "attempts": 0
+    },
+    {
+      "id": "CE11",
+      "minimum": "flaky",
+      "best": null,
+      "attempts": 0
+    },
+    {
+      "id": "CE12",
+      "minimum": "timeout",
+      "best": null,
+      "attempts": 0
+    },
+    {
+      "id": "CE13",
+      "minimum": "global_minimum_scoped",
+      "best": "",
+      "attempts": 3,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE14",
+      "minimum": "best_found",
+      "best": "A",
+      "attempts": 3,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE15",
+      "minimum": "best_found",
+      "best": "BC",
+      "attempts": 1,
+      "finalReplay": "reproduced"
+    },
+    {
+      "id": "CE16",
+      "minimum": "global_minimum_scoped",
+      "best": "WWWWWWWWB",
+      "attempts": 26,
+      "finalReplay": "reproduced"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "CE-D1",
+      "description": "transaction dependency closure",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D2",
+      "description": "burst LEN/LAST repair",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D3",
+      "description": "clock schedule preservation",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D4",
+      "description": "idle replacement vs edge deletion",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D5",
+      "description": "cross-domain causality",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D6",
+      "description": "reset epoch preservation",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D7",
+      "description": "data width and X/Z",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D8",
+      "description": "payload and ID simplification",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D9",
+      "description": "signed cost policy",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D10",
+      "description": "multiple failure signatures",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D11",
+      "description": "relative failure edge mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D12",
+      "description": "checker validity evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D13",
+      "description": "stimulus legality verification",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D14",
+      "description": "missing captured observations",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D15",
+      "description": "replay nondeterminism and repeat policy",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D16",
+      "description": "real RTL fault replay",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D17",
+      "description": "real UVM seed replay",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D18",
+      "description": "SVA attempt correlation",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D19",
+      "description": "SMT shortest-bound proof",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D20",
+      "description": "formal witness validation",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D21",
+      "description": "chunk ddmin",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D22",
+      "description": "non-monotonic pruning guard",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D23",
+      "description": "checkpoint restore validation",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D24",
+      "description": "cancellation and resume",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D25",
+      "description": "parallel CAS",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D26",
+      "description": "stale digest",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D27",
+      "description": "original trace retention",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D28",
+      "description": "GUI side-by-side waveform",
+      "status": "not_run"
+    },
+    {
+      "id": "CE-D29",
+      "description": "regression candidate review",
+      "status": "not_run"
+    }
+  ]
+}
