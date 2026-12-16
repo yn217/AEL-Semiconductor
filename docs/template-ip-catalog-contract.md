@@ -124,3 +124,12 @@ CAT-001 release不在、002 digest不一致、003 依存循環、004 型/範囲�
 
 ## 11. 実装順
 P0 型・schema・fixture、P1 immutable registry、P2 FIFO/Arbiter/CDCの契約、P3 matching/preview、P4 義務展開とTrace、P5 GUI、P6 upgrade/監査、P7 外部Pluginと追加IP、P8 性能・異常系試験。各段階は対応受入試験の証拠を残す。既存仕様との全件相互レビューおよび実装試験は未実施。
+
+
+## 12. 適用根拠・展開・派生の追加詳細
+15章の観点ライブラリと31章fixtureを参照。仕様原文の明示事実を期待値の根拠とし、RTL抽出構造はmapping候補に限定する。requiredFactsをtrue/false/unknownで評価し、矛盾や未解決roleはunknown。除外には根拠と承認が必要。instance/profile単位でbindingし別構成へ流用しない。規格版・利用許諾・根拠位置を保存する。
+義務展開は型付き条件partitionと時系列イベントを既存組合せIRへ変換。未定義期待はTBDと質問候補。SVA/checker生成はdraft、独立Oracleとmutation検査を経る。高次必須組合せをpairwiseのみで省かない。重複は意味同一性を確認し、異なるcheckpointを保持。展開件数を網羅率にしない。
+既存DEPTH=8同期FIFO fixtureではFull同時read/write時readのみ受理、post occupancy=7。拒否writeのpointer/memory保持、read pointer更新、data/valid観測を別checkpointとする。他variantへ強制しない。AXI Liteのburst/ID不適用、MSHR merge方針未定義、NoC credit同時更新も個別根拠を要求する。
+社内派生はnamespaceと上流digest、差分を保存。複数templateの競合は明示選択。更新で旧証跡を削除しない。展開cacheにはprofile、rule/engine版、依存digestを追加。依存不明は保守的無効化。staging検証後に原子的公開、旧lease拒否。外部取得既定無効。
+GUIは既存比較ビューおよびAI判断右/下ドックと連携。適用、未決、除外、生成、承認、実行証跡を別表示。大規模展開はlazy paging、取消、未処理範囲保持。
+追加受入 AT-151-19〜26: 未定義期待TBD、Full同時動作のcheckpoint分離、AXI Lite除外承認、高次組合せ維持、profile差、派生競合、旧lease拒否、AI判断ドックとの根拠連携。全件未実行。既存性能目標は候補のまま維持。
