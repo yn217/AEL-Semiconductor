@@ -1,5 +1,5 @@
 {
-  "version": "0.76",
+  "version": "0.77",
   "items": [
     {
       "id": "EXT-101",
@@ -299,7 +299,9 @@
     {
       "id": "EXT-144",
       "title": "信頼性根拠",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-evidence-reliability-contract.md"
     },
     {
       "id": "EXT-145",
