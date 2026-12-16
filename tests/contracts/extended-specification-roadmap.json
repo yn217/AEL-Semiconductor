@@ -1,5 +1,5 @@
 {
-  "version": "0.69",
+  "version": "0.70",
   "items": [
     {
       "id": "EXT-101",
@@ -222,7 +222,9 @@
     {
       "id": "EXT-133",
       "title": "UVM/SVA変換",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/verification-code-generation-contract.md"
     },
     {
       "id": "EXT-134",
