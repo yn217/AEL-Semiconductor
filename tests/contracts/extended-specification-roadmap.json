@@ -1,5 +1,5 @@
 {
-  "version": "0.78",
+  "version": "0.79",
   "items": [
     {
       "id": "EXT-101",
@@ -313,7 +313,9 @@
     {
       "id": "EXT-146",
       "title": "増分RTL解析",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/incremental-rtl-analysis-contract.md"
     },
     {
       "id": "EXT-147",
