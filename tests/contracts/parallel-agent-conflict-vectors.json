@@ -1,0 +1,551 @@
+{
+  "version": "0.75",
+  "scope": "Synthetic pre-normalized keys and gate booleans; not real concurrency or semantic closure",
+  "cases": [
+    {
+      "id": "PAIR-01",
+      "kind": "pair",
+      "a": {
+        "r": [
+          "spec"
+        ],
+        "w": [],
+        "i": []
+      },
+      "b": {
+        "r": [
+          "spec"
+        ],
+        "w": [],
+        "i": []
+      },
+      "expected": [
+        "disjoint_candidate"
+      ]
+    },
+    {
+      "id": "PAIR-02",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "rtl"
+        ],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "rtl"
+        ],
+        "i": []
+      },
+      "expected": [
+        "write_write"
+      ]
+    },
+    {
+      "id": "PAIR-03",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "rtl"
+        ],
+        "i": []
+      },
+      "b": {
+        "r": [
+          "rtl"
+        ],
+        "w": [],
+        "i": []
+      },
+      "expected": [
+        "read_write"
+      ]
+    },
+    {
+      "id": "PAIR-04",
+      "kind": "pair",
+      "a": {
+        "r": [
+          "spec"
+        ],
+        "w": [],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "spec"
+        ],
+        "i": []
+      },
+      "expected": [
+        "read_write"
+      ]
+    },
+    {
+      "id": "PAIR-05",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "fifo_rtl"
+        ],
+        "i": [
+          "REQ003"
+        ]
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "fifo_sva"
+        ],
+        "i": [
+          "REQ003"
+        ]
+      },
+      "expected": [
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "PAIR-06",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "aw"
+        ],
+        "i": [
+          "owner"
+        ]
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "w"
+        ],
+        "i": [
+          "owner"
+        ]
+      },
+      "expected": [
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "PAIR-07",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "mshr_merge"
+        ],
+        "i": [
+          "waiter"
+        ]
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "refill"
+        ],
+        "i": [
+          "waiter"
+        ]
+      },
+      "expected": [
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "PAIR-08",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "credit_rx"
+        ],
+        "i": [
+          "credit"
+        ]
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "send"
+        ],
+        "i": [
+          "credit"
+        ]
+      },
+      "expected": [
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "PAIR-09",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "a"
+        ],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "b"
+        ],
+        "i": []
+      },
+      "known": false,
+      "expected": [
+        "unknown"
+      ]
+    },
+    {
+      "id": "PAIR-10",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [],
+        "i": []
+      },
+      "sameBase": false,
+      "expected": [
+        "stale"
+      ]
+    },
+    {
+      "id": "PAIR-11",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [],
+        "i": []
+      },
+      "authorized": false,
+      "expected": [
+        "forbidden"
+      ]
+    },
+    {
+      "id": "PAIR-12",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "ip-a"
+        ],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [
+          "ip-b"
+        ],
+        "i": []
+      },
+      "expected": [
+        "disjoint_candidate"
+      ]
+    },
+    {
+      "id": "PAIR-13",
+      "kind": "pair",
+      "a": {
+        "r": [
+          "x"
+        ],
+        "w": [
+          "x"
+        ],
+        "i": [
+          "x"
+        ]
+      },
+      "b": {
+        "r": [
+          "x"
+        ],
+        "w": [
+          "x"
+        ],
+        "i": [
+          "x"
+        ]
+      },
+      "expected": [
+        "write_write",
+        "read_write",
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "PAIR-14",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [],
+        "i": [
+          "rule"
+        ]
+      },
+      "b": {
+        "r": [
+          "rule"
+        ],
+        "w": [],
+        "i": []
+      },
+      "expected": [
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "PAIR-15",
+      "kind": "pair",
+      "a": {
+        "r": [],
+        "w": [
+          "check"
+        ],
+        "i": []
+      },
+      "b": {
+        "r": [],
+        "w": [],
+        "i": [
+          "check"
+        ]
+      },
+      "expected": [
+        "semantic_overlap"
+      ]
+    },
+    {
+      "id": "GATE-01",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "eligible"
+    },
+    {
+      "id": "GATE-02",
+      "kind": "gate",
+      "auth": false,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "forbidden"
+    },
+    {
+      "id": "GATE-03",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 2,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "stale_lease"
+    },
+    {
+      "id": "GATE-04",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 10,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "stale_lease"
+    },
+    {
+      "id": "GATE-05",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "B",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "stale_base"
+    },
+    {
+      "id": "GATE-06",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": false,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "blocked"
+    },
+    {
+      "id": "GATE-07",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 1,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "blocked"
+    },
+    {
+      "id": "GATE-08",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "old",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "stale_evidence"
+    },
+    {
+      "id": "GATE-09",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "old",
+      "allRequiredPass": true,
+      "reviewApproved": true,
+      "expected": "stale_evidence"
+    },
+    {
+      "id": "GATE-10",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": false,
+      "reviewApproved": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "GATE-11",
+      "kind": "gate",
+      "auth": true,
+      "epoch": 3,
+      "liveEpoch": 3,
+      "now": 9,
+      "expiry": 10,
+      "base": "A",
+      "head": "A",
+      "closureKnown": true,
+      "conflicts": 0,
+      "tree": "T",
+      "checkTree": "T",
+      "reviewTree": "T",
+      "allRequiredPass": true,
+      "reviewApproved": false,
+      "expected": "incomplete"
+    }
+  ]
+}
