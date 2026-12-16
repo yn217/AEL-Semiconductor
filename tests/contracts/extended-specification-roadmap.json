@@ -1,5 +1,5 @@
 {
-  "version": "0.81",
+  "version": "0.82",
   "items": [
     {
       "id": "EXT-101",
@@ -334,7 +334,9 @@
     {
       "id": "EXT-149",
       "title": "Project Worktree",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/project-worktree-contract.md"
     },
     {
       "id": "EXT-150",
