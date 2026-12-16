@@ -1,5 +1,5 @@
 {
-  "version": "0.80",
+  "version": "0.81",
   "items": [
     {
       "id": "EXT-101",
@@ -327,7 +327,9 @@
     {
       "id": "EXT-148",
       "title": "組合せ高速化",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/combination-fast-exploration-contract.md"
     },
     {
       "id": "EXT-149",
