@@ -1,5 +1,5 @@
 {
-  "version": "0.75",
+  "version": "0.76",
   "items": [
     {
       "id": "EXT-101",
@@ -292,7 +292,9 @@
     {
       "id": "EXT-143",
       "title": "Context依存",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/context-dependency-contract.md"
     },
     {
       "id": "EXT-144",
