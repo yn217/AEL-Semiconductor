@@ -1,0 +1,236 @@
+{
+  "check": "readiness-detail-overlay-structure",
+  "structuralStatus": "PASS",
+  "formalReadiness": "NOT_READY",
+  "baseRequirementIds": 48,
+  "candidateObligations": 51,
+  "obligationsByFamily": {
+    "DT": 11,
+    "EXP": 13,
+    "GREV": 11,
+    "OPC": 16
+  },
+  "obligationScopes": {
+    "LATER": 7,
+    "MVP": 33,
+    "MVP_PARTIAL": 11
+  },
+  "sourcePins": 14,
+  "distinctSourceSpans": 116,
+  "detailedAcceptanceCount": 66,
+  "detailedAcceptanceLinked": 66,
+  "baseAcceptanceCount": 96,
+  "candidateBacklinkCount": 96,
+  "previouslyMissingExplicitBacklinks": 52,
+  "previouslyMissingNowProposed": 52,
+  "stillMissingCandidateBacklinks": [],
+  "unreviewedCandidateObligations": 51,
+  "candidateLinksByAcceptance": {
+    "DT-AT-01": [
+      "CAND-DT-010"
+    ],
+    "DT-AT-02": [
+      "CAND-DT-003"
+    ],
+    "DT-AT-03": [
+      "CAND-DT-004"
+    ],
+    "DT-AT-04": [
+      "CAND-DT-002"
+    ],
+    "DT-AT-05": [
+      "CAND-DT-005"
+    ],
+    "DT-AT-06": [
+      "CAND-DT-006"
+    ],
+    "DT-AT-07": [
+      "CAND-DT-007"
+    ],
+    "DT-AT-08": [
+      "CAND-DT-011"
+    ],
+    "DT-D01": [
+      "CAND-DT-001"
+    ],
+    "DT-D02": [
+      "CAND-DT-002"
+    ],
+    "DT-D03": [
+      "CAND-DT-003"
+    ],
+    "DT-D04": [
+      "CAND-DT-008"
+    ],
+    "DT-D05": [
+      "CAND-DT-009"
+    ],
+    "DT-D06": [
+      "CAND-DT-010"
+    ],
+    "DT-D07": [
+      "CAND-DT-006"
+    ],
+    "DT-D08": [
+      "CAND-DT-007"
+    ],
+    "EXP-AT-01": [
+      "CAND-EXP-001"
+    ],
+    "EXP-AT-02": [
+      "CAND-EXP-002"
+    ],
+    "EXP-AT-03": [
+      "CAND-EXP-003"
+    ],
+    "EXP-AT-04": [
+      "CAND-EXP-004",
+      "CAND-EXP-005",
+      "CAND-EXP-006"
+    ],
+    "EXP-AT-05": [
+      "CAND-EXP-007"
+    ],
+    "EXP-AT-06": [
+      "CAND-EXP-008"
+    ],
+    "EXP-AT-07": [
+      "CAND-EXP-009"
+    ],
+    "EXP-AT-08": [
+      "CAND-EXP-010"
+    ],
+    "EXP-AT-09": [
+      "CAND-EXP-011"
+    ],
+    "EXP-AT-10": [
+      "CAND-EXP-012"
+    ],
+    "EXP-D01": [
+      "CAND-EXP-001"
+    ],
+    "EXP-D02": [
+      "CAND-EXP-012"
+    ],
+    "EXP-D03": [
+      "CAND-EXP-004"
+    ],
+    "EXP-D04": [
+      "CAND-EXP-005"
+    ],
+    "EXP-D05": [
+      "CAND-EXP-013"
+    ],
+    "EXP-D06": [
+      "CAND-EXP-007"
+    ],
+    "EXP-D07": [
+      "CAND-EXP-006"
+    ],
+    "GREV-AT-01": [
+      "CAND-GREV-001"
+    ],
+    "GREV-AT-02": [
+      "CAND-GREV-002"
+    ],
+    "GREV-AT-03": [
+      "CAND-GREV-003"
+    ],
+    "GREV-AT-04": [
+      "CAND-GREV-004"
+    ],
+    "GREV-AT-05": [
+      "CAND-GREV-005"
+    ],
+    "GREV-AT-06": [
+      "CAND-GREV-006"
+    ],
+    "GREV-AT-07": [
+      "CAND-GREV-007"
+    ],
+    "GREV-D01": [
+      "CAND-GREV-008"
+    ],
+    "GREV-D02": [
+      "CAND-GREV-009"
+    ],
+    "GREV-D03": [
+      "CAND-GREV-010"
+    ],
+    "GREV-D04": [
+      "CAND-GREV-004"
+    ],
+    "GREV-D05": [
+      "CAND-GREV-006"
+    ],
+    "GREV-D06": [
+      "CAND-GREV-011"
+    ],
+    "GREV-D07": [
+      "CAND-GREV-003"
+    ],
+    "OPC-AT-01": [
+      "CAND-OPC-001"
+    ],
+    "OPC-AT-02": [
+      "CAND-OPC-002"
+    ],
+    "OPC-AT-03": [
+      "CAND-OPC-003"
+    ],
+    "OPC-AT-04": [
+      "CAND-OPC-004"
+    ],
+    "OPC-AT-05": [
+      "CAND-OPC-005"
+    ],
+    "OPC-AT-06": [
+      "CAND-OPC-006"
+    ],
+    "OPC-AT-07": [
+      "CAND-OPC-007"
+    ],
+    "OPC-AT-08": [
+      "CAND-OPC-008"
+    ],
+    "OPC-AT-09": [
+      "CAND-OPC-009"
+    ],
+    "OPC-AT-10": [
+      "CAND-OPC-010"
+    ],
+    "OPC-AT-11": [
+      "CAND-OPC-011"
+    ],
+    "OPC-D01": [
+      "CAND-OPC-012"
+    ],
+    "OPC-D02": [
+      "CAND-OPC-005"
+    ],
+    "OPC-D03": [
+      "CAND-OPC-013"
+    ],
+    "OPC-D04": [
+      "CAND-OPC-014"
+    ],
+    "OPC-D05": [
+      "CAND-OPC-002"
+    ],
+    "OPC-D06": [
+      "CAND-OPC-008"
+    ],
+    "OPC-D07": [
+      "CAND-OPC-015"
+    ],
+    "OPC-D08": [
+      "CAND-OPC-016"
+    ]
+  },
+  "errors": [],
+  "warnings": [
+    "All candidate links and obligations remain unapproved; no acceptance test result or signoff is inferred.",
+    "Anchors/sha prove provenance and declaration coverage, not semantic correctness or full-document completeness.",
+    "Only the bounded 33–36 detail scope plus enumerated supporting contracts is checked."
+  ]
+}
