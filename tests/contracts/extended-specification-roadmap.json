@@ -369,6 +369,41 @@
       "id": "EXT-155",
       "title": "自動整合監査",
       "status": "proposed"
+    },
+    {
+      "id": "EXT-156",
+      "title": "AI判断・レビューGUI",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-157",
+      "title": "サブスクリプションAI連携",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-158",
+      "title": "AI質問・回答管理",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-159",
+      "title": "複数AI判断比較",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-160",
+      "title": "AI判断結果の鮮度・再評価",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
     }
   ]
 }
