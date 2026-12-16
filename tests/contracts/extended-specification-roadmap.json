@@ -1,5 +1,5 @@
 {
-  "version": "0.71",
+  "version": "0.72",
   "items": [
     {
       "id": "EXT-101",
@@ -236,7 +236,9 @@
     {
       "id": "EXT-135",
       "title": "残留Transaction",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/residual-transaction-drain-contract.md"
     },
     {
       "id": "EXT-136",
