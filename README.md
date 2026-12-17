@@ -318,3 +318,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-12 SQLite派生索引候補
 [詳細契約](docs/spec-rtl-sqlite-storage-contract.md) / [DDL候補](db/semantic-trace-index-candidate.sql)。10 table、6 index、受入候補26件。部分DDL、SQLite実行未済、正式統合未済。
+
+## STR-13 同期FIFO固定関連評価
+[詳細契約](docs/spec-rtl-sync-fifo-fixture-contract.md) / [固定候補9件](tests/contracts/sync-fifo-semantic-trace-vectors.json)。実原文引用・blob・byte位置固定、独立gold・実行試験未済。
