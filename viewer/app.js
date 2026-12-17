@@ -159,7 +159,7 @@ if(snapshot.error){
   throw Error(snapshot.error)
 }
 $('index-preview-open').hidden=true
-document.querySelector('#index-preview-dialog')?.close()
+window.dispatchEvent(new Event('sael:index-ready'))
 const {records,page:wirePage,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans}=snapshot
 // Keep a smaller DOM window than the wire page. Overlap keeps scroll
 // transitions smooth while avoiding hundreds of nodes on each source jump.

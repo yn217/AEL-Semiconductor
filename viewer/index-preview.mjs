@@ -3,10 +3,14 @@ export function openIndexPreview(){
   const dialog=document.createElement('dialog')
   dialog.id='index-preview-dialog'
   dialog.innerHTML=`<header><strong>索引前の原文比較</strong><button data-close>閉じる</button></header>
-    <p>読取専用です。要求・リンクは索引完了後に表示できます。</p>
+    <p data-index-status role="status">読取専用です。要求・リンクは索引完了後に表示できます。</p>
     <div class="index-preview-panes"></div>`
   document.body.append(dialog)
   const lifetime=new AbortController(), cleanups=[]
+  window.addEventListener('sael:index-ready',()=>{
+    dialog.querySelector('[data-index-status]').textContent=
+      '索引が完了しました。原文の閲覧を続けられます。要求・リンクの比較は閉じて通常ビューで確認してください。'
+  },{signal:lifetime.signal})
   function pane(kind,title){
     const section=document.createElement('section')
     section.innerHTML=`<h3></h3><label>原文 <select data-files></select></label>
