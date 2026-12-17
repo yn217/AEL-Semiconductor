@@ -1317,7 +1317,7 @@
     "/api/v1/rtl-structure-diff": {
       "get": {
         "operationId": "compareRtlSyntax",
-        "description": "Compare candidate SystemVerilog syntax nodes against a Git commit. Requires a complete L1 index and the local session header.",
+        "description": "Compare candidate SystemVerilog syntax nodes against a Git commit. Requires complete L1 syntax for the compared scope and the local session header. Large files are compared by named design unit only; the response identifies the scope.",
         "parameters": [
           {
             "name": "snapshot",

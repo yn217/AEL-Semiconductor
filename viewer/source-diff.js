@@ -156,7 +156,8 @@ export function setupSourceDiff(snapshot,worker){
           cell(label,describe(change.new),change.kind==='remove'?'empty':'added'))
       }
       el('rows').replaceChildren(rows);el('rows').scrollTop=0
-      el('status').textContent=pinned.slice(0,12)+' · 構文変更候補 '+data.total+' 件 · elaboration 未実施'
+      el('status').textContent=pinned.slice(0,12)+' · 構文変更候補 '+data.total+' 件 · '+
+        (data.scope==='named_design_units'?'名前付き設計単位のみ · ':'')+'elaboration 未実施'
       el('prev').disabled=first===0;el('next').disabled=next===null
     }catch(error){
       if(current===ticket&&error.name!=='AbortError'){

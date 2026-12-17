@@ -15,7 +15,7 @@ def compare_nodes(before, after):
     groups = []
     for index in (before, after):
         grouped = defaultdict(list)
-        for node in index.nodes:
+        for node in index.nodes if index is not None else ():
             loc = node["locator"]
             if loc["nodeKind"] in KINDS:
                 grouped[(loc["symbol"], loc["nodeKind"])].append(node)
@@ -57,6 +57,31 @@ def compare_nodes(before, after):
     return result
 
 
+def compare_partitioned(before, after):
+    """Compare named design units independently to bound live AST memory."""
+    left = sv_adapter.named_design_units(before)
+    right = sv_adapter.named_design_units(after)
+    if not left and not right:
+        raise ValueError("No named design units available for RTL comparison")
+    changes = []
+    for name in sorted(left.keys() | right.keys()):
+        indexes = []
+        for source, units in ((before, left), (after, right)):
+            ranges = units.get(name)
+            if not ranges:
+                indexes.append(None)
+                continue
+            index = sv_adapter.parse_module(source, name, unit_ranges=ranges)
+            if index.parseLevel != "L1-selective":
+                raise ValueError("Complete syntax index required for " + name + ": " +
+                                 "; ".join(index.diagnostics or ["partial index"]))
+            indexes.append(index)
+        changes.extend(compare_nodes(*indexes))
+        if len(changes) > 100_000:
+            raise ValueError("RTL diff exceeds 100000 changes")
+    return changes
+
+
 def compare(model, project, artifact, revision, start=0):
     if not 0 <= start <= 100_000:
         raise ValueError("Invalid RTL diff page")
@@ -68,12 +93,14 @@ def compare(model, project, artifact, revision, start=0):
     def compute():
         # Retain the Git source lease throughout parsing.
         with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
+            if max(old.stamp[2], model.sources[artifact].stamp[2]) > sv_adapter.MAX_BYTES:
+                return compare_partitioned(old, model.sources[artifact]), "named_design_units"
             before, after = sv_adapter.parse(old), sv_adapter.parse(model.sources[artifact])
         if before.parseLevel != "L1" or after.parseLevel != "L1":
             raise ValueError("Complete syntax indexes are required: " +
                              "; ".join(before.diagnostics + after.diagnostics or ["partial index"]))
-        return compare_nodes(before, after)
-    changes = _cache.get(key, compute)
+        return compare_nodes(before, after), "file"
+    changes, scope = _cache.get(key, compute)
     return dict(commit=commit, artifactId=artifact, contentHash=model.sources[artifact].hash,
                 total=len(changes), start=start, next=start + 100 if start + 100 < len(changes) else None,
-                changes=changes[start:start + 100], analysis="syntax candidates; no elaboration")
+                changes=changes[start:start + 100], scope=scope, analysis="syntax candidates; no elaboration")
