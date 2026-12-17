@@ -24,6 +24,37 @@ class RtlCandidateSearchTest(unittest.TestCase):
         self.assertEqual(write['candidates'][0]['kind'], 'ContinuousAssign')
         self.assertTrue(any(c['symbol'].endswith('.rd_ptr') for c in search('rd_accept', 'control')['candidates']))
         self.assertEqual(write['evidence'], 'syntax_only')
+        trace = index.trace('rd_ptr', 'upstream', 'sync_fifo', snapshot_id='S', profile_id='default')
+        self.assertTrue(any(e['source'] == 'rd_accept' and e['target'] == 'rd_ptr'
+                            and e['kind'] == 'control' for e in trace['edges']))
+        downstream = index.trace('rd_accept', 'downstream', 'sync_fifo', snapshot_id='S', profile_id='default')
+        self.assertTrue(any(e['target'] == 'rd_ptr' for e in downstream['edges']))
+
+    def test_dependency_cycles_and_budgets(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'cycle.sv'
+            path.write_text('module m; assign a = b; assign b = a; assign c = b; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            def trace(**kw):
+                return index.trace('a', 'downstream', 'm', snapshot_id='S', profile_id='P', **kw)
+            full = trace()
+            self.assertEqual(full['visited'], 3)
+            self.assertFalse(full['truncated'])
+            self.assertTrue(any(e['revisited'] for e in full['edges']))
+            self.assertTrue(trace(max_depth=1)['truncated'])
+            self.assertTrue(trace(max_nodes=1)['truncated'])
+            self.assertTrue(trace(max_edges=1)['truncated'])
+            with self.assertRaises(ValueError):
+                index.trace('a', 'upstream', 'm', snapshot_id='other', profile_id='P')
+
+    def test_dependency_hint_budget_is_reported(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'wide.sv'
+            path.write_text('module m; assign out = ' + ' | '.join(f's{i}' for i in range(40))
+                            + '; endmodule\n', encoding='utf8')
+            parsed = sv_adapter.parse(source_index.open_source(path))
+            self.assertEqual(parsed.parseLevel, 'L1-partial')
+            self.assertTrue(any('Dependency hints' in d for d in parsed.diagnostics))
 
     def test_structural_roles_scope_and_limit(self):
         with TemporaryDirectory() as folder:

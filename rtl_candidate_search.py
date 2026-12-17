@@ -3,7 +3,7 @@
 This is L1 syntax evidence. It does not establish elaborated connectivity,
 semantic equivalence, approval or verification success.
 """
-from collections import defaultdict
+from collections import defaultdict, deque
 from time import perf_counter
 
 ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
@@ -18,6 +18,7 @@ class RtlCandidateIndex:
         self.level = parsed.parseLevel
         self.diagnostics = tuple(parsed.diagnostics)
         self.by_symbol = defaultdict(dict)
+        self.dependencies = defaultdict(dict)
         assignments = []
         for node in parsed.nodes:
             locator = node['locator']
@@ -52,6 +53,14 @@ class RtlCandidateIndex:
                 node = ranges.get((a, b))
                 if node is not None:
                     self._add(symbol, mode, node)
+                    target = node['locator']['symbol']
+                    module = target.split('.', 1)[0]
+                    target = target.rsplit('.', 1)[-1]
+                    key = (symbol, target, mode, node['startByte'], node['endByte'])
+                    edge = dict(source=symbol, target=target, kind=mode, artifact=artifact,
+                                span=node['span'], scope=module, byteStart=node['startByte'])
+                    self.dependencies[(module, 'downstream', symbol)][key] = edge
+                    self.dependencies[(module, 'upstream', target)][key] = edge
 
     def _add(self, symbol, mode, node):
         key = (node['startByte'], node['endByte'], mode)
@@ -80,4 +89,46 @@ class RtlCandidateIndex:
         return dict(candidates=ordered[:limit], total=len(ordered), truncated=len(ordered) > limit,
                     analysisLevel=self.level, diagnostics=list(self.diagnostics),
                     elapsedMs=(perf_counter()-started)*1000, snapshotId=self.snapshot_id,
+                    profileId=self.profile_id, evidence='syntax_only')
+
+    def trace(self, symbol, direction, module, *, snapshot_id, profile_id, max_depth=8,
+              max_nodes=2000, max_edges=5000):
+        if (snapshot_id, profile_id) != (self.snapshot_id, self.profile_id):
+            raise ValueError('Snapshot or profile changed')
+        if (direction not in ('upstream', 'downstream') or not isinstance(symbol, str)
+                or not symbol or not isinstance(module, str) or not module
+                or any(type(v) is not int or not 1 <= v <= cap for v, cap in
+                       ((max_depth, 8), (max_nodes, 2000), (max_edges, 5000)))):
+            raise ValueError('Invalid dependency limits')
+        queue = deque([(symbol, 0)])
+        visited = {symbol}
+        edges, frontier, emitted = [], set(), set()
+        while queue:
+            current, depth = queue.popleft()
+            adjacent = self.dependencies.get((module, direction, current), {})
+            if depth >= max_depth:
+                if any(key not in emitted for key in adjacent):
+                    frontier.add(current)
+                continue
+            for key, edge in adjacent.items():
+                if key in emitted:
+                    continue
+                other = edge['source'] if direction == 'upstream' else edge['target']
+                if len(edges) >= max_edges:
+                    frontier.add(current)
+                    frontier.update(signal for signal, _ in queue)
+                    queue.clear()
+                    break
+                if other not in visited and len(visited) >= max_nodes:
+                    frontier.add(current)
+                    continue
+                emitted.add(key)
+                edges.append(dict(edge, depth=depth+1, fromSignal=current, toSignal=other,
+                                  revisited=other in visited))
+                if other not in visited:
+                    visited.add(other)
+                    queue.append((other, depth+1))
+        return dict(edges=edges, frontier=sorted(frontier), truncated=bool(frontier),
+                    visited=len(visited), direction=direction, analysisLevel=self.level,
+                    diagnostics=list(self.diagnostics), snapshotId=self.snapshot_id,
                     profileId=self.profile_id, evidence='syntax_only')

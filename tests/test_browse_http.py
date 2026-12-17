@@ -108,6 +108,9 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertEqual(page["evidence"], "syntax_only")
         self.assertEqual(page["total"], 1)
         self.assertEqual(page["candidates"][0]["symbol"], "sync_fifo.rd_accept")
+        trace = fetch(dict(query, mode="upstream", symbol="rd_ptr"))
+        self.assertTrue(any(e["source"] == "rd_accept" and e["target"] == "rd_ptr"
+                            for e in trace["edges"]))
         with self.assertRaises(HTTPError) as error:
             fetch(dict(query, snapshot="old"))
         self.assertEqual(error.exception.code, 409)

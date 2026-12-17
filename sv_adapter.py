@@ -119,6 +119,7 @@ class Index:
         self.instances = defaultdict(list)
         self.assignment_reads = []
         self.assignment_controls = []
+        self.dependency_hints_truncated = False
 
     def _build(self, tree, syntax, raw, base_offset=0, base_line=1, base_column=1):
         pending = []
@@ -139,6 +140,7 @@ class Index:
                 parent = parent.parent
             else:
                 # Do not cache a truncated ancestor chain as complete.
+                self.dependency_hints_truncated = True
                 return ()
             for ancestor in reversed(chain):
                 kind = ancestor.kind.name
@@ -147,7 +149,7 @@ class Index:
                     expression = (ancestor.predicate if kind == "ConditionalStatement" else
                                   ancestor.expr if kind == "CaseStatement" else ancestor.expressions)
                     def collect_control(token):
-                        if (len(names) < 32 and hasattr(token, "rawText")
+                        if (len(names) < 33 and hasattr(token, "rawText")
                                 and token.kind.name == "Identifier"):
                             names.add(token.valueText)
                     if hasattr(expression, "visit"):
@@ -156,6 +158,8 @@ class Index:
                         for part in expression:
                             if hasattr(part, "visit"):
                                 part.visit(collect_control)
+                if len(names) > 32:
+                    self.dependency_hints_truncated = True
                 inherited = tuple(sorted(names)[:32])
                 if len(control_cache) < MAX_NODES:
                     control_cache[ancestor] = inherited
@@ -218,21 +222,33 @@ class Index:
                 # establish elaborated connectivity or prove a trace.
                 names = set()
                 def collect_reads(token):
-                    if (len(names) < 32 and hasattr(token, "rawText")
-                            and token.kind.name == "Identifier"):
-                        names.add(token.valueText)
+                    if hasattr(token, "rawText") and token.kind.name == "Identifier":
+                        if len(names) < 33:
+                            names.add(token.valueText)
                 node.right.visit(collect_reads)
-                for name in sorted(names):
+                if len(names) > 32:
+                    self.dependency_hints_truncated = True
+                for name in sorted(names)[:32]:
                     if len(self.assignment_reads) < MAX_NODES:
                         self.assignment_reads.append((name, base_offset + left, base_offset + right))
+                    else:
+                        self.dependency_hints_truncated = True
                 for name in enclosing_controls(node):
                     if len(self.assignment_controls) < MAX_NODES:
                         self.assignment_controls.append((name, base_offset + left, base_offset + right))
+                    else:
+                        self.dependency_hints_truncated = True
             if kind == "ModuleDeclaration":
                 self.module_spans.append(((first, a), (last, b)))
                 self.modules[_name(node, kind)].append(node)
                 self._index_module_declarations(node)
-        self.parseLevel = "L1"
+        if self.dependency_hints_truncated:
+            message = "Dependency hints exceeded syntax index budget"
+            if message not in self.diagnostics:
+                self.diagnostics.append(message)
+            self.parseLevel = "L1-partial"
+        else:
+            self.parseLevel = "L1"
 
     @staticmethod
     def _const_integer(expr, parameters=None):

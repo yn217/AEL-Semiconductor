@@ -10,7 +10,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     '<form data-structure hidden><label>モジュール <input name="module" required maxlength="256"></label>'+
     '<label>信号 <input name="symbol" required maxlength="256"></label>'+
     '<label>構文 <select name="mode"><option value="write">書込み</option><option value="read">読出し</option>'+
-    '<option value="control">制御</option></select></label><button>RTL候補を検索</button></form>'+
+    '<option value="control">制御</option><option value="upstream">上流依存</option>'+
+    '<option value="downstream">下流依存</option></select></label><button>RTL候補を検索</button></form>'+
     '<form data-trace hidden><p>要求の受入条件に登録された観測信号を検索します。</p>'+
     '<label>要求 <input name="requirement" required readonly></label>'+
     '<label>モジュール <input name="module" required maxlength="256"></label><button>対応候補を検索</button></form>'+
@@ -208,6 +209,32 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       if(!response.ok)throw Error('RTL候補を取得できません。版とモジュールを確認してください。')
       const page=await response.json()
       if(current.signal.aborted)return
+      if(page.edges){
+        status.textContent=page.analysisLevel+' · 訪問信号 '+page.visited+' · 構文依存 '+page.edges.length+
+          ' 件'+(page.truncated?' · 探索上限、未探索信号 '+page.frontier.length+' 件':'')+
+          ' · 接続・時刻の意味は未確定'
+        let offset=0
+        const more=document.createElement('button');more.type='button';more.textContent='続きを表示'
+        const append=()=>{
+          more.remove()
+          for(const edge of page.edges.slice(offset,offset+50)){
+            const b=document.createElement('button');b.type='button'
+            b.textContent='段 '+edge.depth+' · '+edge.source+' → '+edge.target+' · '+edge.kind+' · L'+edge.span.startLine
+            b.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+              detail:{artifact:edge.artifact,hash:file.hash,span:edge.span,search:true}}))}
+            results.append(b)
+          }
+          offset+=50
+          if(offset<page.edges.length){more.onclick=append;results.append(more)}
+        }
+        append()
+        if(page.frontier.length){
+          const note=document.createElement('p')
+          note.textContent='未探索の境界: '+page.frontier.slice(0,20).join(', ')
+          results.append(note)
+        }
+        return
+      }
       status.textContent=page.analysisLevel+' · 構文候補 '+page.total+' 件'+
         (page.truncated?' · 表示上限':'')+' · 意味・承認は未確認'+
         (page.diagnostics.length?' · '+page.diagnostics.join(' / '):'')

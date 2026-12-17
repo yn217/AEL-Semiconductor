@@ -3134,7 +3134,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (set(params) not in (direct, trace)
                         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", params[k])
                                for k in (("module", "symbol") if set(params) == direct else ("module",)))
-                        or set(params) == direct and params["mode"] not in ("write", "read", "control")
+                        or set(params) == direct and params["mode"] not in ("write", "read", "control", "upstream", "downstream")
                         or set(params) == trace and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["requirement"])):
                     return self.error(400, "Invalid RTL candidate query")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -3149,6 +3149,9 @@ class Handler(BaseHTTPRequestHandler):
                     module = params["module"]
                     index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
                         RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile))
+                    if set(params) == direct and params["mode"] in ("upstream", "downstream"):
+                        return self.send(encode(index.trace(params["symbol"], params["mode"], module,
+                            snapshot_id=model.snapshot_id, profile_id=model.profile)))
                     if set(params) == trace:
                         requirement = model.records.get(params["requirement"])
                         if (not requirement or requirement["kind"] != "Requirement"
