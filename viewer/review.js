@@ -27,7 +27,7 @@ async function makeAnchor(file, input, page, extract) {
     locator:{type:'range', textHash}, snapshot:{contentHash:file.hash, span}}
 }
 
-export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequirement=async()=>{}) {
+export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequirement=async()=>{}, captureSelection=()=>null) {
   const {records, profileId, snapshotId, session, page} = snapshot
   const dialog = document.createElement('dialog')
   dialog.id = 'review-dialog'
@@ -38,6 +38,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <div class="review-head"><strong>関連付けのレビュー</strong><small id="review-owner" role="status"></small><small id="review-version"></small>
       <button id="review-close">閉じる　Esc</button></div>
     <p id="review-source-context" hidden></p>
+    <button id="review-capture" type="button">現在の原文選択を取得</button>
     <div class="review-bar"><select id="review-target" aria-label="対象リンク"></select>
       <button id="review-new">関連付けを提案</button></div>
     <div class="review-bar"><label>候補を絞込 <input id="review-filter" type="search" placeholder="ID・種別・状態"></label>
@@ -782,6 +783,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       lock(false, true)
     }
   }
+  function applySelection(selection) {
+      const context=el('source-context')
+      context.hidden=!selection
+      context.textContent=''
+      if(selection?.kind==='spec'){
+        context.hidden=false
+        context.textContent='仕様原文 '+selection.art+' · '+selection.range+' · '+
+          (selection.linked?'要求 '+current.id+' の登録範囲内です。関連先RTLを選択してください。':
+            '現在の要求の登録範囲外です。仕様の行番号から関連要求を選択してください。')
+        if(selection.linked){relation.value='implemented_by';mode(true)}
+        else mode(false)
+      }else if(selection){
+        context.hidden=false
+        context.textContent='RTL原文 '+selection.art+' · '+selection.range
+        relation.value='implemented_by'
+        mode(true)
+        fillDestinations(selection.art)
+        spans.value=selection.range
+        inspect()
+      }else mode(false)
+  }
+  el('capture').onpointerdown=event=>{if(event.pointerType==='mouse')event.preventDefault()}
+  el('capture').onclick=()=>{
+    if(frozen||writing||!current)return
+    const selected=captureSelection()
+    if(!selected){status.textContent='仕様本文またはRTL本文の範囲を選択してください。';return}
+    if(getCurrent()?.id!==current.id){status.textContent='レビュー対象の要求を再選択してください。';return}
+    applySelection(selected)
+  }
   document.getElementById('review-open').onclick = () => {
     if (!frozen) {
       current = getCurrent()
@@ -795,25 +825,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
           (t.deferredAnchorCount ? ' · '+t.deferredAnchorCount+' 範囲' : ''), t.id))
       for (const item of db.patternsFor(current.id))
         target.add(new Option((states[item.reviewState]||item.reviewState||'候補')+' · パタン '+item.id+' · '+item.title,item.id))
-      const selection=getSelection()
-      const context=el('source-context')
-      context.hidden=!selection
-      context.textContent=''
-      if(selection?.kind==='spec'){
-        context.hidden=false
-        context.textContent='仕様原文 '+selection.art+' · '+selection.range+' · '+
-          (selection.linked?'要求 '+current.id+' の登録範囲内です。関連先RTLを選択してください。':
-            '現在の要求の登録範囲外です。仕様の行番号から関連要求を選択してください。')
-        if(selection.linked){relation.value='implemented_by';mode(true)}
-        else mode(false)
-      }else if(selection){
-        context.textContent='RTL原文 '+selection.art+' · '+selection.range
-        relation.value='implemented_by'
-        mode(true)
-        fillDestinations(selection.art)
-        spans.value=selection.range
-        inspect()
-      }else mode(false)
+      applySelection(getSelection())
     }
     showDock()
   }

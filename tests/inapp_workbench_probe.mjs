@@ -83,6 +83,20 @@ try{
     handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}))
     check(Number(handle.getAttribute('aria-valuenow'))>height,'Review drawer keyboard resize')
     check(workspace.getBoundingClientRect().height>0,'Comparison remains visible while reviewing')
+    const row=[...document.querySelectorAll('#rtl .row')].find(r=>r.textContent.includes('assign'))
+    check(!!row,'RTL source row is available')
+    const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+    let source
+    while((source=walker.nextNode())&&!source.data.includes('assign')){}
+    check(!!source,'RTL source text is available')
+    const range=document.createRange(), start=source.data.indexOf('assign')
+    range.setStart(source,start);range.setEnd(source,start+6)
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)
+    find('#review-capture').click()
+    check(!find('#review-fields').hidden&&!!find('#review-spans').value&&
+      find('#review-source-context').textContent.includes('RTL原文'),'Review captures selected RTL range')
+    check(!find('#review-confirm').checked,'Captured range requires confirmation')
+    selection.removeAllRanges()
     find('#review-close').click()
     check(!drawer.open,'Review drawer closes')
   }else if(new URLSearchParams(location.search).has('evidenceLogProbe')){

@@ -3811,7 +3811,7 @@ if(snapshot.session){
         const token=navigation
         if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,signal)
         if(!signal.aborted&&token===navigation)choose(target)
-      })
+      },()=>capture())
     }
     return reviewController
   }
