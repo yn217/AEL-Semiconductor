@@ -31,3 +31,7 @@ scale-startup.json の対象ソース fingerprint は `04e09296aba981ff6c3c3c946
 scale-startup-desktop.json、scale-open-desktop.json、scale-repeat-desktop.json の対象ソース fingerprint は `032704f473897859ee34148b571e3bbd15d5dd68b4338295185d04389ad76960` です。内蔵ブラウザの iframe を 1920×1080 CSS px、DPR 1 に設定しました。初期表示 p95 1045.2ms、1万行ファイル表示 p95 234.4ms でした。各30回です。
 
 繰り返し選択後の明示リンククリックから RTL 描画までは p95 149.7ms でした。生成リンクは未承認のため、承認済みリンクの自動 Follow を要求する B02 の合格証拠には使用できません。キャッシュ常駐と実ディスプレイ全体の解像度も保証していません。
+
+## RTL 構文状態の先読み後
+
+scale-context-run1.json と scale-context-run2.json は構文前後状態の版付きキャッシュ導入後の2回の計測です。対象ソース fingerprint は `aa0e03b0139272f53627eb90045ee7d4cade6bf7b8e6600d70ad8bde93f61571` です。1920×1080 の繰り返し明示クリック p50 は89.0ms、88.8ms、p95 は152.4ms、148.9ms でした。導入前の1回は p50 113.7ms、p95 149.7ms でした。交互実行による比較ではなく、p95 改善は確認できていません。

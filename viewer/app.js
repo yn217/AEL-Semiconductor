@@ -1449,6 +1449,30 @@ function warmSourceMap(artifact,first,count){
 }
 const fenceContexts=new Map()
 const prefetchedRangeData=new Map()
+const svContexts=new Map(), pendingSvContexts=new Map()
+async function readSvContext(file,first,signal){
+  const key=[file.id,file.hash,first].join('/')
+  if(svContexts.has(key))return svContexts.get(key)
+  if(pendingSvContexts.has(key)){
+    try{return await pendingSvContexts.get(key)}catch(error){if(signal?.aborted)throw error}
+  }
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+  const response=await fetch('/api/v1/sv-context?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+  if(!response.ok)throw Error('コードの構文表示に必要な前後状態を取得できません。')
+  const state=await response.json()
+  if(signal?.aborted)throw signal.reason
+  if(svContexts.size>=16&&!svContexts.has(key))svContexts.delete(svContexts.keys().next().value)
+  svContexts.set(key,state)
+  return state
+}
+function warmSvContext(file,first){
+  if(first<=1)return
+  const key=[file.id,file.hash,first].join('/')
+  if(svContexts.has(key)||pendingSvContexts.has(key)||pendingSvContexts.size>=3)return
+  const task=readSvContext(file,first).finally(()=>pendingSvContexts.delete(key))
+  pendingSvContexts.set(key,task)
+  task.catch(()=>{})
+}
 async function fetchSourceRows(url,signal){
   const early=startupReads.get(url)
   if(early){
@@ -1741,11 +1765,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(file.artifactKind!=='spec'){
       let context=priorSyntax
       if(!context&&first>1){
-        const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
-        const response=await fetch('/api/v1/sv-context?'+query,{signal:controller.signal,
-          headers:{'X-SAEL-Session':snapshot.session||''}})
-        if(!response.ok)throw Error('コードの構文表示に必要な前後状態を取得できません。')
-        context=await response.json()
+        context=await readSvContext(file,first,controller.signal)
       }
       syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
     }
@@ -1874,6 +1894,7 @@ function prefetchSource(view,first){
   const key=url+'/'+(owner||'')
   if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
   sourcePrefetch.add(key)
+  if(file.artifactKind!=='spec')warmSvContext(file,first)
   const json=async(path,headers)=>{
     const response=await fetch(path,{headers})
     if(!response.ok)throw Error('prefetch')
@@ -2589,6 +2610,7 @@ function render(jump){
         if(warmed.has(url))continue
         warmed.add(url)
         sourceRows.warm(url).catch(()=>{})
+        warmSvContext(file,first)
         warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
         if(warmed.size===2)break
       }
