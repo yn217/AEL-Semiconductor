@@ -1,5 +1,6 @@
 """Run a read-only Workbench with an opt-in in-app browser probe."""
 import argparse
+from hashlib import sha256
 from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 import json
@@ -20,7 +21,9 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nimport('/__probe.mjs');\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nif(new URLSearchParams(location.search).has('resumeProbe')) import('/__resume_probe.mjs'); else import('/__probe.mjs');\n", mime="text/javascript")
+        if path == "/__resume_probe.mjs":
+            return self.send((ROOT / "tests/inapp_resume_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__probe.mjs":
             return self.send((ROOT / "tests/inapp_workbench_probe.mjs").read_bytes(),
                              mime="text/javascript")
@@ -67,12 +70,22 @@ def main():
                         help="Permit review writes only in a temporary fixture copy")
     parser.add_argument("--impact-sandbox", action="store_true",
                         help="Publish two snapshots of an isolated fixture for impact review")
+    parser.add_argument("--long-source-sandbox", action="store_true",
+                        help="Extend an isolated specification for source-window resume testing")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="sael-probe-") as temporary, ThreadingHTTPServer(
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox else fixture)
+        if args.long_source_sandbox:
+            source = server.project / 'specs/fifo.md'
+            with source.open('a', encoding='utf8') as stream:
+                stream.write(''.join(f'\nSynthetic source line {i}\n' for i in range(2000)))
+            artifact = server.project / '.sael/artifacts/ART-SPEC.json'
+            record = json.loads(artifact.read_text(encoding='utf8'))
+            record['contentHash'] = sha256(source.read_bytes()).hexdigest()
+            artifact.write_text(json.dumps(record, indent=2) + '\n', encoding='utf8')
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox

@@ -944,6 +944,7 @@ bindLazyButton($('export-open'),async()=>{
   setupReviewExport(snapshot,()=>current)
 },error=>{$('notice').textContent=error.message})
 let selectedPattern=null, selectedCheckpoint=null, matrixGap=null, leftPattern=false
+let formattedMarkdown=true
 const linkState=new URLSearchParams(location.hash.slice(1))
 if((linkState.has('project')&&linkState.get('project')!==snapshot.projectId)||
    (linkState.has('profile')&&linkState.get('profile')!==snapshot.profileId)){
@@ -959,6 +960,7 @@ if(linked?.kind==='Requirement'){
     follow=linkState.has('follow')
     candidatePreview=linkState.get('preview')==='1'
     raw=linkState.has('raw')
+    formattedMarkdown=linkState.get('format')!=='source'
     leftPattern=linkState.has('leftPattern')
     assertions=linkState.has('sva')
     rightKind=linkState.get('right')|| (assertions?'sva':'rtl')
@@ -975,6 +977,25 @@ if(linkState.get('rev')===snapshot.snapshotId){
 const visits=[], panes=['spec','rtl','verification']
 let guideReady=false
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
+  positions(){
+    const result={}
+    for(const id of ['spec','rtl','verification']){
+      const pane=$(id),view=mounted.get(id)
+      if(!pane.getClientRects().length)continue
+      const x=pane.scrollLeft,y=pane.scrollTop
+      if(!view||!pane.contains(view.node)){
+        if(id==='verification')result[id]={x,y}
+        continue
+      }
+      const base=Number(pane.firstElementChild?.classList.contains('paging'))
+      const top=pane.getBoundingClientRect().top
+      const index=firstRowAfter(view.rows.length,i=>pane.children[base+i]?.getBoundingClientRect().bottom??0,top+1)
+      const row=index>=0?pane.children[base+index]:null
+      if(row)result[id]={art:view.art,hash:view.hash,line:view.first+index,
+        offset:row.getBoundingClientRect().top-top,x,y}
+    }
+    return result
+  },
   pick(){
     const jump=$('jump');jump.focus()
     try{jump.showPicker?.()}catch{}
@@ -995,6 +1016,12 @@ const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.prof
     }
   }
 })
+document.addEventListener('scroll',event=>{
+  if(['spec','rtl','verification'].includes(event.target?.id))workGuide.capture()
+},true)
+for(const event of ['pointerdown','keydown','wheel','touchstart']){
+  document.addEventListener(event,()=>workGuide.discard(),{capture:true,passive:true})
+}
 const historySession=crypto.randomUUID()
 let historySerial=0
 function bookmark(push=false, key=null){
@@ -1007,6 +1034,7 @@ function bookmark(push=false, key=null){
   if(swapped)url.set('swapped','1')
   if(maxPane)url.set('pane',maxPane)
   if(raw)url.set('raw','1')
+  if(!formattedMarkdown)url.set('format','source')
   if(leftPattern)url.set('leftPattern','1')
   if(assertions)url.set('sva','1')
   if(rightKind!=='rtl')url.set('right',rightKind)
@@ -1077,7 +1105,7 @@ async function restore(index){
   }
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
 }
-window.addEventListener('pagehide',()=>bookmark())
+window.addEventListener('pagehide',()=>{if(!workGuide.leaving()){bookmark();workGuide.flush()}})
 window.addEventListener('popstate',event=>{
   const index=visits.findIndex(view=>view.key===event.state?.saelView)
   if(index>=0){if(index!==pos)restore(index)}
@@ -1201,6 +1229,7 @@ function cycle(){
 }
 function choose(r){
   workGuide.start()
+  workGuide.discard()
   explicitRTL=null
   explicitTest=null
   lastAutoRTL=null
@@ -1373,6 +1402,13 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     const name=pane.parentNode.querySelector('h2 small')
     if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
     return
+  }
+  const resume=workGuide.take(id,art,file.hash)
+  const resumedView=mounted.get(id)
+  if(resume&&resume.line<=file.lines&&(!resumedView||requested!=null||resumedView.inputActive!==active)){
+    requested=resume.line
+    windowMove={first:sourceWindowFirst(resume.line,file.lines,page),anchor:resume.line,
+      offset:resume.offset,x:resume.x}
   }
   const inputActive=active, remoteOwner=remoteRangeOwners.get(inputActive)
   let byArtifact=rangeRenderCache.get(active)
@@ -1708,6 +1744,20 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
       pane.scrollLeft=windowMove.x
     }
+    if(resume){
+      // Layout and font metrics can settle after the initial source mount.
+      // Reapply the logical row offset while the resume request is still active.
+      const settle=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(workGuide.take(id,art,file.hash)!==resume||mounted.get(id)?.art!==art)return
+        const target=pane.querySelector('[data-source-line="'+resume.line+'"]')
+        if(target){
+          pane.scrollTop+=target.getBoundingClientRect().top-pane.getBoundingClientRect().top-resume.offset
+          pane.scrollLeft=resume.x
+        }
+      }))
+      if(document.readyState==='complete')setTimeout(settle,300)
+      else window.addEventListener('load',()=>setTimeout(settle,300),{once:true})
+    }
   }
   const linkedAnchor=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===target?lastJump:
     active[0]?.artifact===art&&active[0].snapshot?.span?.startLine===target?active[0]:null
@@ -1717,9 +1767,9 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     showLinkedColumn(file,target,linkedSpan,controller.signal,()=>sourceLoadTickets.get(id)===loadTicket)
   }
   notifyRendered(first,hasHighlights)
+  workGuide.capture()
   if(page!==currentSourcePage())requestAnimationFrame(refreshSourceWindows)
 }
-let formattedMarkdown=true
 const sourcePrefetch=new Set()
 function prefetchSource(view,first){
   const {file,archiveFile}=view
@@ -2561,6 +2611,10 @@ function render(jump){
   renderComparePatterns(r,ps)
   document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
   $('status').textContent=r.id+'　'+r.title
+  if(rightKind==='pattern'){
+    const scroll=workGuide.take('verification')
+    if(scroll)$('verification').scrollTo(scroll.x,scroll.y)
+  }
   guideReady=!!(explicitRTL||previewMode.anchor)
   workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady)
   rendering=false

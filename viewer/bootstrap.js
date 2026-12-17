@@ -1,4 +1,6 @@
 // Keep a recovery path available even if the application module graph stalls.
+// Comparison panes and history are restored by the workbench.
+if('scrollRestoration' in history)history.scrollRestoration='manual'
 let ready=false
 let warning=false
 const notice=document.getElementById('notice')

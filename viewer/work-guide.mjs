@@ -1,6 +1,6 @@
 // Store only the same identifiers and coordinates already present in the URL.
 const keys=new Set(['project','profile','req','rev','follow','preview','pin','swapped','pane','raw',
-  'leftPattern','sva','right','pattern','checkpoint','gap','file','sl','sc','el','ec','anchor'])
+  'leftPattern','sva','right','pattern','checkpoint','gap','file','sl','sc','el','ec','anchor','format'])
 
 export function resumeQuery(value,project,profile,revision){
   if(typeof value!=='string'||value.length>2048)return null
@@ -15,6 +15,7 @@ export function resumeQuery(value,project,profile,revision){
     if(['follow','preview','swapped','raw','leftPattern','sva'].includes(key)&&value!=='1')return null
     if(key==='right'&&!['rtl','spec','pattern','sva','test'].includes(value))return null
     if(key==='pane'&&!['spec','right'].includes(value))return null
+    if(key==='format'&&value!=='source')return null
   }
   return '#'+query.toString()
 }
@@ -26,25 +27,72 @@ export function guideAction(kind,ready,pattern,checkpoint){
   return ['pattern','検証パタンへ']
 }
 
+export function resumePanes(value){
+  const panes={}
+  for(const id of ['spec','rtl','verification']){
+    const p=value?.[id]
+    if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.y)||p.x<0||p.y<0||p.x>1e9||p.y>1e9)continue
+    if(id==='verification'&&!p.art){panes[id]={x:p.x,y:p.y};continue}
+    if(!/^[A-Z][A-Z0-9_-]*$/.test(p.art||'')||!/^[a-f0-9]{64}$/i.test(p.hash||'')||
+      !Number.isSafeInteger(p.line)||p.line<1||p.line>1e9||!Number.isFinite(p.offset)||Math.abs(p.offset)>1e5)continue
+    panes[id]={art:p.art,hash:p.hash,line:p.line,offset:p.offset,x:p.x,y:p.y}
+  }
+  return panes
+}
+
 export function setupWorkGuide(context,actions){
   const root=document.getElementById('work-guide')
   const status=root.querySelector('[data-context]'), next=root.querySelector('[data-next]')
   const resume=root.querySelector('[data-resume]'), pick=root.querySelector('[data-pick]')
   const key=['sael.last-work',context.project,context.profile].map(encodeURIComponent).join(':')
-  let started=false, saved=null
-  try{saved=resumeQuery(localStorage.getItem(key),context.project,context.profile,context.revision)}catch{}
+  let started=false, leaving=false, saved=null, savedPanes={}, pending={}, lastQuery=null, timer=0
+  try{
+    const raw=localStorage.getItem(key)
+    let entry
+    try{entry=JSON.parse(raw)}catch{entry={query:raw}}
+    saved=resumeQuery(entry?.query,context.project,context.profile,context.revision)
+    savedPanes=resumePanes(entry?.panes)
+    const pendingRaw=sessionStorage.getItem(key+'.resume')
+    sessionStorage.removeItem(key+'.resume')
+    const entryPending=JSON.parse(pendingRaw||'null')
+    if(entryPending&&entryPending.query===location.hash&&
+      resumeQuery(entryPending.query,context.project,context.profile,context.revision))pending=resumePanes(entryPending.panes)
+  }catch{}
   const deepLink=new URLSearchParams(location.hash.slice(1)).has('req')
   if(deepLink)started=true
   resume.hidden=!saved||deepLink
-  resume.onclick=()=>{if(saved){location.hash=saved;location.reload()}}
+  resume.onclick=()=>{if(saved){
+    try{sessionStorage.setItem(key+'.resume',JSON.stringify({query:saved,panes:savedPanes}))}catch{}
+    leaving=true
+    history.replaceState(null,'',saved);location.reload()
+  }}
   pick.onclick=()=>{actions.pick();started=true}
   next.onclick=()=>{started=true;actions.next()}
   return {
     start(){started=true},
+    leaving(){return leaving},
+    discard(){pending={}},
     save(query){
       if(!started)return
       const safe=resumeQuery(query,context.project,context.profile,context.revision)
-      if(safe)try{localStorage.setItem(key,safe)}catch{}
+      if(safe){lastQuery=safe;this.capture()}
+    },
+    capture(){
+      if(!started||!lastQuery)return
+      clearTimeout(timer)
+      timer=setTimeout(()=>{
+        try{localStorage.setItem(key,JSON.stringify({query:lastQuery,panes:resumePanes({...actions.positions(),...pending})}))}catch{}
+      },200)
+    },
+    flush(){
+      clearTimeout(timer)
+      if(started&&lastQuery)try{localStorage.setItem(key,JSON.stringify({query:lastQuery,panes:resumePanes({...actions.positions(),...pending})}))}catch{}
+    },
+    take(id,art,hash){
+      const pane=pending[id]
+      if(!pane||(art?(pane.art!==art||pane.hash!==hash):!!pane.art))return null
+      if(!art)delete pending[id]
+      return pane
     },
     update(id,kind,pattern,checkpoint,ready){
       status.textContent=id?`選択中 · ${id}`:'要求を選択してください'

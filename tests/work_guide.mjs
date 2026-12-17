@@ -1,4 +1,4 @@
-import {resumeQuery,guideAction} from '../viewer/work-guide.mjs'
+import {resumeQuery,guideAction,resumePanes} from '../viewer/work-guide.mjs'
 function check(ok,message){if(!ok)throw Error(message)}
 const query='project=P&profile=default&req=REQ-FIFO-002&rev=abc&right=pattern&checkpoint=CP-01'
 check(resumeQuery(query,'P','default','abc')?.startsWith('#'),'valid resume')
@@ -10,4 +10,9 @@ check(!resumeQuery(query.replace('pattern','https%3A%2F%2Fexample.org'),'P','def
 check(guideAction('rtl',false)[0]==='rtl'&&guideAction('rtl',true)[0]==='pattern','RTL stages')
 check(guideAction('pattern',true,'VP',null)[0]==='checkpoint','checkpoint required')
 check(guideAction('pattern',true,'VP','CP-01')[0]==='sva','SVA after checkpoint')
+const pane={art:'ART-RTL',hash:'a'.repeat(64),line:123,offset:-7,x:2,y:50}
+check(resumePanes({rtl:pane}).rtl.line===123,'source position accepted')
+check(!resumePanes({rtl:{...pane,hash:'bad'}}).rtl,'wrong hash rejected')
+check(!resumePanes({rtl:{...pane,line:-1}}).rtl,'invalid line rejected')
+check(resumePanes({verification:{x:0,y:42}}).verification.y===42,'pattern scroll accepted')
 console.log('Work guide: PASS')
