@@ -297,3 +297,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-05 手動・AI関連付けレビュー
 [詳細契約](docs/spec-rtl-link-review-ai-exchange-contract.md)。手動承認、サブスクリプションAI交換、取込検証、競合、GUI、受入候補24件。候補・未実装・未実行。
+
+## STR-06 仕様・RTL変更追跡と影響解析
+[詳細契約](docs/spec-rtl-change-tracking-impact-contract.md)。変更分類、再アンカー、分割統合、旧新依存探索、承認鮮度、GUI、受入候補24件。候補・未実装・未実行。
