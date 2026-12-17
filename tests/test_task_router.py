@@ -31,6 +31,19 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_routing_accounts_for_serialized_structured_preamble(self):
+        import json
+        preamble = json.dumps({"requirements": list(range(10_000))}, separators=(",", ":")).encode()
+        request = replace(task("propose_rtl_links", [part("RTL-1", 100)]), preamble=preamble)
+        serialized = len(json.dumps(json.loads(preamble), ensure_ascii=False).encode())
+        self.assertEqual(request.serialized_preamble_bytes, serialized)
+        provider = ProviderSpec("ASTRA", "Astra", frozenset({"propose_rtl_links"}),
+                                len(preamble) + 200, frozenset({"internal"}), is_local=True)
+        self.assertLess(provider.max_input_bytes, serialized)
+        plan = TaskRouter(envelope_reserve=0).plan(request, [provider])
+        self.assertFalse(plan.assignments)
+        self.assertEqual(plan.status, "needs_input")
+
     def test_rtl_plan_rejects_excessive_ranges_before_scanning(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "rtl.sv"

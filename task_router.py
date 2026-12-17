@@ -458,6 +458,17 @@ class TaskRequest:
         return len(self.preamble) + sum(item.size_bytes for item in self.slices)
 
     @cached_property
+    def serialized_preamble_bytes(self):
+        # ResponsesAdapter embeds the parsed preamble in a JSON input string.
+        # Account for its default separators before packing any source ranges.
+        try:
+            value = json.loads(self.preamble.decode("utf8"))
+            return len(json.dumps(value, ensure_ascii=False).encode("utf8"))
+        except (UnicodeError, json.JSONDecodeError):
+            # Offline task planning can use an opaque preamble.
+            return len(self.preamble)
+
+    @cached_property
     def preamble_digest(self):
         return sha256(self.preamble).hexdigest()
 
@@ -658,7 +669,8 @@ class TaskRouter:
                              task.digest)
 
         providers = tuple(sorted(providers, key=lambda p: (-p.priority, p.in_flight, p.provider_id, p.model_id)))
-        budgets = {p: p.max_input_bytes - self.envelope_reserve - len(task.preamble) for p in providers}
+        budgets = {p: p.max_input_bytes - self.envelope_reserve - task.serialized_preamble_bytes
+                   for p in providers}
         alternatives = tuple(p for p in providers if p.provider_id != self.large_context_provider)
         chosen = []
         pending = []
