@@ -26,9 +26,24 @@ document.addEventListener('click', event => {
   for (const menu of menus) if (menu !== active) dismiss(menu)
   const button = target.closest('button')
   if (button && active?.open && !button.disabled) {
-    // Keep focus inside a newly opened dialog/pane if the command moved it.
-    const focusInMenu = active.contains(document.activeElement)
-    dismiss(active, focusInMenu)
+    if (active === overflow && !narrow.matches) return
+    const commandFocus = document.activeElement
+    const dialog = commandFocus?.closest('dialog[open]')
+    if (dialog && !active.contains(dialog)) {
+      // Native dialog restoration targets the original button, now inside a
+      // closed disclosure. Return to its visible summary, not the document.
+      dialog.addEventListener('close', () => {
+        const focus = document.activeElement
+        const anotherModal = [...document.querySelectorAll('dialog[open]')]
+          .some(open => open !== dialog && open.matches(':modal'))
+        if (!anotherModal && !active.open && active.isConnected &&
+            (focus === document.body || active.contains(focus) || dialog.contains(focus))) {
+          active.querySelector('summary').focus({preventScroll:true})
+        }
+      }, {once:true})
+    }
+    // Leave a dialog or a deliberate destination focused while it is open.
+    dismiss(active, active.contains(commandFocus))
   }
 })
 document.addEventListener('keydown', event => {
