@@ -69,7 +69,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <label>関連先 <select id="review-to"></select></label>
       <label>役割 <input id="review-role" type="text"></label>
       <div id="review-ranges">
+        <label>範囲を検索 <input id="review-anchor-search" type="search" placeholder="ID・行番号"></label>
         <label>既存の範囲（複数選択可）<select id="review-anchors" multiple size="4"></select></label>
+        <button id="review-anchor-more" type="button">範囲をさらに表示</button>
         <label>新規範囲（行:列-行:列、末尾を含めず、複数は改行）<textarea id="review-spans" rows="2" placeholder="26:3-26:46"></textarea></label>
         <div id="review-range-order" aria-label="範囲の順序と役割"></div>
       </div>
@@ -590,19 +592,74 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
   }
 
+  let anchorIterator=null, anchorTicket=0, anchorLoading=false, anchorIds=new Set()
+  let anchorRequest=null, anchorCursor=0
+  async function appendAnchors() {
+    if(anchorLoading||(!snapshot.windowed&&!anchorIterator))return
+    const ticket=anchorTicket, iterator=anchorIterator
+    anchorLoading=true;el('anchor-more').disabled=true
+    let count=0, scanned=0
+    try {
+      if(snapshot.windowed){
+        const signal=anchorRequest.signal
+        do {
+          const params=new URLSearchParams({q:el('anchor-search').value.trim(),start:anchorCursor})
+          const response=await fetch('/api/browse/'+snapshotId+'/anchor-catalog/'+to.value+'?'+params,{signal})
+          if(!response.ok)throw Error('範囲一覧を取得できません。')
+          const page=await response.json()
+          if(ticket!==anchorTicket)return
+          for(const a of page.items){
+            if(!db.has(a.id))db.set(a.id,a)
+            if(!anchorIds.has(a.id)){anchors.add(new Option(a.label,a.id));anchorIds.add(a.id)}
+          }
+          anchorCursor=page.next
+          count=page.items.length
+        }while(anchorCursor!==null&&!count)
+        el('anchor-more').hidden=anchorCursor===null
+        return
+      }
+      while(count<100){
+        const next=iterator.next()
+        if(next.done){if(ticket===anchorTicket){anchorIterator=null;el('anchor-more').hidden=true}break}
+        const a=next.value
+        if(++scanned%1000===0){
+          await new Promise(resolve=>setTimeout(resolve,0))
+          if(ticket!==anchorTicket)return
+        }
+        if(!a.valid)continue
+        const s=a.snapshot.span, label=a.id+' · L'+s.startLine+'–'+s.endLine
+        if(!label.toLowerCase().includes(el('anchor-search').value.trim().toLowerCase()))continue
+        if(anchorIds.has(a.id))continue
+        anchors.add(new Option(label,a.id));anchorIds.add(a.id);count++
+      }
+    } catch(error) {
+      if(ticket===anchorTicket&&error.name!=='AbortError')status.textContent=error.message
+    } finally {
+      if(ticket===anchorTicket){anchorLoading=false;el('anchor-more').disabled=false}
+    }
+  }
+  function restartAnchors(preserve=false) {
+    anchorTicket++;anchorLoading=false
+    anchorRequest?.abort();anchorRequest=new AbortController();anchorCursor=0
+    const selected=preserve?Array.from(anchors.selectedOptions,o=>new Option(o.text,o.value,true,true)):[]
+    anchors.replaceChildren(...selected)
+    anchorIds=new Set(selected.map(o=>o.value))
+    anchorIterator=db.anchorsFor(to.value)[Symbol.iterator]()
+    el('anchor-more').hidden=false
+    return appendAnchors()
+  }
+  el('anchor-search').oninput=()=>restartAnchors(true)
+  el('anchor-more').onclick=appendAnchors
   function ranges() {
     anchors.replaceChildren()
+    anchorTicket++;anchorIterator=null;anchorLoading=false
+    anchorRequest?.abort()
+    el('anchor-search').value=''
     spans.value = ''
     rangeDrafts=[];showRangeOrder()
     el('ranges').hidden = db.get(to.value)?.kind !== 'Artifact'
     if (el('ranges').hidden) return
-    let count=0
-    for (const a of db.anchorsFor(to.value)) {
-      if (!a.valid) continue
-      if(count++>=100)break
-      const s = a.snapshot.span
-      anchors.add(new Option(a.id + ' · L' + s.startLine + '–' + s.endLine, a.id))
-    }
+    restartAnchors()
   }
 
   let availableKinds=[], searchTicket=0

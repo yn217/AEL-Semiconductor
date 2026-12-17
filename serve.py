@@ -2841,13 +2841,25 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
             if not model or (not model.browse and action != "trace-dock"):
                 return self.error(409,"Reload the snapshot")
             index = model.trace_dock_index if action == "trace-dock" else model.browse
+            if action == "anchor-catalog" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                    params = dict(pairs)
+                    if (len(params) != len(pairs) or set(params) - {"q", "start"}
+                            or not params.get("start", "0").isdecimal()
+                            or len(params.get("start", "0")) > 10):
+                        raise ValueError()
+                    result = index.anchor_catalog_page(key, params.get("q", ""), int(params.get("start", "0")))
+                except ValueError:
+                    return self.error(400, "Invalid anchor catalog page")
+                return self.send(encode(result))
             if action == "pattern-owners" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)

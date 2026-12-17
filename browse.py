@@ -295,6 +295,26 @@ class BrowseIndex:
             pos += 1
         return result
 
+    def anchor_catalog_page(self, artifact, query="", start=0, size=64):
+        """Page an artifact's valid anchors without publishing the whole catalog."""
+        if not 0 <= start <= 10**9 or not 1 <= size <= 64 or len(query) > 100:
+            raise ValueError("Invalid anchor catalog page")
+        index = self.anchor_indexes.get(artifact)
+        rows = index[0] if index else self.small_anchors_by_artifact.get(artifact, ())
+        needle = query.strip().lower()
+        items = []
+        pos = min(start, len(rows))
+        stop = min(len(rows), pos + 4096)
+        while pos < stop and len(items) < size:
+            anchor = rows[pos]
+            pos += 1
+            span = anchor["snapshot"]["span"]
+            label = f'{anchor["id"]} · L{span["startLine"]}–{span["endLine"]}'
+            if needle in label.lower():
+                items.append(dict(id=anchor["id"], kind="Anchor", valid=True,
+                                  artifact=artifact, snapshot={"span": span}, label=label))
+        return dict(items=items, next=pos if pos < len(rows) else None)
+
     def anchor_page(self, artifact, line, start=0, size=64):
         if not 1 <= line or not 0 <= start <= 10**9 or not 1 <= size <= 64:
             raise ValueError("Invalid anchor page")
