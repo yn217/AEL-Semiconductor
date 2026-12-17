@@ -43,6 +43,13 @@ assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL'}).map(e=>[e.
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL',onlyAnchor:'D2'}),[])
 assert.equal(traceEdges(impact,requirement,find,{artifact:'RTL',onlyAnchor:'D2',includeProposed:true}).length,2)
 assert.equal(traceEdges(impact,requirement,find,{artifact:'RTL'},1).length,1)
+const manySources=Array.from({length:30},(_,i)=>anchor('S'+i,'SPEC',i+1))
+const manyDest=Array.from({length:30},(_,i)=>anchor('D'+i,'RTL',i+1))
+const manyDb=new Map([...manySources,...manyDest].map(a=>[a.id,a]))
+const manyReq={id:'REQ',sourceAnchors:manySources.map(a=>a.id)}
+const manyImpact={targets:manyDest.map(a=>({anchor:a,refs:[{t:{id:'T'+a.id,reviewState:'approved'},node:manyReq}]}))}
+assert.deepEqual(traceEdges(manyImpact,manyReq,id=>manyDb.get(id),{artifact:'RTL',
+  acceptSource:a=>a.id==='S29',acceptDest:a=>a.id==='D29'}).map(e=>[e.source.id,e.dest.id]),[['S29','D29']])
 const candidate=anchor('D3','RTL',30),other=anchor('D4','OTHER',40)
 assert.deepEqual(candidateRanges({...impact,previewAnchor:destinations[1],targets:[
   ...impact.targets,{anchor:candidate,refs:[{t:{reviewState:'proposed'}}]},

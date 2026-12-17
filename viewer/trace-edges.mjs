@@ -16,19 +16,22 @@ export function candidateRanges(impact,artifact){
 }
 
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
-  const {artifact,onlyAnchor,includeProposed=false}=options
-  const edges=[], seen=new Set()
+  const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true}=options
+  const edges=[], seen=new Set(), sourcesByOwner=new Map()
   if(!artifact||!impact)return edges
   for(const target of (impact.targets||[]).slice(0,256)){
     const dest=target.anchor
-    if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor))continue
+    if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){
       if(node?.id!==requirement.id)continue
       if(t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       const owner=node.id===requirement.id?requirement:lookup(node.id)
-      for(const id of owner?.sourceAnchors||[]){
-        const source=lookup(id), key=id+'|'+dest.id+'|'+owner.id
-        if(!source?.valid||seen.has(key))continue
+      if(!owner)continue
+      if(!sourcesByOwner.has(owner.id))sourcesByOwner.set(owner.id,(owner.sourceAnchors||[])
+        .map(id=>lookup(id)).filter(source=>source?.valid&&acceptSource(source)))
+      for(const source of sourcesByOwner.get(owner.id)){
+        const key=source.id+'|'+dest.id+'|'+owner.id
+        if(seen.has(key))continue
         seen.add(key)
         edges.push({source,dest,owner:owner.id,trace:t.id,state:t.reviewState})
         if(edges.length>=limit)return edges

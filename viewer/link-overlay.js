@@ -1,4 +1,4 @@
-import {visibleSpanElements,sourceRangePoint} from './trace-edges.mjs'
+import {visibleSpanElements,visibleSpanRow,sourceRangePoint} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -230,7 +230,15 @@ export function setupLinkOverlay(){
       }
       measured.set(key,result);return result
     }
-    for(const edge of traceState.edges){
+    const visibility=new Map()
+    function visible(pane,anchor,bounds){
+      const key=pane.id+'|'+anchor.id
+      if(!visibility.has(key))visibility.set(key,!!visibleSpanRow(sourceRows(pane,anchor.artifact),anchor.snapshot.span,bounds))
+      return visibility.get(key)
+    }
+    const edges=traceState.resolve?traceState.resolve({acceptSource:anchor=>visible(left,anchor,a),
+      acceptDest:anchor=>visible(right,anchor,b)}):traceState.edges
+    for(const edge of edges){
       const p=point(left,edge.source,a,stacked||side?'right':'left')
       const q=point(right,edge.dest,b,stacked||!side?'right':'left')
       if(!p||!q)continue

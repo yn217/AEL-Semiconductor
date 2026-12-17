@@ -32,8 +32,8 @@ import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verif
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey=''
-function emitEdges(rtl,edges){
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges}}))
+function emitEdges(rtl,edges,resolve=null){
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve}}))
 }
 function queueRemoteEdges(){
   clearTimeout(remoteEdgeTimer)
@@ -2737,10 +2737,8 @@ function render(jump){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)
-    const edges=hasEdges?traceEdges(impact,r,id=>db.get(id),{
-      artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown
-    }):[]
-    emitEdges(rightKind==='rtl',edges)
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown}
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEdges(impact,r,id=>db.get(id),{...options,...visible}):null)
   }
 }
 const reasonsDialog=document.createElement('dialog')
