@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
 
 assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
@@ -57,6 +57,21 @@ const childImpact={targets:[{anchor:destinations[1],refs:[
   {t:{id:'TO',reviewState:'approved'},node:{id:'OTHER'}}]}]}
 assert.deepEqual(traceEdges(childImpact,requirement,id=>family.get(id),{artifact:'RTL'})
   .map(e=>[e.source.id,e.owner]),[['S2','CHILD']])
+// The visible target may be well beyond the first relationship page.
+const largeTargets=Array.from({length:10000},(_,i)=>({anchor:anchor('L'+i,'RTL',10000-i),
+  refs:[{t:{id:'T'+i,reviewState:'approved'},node:requirement}]}))
+largeTargets.push({anchor:anchor('LONG','RTL',1,9000),refs:[{t:{id:'TL',reviewState:'approved'},node:requirement}]})
+let checked=0
+const visible=traceEdges({targets:largeTargets},requirement,find,{artifact:'RTL',destinationWindow:{first:8999,last:9000},
+  acceptDest:a=>{checked++;return a.snapshot.span.startLine<=9000&&a.snapshot.span.endLine>=8999}})
+assert.deepEqual([...new Set(visible.map(e=>e.dest.id))],['L1000','L1001','LONG'])
+assert.ok(checked<=3)
+checked=0
+traceEdges({targets:largeTargets.slice(0,200)},requirement,find,{artifact:'RTL',
+  destinationWindow:{first:9999,last:10000},acceptDest:()=>{checked++;return true}})
+assert.equal(checked,2)
+assert.ok(candidateRanges({targets:largeTargets.map(t=>({...t,refs:[{t:{reviewState:'proposed'}}]}))},'RTL')
+  .some(a=>a.id==='L9999'))
 const candidate=anchor('D3','RTL',30),other=anchor('D4','OTHER',40)
 assert.deepEqual(candidateRanges({...impact,previewAnchor:destinations[1],targets:[
   ...impact.targets,{anchor:candidate,refs:[{t:{reviewState:'proposed'}}]},
@@ -67,6 +82,9 @@ let reads=0
 const rows=Array.from({length:100000},(_,i)=>({dataset:{sourceLine:String(i+1)},
   getBoundingClientRect(){reads++;return {top:i*10,bottom:i*10+10}}}))
 const bounds={top:500000,bottom:500100,width:200,height:100}
+assert.deepEqual(visibleSourceLines(rows,bounds),{first:50001,last:50010})
+assert.ok(reads<50)
+reads=0
 assert.deepEqual(visibleSpanRow(rows,{startLine:49999,endLine:50002},bounds),{y:500005})
 assert.equal(visibleSpanRow(rows,{startLine:1,endLine:10},bounds),null)
 assert.ok(reads<50)

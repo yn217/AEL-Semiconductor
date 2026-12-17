@@ -9,14 +9,47 @@ export function candidateRanges(impact,artifact){
   }
   // The preview can live outside the currently loaded impact page.
   add(impact?.previewAnchor)
-  for(const target of (impact?.targets||[]).slice(0,256)){
+  for(const target of impact?.targets||[]){
     if(target.refs?.some(ref=>ref.t?.reviewState==='proposed'))add(target.anchor)
   }
   return ranges
 }
 
+const targetIndexes=new WeakMap()
+function windowTargets(targets,artifact,window){
+  if(!window)return targets
+  if(targets.length<=256)return targets.filter(({anchor})=>{
+    const span=anchor?.snapshot?.span
+    return anchor?.artifact===artifact&&span&&span.startLine<=window.last&&span.endLine>=window.first
+  })
+  let index=targetIndexes.get(targets)
+  if(!index){
+    index=new Map()
+    for(let i=0;i<targets.length;i++){
+      const target=targets[i],span=target.anchor?.snapshot?.span
+      if(!span)continue
+      const id=target.anchor.artifact
+      if(!index.has(id))index.set(id,[])
+      index.get(id).push({target,ordinal:i,start:span.startLine,end:span.endLine})
+    }
+    for(const rows of index.values()){
+      rows.sort((a,b)=>a.start-b.start||a.ordinal-b.ordinal)
+      let max=0
+      for(const row of rows){max=Math.max(max,row.end);row.maxEnd=max}
+    }
+    targetIndexes.set(targets,index)
+  }
+  const rows=index.get(artifact)||[]
+  let lo=0,hi=rows.length
+  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].maxEnd<window.first)lo=mid+1;else hi=mid}
+  const matches=[]
+  for(let i=lo;i<rows.length&&rows[i].start<=window.last;i++)
+    if(rows[i].end>=window.first)matches.push(rows[i])
+  return matches.sort((a,b)=>a.ordinal-b.ordinal).map(row=>row.target)
+}
+
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
-  const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true}=options
+  const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
   const edges=[], seen=new Set(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
   function inSubtree(id){
     const path=new Set()
@@ -26,7 +59,7 @@ export function traceEdges(impact, requirement, lookup, options={}, limit=8){
     return result
   }
   if(!artifact||!impact)return edges
-  for(const target of (impact.targets||[]).slice(0,256)){
+  for(const target of windowTargets(impact.targets||[],artifact,destinationWindow)){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){
@@ -46,6 +79,18 @@ export function traceEdges(impact, requirement, lookup, options={}, limit=8){
     }
   }
   return edges
+}
+
+// Find visible source lines with logarithmic geometry reads on mounted rows.
+export function visibleSourceLines(rows,bounds){
+  if(!rows.length||!bounds.width||!bounds.height)return null
+  let lo=0,hi=rows.length
+  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1;else hi=mid}
+  const first=lo
+  hi=rows.length
+  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().top<bounds.bottom)lo=mid+1;else hi=mid}
+  if(first>=lo)return null
+  return {first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
 }
 
 // Mounted source rows are ordered by line. Seek the first visible row and
