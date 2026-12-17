@@ -279,3 +279,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## Workbench GUI改善 UX-R3
 [操作グループ・メニュー・リボン詳細仕様](docs/workbench-command-grouping-ribbon-contract.md)。コマンド共通登録、作業別グループ、overflow、受入候補18件。正式採用・実装・試験未済。
+
+## v0.99k.3 クロック・非同期時系列比較
+[詳細契約](docs/contract-oracle-clock-temporal-detail.md) / [固定vector 20件](tests/readiness/oracle-temporal-vectors-v099k3.json)。候補・未実行、正式契約未変更。
