@@ -21,7 +21,12 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('waveProbe')) import('/__wave_probe.mjs'); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs'); else import('/__probe.mjs');\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('restartProbe')) import('/__restart_probe.mjs'); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs'); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs'); else import('/__probe.mjs');\n", mime="text/javascript")
+        if path == "/__restart_probe.mjs":
+            return self.send((ROOT / "tests/inapp_restart_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/api/status" and self.server.simulated_restart:
+            return self.send(serve.encode(dict(snapshotId=self.state.versions[0].snapshot_id,
+                instanceId="simulated-new-instance", indexing=False, problem=False)))
         if path == "/__wave_probe.mjs":
             return self.send((ROOT / "tests/inapp_wave_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__resume_probe.mjs":
@@ -32,6 +37,11 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
+        if self.path == "/__probe/restart" and self.server.restart_sandbox:
+            if self.authorize(write=True):
+                self.server.simulated_restart = True
+                self.send(b'{"simulated":true}')
+            return
         if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts"):
             return super().do_POST()
         if self.path != "/__probe/result":
@@ -76,6 +86,8 @@ def main():
                         help="Extend an isolated specification for source-window resume testing")
     parser.add_argument("--wave-sandbox", action="store_true",
                         help="Register a synthetic VCD in an isolated fixture")
+    parser.add_argument("--restart-sandbox", action="store_true",
+                        help="Simulate a new Core instance in status responses")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="sael-probe-") as temporary, ThreadingHTTPServer(
             ("127.0.0.1", args.port), ProbeHandler) as server:
@@ -103,6 +115,8 @@ def main():
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox
+        server.restart_sandbox = args.restart_sandbox
+        server.simulated_restart = False
         server.source_fingerprint = evidence_fingerprint()
         server.state = serve.State(server)
         server.state.refresh()
@@ -110,7 +124,7 @@ def main():
             source = server.project / "verif/fifo_sva.sv"
             source.write_text(source.read_text("utf8") + "\n// isolated impact probe\n", encoding="utf8")
             server.state.refresh(verify=True)
-        suffix = "?waveProbe=1" if args.wave_sandbox else "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
+        suffix = "?restartProbe=1" if args.restart_sandbox else "?waveProbe=1" if args.wave_sandbox else "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
         print(f"PROBE_URL http://127.0.0.1:{server.server_port}/{suffix}", flush=True)
         server.serve_forever()
 

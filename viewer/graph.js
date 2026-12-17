@@ -165,7 +165,7 @@ self.onmessage=async()=>{
     }
     self.postMessage({records:snapshot.records,page:snapshot.page,profileId:snapshot.profileId,
       projectId:snapshot.projectId,projectTitle:snapshot.projectTitle,profile:snapshot.profile,
-      demo:snapshot.demo,snapshotId:snapshot.snapshotId,session:snapshot.session,
+      demo:snapshot.demo,snapshotId:snapshot.snapshotId,session:snapshot.session,instanceId:snapshot.instanceId,
       windowed:snapshot.windowed,lazyAnchors:snapshot.lazyAnchors,invalidAnchors:snapshot.invalidAnchors,
       grouped,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans})
     // Windowed snapshots use server-side matrix pages and only need the
