@@ -21,6 +21,28 @@ export function timelineGrid(interaction){
   return {steps,columns,rows:[...rows.values()]}
 }
 
+// Only literal binary samples become wave lanes. Missing or conflicting
+// samples remain gaps, and input and observation phases never share a lane.
+export function timelineWaves(grid,rows=grid.rows){
+  const lanes=[]
+  for(const row of rows){
+    if(row.kind==='operation')continue
+    const phases=new Map()
+    for(const [position,items] of row.cells){
+      if(items.length!==1||!['0','1',0,1].includes(items[0].value))continue
+      const phase=grid.columns[position%4],index=Math.floor(position/4)
+      if(!phases.has(phase))phases.set(phase,[])
+      phases.get(phase).push({index,edge:grid.steps[index].edge,level:Number(items[0].value),
+        expectation:items[0].expectation})
+    }
+    for(const [phase,points] of phases){
+      points.sort((a,b)=>a.index-b.index)
+      lanes.push({kind:row.kind,label:row.label,phase,points})
+    }
+  }
+  return lanes
+}
+
 export function setupInteractionPreview(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
@@ -246,6 +268,58 @@ export function setupInteractionPreview(button,{request,snapshot}){
           }
         }
       }
+      const waveBox=node('details',''),waveControls=node('nav',''),waveScroll=node('div','')
+      waveBox.className='timing-waves';waveBox.open=true
+      waveScroll.className='timing-wave-scroll'
+      waveBox.append(node('summary','二値の候補波形'),node('p','離散値の表示です。実測波形ではありません。'),
+        waveControls,waveScroll)
+      let wavePage=0
+      function showWaves(){
+        const lanes=timelineWaves(grid,matching),pageSize=24
+        waveControls.replaceChildren();waveScroll.replaceChildren()
+        if(!lanes.length){waveScroll.append(node('p','二値の記録はありません。'));return}
+        const prev=action('前の波形',()=>{wavePage--;showWaves()})
+        const next=action('次の波形',()=>{wavePage++;showWaves()})
+        prev.disabled=wavePage===0;next.disabled=(wavePage+1)*pageSize>=lanes.length
+        waveControls.append(prev,node('small',(wavePage*pageSize+1)+'–'+Math.min((wavePage+1)*pageSize,lanes.length)+' / '+lanes.length),next)
+        const ns='http://www.w3.org/2000/svg'
+        function shape(tag,attrs,text){
+          const el=document.createElementNS(ns,tag)
+          for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value)
+          if(text!==undefined)el.textContent=text
+          return el
+        }
+        const width=180+grid.steps.length*56,visible=lanes.slice(wavePage*pageSize,(wavePage+1)*pageSize)
+        const svg=shape('svg',{width,height:28+visible.length*34,role:'group','aria-label':'二値の候補波形'})
+        for(const [i,step] of grid.steps.entries()){
+          const x=180+i*56
+          svg.append(shape('path',{d:'M'+x+' 24 V'+(28+visible.length*34),class:'wave-grid-line'}),
+            shape('text',{x:x+5,y:17},'E'+step.edge))
+        }
+        for(const [i,lane] of visible.entries()){
+          const top=28+i*34, high=top+6,low=top+25
+          const label=(lane.kind==='input'?'入力':'期待')+' · '+lane.label+' · '+lane.phase
+          const title=shape('text',{x:4,y:top+17},label.length>22?label.slice(0,21)+'…':label)
+          title.append(shape('title',{},label));svg.append(title)
+          for(const point of lane.points){
+            const x=180+point.index*56,y=point.level?high:low
+            const group=shape('g',{})
+            group.append(shape('path',{d:'M'+(x+5)+' '+y+' H'+(x+51),class:'wave-sample'}))
+            if(point.expectation){
+              group.setAttribute('tabindex','0');group.setAttribute('role','button')
+              group.setAttribute('aria-label',label+' E'+point.edge+' = '+point.level)
+              const select=()=>inspect(point.expectation)
+              group.addEventListener('click',select)
+              group.addEventListener('keydown',event=>{
+                if(event.key==='Enter'||event.key===' '){event.preventDefault();select()}
+              })
+              group.append(shape('rect',{x:x+3,y:top,width:50,height:32,class:'wave-hit'}))
+            }
+            svg.append(group)
+          }
+        }
+        waveScroll.append(svg)
+      }
       function renderRow(row){
         const tr=node('tr',''),label={input:'入力刺激',operation:'動作',expectation:'仕様上の期待'}[row.kind]
         tr.append(node('th',label+' · '+row.label))
@@ -278,13 +352,14 @@ export function setupInteractionPreview(button,{request,snapshot}){
         matching.slice(rowPage*40,(rowPage+1)*40).forEach(renderRow)
         count.textContent=matching.length?(rowPage*40+1)+'–'+Math.min((rowPage+1)*40,matching.length)+' / '+matching.length:'0 件'
         previous.disabled=rowPage===0;next.disabled=(rowPage+1)*40>=matching.length
+        showWaves()
       }
       search.oninput=()=>{
         const term=search.value.toLocaleLowerCase()
         matching=grid.rows.filter(row=>row.label.toLocaleLowerCase().includes(term))
-        rowPage=0;showRows()
+        rowPage=0;wavePage=0;showRows()
       }
-      controls.append(search,previous,count,next);out.append(controls)
+      controls.append(search,previous,count,next);out.append(controls,waveBox)
       showRows()
       out.append(table)
       if(start)out.append(action('前の edge',()=>detail(id,Math.max(0,start-50))))

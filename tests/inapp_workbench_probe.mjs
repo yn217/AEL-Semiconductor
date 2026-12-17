@@ -252,6 +252,10 @@ try{
   check(!!find(interaction+' [data-timeline] table'),'Interaction timeline')
   check(!!find(interaction+' .timing-grid thead th[colspan="4"]')&&
     !!find(interaction+' .timing-grid tbody th'),'Horizontal timing phases')
+  const wavePoint=find(interaction+' .timing-waves g[role=button]')
+  check(!!wavePoint,'Binary expectation waveform available')
+  wavePoint.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
+  check(!!find(interaction+' [data-detail] button'),'Waveform sample opens evidence')
   const signalSearch=find(interaction+' [aria-label="時系列の信号を検索"]')
   signalSearch.value='wr_accept';signalSearch.dispatchEvent(new Event('input',{bubbles:true}))
   const filteredSignals=[...document.querySelectorAll(interaction+' .timing-grid tbody th')]

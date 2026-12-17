@@ -407,6 +407,14 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .timing-grid thead th[rowspan]{z-index:3;top:0}
 .timing-grid .timing-empty{color:var(--muted);text-align:center}
 .timing-grid button[aria-pressed=true]{outline:2px solid var(--accent,#3977bb)}
+.timing-waves{margin:8px 0;border:1px solid var(--line);padding:6px}
+.timing-wave-scroll{overflow:auto;max-height:36vh}
+.timing-wave-scroll svg{display:block;color:var(--text)}
+.timing-wave-scroll text{fill:currentColor;font-size:12px}
+.wave-grid-line{stroke:var(--line);fill:none}
+.wave-sample{stroke:var(--accent,#3977bb);stroke-width:2;fill:none}
+.wave-hit{fill:transparent;cursor:pointer}
+.timing-wave-scroll g:focus .wave-hit,.timing-wave-scroll g:hover .wave-hit{stroke:var(--accent,#3977bb);fill:rgba(70,130,200,.12)}
 .interaction-preview table{border-collapse:collapse;width:100%}
 .interaction-preview th,.interaction-preview td{border:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}
 .interaction-preview [data-matrix]{max-height:25vh}

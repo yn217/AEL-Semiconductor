@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {timelineGrid} from '../viewer/interaction-preview.mjs'
+import {timelineGrid,timelineWaves} from '../viewer/interaction-preview.mjs'
 
 const grid=timelineGrid({
   steps:[{id:'S2',edge:9,domainRef:'CLK',stimuli:{rd:'0'}},
@@ -17,4 +17,10 @@ const count=grid.rows.find(r=>r.kind==='expectation')
 assert.equal(count.cells.get(1)[0].expectation.id,'E2')
 assert.equal(count.cells.get(7)[0].expectation.id,'E1')
 assert.equal(count.cells.has(6),false)
+const waves=timelineWaves(grid)
+assert.deepEqual(waves.find(w=>w.kind==='input').points.map(p=>[p.edge,p.level]),[[3,1],[9,0]])
+assert.equal(waves.filter(w=>w.label==='count').length,2)
+assert.equal(waves.find(w=>w.phase==='post').points[0].expectation.id,'E1')
+input.cells.get(0).push({value:'0'})
+assert.deepEqual(timelineWaves(grid).find(w=>w.kind==='input').points.map(p=>p.edge),[9])
 console.log('Interaction timeline: PASS')
