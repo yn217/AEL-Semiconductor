@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from spec_expression import parse_condition
+from spec_expression import describe_acceptance, parse_condition, parse_expected, parse_timing
 
 
 class SpecExpressionTest(unittest.TestCase):
@@ -30,3 +30,22 @@ class SpecExpressionTest(unittest.TestCase):
         root = parse_condition("x != 8'hff")
         self.assertEqual(root['left']['type'], 'unknown')
         self.assertEqual(root['right']['text'], "8'hff")
+
+    def test_expected_and_timing_are_conservative(self):
+        expected = parse_expected(" rd_accept = 1'b0 ")
+        self.assertEqual(expected['kind'], 'observed_equality')
+        self.assertEqual(expected['target']['text'], 'rd_accept')
+        self.assertEqual(parse_expected('rd_accept=0、pointer hold')['kind'], 'unknown')
+        self.assertEqual(parse_expected("q=1'bF")['kind'], 'unknown')
+        timing = parse_timing('sample[n] / post[n] according to specs/fifo.md')
+        self.assertEqual([p['phase'] for p in timing['phases']], ['sample', 'post'])
+        self.assertEqual(timing['referenceState'], 'unresolved')
+        self.assertEqual(timing['clock'], 'unknown')
+        self.assertEqual(parse_timing('next cycle')['kind'], 'unknown')
+
+    def test_acceptance_preserves_exceptions_without_resolving(self):
+        result = describe_acceptance(dict(id='AC-1', condition='empty && rd_en', expected='rd_accept=0',
+            timing='sample[n]', exceptions=['reset precedence']))
+        self.assertEqual(result['tree']['kind'], 'and')
+        self.assertEqual(result['exceptions'][0]['kind'], 'unresolved')
+        self.assertEqual(result['reviewState'], 'candidate')

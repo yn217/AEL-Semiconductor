@@ -81,3 +81,51 @@ def parse_condition(text):
         return tree
     except ValueError:
         return unknown('Invalid or unsupported expression')
+
+
+def parse_expected(text):
+    """Recognize a single observed equality, without interpreting it as an assignment."""
+    if not isinstance(text, str):
+        raise ValueError('Expected value must be text')
+    if len(text) > 4096:
+        return dict(kind='unknown', text=text, reason='Expected value exceeds parser budget',
+                    startByte=0, endByte=len(text.encode()))
+    match = re.fullmatch(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*([0-9]+(?:'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+)?)\s*", text)
+    if match:
+        literal = parse_condition(match[2])
+        if literal['kind'] == 'literal':
+            def span(group):
+                return dict(startByte=len(text[:match.start(group)].encode()),
+                            endByte=len(text[:match.end(group)].encode()))
+            return dict(kind='observed_equality',
+                        target=dict(kind='ref', text=match[1], **span(1)),
+                        value=dict(kind='literal', text=match[2], **span(2)),
+                        type='unknown', startByte=0, endByte=len(text.encode()))
+    return dict(kind='unknown', text=text, reason='Expected outcome requires review',
+                startByte=0, endByte=len(text.encode()))
+
+
+def parse_timing(text):
+    """Preserve explicit phase labels and any unparsed reference."""
+    if not isinstance(text, str):
+        raise ValueError('Timing must be text')
+    if len(text) > 4096:
+        return dict(kind='unknown', text=text, reason='Timing exceeds parser budget')
+    match = re.fullmatch(r"\s*((?:pre|sample|post)\[[A-Za-z_][A-Za-z0-9_]*\](?:\s*/\s*(?:pre|sample|post)\[[A-Za-z_][A-Za-z0-9_]*\])*)"
+                         r"(?:\s+according to\s+(.+?))?\s*", text, re.IGNORECASE)
+    if not match:
+        return dict(kind='unknown', text=text, reason='Timing requires review')
+    phases = []
+    for phase in re.finditer(r"(pre|sample|post)\[([A-Za-z_][A-Za-z0-9_]*)\]", match[1], re.IGNORECASE):
+        start, end = match.start(1)+phase.start(), match.start(1)+phase.end()
+        phases.append(dict(phase=phase[1].lower(), index=phase[2],
+                           startByte=len(text[:start].encode()), endByte=len(text[:end].encode())))
+    return dict(kind='phase_labels', phases=phases, reference=match[2],
+                referenceState='unresolved' if match[2] else 'absent', clock='unknown', latency='unknown')
+
+
+def describe_acceptance(ac):
+    return dict(acceptanceId=ac['id'], field='condition', tree=parse_condition(ac['condition']),
+                expected=parse_expected(ac['expected']), timing=parse_timing(ac['timing']),
+                exceptions=[dict(kind='unresolved', text=t) for t in ac.get('exceptions', [])],
+                reviewState='candidate')

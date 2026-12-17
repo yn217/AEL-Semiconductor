@@ -129,6 +129,8 @@ class BrowseHTTPTest(unittest.TestCase):
                             and s["span"]["startLine"] > 0 for s in page["sources"]))
         self.assertTrue(all(g["acceptanceIds"] == ["AC-01"] for g in page["groups"]))
         self.assertEqual(page["conditions"][0]["tree"]["kind"], "and")
+        self.assertEqual(page["conditions"][0]["timing"]["kind"], "phase_labels")
+        self.assertEqual(page["conditions"][0]["reviewState"], "candidate")
         self.assertTrue(any(g["signal"] == "rd_accept" and g["mode"] == "write" and g["total"]
                             for g in page["groups"]))
         self.assertTrue(any(g["signal"] == "rd_ptr" and g["mode"] == "write" and g["total"]

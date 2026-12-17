@@ -53,6 +53,21 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     const list=document.createElement('ul');list.append(treeNode(condition.tree));details.append(list)
     return details
   }
+  const outcomeDetails=(description,ac)=>{
+    const details=document.createElement('details'), summary=document.createElement('summary')
+    summary.textContent=ac.id+' · 期待値・時点・例外の構造'
+    details.append(summary)
+    const row=text=>{const p=document.createElement('p');p.textContent=text;details.append(p)}
+    const expected=description.expected, timing=description.timing
+    row(expected.kind==='observed_equality'?'観測等値 · '+expected.target.text+' = '+expected.value.text:
+      '期待値は未解釈 · '+ac.expected)
+    if(timing.kind==='phase_labels'){
+      row('時点表記 · '+timing.phases.map(p=>p.phase+'['+p.index+']').join(' / '))
+      row('clock・latency は未確定'+(timing.reference?' · 参照未解決 '+timing.reference:''))
+    }else row('時点は未解釈 · '+ac.timing)
+    for(const exception of description.exceptions)row('例外は未確認 · '+exception.text)
+    return details
+  }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
     const searchId=crypto.randomUUID().replaceAll('-','')
@@ -264,7 +279,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         heading.textContent=ac.id+' · '+ac.condition+' → '+ac.expected+' · '+ac.timing
         results.append(heading)
         const condition=(page.conditions||[]).find(c=>c.acceptanceId===ac.id)
-        if(condition)results.append(conditionDetails(condition,ac.condition))
+        if(condition)results.append(conditionDetails(condition,ac.condition),outcomeDetails(condition,ac))
       }
       for(const group of page.groups){
         if(!offered.has(group.signal)){
