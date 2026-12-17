@@ -613,11 +613,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     to.disabled=!!query
     const results=await db.searchDestinations(availableKinds,query,
       r=>r.lifecycle!=='deprecated' && r.profiles?.includes(profileId),()=>ticket===searchTicket)
-    if(ticket!==searchTicket)return
+    if(ticket!==searchTicket)return false
     for(const r of results){
       to.add(new Option(r.id+' · '+r.title,r.id))
     }
-    if(ticket!==searchTicket)return
+    if(ticket!==searchTicket)return false
     to.disabled=false
     const preferredRecord=typeof preferred==='string'?db.get(preferred):null
     if(preferredRecord&&availableKinds.includes(preferredRecord.artifactKind||preferredRecord.kind)&&
@@ -629,6 +629,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       to.value=preferred
     }
     ranges()
+    return true
   }
   function destinations() {
     const rel = relation.value
@@ -783,7 +784,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       lock(false, true)
     }
   }
-  function applySelection(selection) {
+  async function applySelection(selection) {
       const context=el('source-context')
       context.hidden=!selection
       context.textContent=''
@@ -799,7 +800,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         context.textContent='RTL原文 '+selection.art+' · '+selection.range
         relation.value='implemented_by'
         mode(true)
-        fillDestinations(selection.art)
+        const ticket=generation
+        const loaded=await fillDestinations(selection.art)
+        if(!loaded||ticket!==generation||!proposal()||to.value!==selection.art)return
         spans.value=selection.range
         inspect()
       }else mode(false)

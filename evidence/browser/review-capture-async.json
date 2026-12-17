@@ -1,0 +1,61 @@
+{
+  "checks": [
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Review drawer preserves comparison area",
+      "passed": true
+    },
+    {
+      "check": "Review drawer keyboard resize",
+      "passed": true
+    },
+    {
+      "check": "Comparison remains visible while reviewing",
+      "passed": true
+    },
+    {
+      "check": "RTL source row is available",
+      "passed": true
+    },
+    {
+      "check": "RTL source text is available",
+      "passed": true
+    },
+    {
+      "check": "Review captures selected RTL range",
+      "passed": true
+    },
+    {
+      "check": "Selected RTL range survives asynchronous destination loading",
+      "passed": true
+    },
+    {
+      "check": "Captured range requires confirmation",
+      "passed": true
+    },
+    {
+      "check": "Review drawer closes",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "619f0bffbedd2762183d794f6c04a0070b46565347de1d5c5e3cf643065b2811",
+  "sourceFingerprint": "7ed2c2276d1a29961c270ff79b20113101af28963d4386715fa4d3eeb461e81e",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T21:46:00.130125+00:00"
+}

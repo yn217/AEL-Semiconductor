@@ -93,8 +93,12 @@ try{
     range.setStart(source,start);range.setEnd(source,start+6)
     const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)
     find('#review-capture').click()
+    await waitFor(()=>!!find('#review-spans').value,'captured RTL destination loaded')
+    await pause(250)
     check(!find('#review-fields').hidden&&!!find('#review-spans').value&&
       find('#review-source-context').textContent.includes('RTL原文'),'Review captures selected RTL range')
+    check(find('#review-to').value&&find('#review-spans').value.includes('-'),
+      'Selected RTL range survives asynchronous destination loading')
     check(!find('#review-confirm').checked,'Captured range requires confirmation')
     selection.removeAllRanges()
     find('#review-close').click()
