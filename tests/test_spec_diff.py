@@ -12,6 +12,24 @@ import spec_diff
 
 
 class SpecDiffTest(unittest.TestCase):
+    def test_long_unicode_paragraph_is_hashed_without_truncation(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spec.md"
+            body = "あ" * 400000
+            path.write_bytes(("## REQ-LONG\r\n\r\n" + body + "😀A\r\n").encode("utf8"))
+            before = spec_diff.sections(source_index.open_source(path))
+            path.write_bytes(("## REQ-LONG\n\n" + body + "😀A\n").encode("utf8"))
+            normalized = spec_diff.sections(source_index.open_source(path))
+            self.assertEqual(before["REQ-LONG"][0]["textHash"], normalized["REQ-LONG"][0]["textHash"])
+            path.write_bytes(("## REQ-LONG\n\n" + body + "😀B\n").encode("utf8"))
+            after = spec_diff.sections(source_index.open_source(path))
+            self.assertNotEqual(before["REQ-LONG"][0]["textHash"], after["REQ-LONG"][0]["textHash"])
+            self.assertLessEqual(len(after["REQ-LONG"][0]["text"]), 2048)
+            self.assertEqual(spec_diff.compare_sections(before, after)[0]["kind"], "edit")
+            path.write_text("# REQ-" + "A" * (1024**2 + 1) + "\nbody\n", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "heading or fence"):
+                spec_diff.sections(source_index.open_source(path))
+
     def test_git_move_edit_and_shift(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

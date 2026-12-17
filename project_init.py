@@ -1,5 +1,6 @@
 """Non-destructive project bootstrap. Only explicit ranges or REQ headings become drafts."""
 import hashlib
+import codecs
 import json
 import os
 import re
@@ -40,8 +41,22 @@ def headings(path):
                 break
             n += 1
             if len(row) > LIMIT:
-                raise ValueError("Markdown line exceeds 1 MiB")
-            text = row.decode("utf8").strip()
+                # Consume a long body line without retaining it. Heading and
+                # fence lines still need a complete, unambiguous declaration.
+                decoder = codecs.getincrementaldecoder("utf8")()
+                text = decoder.decode(row, final=row.endswith(b"\n"))
+                if text.lstrip().startswith(("#", "```", "~~~")):
+                    raise ValueError("Markdown heading or fence exceeds 1 MiB")
+                nonempty = bool(text.strip())
+                while not row.endswith(b"\n"):
+                    row = stream.readline(64 * 1024)
+                    part = decoder.decode(row, final=not row or row.endswith(b"\n"))
+                    nonempty |= bool(part.strip())
+                    if not row:
+                        break
+                text = "body" if nonempty else ""
+            else:
+                text = row.decode("utf8").strip()
             boundary = text.startswith(("#", "```", "~~~"))
             if pending and (boundary or not text and first):
                 if not first:

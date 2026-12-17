@@ -5,9 +5,33 @@ from comparison_cache import ComparisonCache
 
 from project_init import headings
 import source_diff
-from source_index import PAGE
 
 _cache = ComparisonCache()
+
+
+def section_text(source, first, last):
+    """Hash normalized lines in chunks, retaining only a bounded preview."""
+    digest, preview = hashlib.sha256(), bytearray()
+    def emit(data):
+        digest.update(data)
+        if len(preview) < 8192:
+            preview.extend(data[:8192-len(preview)])
+    with source.path.open("rb") as stream:
+        source.check(stream)
+        stream.seek(source.byte_offset(first))
+        for _ in range(first, last + 1):
+            carry = b""
+            while True:
+                chunk = stream.readline(64 * 1024)
+                data = carry + chunk
+                if chunk.endswith(b"\n") or not chunk:
+                    emit(data.removesuffix(b"\n").removesuffix(b"\r"))
+                    emit(b"\n")
+                    break
+                carry = b"\r" if data.endswith(b"\r") else b""
+                emit(data[:-1] if carry else data)
+        source.check(stream)
+    return preview.decode("utf8", errors="ignore")[:2048].rstrip(), digest.hexdigest()
 
 
 def sections(source):
@@ -15,24 +39,9 @@ def sections(source):
     with source.path.open("rb") as stream:
         source.check(stream)
         for rid, title, first, last in headings(source.path):
-            digest, preview, line = hashlib.sha256(), "", first
-            while line <= last:
-                size = min(PAGE, last - line + 1)
-                while True:
-                    try:
-                        rows = source.read(line, size)
-                        break
-                    except ValueError:
-                        if size == 1:
-                            raise
-                        size = max(1, size // 2)
-                for row in rows:
-                    digest.update(row.encode("utf8") + b"\n")
-                    if len(preview) < 2048:
-                        preview = (preview + row + "\n")[:2048]
-                line += len(rows)
+            preview, digest = section_text(source, first, last)
             result[rid].append(dict(title=title, first=first, last=last, text=preview.rstrip(),
-                                    textHash=digest.hexdigest()))
+                                    textHash=digest))
         source.check(stream)
     return result
 
