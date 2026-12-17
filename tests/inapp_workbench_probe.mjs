@@ -425,6 +425,10 @@ try{
   await waitFor(()=>find('#rtl [data-source-artifact="'+rtl.id+'"]'),'linked RTL source')
   check([...document.querySelectorAll('#artifact-tabs button')].some(b=>b.textContent.includes(rtl.path)),
     'Registered specification link opens RTL tab')
+  if(new URLSearchParams(location.search).has('pinProbe')){
+    await waitFor(()=>!find('#artifact-tabs').textContent.includes('保存中'),'isolated source pin')
+    check(!find('#artifact-tabs').textContent.includes('旧版保存を再試行'),'Isolated source pin succeeds')
+  }
   holder.remove()
 
   }

@@ -109,6 +109,7 @@ STATIC.add("/sv-outline.mjs")
 STATIC.add("/decision-preview.mjs")
 STATIC.add("/interaction-preview.mjs")
 STATIC.add("/lazy-action.mjs")
+STATIC.add("/source-pin-queue.mjs")
 INIT = threading.Lock()
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
 MAX_PARALLEL_ASSIGNMENTS_PER_JOB = 2

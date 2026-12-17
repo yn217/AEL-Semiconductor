@@ -1,6 +1,7 @@
 import {request as fetch} from './connection.mjs'
 import {visibleSourcePosition} from './source-window.mjs'
-let archiveQueue=Promise.resolve()
+import {createSourcePinQueue} from './source-pin-queue.mjs'
+const archiveQueue=createSourcePinQueue(2)
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
 export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,searchWorker,side='right'}) {
@@ -78,16 +79,15 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   }
   function archive(t){
     t.archiveState='pending';paint()
-    archiveQueue=archiveQueue.catch(()=>{}).then(async()=>{
-      try{
-        const response=await fetch('/api/v1/source-pin',{method:'POST',headers:{
-          'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
-          body:JSON.stringify({snapshotId:snapshot.snapshotId,artifactId:t.file.id,hash:t.file.hash})})
-        if(!response.ok)throw Error('pin')
-        t.archived=true;delete t.archiveState
-      }catch{t.archiveState='failed'}
-      paint()
-    })
+    const key=JSON.stringify([snapshot.snapshotId,t.file.id,t.file.hash])
+    archiveQueue.run(key,async()=>{
+      const response=await fetch('/api/v1/source-pin',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,artifactId:t.file.id,hash:t.file.hash})})
+      if(!response.ok)throw Error('pin')
+    }).then(()=>{
+      t.archived=true;delete t.archiveState
+    },()=>{t.archiveState='failed'}).then(()=>paint())
   }
   let ticket=0, timer
   function filter(){

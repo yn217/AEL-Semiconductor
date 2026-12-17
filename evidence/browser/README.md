@@ -10,6 +10,8 @@ workbench-probe.json は tests/inapp_workbench_server.py と tests/inapp_workben
 
 artifact-link-probe.json は登録済みRTLへの相対リンクを試験用DOMに配置し、実際の比較タブへの遷移を内蔵ブラウザで確認した記録です。外部URLは開きません。試験サーバーは読み取り専用のため、タブの旧版保存操作は403となり未検証です。
 
+source-pin-probe.json は `--evidence-sandbox` の一時コピーで `?pinProbe=1` を指定し、リンク先の旧版保存成功を確認した記録です。同一要求の共有と並行数は `node tests/source_pin_queue.mjs` と `test_source_archive.py` で別途検査します。
+
 ## 大規模比較の内蔵ブラウザ計測
 
 scale-repeat.json は生成プロジェクトを使った計測結果です。対象ソースの fingerprint は `fe969176780d0afcb4121309eb007696c0ffe873fcc4cdbf366ed5df498225c6` です。入力の実数は要求 10,000、Trace 50,000、Anchor 60,000、RTL 1,000,000 行でした。スナップショット ID は報告内に記録しています。

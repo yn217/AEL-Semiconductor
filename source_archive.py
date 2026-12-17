@@ -22,6 +22,7 @@ class SourceArchive:
         self._copies = BoundedSemaphore(2)
         self._verifications = BoundedSemaphore(2)
         self._loading = {}
+        self._pinning = {}
         self._cache = OrderedDict()
 
     def path(self, artifact, digest):
@@ -83,6 +84,29 @@ class SourceArchive:
             return None
 
     def pin(self, artifact, source):
+        # Multiple tabs may pin the same large file at once. Share the copy
+        # and verification, including failures, for this exact content identity.
+        self.path(artifact, source.hash)
+        key = artifact, source.hash
+        with self._lock:
+            pending = self._pinning.get(key)
+            owner = pending is None
+            if owner:
+                pending = self._pinning[key] = Future()
+        if not owner:
+            return pending.result()
+        try:
+            result = self._pin(artifact, source)
+            pending.set_result(result)
+            return result
+        except BaseException as exc:
+            pending.set_exception(exc)
+            raise
+        finally:
+            with self._lock:
+                self._pinning.pop(key, None)
+
+    def _pin(self, artifact, source):
         destination = self.path(artifact, source.hash)
         if self.get(artifact, source.hash) is not None:
             return

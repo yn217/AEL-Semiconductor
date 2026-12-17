@@ -1,7 +1,7 @@
 import sys
 import os
-from concurrent.futures import ThreadPoolExecutor
-from threading import Barrier, Event
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import Barrier, Event, Lock
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +13,52 @@ from source_archive import SourceArchive
 
 
 class SourceArchiveTest(unittest.TestCase):
+    def test_concurrent_pin_shares_copy_and_failure_can_retry(self):
+        for fail in (False, True):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                path = root / "rtl.sv"
+                path.write_bytes(b"module fifo; endmodule\n")
+                source = source_index.open_source(path)
+                with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                    archive = SourceArchive(root)
+                    entered, release, waiting, lock = Event(), Event(), Event(), Lock()
+                    count = 0
+                    class ObservedFuture(Future):
+                        def result(self, *args, **kwargs):
+                            nonlocal count
+                            with lock:
+                                count += 1
+                                if count == 3:
+                                    waiting.set()
+                            return super().result(*args, **kwargs)
+                    original = archive._pin
+                    def slow_pin(*args):
+                        entered.set()
+                        if not release.wait(5):
+                            raise TimeoutError
+                        if fail:
+                            raise OSError("copy failed")
+                        return original(*args)
+                    with patch("source_archive.Future", ObservedFuture), patch.object(
+                            archive, "_pin", side_effect=slow_pin) as copies:
+                        with ThreadPoolExecutor(max_workers=4) as pool:
+                            jobs = [pool.submit(archive.pin, "ART-RTL", source) for _ in range(4)]
+                            try:
+                                self.assertTrue(entered.wait(5))
+                                self.assertTrue(waiting.wait(5))
+                            finally:
+                                release.set()
+                            for job in jobs:
+                                if fail:
+                                    with self.assertRaisesRegex(OSError, "copy failed"):
+                                        job.result(timeout=5)
+                                else:
+                                    job.result(timeout=5)
+                        self.assertEqual(copies.call_count, 1)
+                    archive.pin("ART-RTL", source)
+                    self.assertIsNotNone(archive.get("ART-RTL", source.hash))
+
     def test_concurrent_restore_shares_verification(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
