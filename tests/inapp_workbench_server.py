@@ -21,7 +21,9 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nif(new URLSearchParams(location.search).has('resumeProbe')) import('/__resume_probe.mjs'); else import('/__probe.mjs');\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('waveProbe')) import('/__wave_probe.mjs'); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs'); else import('/__probe.mjs');\n", mime="text/javascript")
+        if path == "/__wave_probe.mjs":
+            return self.send((ROOT / "tests/inapp_wave_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__resume_probe.mjs":
             return self.send((ROOT / "tests/inapp_resume_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__probe.mjs":
@@ -72,12 +74,24 @@ def main():
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
                         help="Extend an isolated specification for source-window resume testing")
+    parser.add_argument("--wave-sandbox", action="store_true",
+                        help="Register a synthetic VCD in an isolated fixture")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="sael-probe-") as temporary, ThreadingHTTPServer(
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox else fixture)
+        if args.wave_sandbox:
+            from project_init import record, encode
+            source = server.project / "verif/probe.vcd"
+            source.write_text("$timescale 1 ns $end\n$scope module top $end\n"
+                              "$var wire 1 ! clk $end\n$upscope $end\n$enddefinitions $end\n"
+                              "#0\n0!\n#5\n1!\n#10\n0!\n", encoding="ascii")
+            artifact = record("Artifact", "ART-PROBE-WAVE", artifactKind="log",
+                              path="verif/probe.vcd", profiles=["default"],
+                              contentHash=sha256(source.read_bytes()).hexdigest())
+            (server.project / ".sael/ART-PROBE-WAVE.json").write_bytes(encode(artifact))
         if args.long_source_sandbox:
             source = server.project / 'specs/fifo.md'
             with source.open('a', encoding='utf8') as stream:
@@ -96,7 +110,7 @@ def main():
             source = server.project / "verif/fifo_sva.sv"
             source.write_text(source.read_text("utf8") + "\n// isolated impact probe\n", encoding="utf8")
             server.state.refresh(verify=True)
-        suffix = "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
+        suffix = "?waveProbe=1" if args.wave_sandbox else "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
         print(f"PROBE_URL http://127.0.0.1:{server.server_port}/{suffix}", flush=True)
         server.serve_forever()
 

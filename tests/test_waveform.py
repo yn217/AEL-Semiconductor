@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from urllib.parse import urlencode
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -107,6 +108,19 @@ class WaveformTests(unittest.TestCase):
             with self.assertRaises(waveform.Canceled):
                 waveform.build(open_source(path), root / "wave.sqlite", cancel)
             self.assertFalse((root / "wave.sqlite").exists())
+
+    def test_truncated_window_marks_first_unavailable_tick(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "run.vcd"
+            path.write_text(VCD.replace("#10", "#5\n0!\n#10"), encoding="ascii")
+            db = root / "wave.sqlite"
+            waveform.build(open_source(path), db)
+            with patch.object(waveform, "MAX_EVENTS", 2):
+                result = waveform.query(db, signals=[1], start=0, end=10)
+            self.assertTrue(result["truncated"])
+            self.assertEqual(result["signals"][0]["validBefore"], 5)
+            self.assertEqual(result["signals"][0]["changes"], [(0, "0"), (5, "1")])
 
 
 if __name__ == "__main__":

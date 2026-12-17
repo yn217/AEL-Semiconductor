@@ -176,17 +176,21 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
                     initial, truncated = None, True
                 else:
                     budget -= len(initial)
-            changes = []
+            changes, valid_before = [], None
             for time, value in db.execute(
                     "SELECT t,value FROM changes WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid LIMIT ?",
                     (code, start, end, remaining + 1)):
                 if len(changes) >= remaining or len(value) > budget:
                     truncated = True
+                    # The omitted event may share a tick with a returned
+                    # event. No value at or after this tick is authoritative.
+                    valid_before = time
                     break
                 changes.append((time, value))
                 budget -= len(value)
             remaining -= len(changes)
-            result.append(dict(id=sid, name=name, width=width, initial=initial, changes=changes))
+            result.append(dict(id=sid, name=name, width=width, initial=initial,
+                               changes=changes, validBefore=valid_before))
         return dict(meta=meta, signals=result, start=start, end=end, truncated=truncated)
 
 

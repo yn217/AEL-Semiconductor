@@ -2666,6 +2666,8 @@ class Handler(BaseHTTPRequestHandler):
                     result["start"], result["end"] = str(result["start"]), str(result["end"])
                     for row in result["signals"]:
                         row["changes"] = [(str(t), v) for t, v in row["changes"]]
+                        if row["validBefore"] is not None:
+                            row["validBefore"] = str(row["validBefore"])
                 if not hasattr(model, "wave_runs"):
                     runs = {}
                     for run in model.by_kind["EvidenceRun"]:

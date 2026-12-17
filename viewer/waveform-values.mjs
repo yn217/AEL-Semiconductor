@@ -1,5 +1,6 @@
 // VCD changes are ordered by tick. Select the last change at or before the cursor.
 export function valueAt(signal,tick) {
+  if(signal.validBefore!=null&&tick>=BigInt(signal.validBefore))return null
   const changes=signal.changes
   let lo=0,hi=changes.length
   while(lo<hi) {
@@ -8,4 +9,40 @@ export function valueAt(signal,tick) {
     else hi=mid
   }
   return lo?changes[lo-1][1]:signal.initial
+}
+
+// Stop drawing at the first omitted event, including when multiple changes
+// share the same tick. The remainder of the window is unknown.
+export function signalEvents(signal,start,end){
+  const cutoff=signal.validBefore==null?null:BigInt(signal.validBefore)
+  const events=[[String(start),signal.initial]]
+  for(const change of signal.changes){
+    if(cutoff!==null&&BigInt(change[0])>=cutoff)break
+    events.push(change)
+  }
+  if(cutoff!==null&&cutoff<=end)events.push([String(cutoff),null])
+  events.push([String(end),null])
+  return events
+}
+
+// Find an observed change strictly before or after the cursor.
+export function adjacentChange(signals,tick,direction,start,end){
+  let best=null
+  for(const signal of signals){
+    const changes=signal.changes
+    const cutoff=signal.validBefore==null?null:BigInt(signal.validBefore)
+    const boundary=direction<0&&cutoff!==null&&cutoff<tick?cutoff:tick
+    let lo=0,hi=changes.length
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2),time=BigInt(changes[mid][0])
+      if(time<boundary||(direction>0&&time===boundary))lo=mid+1
+      else hi=mid
+    }
+    const index=direction>0?lo:lo-1
+    if(index<0||index>=changes.length)continue
+    const time=BigInt(changes[index][0])
+    if(time<start||time>end||(cutoff!==null&&time>=cutoff))continue
+    if(best===null||(direction>0?time<best:time>best))best=time
+  }
+  return best
 }

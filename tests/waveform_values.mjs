@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
-import {valueAt} from '../viewer/waveform-values.mjs'
+import {valueAt,signalEvents,adjacentChange} from '../viewer/waveform-values.mjs'
 const signal={initial:null,changes:[['5','0'],['10','1'],['10','x'],['9223372036854775807','z']]}
 for(const [tick,expected] of [[0n,null],[5n,'0'],[9n,'0'],[10n,'x'],[9223372036854775807n,'z']])
   assert.equal(valueAt(signal,tick),expected)
 assert.equal(valueAt({initial:'1',changes:[]},0n),'1')
+const truncated={initial:'0',changes:[['5','1'],['10','0']],validBefore:'10'}
+assert.equal(valueAt(truncated,9n),'1')
+assert.equal(valueAt(truncated,10n),null)
+assert.deepEqual(signalEvents(truncated,0n,20n),[['0','0'],['5','1'],['10',null],['20',null]])
+const signals=[truncated,{initial:null,changes:[['3','1'],['12','0'],['9223372036854775807','1']]}]
+assert.equal(adjacentChange(signals,3n,1,0n,20n),5n)
+assert.equal(adjacentChange(signals,11n,-1,0n,20n),5n)
+assert.equal(adjacentChange(signals,5n,1,0n,20n),12n)
+assert.equal(adjacentChange(signals,12n,1,0n,20n),null)
+assert.equal(adjacentChange(signals,12n,1,0n,9223372036854775807n),9223372036854775807n)
 console.log('Waveform cursor values: PASS')

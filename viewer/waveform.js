@@ -1,5 +1,5 @@
 import {request as fetch} from './connection.mjs'
-import {valueAt} from './waveform-values.mjs'
+import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl}){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -19,7 +19,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
     '<label>終了 tick <input data-end value="0" inputmode="numeric"></label><button>表示</button>'+
     '<button type="button" data-zoom>中央を拡大</button></form>'+
     '<p data-status role="status"></p><div class="wave-canvas"><canvas></canvas></div>'+
-    '<p data-cursor>カーソル未選択</p><div data-links></div></main></div>'
+    '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
+    '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
+    '<button type="button" data-next-change>次の変化</button></form>' +
+    '<p data-cursor role="status">カーソル未選択</p><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
@@ -75,6 +78,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
   }
   function loadWave(){
     stopPolling();wave=null;cursor=null
+    $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     const chips=$('chosen');chips.replaceChildren()
     for(const [id,signal] of chosen){
       const remove=node('button',signal.name+' ×')
@@ -115,7 +119,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
     wave.signals.forEach((signal,i)=>{
       const y=26+i*lane
       ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
-      const events=[[wave.start,signal.initial],...signal.changes,[wave.end,null]]
+      const events=signalEvents(signal,start,end)
       for(let j=0;j<events.length-1;j++){
         const [t,value]=events[j], x=px(t), right=px(events[j+1][0])
         if(right<=x)continue
@@ -135,14 +139,13 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
     waveformBase.getContext('2d').drawImage(canvas,0,0)
     cursorGeometry={px,width,height}
     paintCursor()
+    if(cursor!==null)setCursor(cursor)
+    else updateCursorControls()
     canvas.onclick=e=>{
       const x=e.clientX-canvas.getBoundingClientRect().left
       if(x<label)return
       const fraction=Math.max(0,Math.min(1000000,Math.round((x-label)/(width-label-12)*1000000)))
-      cursor=start+span*BigInt(fraction)/1000000n
-      $('cursor').textContent='tick '+cursor+' · '+wave.signals.map(s=>
-        s.name+'='+String(valueAt(s,cursor)??'未観測')).join(' · ')
-      paintCursor()
+      setCursor(start+span*BigInt(fraction)/1000000n)
     }
     const links=$('links');links.replaceChildren()
     for(const signal of wave.signals){
@@ -151,6 +154,25 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
       const link=node('button',signal.name+' → RTL検索')
       link.onclick=()=>searchRtl(name);links.append(link)
     }
+  }
+  function changeAt(direction){
+    if(!wave)return null
+    const start=BigInt(wave.start),end=BigInt(wave.end)
+    const tick=cursor??(direction>0?start-1n:end+1n)
+    return adjacentChange(wave.signals,tick,direction,start,end)
+  }
+  function updateCursorControls(){
+    $('prev-change').disabled=changeAt(-1)===null
+    $('next-change').disabled=changeAt(1)===null
+  }
+  function setCursor(tick){
+    if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
+    cursor=tick
+    $('tick').value=String(tick)
+    $('cursor').textContent='tick '+tick+' · '+wave.signals.map(s=>
+      s.name+'='+String(valueAt(s,tick)??'未観測')).join(' · ')
+    updateCursorControls()
+    paintCursor()
   }
   function paintCursor(){
     if(!cursorGeometry)return
@@ -171,6 +193,17 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
   },200)}
   $('end').oninput=()=>{$('end').dataset.edited='yes'}
   $('window').onsubmit=e=>{e.preventDefault();loadWave()}
+  $('cursor-form').onsubmit=e=>{
+    e.preventDefault()
+    const text=$('tick').value
+    if(!wave||!/^\d{1,19}$/.test(text)||BigInt(text)<BigInt(wave.start)||BigInt(text)>BigInt(wave.end)){
+      $('cursor').textContent='表示区間内の tick を指定してください。';return
+    }
+    setCursor(BigInt(text))
+  }
+  for(const [name,direction] of [['prev-change',-1],['next-change',1]]){
+    $(name).onclick=()=>{const tick=changeAt(direction);if(tick!==null)setCursor(tick)}
+  }
   $('zoom').onclick=()=>{
     try{
       const a=BigInt($('start').value),b=BigInt($('end').value),q=(b-a)/4n
