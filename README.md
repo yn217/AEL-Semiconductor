@@ -267,3 +267,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99k 独立Oracle・期待値比較
 [詳細仕様](docs/contract-independent-oracle-comparison.md)。比較演算子17種、試験目標120件。固定vector・Schema・実装・実行未済。 正式採用・製品受入は未完了。
+
+## v0.99k.1 ビット比較詳細
+[詳細契約](docs/contract-oracle-bit-comparison-detail.md)、[固定vector 24件](tests/readiness/oracle-comparison-vectors-v099k.json)。候補・未実行。
