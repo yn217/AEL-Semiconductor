@@ -83,7 +83,8 @@ function openSpecImport(snapshot){
       for(const entry of data.entries){
         const li=document.createElement('li')
         li.textContent=entry.id+' · '+entry.path+':'+entry.first+' · '+
-          ({new:'新規草案',unchanged:'一致',changed:'変更あり・既存要求を保持',conflict:'競合'}[entry.state]||entry.state)
+          ({new:'新規草案',unchanged:'一致',changed:'変更あり・既存要求を保持',conflict:'競合'}[entry.state]||entry.state)+
+          (entry.rangeCount>1?' · 原文範囲 '+entry.rangeCount+' 件':'')
         list.append(li)
       }
       results.append(list)

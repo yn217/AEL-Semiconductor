@@ -24,6 +24,20 @@ class SpecImportTest(unittest.TestCase):
         self.model = model_loader.load(self.root)
         self.names = ["specs/extra.md"]
 
+    def test_long_paragraph_uses_multiple_resolvable_anchors(self):
+        self.path.write_text("## REQ-EXTRA-001 Gate\n\n" +
+                             "".join(f"Condition {i}.\n" for i in range(220)), encoding="utf8")
+        report, records = spec_import.plan(self.model, self.names)
+        self.assertFalse(report["problems"])
+        req = records["REQ-EXTRA-001"]
+        self.assertEqual(len(req["sourceAnchors"]), 2)
+        self.assertIn("Condition 219.", req["statement"])
+        spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
+        current = model_loader.load(self.root)
+        self.assertTrue(all(aid in current.resolved for aid in req["sourceAnchors"]))
+        again, _ = spec_import.plan(current, self.names)
+        self.assertEqual(again["entries"][0]["state"], "unchanged")
+
     def test_preview_apply_and_repeat(self):
         before = self.path.read_bytes()
         report, records = spec_import.plan(self.model, self.names)

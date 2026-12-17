@@ -8,7 +8,22 @@ import uuid
 import model_loader as loader
 from project_write_lock import publication_lock
 from project_init import anchor, encode, headings, record
-from source_index import Changed, open_source
+from source_index import Changed, PAGE, open_source
+
+
+def import_parts(rid, artifact, source, first, last):
+    """Keep each anchor within the range contract while preserving the paragraph."""
+    parts, size = [], 0
+    for start in range(first, last + 1, PAGE):
+        if len(parts) >= 1024:
+            raise ValueError("Requirement exceeds 1024 source ranges")
+        aid = "ANC-IMPORT-" + rid + (f"-PART-{len(parts)+1:03}" if parts else "")
+        obj, quote = anchor(aid, artifact, source, start, min(last, start + PAGE - 1))
+        size += len(quote.encode("utf8")) + 1
+        if size > 256 * 1024:
+            raise ValueError("Requirement text exceeds 256 KiB; split the source paragraph")
+        parts.append((obj, quote))
+    return parts
 
 
 def plan(model, names):
@@ -48,6 +63,11 @@ def plan(model, names):
                 problems.append("Duplicate requirement ID: " + rid)
                 continue
             seen_ids.add(rid)
+            try:
+                parts = import_parts(rid, dict(art, contentHash=source.hash), source, first, last)
+            except ValueError as error:
+                problems.append(rid + ": " + str(error))
+                continue
             existing = model.records.get(rid)
             if existing:
                 if existing.get("kind") != "Requirement":
@@ -55,27 +75,36 @@ def plan(model, names):
                     continue
                 anchors = [model.records.get(a, {}) for a in existing.get("sourceAnchors", [])]
                 same_file = [a for a in anchors if a.get("artifact") == art["id"]]
-                candidate, _ = anchor("ANC-IMPORT-" + rid, dict(art, contentHash=source.hash), source, first, last)
                 old_hashes = [a.get("locator", {}).get("textHash") for a in same_file]
-                state = ("unchanged" if candidate["locator"]["textHash"] in old_hashes else
+                new_hashes = [obj["locator"]["textHash"] for obj, _ in parts]
+                state = ("unchanged" if old_hashes == new_hashes else
                          "changed" if same_file else "conflict")
-                entries.append(dict(id=rid, path=relative, first=first, last=last, state=state))
+                entries.append(dict(id=rid, path=relative, first=first, last=last, state=state,
+                                    rangeCount=len(parts)))
                 if state == "conflict":
                     problems.append("Requirement ID belongs to another source: " + rid)
                 continue
-            aid = "ANC-IMPORT-" + rid
-            if aid in model.records or aid in files:
-                problems.append("Anchor ID already exists: " + aid)
+            collisions = [obj["id"] for obj, _ in parts if obj["id"] in model.records or obj["id"] in files]
+            if collisions:
+                problems.extend("Anchor ID already exists: " + aid for aid in collisions)
                 continue
-            obj, quote = anchor(aid, dict(art, contentHash=source.hash), source, first, last)
+            quote = "\n".join(text for _, text in parts)
+            aids = [obj["id"] for obj, _ in parts]
             req = record("Requirement", rid, title=title, statement=quote,
                          authority="source_document", parent=None, verificationScope="leaf",
-                         sourceAnchors=[aid], applicability=dict(profiles=[model.profile], condition="TBD"),
+                         sourceAnchors=aids, applicability=dict(profiles=[model.profile], condition="TBD"),
                          requiredRelations=["implemented_by", "verified_by"],
                          acceptance=[dict(id="AC-01", condition="TBD", expected=quote, timing="TBD",
                                           observables=["TBD"], exceptions=["TBD"])])
-            files[aid], files[rid] = obj, req
-            entries.append(dict(id=rid, path=relative, first=first, last=last, state="new"))
+            try:
+                encode(req)
+            except ValueError as error:
+                problems.append(rid + ": " + str(error))
+                continue
+            for obj, _ in parts:
+                files[obj["id"]] = obj
+            files[rid] = req
+            entries.append(dict(id=rid, path=relative, first=first, last=last, state="new", rangeCount=len(parts)))
         if open_source(path).hash != source.hash:
             raise ValueError("Source changed during import: " + relative)
     report = dict(snapshotId=model.snapshot_id, profileId=model.profile, entries=entries,
