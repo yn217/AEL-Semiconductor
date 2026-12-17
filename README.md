@@ -220,3 +220,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.92 M2正式化の準備
 [組合せ検証の統合レビュー候補](docs/m2-combination-integration-review.md) / [既存受入36項目の段階対応](tests/contracts/m2-combination-acceptance-map.json) / [基準blob台帳](tests/contracts/specification-review-inventory-v092.json)。候補APIの件数表記を現行ファイルと整合。正式承認・全節レビュー・製品実装は未完了。
+
+## v0.93 M2 型・状態・保存先
+[統合候補](docs/m2-type-state-storage-contract.md) / [型・保存先対応表](tests/contracts/m2-contract-ownership-map.json) / [境界ケース12件](tests/contracts/m2-contract-boundary-vectors.json)。既存の正本・派生表示・永続作業DBの境界を整理。正式移行は未承認。
