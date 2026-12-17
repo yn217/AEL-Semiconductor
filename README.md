@@ -240,3 +240,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 [詳細契約](docs/m2-evidence-approval-integration-contract.md) / [固定対照13件](tests/contracts/m2-evidence-approval-vectors.json)。合成集約の参照計算13/13一致。実証跡の適格性、承認検査、製品Core・GUI・正式移行は未検証。
 
 [共通受付レジストリDDL候補](docs/m2-request-registry-ddl-candidate.md)：SQLite単体対照を追加。正式採用と複数DB/OS復旧の実証は未完了。
+
+## v0.99〜0.99d 実装準備・横断監査
+[準備ゲート](docs/implementation-readiness-gate.md) / [要求・受入台帳](docs/readiness-trace-matrix.md) / [詳細義務候補](docs/readiness-detail-obligations.md) / [共通受付DDL候補](docs/m2-request-registry-ddl-candidate.md) / [静的監査・正式化差分](docs/cross-contract-static-audit.md)。v0.99dは基準205本文のblob一致、362ローカルリンク・769内部ref未解決0、旧13 pathと候補35定義一致、検査器9試験成功。正式化判断候補7件（P0 6/P1 1）。製品実装・全仕様意味監査・正式承認は未完了。v1.00凍結不可。
