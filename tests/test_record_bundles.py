@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from generate_scale_project import generate
@@ -10,6 +11,36 @@ import model_loader
 
 
 class RecordBundleTest(unittest.TestCase):
+    def test_validation_window_submits_before_waiting(self):
+        events = []
+
+        class Pool:
+            def submit(self, fn, chunk, position):
+                events.append(("submit", position))
+
+                class Job:
+                    def result(self):
+                        events.append(("result", position))
+
+                return Job()
+
+        with patch.object(model_loader, "validate_bundle_chunk") as local:
+            model_loader.validate_bundle_members([{}] * 513, Pool(), lambda: None)
+        self.assertEqual(events[:4], [("submit", n) for n in (0, 128, 256, 384)])
+        self.assertEqual(events[4:], [("result", n) for n in (0, 128, 256, 384)])
+        self.assertEqual(local.call_args.args[1], 512)
+
+    def test_validation_window_falls_back_after_pool_failure(self):
+        from concurrent.futures.process import BrokenProcessPool
+
+        class Pool:
+            def submit(self, *args):
+                raise BrokenProcessPool()
+
+        with patch.object(model_loader, "validate_bundle_chunk") as local:
+            model_loader.validate_bundle_members([{}] * 129, Pool(), lambda: None)
+        self.assertEqual([call.args[1] for call in local.call_args_list], [0, 128])
+
     def test_parallel_individual_records_preserve_diagnostics(self):
         with TemporaryDirectory() as tmp:
             project = generate(Path(tmp) / "project", 26, 200, 10)

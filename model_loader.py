@@ -188,6 +188,30 @@ def validate_bundle_chunk(members, start):
             raise ValueError(f"records[{offset}]: {exc}") from exc
 
 
+def validate_bundle_members(members, pool, check_cancelled):
+    """Keep a bounded validation window in flight and report errors in record order."""
+    from concurrent.futures.process import BrokenProcessPool
+    for base in range(0, len(members), 512):
+        jobs = []
+        for position in range(base, min(base + 512, len(members)), 128):
+            check_cancelled()
+            chunk = members[position:position + 128]
+            try:
+                job = pool.submit(validate_bundle_chunk, chunk, position) if pool and len(chunk) == 128 else None
+            except BrokenProcessPool:
+                job = None
+            jobs.append((job, chunk, position))
+        for job, chunk, position in jobs:
+            check_cancelled()
+            try:
+                if job:
+                    job.result()
+                else:
+                    validate_bundle_chunk(chunk, position)
+            except BrokenProcessPool:
+                validate_bundle_chunk(chunk, position)
+
+
 def validate_record_batch(records):
     """Validate independent files without losing per-file diagnostics."""
     errors = []
@@ -375,17 +399,7 @@ class Model:
                             or not 1 <= len(record["records"]) <= 10000):
                         raise ValueError("Invalid sidecar record bundle")
                     members = record["records"]
-                    for position in range(0, len(members), 128):
-                        check_cancelled()
-                        chunk = members[position:position + 128]
-                        if schema_pool is not None and len(chunk) == 128:
-                            from concurrent.futures.process import BrokenProcessPool
-                            try:
-                                schema_pool.submit(validate_bundle_chunk, chunk, position).result()
-                            except BrokenProcessPool:
-                                validate_bundle_chunk(chunk, position)
-                        else:
-                            validate_bundle_chunk(chunk, position)
+                    validate_bundle_members(members, schema_pool, check_cancelled)
                 elif not defer_validation:
                     check_record(record)
             except (ValueError, TypeError, RecursionError) as exc:
