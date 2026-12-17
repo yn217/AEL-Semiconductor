@@ -1,0 +1,169 @@
+{
+  "version": "0.96",
+  "stage": "candidate",
+  "baselineCommit": "3445c317ce1acc938f5b207b58b57a5fa375a686",
+  "note": "Internal codes are proposed, not existing v1 code enum. Status must be declared by the target operation; success/outcome and transport failures are separate.",
+  "rules": [
+    {
+      "code": "input_invalid",
+      "baseStatus": 400,
+      "m2Status": 400,
+      "action": "fix_input",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "cursor_invalid",
+      "baseStatus": 400,
+      "m2Status": 400,
+      "action": "restart_query",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "session_invalid",
+      "baseStatus": 401,
+      "m2Status": 401,
+      "action": "reauthenticate",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "target_hidden",
+      "baseStatus": 404,
+      "m2Status": 404,
+      "action": "check_scope",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "action_forbidden",
+      "baseStatus": 403,
+      "m2Status": 403,
+      "action": "check_permission",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "target_missing",
+      "baseStatus": 404,
+      "m2Status": 404,
+      "action": "check_scope",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "snapshot_retired",
+      "baseStatus": 404,
+      "m2Status": 404,
+      "action": "select_available_snapshot",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "scope_mismatch",
+      "baseStatus": 409,
+      "m2Status": 409,
+      "action": "select_scope",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "revision_conflict",
+      "baseStatus": 409,
+      "m2Status": 409,
+      "action": "repreview",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "request_conflict",
+      "baseStatus": 409,
+      "m2Status": 409,
+      "action": "review_request",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "cursor_stale",
+      "baseStatus": 409,
+      "m2Status": 409,
+      "action": "restart_query",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "reference_invalid",
+      "baseStatus": 422,
+      "m2Status": 422,
+      "action": "fix_reference",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "model_invalid",
+      "baseStatus": 422,
+      "m2Status": 422,
+      "action": "fix_input",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "index_unavailable",
+      "baseStatus": 500,
+      "m2Status": 503,
+      "action": "refresh_index",
+      "retryable": true,
+      "retryPolicy": "read"
+    },
+    {
+      "code": "index_failed",
+      "baseStatus": 500,
+      "m2Status": 503,
+      "action": "rebuild_index",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "internal_failure",
+      "baseStatus": 500,
+      "m2Status": 500,
+      "action": "inspect_diagnostic",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "recovery_required",
+      "baseStatus": 500,
+      "m2Status": 500,
+      "action": "reconcile_operation",
+      "retryable": false,
+      "retryPolicy": "none"
+    },
+    {
+      "code": "operation_pending",
+      "baseStatus": 500,
+      "m2Status": 503,
+      "action": "reconcile_operation",
+      "retryable": false,
+      "retryPolicy": "none"
+    }
+  ],
+  "scopeRules": {
+    "undisclosedSamePublicCode": "target_missing",
+    "readForbiddenFallback": 404,
+    "unknownCodeFallback": "internal_failure",
+    "retryableMeaning": "authorized read-only re-fetch may be attempted; never authorizes mutation retry"
+  },
+  "displayStates": [
+    "ready",
+    "empty",
+    "partial",
+    "index_pending",
+    "historical",
+    "unavailable",
+    "recovery_required",
+    "outcome_unknown",
+    "discarded"
+  ]
+}

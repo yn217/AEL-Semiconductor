@@ -229,3 +229,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.95 M2 型付き参照・DB制約
 [詳細契約](docs/m2-typed-reference-storage-contract.md) / [派生索引置換候補](db/combination-index-typed-candidate.sql) / [作業DB置換候補](db/combination-work-scope-candidate.sql) / [SQLite対照試験](tests/contracts/check_m2_typed_storage.py)。隔離DBで17試験成功。正式移行・製品Core/APIの受入は未完了。
+
+## v0.96 M2 共通エラー・診断・異常時表示
+[詳細契約](docs/m2-error-diagnostic-ui-contract.md) / [エラーカタログ](tests/contracts/m2-error-catalog.json) / [固定ベクタ](tests/contracts/m2-error-ui-vectors.json) / [参照検査](tests/contracts/check_m2_error_ui.py)。22分類・11画面状態・486操作/code整合を参照計算で確認。正式API変更・製品受入は未完了。

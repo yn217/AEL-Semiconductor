@@ -1,0 +1,393 @@
+{
+  "version": "0.96",
+  "scope": "Pure candidate mappings and UI state classifier; not live API/browser/recovery evidence",
+  "cases": [
+    {
+      "id": "ERR-01",
+      "endpoint": "/api/v1/search",
+      "method": "get",
+      "code": "input_invalid",
+      "expected": {
+        "status": 400,
+        "code": "input_invalid",
+        "action": "fix_input",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-02",
+      "endpoint": "/api/v1/search",
+      "method": "get",
+      "code": "cursor_invalid",
+      "expected": {
+        "status": 400,
+        "code": "cursor_invalid",
+        "action": "restart_query",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-03",
+      "endpoint": "/api/v1/search",
+      "method": "get",
+      "code": "session_invalid",
+      "expected": {
+        "status": 401,
+        "code": "session_invalid",
+        "action": "reauthenticate",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-04",
+      "endpoint": "/api/v1/entities/{id}",
+      "method": "get",
+      "code": "target_hidden",
+      "expected": {
+        "status": 404,
+        "code": "target_missing",
+        "action": "check_scope",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-05",
+      "endpoint": "/api/v1/entities/{id}",
+      "method": "get",
+      "code": "target_missing",
+      "expected": {
+        "status": 404,
+        "code": "target_missing",
+        "action": "check_scope",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-06",
+      "endpoint": "/api/v1/entities/{id}",
+      "method": "get",
+      "code": "action_forbidden",
+      "expected": {
+        "status": 404,
+        "code": "target_missing",
+        "action": "check_scope",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-07",
+      "endpoint": "/api/v1/reviews",
+      "method": "post",
+      "code": "action_forbidden",
+      "expected": {
+        "status": 403,
+        "code": "action_forbidden",
+        "action": "check_permission",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-08",
+      "endpoint": "/api/v1/decision-tables",
+      "method": "get",
+      "code": "snapshot_retired",
+      "expected": {
+        "status": 404,
+        "code": "snapshot_retired",
+        "action": "select_available_snapshot",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-09",
+      "endpoint": "/api/v1/decision-tables",
+      "method": "get",
+      "code": "scope_mismatch",
+      "expected": {
+        "status": 409,
+        "code": "scope_mismatch",
+        "action": "select_scope",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-10",
+      "endpoint": "/api/v1/gaps/{id}/actions",
+      "method": "post",
+      "code": "revision_conflict",
+      "expected": {
+        "status": 409,
+        "code": "revision_conflict",
+        "action": "repreview",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-11",
+      "endpoint": "/api/v1/combination/proposals",
+      "method": "post",
+      "code": "request_conflict",
+      "expected": {
+        "status": 409,
+        "code": "request_conflict",
+        "action": "review_request",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-12",
+      "endpoint": "/api/v1/decision-tables/{id}/cases",
+      "method": "get",
+      "code": "cursor_stale",
+      "expected": {
+        "status": 409,
+        "code": "cursor_stale",
+        "action": "restart_query",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-13",
+      "endpoint": "/api/v1/combination/proposals",
+      "method": "post",
+      "code": "reference_invalid",
+      "expected": {
+        "status": 422,
+        "code": "reference_invalid",
+        "action": "fix_reference",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-14",
+      "endpoint": "/api/v1/combination/proposals",
+      "method": "post",
+      "code": "model_invalid",
+      "expected": {
+        "status": 422,
+        "code": "model_invalid",
+        "action": "fix_input",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-15",
+      "endpoint": "/api/v1/decision-tables/{id}/cases/{caseId}",
+      "method": "get",
+      "code": "index_unavailable",
+      "expected": {
+        "status": 503,
+        "code": "index_unavailable",
+        "action": "refresh_index",
+        "retryable": true
+      }
+    },
+    {
+      "id": "ERR-16",
+      "endpoint": "/api/v1/search",
+      "method": "get",
+      "code": "index_unavailable",
+      "expected": {
+        "status": 500,
+        "code": "index_unavailable",
+        "action": "refresh_index",
+        "retryable": true
+      }
+    },
+    {
+      "id": "ERR-17",
+      "endpoint": "/api/v1/gaps/{id}/actions",
+      "method": "post",
+      "code": "index_unavailable",
+      "expected": {
+        "status": 503,
+        "code": "index_unavailable",
+        "action": "refresh_index",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-18",
+      "endpoint": "/api/v1/gaps",
+      "method": "get",
+      "code": "index_failed",
+      "expected": {
+        "status": 503,
+        "code": "index_failed",
+        "action": "rebuild_index",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-19",
+      "endpoint": "/api/v1/gaps/{id}/actions",
+      "method": "post",
+      "code": "recovery_required",
+      "expected": {
+        "status": 500,
+        "code": "recovery_required",
+        "action": "reconcile_operation",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-20",
+      "endpoint": "/api/v1/gaps/{id}/actions",
+      "method": "post",
+      "code": "operation_pending",
+      "expected": {
+        "status": 503,
+        "code": "operation_pending",
+        "action": "reconcile_operation",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-21",
+      "endpoint": "/api/v1/search",
+      "method": "get",
+      "code": "not_registered",
+      "expected": {
+        "status": 500,
+        "code": "internal_failure",
+        "action": "inspect_diagnostic",
+        "retryable": false
+      }
+    },
+    {
+      "id": "ERR-22",
+      "endpoint": "/api/v1/gaps/{id}",
+      "method": "get",
+      "code": "target_hidden",
+      "expected": {
+        "status": 404,
+        "code": "target_missing",
+        "action": "check_scope",
+        "retryable": false
+      }
+    }
+  ],
+  "states": [
+    {
+      "id": "UI-01",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "ready",
+        "complete": true,
+        "count": 0
+      },
+      "expected": "empty"
+    },
+    {
+      "id": "UI-02",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "ready",
+        "complete": true,
+        "count": 1
+      },
+      "expected": "ready"
+    },
+    {
+      "id": "UI-03",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "ready",
+        "complete": false,
+        "count": 0
+      },
+      "expected": "partial"
+    },
+    {
+      "id": "UI-04",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "index_pending",
+        "complete": false,
+        "count": 0
+      },
+      "expected": "index_pending"
+    },
+    {
+      "id": "UI-05",
+      "input": {
+        "match": false,
+        "authorized": true,
+        "availability": "ready",
+        "complete": true,
+        "count": 1
+      },
+      "expected": "discarded"
+    },
+    {
+      "id": "UI-06",
+      "input": {
+        "match": true,
+        "authorized": false,
+        "availability": "ready",
+        "complete": true,
+        "count": 1
+      },
+      "expected": "unavailable"
+    },
+    {
+      "id": "UI-07",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "historical",
+        "complete": true,
+        "count": 1
+      },
+      "expected": "historical"
+    },
+    {
+      "id": "UI-08",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "unavailable",
+        "complete": false,
+        "count": 0
+      },
+      "expected": "unavailable"
+    },
+    {
+      "id": "UI-09",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "ready",
+        "complete": null,
+        "count": 0
+      },
+      "expected": "partial"
+    },
+    {
+      "id": "UI-10",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "recovery_required",
+        "complete": false,
+        "count": 0
+      },
+      "expected": "recovery_required"
+    },
+    {
+      "id": "UI-11",
+      "input": {
+        "match": true,
+        "authorized": true,
+        "availability": "outcome_unknown",
+        "complete": false,
+        "count": 0
+      },
+      "expected": "outcome_unknown"
+    }
+  ]
+}
