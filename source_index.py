@@ -605,8 +605,9 @@ class Source:
     def _search_absent_page(self, term, line, column, cancel):
         """Skip a bounded UTF-8 window only when the literal is definitely absent.
 
-        A hit falls back to the normal preview and overlap handling. Keep a
-        possible partial character and a CRLF boundary for the next page.
+        Nearby hits use the normal preview and overlap handling. Distant hits
+        retain enough bytes for the preview. Keep partial characters and CRLF
+        boundaries for the next page.
         """
         if self.stamp[2] < 64 * 1024:
             return None
@@ -616,6 +617,7 @@ class Source:
             self.check(stream)
             stream.seek(offset)
             chunks, carry, length, budget = [], b"", 0, LIMIT
+            before_hit = False
             while length < budget:
                 if cancel is not None and cancel.is_set():
                     raise IndexCancelled("source search canceled")
@@ -626,15 +628,27 @@ class Source:
                     # The text reader budgets Unicode characters. Allow up to
                     # four UTF-8 bytes per character before choosing a cursor.
                     budget = 4 * LIMIT
-                if needle in carry + chunk:
-                    return None
+                hit = (carry + chunk).find(needle)
+                if hit >= 0:
+                    prefix = length - len(carry) + hit
+                    # Let the text reader handle nearby matches. For distant
+                    # matches, advance only to the exact UTF-8 match boundary.
+                    if prefix < 64 * 1024:
+                        return None
+                    # Leave at least 60 Unicode characters for the preview.
+                    # Decoding below also preserves a partial UTF-8 character.
+                    length = prefix - 256
+                    chunks.append(chunk)
+                    chunks = [b"".join(chunks)[:length]]
+                    before_hit = True
+                    break
                 chunks.append(chunk)
                 length += len(chunk)
                 carry = (carry + chunk)[-(len(needle) - 1):] if len(needle) > 1 else b""
             raw = b"".join(chunks)
-            at_end = offset + length >= self.stamp[2]
+            at_end = not before_hit and offset + length >= self.stamp[2]
             # Retain possible starts of a match crossing the page boundary.
-            limit = len(raw) if at_end else max(0, len(raw) - len(needle) + 1)
+            limit = len(raw) if at_end or before_hit else max(0, len(raw) - len(needle) + 1)
             # A byte boundary may split a UTF-8 character. Decode only complete
             # characters and resume from the consumed byte offset. A UTF-8
             # literal cannot begin inside another valid character.

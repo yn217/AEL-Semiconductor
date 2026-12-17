@@ -10,6 +10,24 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_distant_hit_retains_preview_across_utf8_chunk_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            # The match begins in the retained tail of a 64 KiB read.
+            prefix = "x" * (2 * 65536 - 3) + "😀" * 70
+            path.write_bytes((prefix + "検索検索\r\n").encode("utf8"))
+            fast = Source(path, version(path.stat()))
+            slow = Source(path, version(path.stat()))
+            slow._search_absent_page = lambda *args: None
+            def collect(source):
+                cursor, items = dict(line=1, column=1), []
+                while cursor:
+                    page = source.search_page("検索", **cursor)
+                    items.extend(page["items"])
+                    cursor = page["next"]
+                return items
+            self.assertEqual(collect(fast), collect(slow))
+
     def test_utf8_absent_window_resumes_at_character_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"
@@ -18,8 +36,12 @@ class SourceSearchTest(unittest.TestCase):
             first = source.search_page("検索")
             self.assertEqual(first["items"], [])
             self.assertIsNotNone(first["next"])
-            second = source.search_page("検索", **first["next"])
-            self.assertEqual([(x["line"], x["column"]) for x in second["items"]],
+            cursor, items = first["next"], []
+            while cursor:
+                page = source.search_page("検索", **cursor)
+                items.extend(page["items"])
+                cursor = page["next"]
+            self.assertEqual([(x["line"], x["column"]) for x in items],
                              [(1, 1400003), (2, 3)])
 
     def test_utf8_absent_window_matches_slow_search_coordinates(self):
@@ -139,7 +161,12 @@ class SourceSearchTest(unittest.TestCase):
             source = Source(path, version(path.stat()))
             page = source.search_page("信号")
             self.assertEqual([(x["line"], x["column"]) for x in page["items"]], [(1, 65536), (1, 65538)])
-            self.assertEqual([x["column"] for x in source.search_page("aa")["items"]], [1, 2, 3])
+            page = source.search_page("aa")
+            items = page["items"][:]
+            while page["next"]:
+                page = source.search_page("aa", **page["next"])
+                items.extend(page["items"])
+            self.assertEqual([(x["line"], x["column"]) for x in items], [(2, 1), (2, 2), (2, 3)])
 
     def test_resume_without_losing_matches(self):
         with tempfile.TemporaryDirectory() as tmp:
