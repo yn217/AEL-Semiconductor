@@ -1,5 +1,5 @@
 {
-  "version": "0.88",
+  "version": "0.89",
   "items": [
     {
       "id": "EXT-101",
@@ -39,7 +39,9 @@
     {
       "id": "EXT-106",
       "title": "IP間矛盾",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ip-cross-consistency-contract.md"
     },
     {
       "id": "EXT-107",
