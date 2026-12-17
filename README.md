@@ -243,3 +243,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99〜0.99d 実装準備・横断監査
 [準備ゲート](docs/implementation-readiness-gate.md) / [要求・受入台帳](docs/readiness-trace-matrix.md) / [詳細義務候補](docs/readiness-detail-obligations.md) / [共通受付DDL候補](docs/m2-request-registry-ddl-candidate.md) / [静的監査・正式化差分](docs/cross-contract-static-audit.md)。v0.99dは基準205本文のblob一致、362ローカルリンク・769内部ref未解決0、旧13 pathと候補35定義一致、検査器9試験成功。正式化判断候補7件（P0 6/P1 1）。製品実装・全仕様意味監査・正式承認は未完了。v1.00凍結不可。
+
+## 自動仕様整備（2026-12-17）の引き渡し
+[確認済みの成果・未達ゲート・先行作業](docs/specification-closeout-20261217.md)。候補試験と製品受入を区別し、正式凍結は未承認のまま。
