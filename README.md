@@ -273,3 +273,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99k.2 数値演算・許容誤差比較
 [詳細契約](docs/contract-oracle-numeric-comparison-detail.md)、[固定vector 16件](tests/readiness/oracle-numeric-vectors-v099k2.json)。候補・未実行。
+
+## Workbench GUI改善 UX-R2
+[作業目的中心の再設計仕様](docs/workbench-task-centered-redesign-v1.md)。5作業モード、関連線、右/下dock、状態復元、受入候補22件。正式採用・製品実装・試験未済。
