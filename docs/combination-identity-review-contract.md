@@ -31,3 +31,9 @@ staleは入力意味変更により派生。旧chainを履歴に残し、現行g
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+
+## Gap遷移の候補実装
+
+`gap_review.py` は状態遷移表を評価する副作用のない候補実装。対象版・profile・前任headを照合し、未承認の操作は状態を変更しない。再評価は現行snapshot・gap digestに結び付いた結果を必要とし、診断が残る場合は解決を拒否する。未取得資料がある確認では限定範囲の承認を検証器に要求する。
+
+`python -B -m unittest discover -s tests -p test_gap_review.py` で遷移を検査する。入力のschema検証、Reviewの権限・digest検証、反証と提案の内容検査、永続化時のCAS、API・画面統合は呼出側の未実装事項。既存の正本やReviewの承認対象は変更していない。

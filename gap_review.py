@@ -1,0 +1,98 @@
+"""Candidate GapAction reducer. Review and evaluation authority come from Core.
+
+This module never writes records or approves actions. The caller must provide a
+review verifier that checks the action's exact revision, digest and authority.
+"""
+from dataclasses import dataclass, replace
+
+
+class GapConflict(ValueError):
+    """The action refers to a different gap revision, profile or head."""
+
+
+@dataclass(frozen=True)
+class GapState:
+    gap_id: str
+    revision: int
+    digest: str
+    profile: str
+    target_refs: tuple = ()
+    inspected_units: tuple = ()
+    missing_units: tuple = ()
+    review: str = "candidate"
+    disposition: str = "open"
+    head: str | None = None
+    history: tuple = ()
+    recheck_snapshot: str | None = None
+    recheck_digest: str | None = None
+
+
+def current_view(state, revision, digest, profile):
+    if (state.revision, state.digest, state.profile) != (revision, digest, profile):
+        return replace(state, review="stale")
+    return state
+
+
+def apply_action(state, action, *, verify_review, references, snapshot_id, rechecks):
+    """Return (state, applied). rechecks are independently verified Core results.
+
+    references maps resolved IDs to kinds. rechecks maps evaluation digests to
+    (snapshot ID, profile ID, gap digest, diagnostic_present). Pending actions
+    never advance the head. Callers must serialize/CAS persistent writes.
+    """
+    if (action['gapRef'], action['gapRevision'], action['gapDigest'], action['profileId'],
+        action['previousActionId']) != (state.gap_id, state.revision, state.digest, state.profile, state.head):
+        raise GapConflict("Gap revision, digest, profile or head changed")
+    if state.review == 'stale' or action['id'] in state.history:
+        raise GapConflict("Stale or repeated action")
+    if not action['reason'].strip():
+        raise ValueError("Reason required")
+    # The verifier must attest the exact action and, where material is missing,
+    # that the reviewer acknowledged the limited search scope.
+    limited_scope = action['action'] == 'confirm' and bool(state.missing_units)
+    if verify_review(action, limited_scope_required=limited_scope) is not True:
+        return state, False
+    refs = action['relatedRefs']
+    if any(ref not in references for ref in refs):
+        raise ValueError("Unresolved action reference")
+    pair = (state.review, state.disposition)
+    op = action['action']
+    candidate = ('candidate', 'open')
+    confirmed = ('confirmed', 'open')
+    transitions = {
+        'confirm': ({candidate, ('candidate', 'needs_input')}, confirmed),
+        'reject': ({candidate, ('candidate', 'needs_input')}, ('rejected', 'open')),
+        'request_input': ({candidate, confirmed}, (state.review, 'needs_input')),
+        'draft_ready': ({confirmed, ('confirmed', 'needs_input')}, ('confirmed', 'draft_ready')),
+        'awaiting_change': ({confirmed, ('confirmed', 'draft_ready')}, ('confirmed', 'awaiting_change')),
+        'recheck': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change')},
+                    ('confirmed', 'recheck')),
+        'resolve': ({('confirmed', 'recheck')}, ('confirmed', 'resolved')),
+        'accept_risk': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck')},
+                        ('confirmed', 'accepted_risk')),
+        'reopen': ({('confirmed', 'resolved'), ('confirmed', 'accepted_risk'), ('rejected', 'open')},
+                   candidate if state.review == 'rejected' else confirmed),
+    }
+    if op not in transitions or pair not in transitions[op][0]:
+        raise ValueError("Invalid gap transition")
+    if op == 'confirm' and (not state.target_refs or not state.inspected_units):
+        raise ValueError("Target and inspected scope required")
+    if op in ('reject', 'request_input', 'awaiting_change') and not refs:
+        raise ValueError("Related evidence or scope required")
+    if op == 'draft_ready' and not any(references[r] == 'Proposal' for r in refs):
+        raise ValueError("Draft proposal required")
+    if op in ('recheck', 'resolve'):
+        digest = action['evaluationDigest']
+        if (action['recheckSnapshotId'] != snapshot_id or not digest or digest not in rechecks):
+            raise GapConflict("Current recheck required")
+        result = rechecks[digest]
+        if result[:3] != (snapshot_id, state.profile, state.digest):
+            raise GapConflict("Recheck scope changed")
+        if op == 'resolve' and (result[3] is not False or digest != state.recheck_digest
+                                or snapshot_id != state.recheck_snapshot):
+            raise ValueError("Diagnostic has not been cleared by this recheck")
+    review, disposition = transitions[op][1]
+    return replace(state, review=review, disposition=disposition, head=action['id'],
+                   history=state.history + (action['id'],),
+                   recheck_snapshot=snapshot_id if op == 'recheck' else state.recheck_snapshot,
+                   recheck_digest=action['evaluationDigest'] if op == 'recheck' else state.recheck_digest), True

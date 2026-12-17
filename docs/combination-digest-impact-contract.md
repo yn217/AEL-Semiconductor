@@ -79,3 +79,9 @@ GUIは変更前後、原因、経路、必要処置を表示。staleとFAILを�
 
 ## 9. 受入・未決
 固定シナリオは tests/contracts/combination-digest-impact-cases.json。正式schema/API/DDL、実装、独立oracle、既存digestとの移行、性能上限の実測は未完了。本文はレビュー候補。scopeの保守的な全表依存と配列順保持は設計上の選択であり、過剰な再評価を許容する代わりに見逃しを抑える。
+
+## 候補実装の範囲
+
+`combination_impact.py` は型別意味射影、正規化、依存閉包と変更前後の逆依存探索を提供する。入力の型・参照・anchor意味fingerprint・profile設定の検証は呼出側が行う。閉包が不完全な場合はdigestを返さない。経路は親参照で保持し、表示時に `impact_path` で復元する。探索上限に達した結果は `complete=false` と未処理の原因を返す。
+
+`python -B -m unittest discover -s tests -p test_combination_impact.py` で固定入力、循環、削除辺、複数原因、打切りを確認する。正式loader、承認・証跡判定、索引公開、API・画面への統合と独立oracleは未完了。
