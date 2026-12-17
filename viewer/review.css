@@ -50,10 +50,17 @@ header button{white-space:nowrap}
 #manual-requirement-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;background:var(--bg);padding:10px}
 #manual-requirement-dialog [data-row]{border-bottom:1px solid var(--line);padding:6px}
 #manual-requirement-dialog header{justify-content:space-between}
-#index-preview-dialog{width:min(900px,92vw);max-height:88vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:18px}
+#index-preview-dialog{width:min(1500px,94vw);max-width:94vw;max-height:88vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:18px}
 #index-preview-dialog::backdrop{background:rgb(2 9 20/.68)}
 #index-preview-dialog header{justify-content:space-between}
 #index-preview-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:55vh;background:var(--bg);padding:12px}
+.index-preview-panes{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.index-preview-panes section{min-width:0;border:1px solid var(--line);border-radius:6px;padding:10px}
+.index-preview-panes section h3{margin:0 0 8px}
+.index-preview-panes section pre{height:48vh;max-height:48vh;white-space:pre;overflow-wrap:normal}
+.index-preview-panes section form{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.index-preview-panes section input,.index-preview-panes section select{max-width:100%}
+@media(max-width:700px){.index-preview-panes{grid-template-columns:minmax(0,1fr)}}
 .task-catalog-controls{grid-column:1/-1;display:flex;gap:6px;align-items:center;flex-wrap:wrap;min-width:0}
 .task-catalog-controls[hidden]{display:none!important}
 .task-catalog-controls input[type=search]{width:min(240px,100%);height:auto;appearance:auto;writing-mode:horizontal-tb}
