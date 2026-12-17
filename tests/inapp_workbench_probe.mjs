@@ -46,6 +46,28 @@ try{
     }
     check(workspace.getBoundingClientRect().width>0,'Workspace remains visible')
   }finally{if(narrow)mobileSplit.click()}
+  if(!narrow&&!find('#split-orientation').disabled){
+    const orientation=find('#split-orientation')
+    const wasStacked=workspace.classList.contains('stacked')
+    orientation.click()
+    await waitFor(()=>workspace.classList.contains('stacked')!==wasStacked,'split orientation')
+    check(orientation.getAttribute('aria-pressed')===String(!wasStacked),'Split orientation state')
+    const a=find('#spec').getBoundingClientRect(), b=find('#rtl').getBoundingClientRect()
+    check(wasStacked?a.right<=b.left+1:a.bottom<=b.top+1,'Comparison split geometry')
+    orientation.click()
+  }
+  const dockToggle=find('[data-trace-toggle]')
+  if(dockToggle.getAttribute('aria-expanded')!=='true'){
+    dockToggle.click()
+    await waitFor(()=>find('[data-trace-page]').textContent.includes('/'),'Trace dock page')
+    const filter=find('[data-trace-filter]')
+    filter.value='proposed';filter.dispatchEvent(new Event('change',{bubbles:true}))
+    await waitFor(()=>find('#trace-dock tbody tr')?.lastElementChild.textContent==='候補','Proposed trace page')
+    check(Array.from(document.querySelectorAll('#trace-dock tbody tr')).every(
+      row=>row.lastElementChild.textContent==='候補'),'Global trace state filter')
+    filter.value='all';filter.dispatchEvent(new Event('change',{bubbles:true}))
+    dockToggle.click()
+  }
   const follow=find('#follow')
   check(follow.getAttribute('aria-pressed')==='true','Follow initially enabled')
   follow.click()

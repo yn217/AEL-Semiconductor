@@ -840,6 +840,9 @@ class State:
         else:
             rows = list(display_records(model))
             model.browse = BrowseIndex(rows, cancel_event=cancel_event) if len(rows) > EAGER_LIMIT else None
+        # Small projects still expose paged trace reviews without switching
+        # their source/navigation payload to windowed mode.
+        model.trace_dock_index = model.browse or BrowseIndex(rows, cancel_event=cancel_event)
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
         try:
@@ -2734,13 +2737,13 @@ class Handler(BaseHTTPRequestHandler):
                     model.matrix_coverage_summary = summary(model)
             return self.send(encode(dict(snapshotId=revision, profileId=model.profile,
                                          summary=model.matrix_coverage_summary)))
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or not model.browse:
+            if not model or (not model.browse and action != "trace-dock"):
                 return self.error(409,"Reload the snapshot")
-            index = model.browse
+            index = model.trace_dock_index if action == "trace-dock" else model.browse
             if action == "pattern-owners" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)

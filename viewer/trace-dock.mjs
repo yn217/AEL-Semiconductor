@@ -35,6 +35,7 @@ export function setupTraceDock({loadPage,jump,review}){
     if(!owner||start<0)return
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
+    items=[];selected=null;renderRows()
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
     try{
