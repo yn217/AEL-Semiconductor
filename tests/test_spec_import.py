@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import os
 import subprocess
 import sys
 import unittest
@@ -8,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import spec_import
+from source_index import Changed
 
 
 class SpecImportTest(unittest.TestCase):
@@ -46,6 +48,28 @@ class SpecImportTest(unittest.TestCase):
         self.assertTrue(report["problems"])
         with self.assertRaises(ValueError):
             spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
+
+    def test_other_process_cannot_publish_and_stale_plan_is_rejected(self):
+        report, _ = spec_import.plan(self.model, self.names)
+        env = dict(os.environ, LOCALAPPDATA=self.tmp.name)
+        script = ("import sys; from pathlib import Path; "
+                  "from project_write_lock import publication_lock; "
+                  "lock=publication_lock(Path(sys.argv[1])); lock.__enter__(); "
+                  "print('locked', flush=True); sys.stdin.readline(); lock.__exit__(None,None,None)")
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"LOCALAPPDATA": self.tmp.name}):
+            with subprocess.Popen([sys.executable, "-c", script, str(self.root)], cwd=ROOT,
+                                  env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, text=True) as child:
+                try:
+                    self.assertEqual(child.stdout.readline().strip(), "locked")
+                    with self.assertRaises(Changed):
+                        spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
+                finally:
+                    child.communicate("\n", timeout=10)
+            spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
+            with self.assertRaises(Changed):
+                spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
 
 
 if __name__ == "__main__":

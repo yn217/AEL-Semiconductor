@@ -6,8 +6,9 @@ import tempfile
 import uuid
 
 import model_loader as loader
+from project_write_lock import publication_lock
 from project_init import anchor, encode, headings, record
-from source_index import open_source
+from source_index import Changed, open_source
 
 
 def plan(model, names):
@@ -84,6 +85,13 @@ def plan(model, names):
 
 
 def apply(model, names, expected_snapshot, expected_plan):
+    # CLI and workbench processes share this lock. Revalidation and the
+    # atomic directory publication must both occur while it is held.
+    with publication_lock(model.root):
+        return _apply_locked(model, names, expected_snapshot, expected_plan)
+
+
+def _apply_locked(model, names, expected_snapshot, expected_plan):
     if model.snapshot_id != expected_snapshot or model.fatal:
         raise ValueError("Snapshot changed or project is invalid")
     report, records = plan(model, names)
@@ -107,9 +115,9 @@ def apply(model, names, expected_snapshot, expected_plan):
         # Recheck authoritative inputs immediately before publishing.
         current = loader.load(model.root, model.profile, previous=model, verify=True)
         if current.snapshot_id != expected_snapshot:
-            raise ValueError("Project changed during import")
+            raise Changed("Project changed during import")
         checked_report, checked = plan(current, names)
         if checked_report["planDigest"] != expected_plan or checked != records:
-            raise ValueError("Specification changed during import")
+            raise Changed("Specification changed during import")
         os.rename(stage, destination)
     return report
