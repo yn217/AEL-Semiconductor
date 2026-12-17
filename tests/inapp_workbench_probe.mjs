@@ -1,8 +1,8 @@
 // Runs only on the opt-in read-only probe server.
 const checks=[]
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function waitFor(test,label){
-  const until=performance.now()+20000
+async function waitFor(test,label,timeout=20000){
+  const until=performance.now()+timeout
   while(performance.now()<until){
     if(test())return
     await pause(50)
@@ -155,6 +155,17 @@ try{
   check(!!find(interaction+' [data-timeline] table'),'Interaction timeline')
   find(interaction+' [data-timeline] button').click()
   check(!!find(interaction+' [data-detail] button'),'Interaction source evidence')
+  if(new URLSearchParams(location.search).get('reviewProbe')==='1'){
+    const edit=Array.from(document.querySelectorAll(interaction+' [data-detail] button'))
+      .find(b=>b.textContent.includes('修正案を編集'))
+    edit.click()
+    await waitFor(()=>find(interaction+' [data-detail] form textarea'),'gap draft editor')
+    const form=find(interaction+' [data-detail] form'), fields=form.querySelectorAll('textarea')
+    fields[0].value+='（隔離試験）';fields[1].value='隔離した修正案保存の検証'
+    form.querySelector('[type=submit]').click()
+    await waitFor(()=>form.textContent.includes('を保存しました'),'gap draft saved',90000)
+    check(form.textContent.includes('原文は未変更'),'Gap draft saved without source edit')
+  }
   find(interaction+' [data-close]').click()
 }catch(error){
   checks.push({check:String(error.message).slice(0,160),passed:false})

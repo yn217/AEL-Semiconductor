@@ -356,6 +356,10 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .interaction-preview table{border-collapse:collapse;width:100%}
 .interaction-preview th,.interaction-preview td{border:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}
 .interaction-preview [data-matrix]{max-height:25vh}
+.interaction-preview [data-detail] form{display:grid;gap:8px;width:100%}
+.interaction-preview [data-detail] label{display:grid;gap:4px}
+.interaction-preview [data-detail] textarea{min-height:5em;width:100%;box-sizing:border-box}
+.interaction-preview [data-detail] pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .decision-preview{width:min(1100px,94vw);max-width:none;max-height:88vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
 .decision-preview header,.decision-preview nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .decision-scroll{max-height:48vh;overflow:auto}

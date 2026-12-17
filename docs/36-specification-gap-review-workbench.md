@@ -50,3 +50,11 @@ GREV-D01 候補から直接resolvedを拒否。GREV-D02 不足資料ありの確
 
 ## v0.28 承認遷移候補
 [ケース同一性・Gap承認遷移](combination-identity-review-contract.md) の表を追加型の実装候補に使用。旧Review履歴は保持。正式統合未済。
+
+## ローカル修正案ワークスペース
+
+動作組合せの期待から原文範囲を選び、修正後の文章と理由を下書き保存できる。保存時にsnapshot、profile、候補ファイルdigest、原文アンカーを再照合する。原文は変更しない。版が変わった下書きは旧版表示とし、そのまま更新できない。
+
+下書きはプロジェクト内の `.sael-workbench/review.sqlite` に版ごとに追記する。再送は同じrequest IDと内容で照合し、同時更新はrevisionで競合検出する。このローカル作業DBは Git 管理対象外であり、必要に応じて別途バックアップする。承認、正本への公開、正式なGapAction/Proposalへの移行は未実装。
+
+対象試験は `python -B -m unittest discover -s tests -p test_gap_drafts.py`。内蔵ブラウザの保存試験は `--review-sandbox` の一時コピーで実行する。

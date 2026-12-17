@@ -34,7 +34,7 @@ def _compile(raw):
     return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}
 
 
-def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None):
+def load_interaction(model):
     path = safe_path(model.root, 'analysis/interaction-preview.json')
     with path.open('rb') as stream:
         raw = stream.read(1024 * 1024 + 1)
@@ -43,9 +43,25 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     data, cases, pairs = _compile(raw)
     if data['profileId'] != model.profile:
         raise ValueError('Interaction preview profile differs')
+    return data, cases, pairs, sha256(raw).hexdigest()
+
+
+def interaction_observation(model, case_id, expectation_id):
+    _, cases, _, digest = load_interaction(model)
+    case = cases.get(case_id)
+    if not case:
+        raise KeyError('Unknown interaction case')
+    matches = [e for e in case['expectations'] if e['id'] == expectation_id]
+    if len(matches) != 1:
+        raise KeyError('Unknown or ambiguous expectation')
+    return matches[0], digest
+
+
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None):
+    data, cases, pairs, preview_digest = load_interaction(model)
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
-    common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=sha256(raw).hexdigest())
+    common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=preview_digest)
     if matrix is not None:
         row, col, kind = matrix
         if min(row, col) < 0 or size > 50:

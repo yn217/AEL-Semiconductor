@@ -27,7 +27,7 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
-        if self.server.review_sandbox and self.path == "/api/v1/reviews":
+        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts"):
             return super().do_POST()
         if self.path != "/__probe/result":
             return self.error(403, "Read-only probe server")
@@ -70,7 +70,7 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", "__pycache__"))) if args.review_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox else fixture)
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox

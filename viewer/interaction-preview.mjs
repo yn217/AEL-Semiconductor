@@ -77,6 +77,65 @@ export function setupInteractionPreview(button,{request,snapshot}){
     dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true}}))
   }
+  async function editDraft(caseId,expectationId,anchorId,previewDigest){
+    const signal=begin(), panel=el('detail')
+    panel.replaceChildren(node('p','修正案の根拠を取得中…'))
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,expectation:expectationId})
+      const response=await request('/api/v1/gap-drafts?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('修正案の根拠を取得できません。')
+      const ctx=await response.json()
+      if(signal.aborted)return
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==previewDigest||!ctx.anchors[anchorId])
+        throw Error('根拠の版が変わりました。候補を開き直してください。')
+      const anchor=ctx.anchors[anchorId], form=node('form',''), original=node('pre',anchor.text)
+      const selection=document.createElement('select'), replacement=document.createElement('textarea')
+      const reason=document.createElement('textarea'), status=node('p','原文は変更されません。')
+      const fresh=document.createElement('option');fresh.value='';fresh.textContent='新しい修正案';selection.append(fresh)
+      const drafts=ctx.drafts.filter(d=>d.anchorId===anchorId)
+      for(const d of drafts){
+        const option=document.createElement('option');option.value=d.draftId
+        const stale=d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest
+        option.textContent=d.draftId+' · r'+d.revision+(stale?' · 旧版':'');option.disabled=stale;selection.append(option)
+      }
+      const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
+      const submit=node('button','修正案を保存');submit.type='submit'
+      replacement.value=anchor.text;replacement.maxLength=16384;reason.maxLength=2000;reason.required=true
+      selection.onchange=()=>{
+        const d=drafts.find(item=>item.draftId===selection.value)
+        replacement.value=d?.replacement??anchor.text;reason.value=d?.reason??''
+      }
+      let pending=null, busy=false
+      form.onsubmit=async event=>{
+        event.preventDefault()
+        if(busy||!reason.value.trim()||replacement.value===anchor.text)return
+        const d=drafts.find(item=>item.draftId===selection.value)
+        const fields={expectedSnapshotId:ctx.snapshotId,profileId:ctx.profileId,previewDigest:ctx.previewDigest,
+          caseId,expectationId,anchorId,draftId:d?.draftId||null,expectedRevision:d?.revision||0,
+          replacement:replacement.value,reason:reason.value}
+        const signature=JSON.stringify(fields)
+        if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID().replaceAll('-','')}
+        busy=true;submit.disabled=true
+        try{
+          const res=await request('/api/v1/gap-drafts',{method:'POST',headers:{'Content-Type':'application/json',
+            'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({...fields,requestId:pending.id})})
+          if(res.status===409){status.textContent='版競合です。入力を保持しています。候補を開き直してください。';return}
+          if(!res.ok)throw Error('修正案を保存できませんでした。')
+          const saved=await res.json();pending=null
+          status.textContent=saved.draftId+' · r'+saved.revision+' を保存しました。原文は未変更です。'
+          drafts.splice(0,drafts.length,...drafts.filter(x=>x.draftId!==saved.draftId),saved)
+          let option=Array.from(selection.options).find(o=>o.value===saved.draftId)
+          if(!option){option=document.createElement('option');option.value=saved.draftId;selection.append(option)}
+          option.textContent=saved.draftId+' · r'+saved.revision;selection.value=saved.draftId
+        }catch(error){status.textContent=error.message+' 同じ内容で再送できます。'}
+        finally{busy=false;submit.disabled=false}
+      }
+      form.append(label('修正案',selection),node('p','原文 · '+anchorId),original,
+        label('修正後の原文案',replacement),label('理由',reason),submit,status)
+      if(ctx.draftCount>ctx.drafts.length)form.append(node('p','先頭 '+ctx.drafts.length+' / '+ctx.draftCount+' 件を表示しています。'))
+      panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
+    }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
+  }
   async function detail(id,start=0){
     const signal=begin();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
@@ -92,6 +151,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
           const a=data.anchors[ref]
           if(a)panel.append(action(ref+' · 原文へ',()=>jump(a.artifact,a.span)))
           else panel.append(node('p',ref+' · 根拠未解決'))
+          if(a)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
           for(const link of data.relatedLinks[ref]?.items||[]){
             panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState,
               ()=>jump(link.artifact,link.span,[link.requirementId])))

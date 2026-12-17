@@ -3128,6 +3128,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400,"Duplicate argument")
             if not versions:
                 return self.error(409,"Load snapshot first")
+            if url.path == "/api/v1/gap-drafts":
+                if (set(params) != {"snapshot", "case", "expectation"} or any(
+                        not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k]) for k in ("case", "expectation"))):
+                    return self.error(400, "Invalid draft context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                import gap_drafts
+                try:
+                    context = gap_drafts.context(model, params["case"], params["expectation"])
+                    context["drafts"], context["draftCount"] = gap_drafts.list_drafts(model, params["case"], params["expectation"])
+                except (KeyError, ValueError, OSError, source_index.Changed, sqlite3.Error):
+                    return self.error(409, "Draft context unavailable")
+                return self.send(encode(context))
             if url.path == "/api/v1/interaction-preview":
                 keys = set(params)
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
@@ -3373,7 +3387,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/gap-drafts", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -3394,6 +3408,20 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/gap-drafts":
+                import gap_drafts
+                with self.state.lock:
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = gap_drafts.save(model, body)
+                    except gap_drafts.DraftConflict as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(result))
             if self.path == "/api/v1/tasks/rtl/plan-jobs":
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body))), 202)
             plan_cancel = re.fullmatch(r"/api/v1/tasks/rtl/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)

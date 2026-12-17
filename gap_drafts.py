@@ -1,0 +1,128 @@
+"""Local, append-only specification draft workspace. Never edits source files.
+
+Drafts are working notes, with no approval or publication authority.
+"""
+from datetime import datetime, timezone
+from contextlib import closing
+from hashlib import sha256
+import json
+import re
+import sqlite3
+from model_loader import safe_path
+from interaction_preview import interaction_observation
+
+
+class DraftConflict(ValueError):
+    pass
+
+
+def _json(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def _path(root):
+    for name in ('review.sqlite', 'review.sqlite-journal', 'review.sqlite-wal', 'review.sqlite-shm'):
+        safe_path(root, '.sael-workbench/' + name)
+    return safe_path(root, '.sael-workbench/review.sqlite')
+
+
+def context(model, case_id, expectation_id):
+    observation, preview_digest = interaction_observation(model, case_id, expectation_id)
+    anchors = {}
+    for key in observation['sourceAnchorRefs']:
+        record = model.records.get(key)
+        if not record or record['kind'] != 'Anchor' or key not in model.resolved:
+            continue
+        span = model.anchor_spans[key]
+        source = model.sources[record['artifact']]
+        text = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 16384)
+        anchors[key] = dict(artifact=record['artifact'], span=span, text=text,
+                            textDigest=sha256(text.encode()).hexdigest(), artifactHash=source.hash)
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, previewDigest=preview_digest,
+                caseId=case_id, expectationId=expectation_id, observation=observation, anchors=anchors)
+
+
+def _connect_read(path):
+    return sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5)
+
+
+def list_drafts(model, case_id, expectation_id):
+    path = _path(model.root)
+    if not path.exists():
+        return [], 0
+    with closing(_connect_read(path)) as db:
+        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise DraftConflict('Unsupported draft workspace version')
+        rows = db.execute('''SELECT d.payload FROM draft_revision d
+            WHERE d.case_id=? AND d.expectation_id=? AND d.revision=(
+              SELECT MAX(x.revision) FROM draft_revision x WHERE x.draft_id=d.draft_id)
+            ORDER BY d.draft_id LIMIT 20''', (case_id, expectation_id)).fetchall()
+        count = db.execute('SELECT COUNT(DISTINCT draft_id) FROM draft_revision WHERE case_id=? AND expectation_id=?',
+                           (case_id, expectation_id)).fetchone()[0]
+    return [json.loads(row[0]) for row in rows], count
+
+
+def save(model, body):
+    required = {'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
+                'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}
+    if set(body) != required or not all(isinstance(body[k], str) for k in required - {'draftId', 'expectedRevision'}):
+        raise ValueError('Invalid draft request')
+    if (not re.fullmatch('[a-f0-9]{32}', body['requestId']) or type(body['expectedRevision']) is not int
+            or not 0 <= body['expectedRevision'] < 9007199254740991 or not 1 <= len(body['reason'].strip()) <= 2000
+            or len(body['replacement'].encode()) > 16384
+            or body['draftId'] is not None and not re.fullmatch(r'GDR-[A-F0-9]{32}', str(body['draftId']))):
+        raise ValueError('Invalid draft fields')
+    request_digest = sha256(_json(body).encode()).hexdigest()
+    path = _path(model.root)
+    if path.exists():
+        with closing(_connect_read(path)) as db:
+            previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
+                                  (body['requestId'],)).fetchone()
+        if previous:
+            if previous[0] != request_digest:
+                raise DraftConflict('Request ID reused with different content')
+            return json.loads(previous[1])
+    # Validate source before creating any workspace files.
+    ctx = context(model, body['caseId'], body['expectationId'])
+    if (body['expectedSnapshotId'], body['profileId'], body['previewDigest']) != (
+            ctx['snapshotId'], ctx['profileId'], ctx['previewDigest']):
+        raise DraftConflict('Snapshot or preview changed')
+    anchor = ctx['anchors'].get(body['anchorId'])
+    if not anchor or body['replacement'] == anchor['text']:
+        raise ValueError('Resolved anchor and changed text required')
+    path.parent.mkdir(exist_ok=True)
+    _path(model.root)
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version not in (0, 1):
+            raise DraftConflict('Unsupported draft workspace version')
+        db.execute('''CREATE TABLE IF NOT EXISTS draft_revision (
+            draft_id TEXT NOT NULL, revision INTEGER NOT NULL, request_id TEXT NOT NULL UNIQUE,
+            request_digest TEXT NOT NULL, case_id TEXT NOT NULL, expectation_id TEXT NOT NULL,
+            payload TEXT NOT NULL, PRIMARY KEY(draft_id, revision))''')
+        db.execute('PRAGMA user_version=1')
+        previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
+                              (body['requestId'],)).fetchone()
+        if previous:
+            if previous[0] != request_digest:
+                raise DraftConflict('Request ID reused with different content')
+            return json.loads(previous[1])
+        draft_id = body['draftId'] or 'GDR-' + body['requestId'].upper()
+        head = db.execute('SELECT revision,payload FROM draft_revision WHERE draft_id=? ORDER BY revision DESC LIMIT 1',
+                          (draft_id,)).fetchone()
+        if (head[0] if head else 0) != body['expectedRevision'] or (body['draftId'] is None) != (head is None):
+            raise DraftConflict('Draft revision changed')
+        if head:
+            old = json.loads(head[1])
+            if (old['caseId'], old['expectationId'], old['anchorId'], old['snapshotId'], old['previewDigest']) != (
+                    body['caseId'], body['expectationId'], body['anchorId'], ctx['snapshotId'], ctx['previewDigest']):
+                raise DraftConflict('Draft requires a new base')
+        result = dict(draftId=draft_id, revision=body['expectedRevision']+1, status='draft',
+                      snapshotId=ctx['snapshotId'], profileId=ctx['profileId'], previewDigest=ctx['previewDigest'],
+                      caseId=body['caseId'], expectationId=body['expectationId'], anchorId=body['anchorId'],
+                      anchor=anchor, replacement=body['replacement'], reason=body['reason'].strip(),
+                      createdAt=datetime.now(timezone.utc).isoformat())
+        db.execute('INSERT INTO draft_revision VALUES (?,?,?,?,?,?,?)', (draft_id, result['revision'],
+            body['requestId'], request_digest, body['caseId'], body['expectationId'], _json(result)))
+    return result
