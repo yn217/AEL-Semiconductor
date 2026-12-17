@@ -41,17 +41,27 @@ function queueRemoteEdges(){
   remoteEdgeTimer=setTimeout(async()=>{
     const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
     if(!context||!view||view.art!==context.artifact||view.archiveFile)return
-    const bounds=pane.getBoundingClientRect(),rows=[...pane.querySelectorAll('[data-source-line]')]
-    const visible=[...visibleSpanElements(rows,{startLine:view.first,endLine:view.first+view.rows.length-1},bounds)]
-    if(!visible.length)return
-    const first=Number(visible[0].dataset.sourceLine),last=Math.min(first+191,Number(visible.at(-1).dataset.sourceLine))
-    const key=[context.id,context.artifact,context.state,first,last].join('/')
+    function visibleWindow(id,source){
+      if(!source||source.archiveFile)return null
+      const element=$(id),rows=[...element.querySelectorAll('[data-source-line]')]
+      const visible=[...visibleSpanElements(rows,{startLine:source.first,endLine:source.first+source.rows.length-1},
+        element.getBoundingClientRect())]
+      if(!visible.length)return null
+      const first=Number(visible[0].dataset.sourceLine)
+      return {first,last:Math.min(first+191,Number(visible.at(-1).dataset.sourceLine))}
+    }
+    const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
+    if(!rtl||!spec)return
+    const {first,last}=rtl
+    const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last].join('/')
     if(key===remoteEdgeKey)return
     remoteEdgeRequest?.abort()
     const controller=remoteEdgeRequest=new AbortController()
     remoteEdgeKey=key
     try{
       const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state})
+      query.set('sourceArtifact',specView.art)
+      query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
       if(!response.ok)throw Error('Trace edges unavailable')
       const edges=await response.json()
@@ -71,7 +81,7 @@ function setRemoteEdges(context){
   remoteEdgeRequest?.abort();remoteEdgeContext=context;remoteEdgeKey=''
   if(context){emitEdges(true,[]);queueRemoteEdges()}
 }
-document.addEventListener('scroll',event=>{if(event.target===$('rtl'))queueRemoteEdges()},true)
+document.addEventListener('scroll',event=>{if(['rtl','spec'].includes(event.target?.id))queueRemoteEdges()},true)
 window.addEventListener('resize',queueRemoteEdges)
 window.addEventListener('sael:split-orientation',queueRemoteEdges)
 const candidateState=document.createElement('small')
@@ -1803,7 +1813,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
-  if(id==='rtl')queueRemoteEdges()
+  if(id==='rtl'||id==='spec')queueRemoteEdges()
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
   function centerInPane(row){

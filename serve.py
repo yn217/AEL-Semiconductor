@@ -2798,14 +2798,20 @@ class Handler(BaseHTTPRequestHandler):
             if not model or not model.browse:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=7)
                 params = dict(pairs)
-                if (len(pairs) != 4 or set(params) != {"artifact", "first", "last", "state"}
+                required = {"artifact", "first", "last", "state"}
+                source = {"sourceArtifact", "sourceFirst", "sourceLast"}
+                if (len(pairs) != len(params) or set(params) not in (required, required | source)
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
-                        or any(not params[n].isdecimal() or len(params[n]) > 10 for n in ("first", "last"))):
+                        or ("sourceArtifact" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["sourceArtifact"]))
+                        or any(not params[n].isdecimal() or len(params[n]) > 10
+                               for n in ("first", "last", "sourceFirst", "sourceLast") if n in params)):
                     raise ValueError()
                 edges = model.browse.trace_edge_window(key, params["artifact"], int(params["first"]),
-                                                       int(params["last"]), params["state"])
+                    int(params["last"]), params["state"], params.get("sourceArtifact"),
+                    int(params["sourceFirst"]) if "sourceFirst" in params else None,
+                    int(params["sourceLast"]) if "sourceLast" in params else None)
                 return self.send(encode(edges))
             except KeyError:
                 return self.error(404, "Unknown requirement")

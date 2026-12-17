@@ -401,6 +401,12 @@ class BrowseHTTPTest(unittest.TestCase):
             with self.assertRaises(HTTPError) as error:
                 self.get(path + urlencode(invalid))
             self.assertEqual(error.exception.code, 400)
+        source_query = dict(query, sourceArtifact="ART-SPEC", sourceFirst=1, sourceLast=100)
+        self.assertTrue(self.get(path + urlencode(source_query)))
+        self.assertEqual(self.get(path + urlencode(dict(source_query, sourceFirst=1000, sourceLast=1001))), [])
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + urlencode(dict(query, sourceArtifact="ART-SPEC")))
+        self.assertEqual(invalid.exception.code, 400)
 
     def test_trace_edge_window_beyond_first_candidate_page(self):
         from browse import BrowseIndex
@@ -420,6 +426,11 @@ class BrowseHTTPTest(unittest.TestCase):
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed")
         self.assertEqual([e["dest"]["id"] for e in edges], ["RTL-349", "RTL-350"])
         self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "approved"), [])
+        sources = [anchor(f"SPEC-{n}", "SPEC-FILE", n + 1) for n in range(400)]
+        index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources]
+        index.anchors.update({a["id"]: a for a in sources})
+        edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "proposed", "SPEC-FILE", 390, 390)
+        self.assertEqual([(e["source"]["id"], e["dest"]["id"]) for e in edges], [("SPEC-389", "RTL-349")])
 
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,

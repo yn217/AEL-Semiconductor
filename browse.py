@@ -1224,12 +1224,17 @@ class BrowseIndex:
     def implementation(self, rid):
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
-    def trace_edge_window(self, rid, artifact, first, last, state):
+    def trace_edge_window(self, rid, artifact, first, last, state,
+                          source_artifact=None, source_first=None, source_last=None):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if state not in ("approved", "proposed") or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid trace edge window")
+        if any(value is not None for value in (source_artifact, source_first, source_last)):
+            if (not source_artifact or source_first is None or source_last is None
+                    or not 1 <= source_first <= source_last or source_last - source_first >= 192):
+                raise ValueError("Invalid source edge window")
         impact = self.implementation(rid)
         with impact["_rangeLock"]:
             indexes = impact.setdefault("edgeIndexes", {})
@@ -1256,8 +1261,34 @@ class BrowseIndex:
                     indexes.pop(next(iter(indexes)))
                 indexes[key] = (ordered, ends)
             ordered, ends = indexes[key]
-        sources = [self.anchors.get(aid) for aid in self.records[rid].get("sourceAnchors", ())]
-        sources = [a for a in sources if a and a["valid"]]
+            source_indexes = impact.setdefault("sourceEdgeIndexes", {})
+            if source_artifact not in source_indexes:
+                source_order = []
+                for aid in self.records[rid].get("sourceAnchors", ()):
+                    anchor = self.anchors.get(aid)
+                    if anchor and anchor["valid"] and (not source_artifact or anchor["artifact"] == source_artifact):
+                        span = anchor["snapshot"]["span"]
+                        source_order.append(((span["startLine"], span["startColumn"]),
+                                             (span["endLine"], span["endColumn"]), anchor))
+                source_order.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
+                source_ends, maximum = [], (0, 0)
+                for _, end, _ in source_order:
+                    maximum = max(maximum, end)
+                    source_ends.append(maximum)
+                if len(source_indexes) >= 8:
+                    source_indexes.pop(next(iter(source_indexes)))
+                source_indexes[source_artifact] = source_order, source_ends
+            source_order, source_ends = source_indexes[source_artifact]
+        sources = []
+        begin = bisect_right(source_ends, (source_first, 1)) if source_first is not None else 0
+        for pos in range(begin, len(source_order)):
+            start, end, anchor = source_order[pos]
+            if source_last is not None and start >= (source_last + 1, 1):
+                break
+            if source_first is None or end > (source_first, 1):
+                sources.append(anchor)
+                if len(sources) == 8:
+                    break
         def endpoint(anchor):
             return dict(id=anchor["id"], artifact=anchor["artifact"], valid=True,
                         snapshot={"span": anchor["snapshot"]["span"]})
