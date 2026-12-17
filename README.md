@@ -246,3 +246,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## 自動仕様整備（2026-12-17）の引き渡し
 [確認済みの成果・未達ゲート・先行作業](docs/specification-closeout-20261217.md)。候補試験と製品受入を区別し、正式凍結は未承認のまま。
+
+## v0.99e 契約試験実行・証跡管理
+[詳細仕様](docs/contract-test-execution-evidence.md) / [runner台帳](tests/readiness/contract-runner-inventory-v099e.json)。基準114ファイル、20 runnerを登録。受入候補16件、今回のrunner実行0本。依存閉包・個別受入対応・正式凍結は未完了。
