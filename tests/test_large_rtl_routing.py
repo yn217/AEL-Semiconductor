@@ -17,6 +17,31 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_planning_reuses_core_units_and_does_not_cache_failed_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.sv'
+            path.write_bytes(b'module top;\n' + b'assign a = b;\n' * 30 + b'endmodule\n')
+            source = open_source(path)
+            cancel = Event()
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl'),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior',
+                                applicability=dict(profiles=['default']))},
+                sources={'ART-RTL': source}, sv_indexes={}, sv_unit_ranges={},
+                config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default')
+            from sv_adapter import module_units
+            with patch.object(task_router, 'RTL_STREAM_PLAN_BYTES', 128), \
+                 patch.object(model, 'sv_units', create=True,
+                              side_effect=[ValueError('unsupported'), module_units(source)]) as scan:
+                task, context = prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'],
+                                                max_slice_bytes=64, cancel_event=cancel)
+                self.assertTrue(context.complete)
+                self.assertEqual(task.slices[-1].end_byte, source.stamp[2])
+                self.assertFalse(model.sv_unit_ranges)
+                units = task_router._rtl_planning_units(model, 'ART-RTL', cancel)
+                self.assertIn('top', units)
+                self.assertEqual(scan.call_args.args, ('ART-RTL', cancel))
+
     def test_medium_source_uses_streamed_planning_without_full_ast(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'medium.sv'

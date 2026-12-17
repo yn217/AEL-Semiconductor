@@ -1316,6 +1316,20 @@ def rtl_symbol_hints(root, source, units=None):
         return ()
 
 
+def _rtl_planning_units(model, artifact_id, cancel_event=None):
+    """Reuse the model's single-flight index without caching failed scans."""
+    indexed = getattr(model, "sv_units", None)
+    if indexed is not None:
+        return indexed(artifact_id, cancel_event)
+    # Lightweight model adapters used by offline planning may supply only ranges.
+    from sv_adapter import module_units
+    units = model.sv_unit_ranges.get(artifact_id)
+    if units is None:
+        units = module_units(model.sources[artifact_id], cancel_event=cancel_event)
+        model.sv_unit_ranges[artifact_id] = units
+    return units
+
+
 def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivity="internal",
                      external_allowed=False, max_slice_bytes=256 * 1024, cancel_event=None):
     """Build a version-bound single- or multi-source RTL request from Core.
@@ -1408,7 +1422,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             raise source_index.IndexCancelled("RTL planning canceled")
         selected_id = record["id"]
         source = model.sources[selected_id]
-        from sv_adapter import MAX_BYTES, module_units, parse
+        from sv_adapter import MAX_BYTES, parse
         stream_threshold = min(MAX_BYTES, RTL_STREAM_PLAN_BYTES)
         prefix = "RTL-" + str(len(contexts) + 1)
         # Cache partitions under one canonical prefix. A source can appear at
@@ -1416,15 +1430,11 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
         canonical_prefix = "RTL-1"
         def build_context():
             if source.stamp[2] > stream_threshold:
-                units = model.sv_unit_ranges.get(selected_id)
-                if units is None:
-                    try:
-                        units = module_units(source, cancel_event=cancel_event) if cancel_event else module_units(source)
-                    except (ValueError, UnicodeError):
-                        # Preserve complete bounded byte coverage when lexical
-                        # boundaries cannot be established safely.
-                        units = {}
-                    model.sv_unit_ranges[selected_id] = units
+                try:
+                    units = _rtl_planning_units(model, selected_id, cancel_event)
+                except (ValueError, UnicodeError):
+                    # Keep byte coverage without publishing an incomplete index.
+                    units = {}
                 return rtl_unit_context_slices(selected_id, source, units,
                     max_slice_bytes=max_slice_bytes, range_prefix=canonical_prefix, cancel_event=cancel_event,
                     max_ranges=remaining_ranges)
@@ -1452,10 +1462,9 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             if not hints and units is None and ast is None:
                 if source.stamp[2] > stream_threshold:
                     try:
-                        units = module_units(source, cancel_event=cancel_event) if cancel_event else module_units(source)
+                        units = _rtl_planning_units(model, selected_id, cancel_event)
                     except (ValueError, UnicodeError):
                         units = {}
-                    model.sv_unit_ranges[selected_id] = units
                 else:
                     ast = model.sv_indexes[selected_id] = parse(source)
             if not hints and not units and ast is not None:
