@@ -222,7 +222,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         if(pane==='rtl'&&file.artifactKind==='rtl'){
           const traceButton=document.createElement('button')
           traceButton.type='button'
-          traceButton.textContent='同じ行の関連要求'
+          traceButton.textContent='一致範囲の関連要求'
           traceButton.onclick=()=>{
             dialog.close()
             window.dispatchEvent(new CustomEvent('sael:source-trace',{detail:{

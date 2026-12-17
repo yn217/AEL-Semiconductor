@@ -373,7 +373,7 @@ let rightKind='rtl'
 let navigation=0, pendingWindow=null, hitRequest=0, hitController=null
 const selectionLookup=createSelectionLookup()
 let hitAnchors=[], hitAnchorTotal=0, hitLine=0, hitArtifact='', hitAnchorPage=null,
-  hitAnchorOffset=0, hitOwnerOffset=0, hitLocalOwners=null, hitFromSearch=false
+  hitAnchorOffset=0, hitOwnerOffset=0, hitLocalOwners=null, hitFromSearch=false, hitRange=null
 const hitAnchorPageSize=64, hitOwnerPageSize=100
 function append(map,key,value){
   if(!map.has(key))map.set(key,[])
@@ -533,7 +533,34 @@ async function showHitPage(){
   hitController=controller
   const ticket=++hitRequest
   let batch
-  if(snapshot.windowed){
+  if(snapshot.windowed&&hitRange){
+    try{
+      if(hitAnchorPage?.start!==hitAnchorOffset){
+        const query=new URLSearchParams({artifact:hitArtifact,first:String(hitLine),last:String(hitLine),
+          column:String(hitRange.column),endColumn:String(hitRange.endColumn),
+          start:String(hitAnchorOffset),size:String(hitAnchorPageSize)})
+        const deadline=performance.now()+120000
+        while(true){
+          const response=await fetch(browse+'selection-page?'+query,{signal:controller.signal})
+          if(response.status!==202&&response.status!==429){
+            if(!response.ok)throw Error('snapshot')
+            const page=await response.json()
+            hitAnchorPage={items:page.items.map(a=>a.id),total:page.total,start:hitAnchorOffset}
+            break
+          }
+          if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。')
+          await new Promise((resolve,reject)=>{
+            const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+            const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},350)
+            if(controller.signal.aborted)abort()
+            else controller.signal.addEventListener('abort',abort,{once:true})
+          })
+        }
+      }
+      if(ticket!==hitRequest||controller.signal.aborted)return
+      hitAnchorTotal=hitAnchorPage.total;batch=hitAnchorPage.items
+    }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow();return}
+  }else if(snapshot.windowed){
     if(snapshot.lazyAnchors){
       try{
         if(hitAnchorPage?.start!==hitAnchorOffset){
@@ -558,7 +585,8 @@ async function showHitPage(){
   }else batch=hitAnchors.slice(hitAnchorOffset,hitAnchorOffset+hitAnchorPageSize)
   let owners,total
   try{
-    if(snapshot.windowed){
+    if(!batch.length){owners=[];total=0}
+    else if(snapshot.windowed){
       const query=new URLSearchParams({ids:batch.join(','),start:String(hitOwnerOffset),size:String(hitOwnerPageSize)})
       const response=await fetch(browse+'reverse-batch?'+query,{signal:controller.signal})
       if(!response.ok)throw Error('snapshot')
@@ -2890,6 +2918,7 @@ document.onclick=async e=>{
   if(hit){
     if(!window.getSelection().isCollapsed)return
     hitFromSearch=false
+    hitRange=null
     hitLine=Number(hit.dataset.line)
     hitArtifact=hit.dataset.artifact
     hitAnchorPage=snapshot.lazyAnchors?null:anchorsPageAt(spans.get(hitArtifact),hitLine,0,hitAnchorPageSize)
@@ -2984,9 +3013,12 @@ window.addEventListener('sael:source-trace',async event=>{
   if(token!==navigation)return
   hitFromSearch=true
   hitLine=line;hitArtifact=artifact
-  hitAnchorPage=snapshot.lazyAnchors?null:anchorsPageAt(spans.get(artifact),line,0,hitAnchorPageSize)
-  if(hitAnchorPage){hitAnchorPage.start=0;hitAnchorTotal=hitAnchorPage.total}
-  hitAnchors=snapshot.windowed?[]:anchorsAt(spans.get(artifact),line).map(a=>a.id)
+  hitRange={column,endColumn}
+  if(!snapshot.windowed){
+    hitAnchors=columnHighlights(spans.get(artifact),line,column,endColumn).map(a=>a.id)
+    hitAnchorTotal=hitAnchors.length
+    hitAnchorPage=null
+  }else hitAnchorPage=null
   hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
   await showHitPage()
 })
