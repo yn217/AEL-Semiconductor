@@ -224,6 +224,48 @@ export function createSourcePageCache({maxBytes=2*1024*1024,maxPages=8}={}){
   }
 }
 
+// Prefetch is independent of a selection's lifetime. A cancelled consumer must
+// stop waiting without cancelling a prefetch that another pane may still use.
+export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={}){
+  const values=new Map(), pending=new Map()
+  const keyOf=(file,first)=>[file.id,file.hash,first].join('/')
+  const aborted=signal=>signal?.reason||new DOMException('Aborted','AbortError')
+  function remember(key,value){
+    values.delete(key)
+    if(maxEntries<1)return value
+    while(values.size>=maxEntries)values.delete(values.keys().next().value)
+    values.set(key,value);return value
+  }
+  function waitFor(task,signal){
+    if(!signal)return task
+    if(signal.aborted)return Promise.reject(aborted(signal))
+    return new Promise((resolve,reject)=>{
+      const cancel=()=>reject(aborted(signal))
+      signal.addEventListener('abort',cancel,{once:true})
+      task.then(resolve,reject).finally(()=>signal.removeEventListener('abort',cancel))
+    })
+  }
+  async function read(file,first,signal){
+    if(signal?.aborted)throw aborted(signal)
+    const key=keyOf(file,first)
+    if(values.has(key))return remember(key,values.get(key))
+    if(pending.has(key)){
+      try{return await waitFor(pending.get(key),signal)}
+      catch(error){if(signal?.aborted)throw error}
+    }
+    const value=await fetchContext(file,first,signal)
+    if(signal?.aborted)throw aborted(signal)
+    return remember(key,value)
+  }
+  function warm(file,first){
+    const key=keyOf(file,first)
+    if(first<=1||values.has(key)||pending.has(key)||pending.size>=maxPending)return
+    const task=read(file,first).finally(()=>pending.delete(key))
+    pending.set(key,task);task.catch(()=>{})
+  }
+  return {read,warm}
+}
+
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
 export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){

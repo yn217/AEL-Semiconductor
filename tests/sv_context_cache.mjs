@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import {createSvContextCache} from '../viewer/source-window.mjs'
+
+const file={id:'RTL',hash:'v1'}, calls=[]
+let finish
+const cache=createSvContextCache((f,line,signal)=>{
+  calls.push([f.hash,line,signal])
+  return new Promise((resolve,reject)=>{finish={resolve,reject}})
+},{maxEntries:2,maxPending:1})
+
+cache.warm(file,10)
+cache.warm(file,20)
+assert.equal(calls.length,1)
+const controller=new AbortController()
+const cancelled=cache.read(file,10,controller.signal)
+const waiting=cache.read(file,10)
+controller.abort()
+await assert.rejects(cancelled,{name:'AbortError'})
+finish.resolve({block:true})
+assert.deepEqual(await waiting,{block:true})
+assert.deepEqual(await cache.read(file,10),{block:true})
+assert.equal(calls.length,1)
+await assert.rejects(cache.read(file,10,controller.signal),{name:'AbortError'})
+
+const newer=cache.read({...file,hash:'v2'},10)
+assert.equal(calls.length,2)
+finish.resolve({block:false});await newer
+const third=cache.read(file,30)
+finish.resolve({string:true});await third
+const evicted=cache.read(file,10)
+assert.equal(calls.length,4)
+finish.resolve({block:false});await evicted
+
+cache.warm(file,40)
+finish.reject(Error('prefetch failed'))
+await new Promise(resolve=>setTimeout(resolve,0))
+const retry=cache.read(file,40)
+finish.resolve({recovered:true})
+assert.deepEqual(await retry,{recovered:true})
+console.log('SV context cache: PASS')
