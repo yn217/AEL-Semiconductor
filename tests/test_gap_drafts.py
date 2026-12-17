@@ -56,6 +56,37 @@ class GapDraftTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertCountEqual(pool.map(update, ['b'*32, 'c'*32]), [2, 'conflict'])
 
+    def test_rebase_requires_explicit_confirmation_and_keeps_history(self):
+        first = gap_drafts.save(self.model, self.body)
+        self.ctx.update(snapshotId='S2', previewDigest='D2')
+        update = dict(self.body, expectedSnapshotId='S2', previewDigest='D2', draftId=first['draftId'],
+                      expectedRevision=1, requestId='b'*32)
+        with self.assertRaises(gap_drafts.DraftConflict):
+            gap_drafts.save(self.model, update)
+        second = gap_drafts.save(self.model, dict(update, rebase=True))
+        self.assertEqual((second['revision'], second['rebasedFromRevision']), (2, 1))
+        from contextlib import closing
+        with closing(gap_drafts._connect_read(gap_drafts._path(self.model.root))) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM draft_revision').fetchone()[0], 2)
+
+    def test_history_and_draft_pagination_are_scoped(self):
+        first = gap_drafts.save(self.model, self.body)
+        for revision in range(1, 22):
+            gap_drafts.save(self.model, dict(self.body, draftId=first['draftId'],
+                expectedRevision=revision, requestId=f'{revision:032x}'))
+        for index in range(1, 22):
+            gap_drafts.save(self.model, dict(self.body, requestId=f'{index+100:032x}'))
+        page, cursor = gap_drafts.draft_history(self.model, 'C', 'E', first['draftId'])
+        self.assertEqual([r['revision'] for r in page], list(range(22, 2, -1)))
+        tail, end = gap_drafts.draft_history(self.model, 'C', 'E', first['draftId'], cursor)
+        self.assertEqual([r['revision'] for r in tail], [2, 1])
+        self.assertIsNone(end)
+        self.assertEqual(gap_drafts.draft_history(self.model, 'OTHER', 'E', first['draftId']), ([], None))
+        a, count = gap_drafts.list_drafts(self.model, 'C', 'E')
+        b, _ = gap_drafts.list_drafts(self.model, 'C', 'E', 20)
+        self.assertEqual((len(a), len(b), count), (20, 2, 22))
+        self.assertEqual(len({r['draftId'] for r in a+b}), 22)
+
 
 if __name__ == '__main__':
     unittest.main()

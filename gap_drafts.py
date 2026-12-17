@@ -46,7 +46,9 @@ def _connect_read(path):
     return sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5)
 
 
-def list_drafts(model, case_id, expectation_id):
+def list_drafts(model, case_id, expectation_id, offset=0):
+    if type(offset) is not int or not 0 <= offset <= 1000000:
+        raise ValueError('Invalid draft page')
     path = _path(model.root)
     if not path.exists():
         return [], 0
@@ -56,16 +58,37 @@ def list_drafts(model, case_id, expectation_id):
         rows = db.execute('''SELECT d.payload FROM draft_revision d
             WHERE d.case_id=? AND d.expectation_id=? AND d.revision=(
               SELECT MAX(x.revision) FROM draft_revision x WHERE x.draft_id=d.draft_id)
-            ORDER BY d.draft_id LIMIT 20''', (case_id, expectation_id)).fetchall()
+            ORDER BY d.draft_id LIMIT 20 OFFSET ?''', (case_id, expectation_id, offset)).fetchall()
         count = db.execute('SELECT COUNT(DISTINCT draft_id) FROM draft_revision WHERE case_id=? AND expectation_id=?',
                            (case_id, expectation_id)).fetchone()[0]
     return [json.loads(row[0]) for row in rows], count
 
 
+def draft_history(model, case_id, expectation_id, draft_id, before=None):
+    """Read immutable revisions for one context, newest first."""
+    if not isinstance(draft_id, str) or not re.fullmatch(r'GDR-[A-F0-9]{32}', draft_id):
+        raise ValueError('Invalid draft ID')
+    if before is not None and (type(before) is not int or not 1 <= before < 9007199254740991):
+        raise ValueError('Invalid revision cursor')
+    path = _path(model.root)
+    if not path.exists():
+        return [], None
+    with closing(_connect_read(path)) as db:
+        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise DraftConflict('Unsupported draft workspace version')
+        rows = db.execute('''SELECT revision,payload FROM draft_revision
+            WHERE case_id=? AND expectation_id=? AND draft_id=? AND (? IS NULL OR revision < ?)
+            ORDER BY revision DESC LIMIT 21''',
+            (case_id, expectation_id, draft_id, before, before)).fetchall()
+    return [json.loads(row[1]) for row in rows[:20]], rows[19][0] if len(rows) > 20 else None
+
+
 def save(model, body):
     required = {'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
                 'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}
-    if set(body) != required or not all(isinstance(body[k], str) for k in required - {'draftId', 'expectedRevision'}):
+    if (set(body) not in (required, required | {'rebase'})
+            or 'rebase' in body and type(body['rebase']) is not bool
+            or not all(isinstance(body[k], str) for k in required - {'draftId', 'expectedRevision'})):
         raise ValueError('Invalid draft request')
     if (not re.fullmatch('[a-f0-9]{32}', body['requestId']) or type(body['expectedRevision']) is not int
             or not 0 <= body['expectedRevision'] < 9007199254740991 or not 1 <= len(body['reason'].strip()) <= 2000
@@ -101,6 +124,7 @@ def save(model, body):
             draft_id TEXT NOT NULL, revision INTEGER NOT NULL, request_id TEXT NOT NULL UNIQUE,
             request_digest TEXT NOT NULL, case_id TEXT NOT NULL, expectation_id TEXT NOT NULL,
             payload TEXT NOT NULL, PRIMARY KEY(draft_id, revision))''')
+        db.execute('CREATE INDEX IF NOT EXISTS draft_context ON draft_revision(case_id, expectation_id, draft_id, revision)')
         db.execute('PRAGMA user_version=1')
         previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
                               (body['requestId'],)).fetchone()
@@ -115,12 +139,18 @@ def save(model, body):
             raise DraftConflict('Draft revision changed')
         if head:
             old = json.loads(head[1])
-            if (old['caseId'], old['expectationId'], old['anchorId'], old['snapshotId'], old['previewDigest']) != (
-                    body['caseId'], body['expectationId'], body['anchorId'], ctx['snapshotId'], ctx['previewDigest']):
-                raise DraftConflict('Draft requires a new base')
+            if (old['caseId'], old['expectationId'], old['anchorId'], old['profileId']) != (
+                    body['caseId'], body['expectationId'], body['anchorId'], ctx['profileId']):
+                raise DraftConflict('Draft target changed')
+            changed_base = (old['snapshotId'], old['previewDigest']) != (ctx['snapshotId'], ctx['previewDigest'])
+            if changed_base != (body.get('rebase') is True):
+                raise DraftConflict('Explicit rebase required for changed base')
+        elif body.get('rebase'):
+            raise ValueError('Cannot rebase a new draft')
         result = dict(draftId=draft_id, revision=body['expectedRevision']+1, status='draft',
                       snapshotId=ctx['snapshotId'], profileId=ctx['profileId'], previewDigest=ctx['previewDigest'],
                       caseId=body['caseId'], expectationId=body['expectationId'], anchorId=body['anchorId'],
+                      rebasedFromRevision=body['expectedRevision'] if body.get('rebase') else None,
                       anchor=anchor, replacement=body['replacement'], reason=body['reason'].strip(),
                       createdAt=datetime.now(timezone.utc).isoformat())
         db.execute('INSERT INTO draft_revision VALUES (?,?,?,?,?,?,?)', (draft_id, result['revision'],

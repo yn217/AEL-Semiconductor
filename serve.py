@@ -3129,7 +3129,13 @@ class Handler(BaseHTTPRequestHandler):
             if not versions:
                 return self.error(409,"Load snapshot first")
             if url.path == "/api/v1/gap-drafts":
-                if (set(params) != {"snapshot", "case", "expectation"} or any(
+                base = {"snapshot", "case", "expectation"}
+                if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"})
+                        or "offset" in params and (not params["offset"].isascii() or not params["offset"].isdecimal()
+                            or len(params["offset"]) > 7)
+                        or "draft" in params and not re.fullmatch(r"GDR-[A-F0-9]{32}", params["draft"])
+                        or "before" in params and (not params["before"].isascii() or not params["before"].isdecimal()
+                            or len(params["before"]) > 15 or int(params["before"]) < 1) or any(
                         not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k]) for k in ("case", "expectation"))):
                     return self.error(400, "Invalid draft context")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -3137,8 +3143,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 import gap_drafts
                 try:
+                    if "draft" in params:
+                        history, cursor = gap_drafts.draft_history(model, params["case"], params["expectation"],
+                            params["draft"], int(params["before"]) if "before" in params else None)
+                        return self.send(encode(dict(history=history, nextBefore=cursor)))
                     context = gap_drafts.context(model, params["case"], params["expectation"])
-                    context["drafts"], context["draftCount"] = gap_drafts.list_drafts(model, params["case"], params["expectation"])
+                    offset = int(params.get("offset", "0"))
+                    context["drafts"], context["draftCount"] = gap_drafts.list_drafts(model, params["case"], params["expectation"], offset)
+                    context["nextDraftOffset"] = offset+20 if offset+20 < context["draftCount"] else None
                 except (KeyError, ValueError, OSError, source_index.Changed, sqlite3.Error):
                     return self.error(409, "Draft context unavailable")
                 return self.send(encode(context))

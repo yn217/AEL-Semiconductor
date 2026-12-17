@@ -91,28 +91,85 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const anchor=ctx.anchors[anchorId], form=node('form',''), original=node('pre',anchor.text)
       const selection=document.createElement('select'), replacement=document.createElement('textarea')
       const reason=document.createElement('textarea'), status=node('p','原文は変更されません。')
+      const rebasePanel=node('section',''), oldText=node('pre',''), acknowledge=document.createElement('input')
+      acknowledge.type='checkbox'
+      const rebaseLabel=node('label','旧版と現行原文を確認して新しい版へ引き継ぐ')
+      rebaseLabel.append(acknowledge);rebasePanel.append(node('p','旧版の原文'),oldText,rebaseLabel);rebasePanel.hidden=true
       const fresh=document.createElement('option');fresh.value='';fresh.textContent='新しい修正案';selection.append(fresh)
-      const drafts=ctx.drafts.filter(d=>d.anchorId===anchorId)
-      for(const d of drafts){
+      const drafts=[]
+      function addDraft(d){
+        if(d.anchorId!==anchorId||drafts.some(item=>item.draftId===d.draftId))return
+        drafts.push(d)
         const option=document.createElement('option');option.value=d.draftId
-        const stale=d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest
-        option.textContent=d.draftId+' · r'+d.revision+(stale?' · 旧版':'');option.disabled=stale;selection.append(option)
+        const stale=d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest||d.profileId!==ctx.profileId
+        option.textContent=d.draftId+' · r'+d.revision+(stale?' · 旧版':'')
+        option.disabled=d.profileId!==ctx.profileId;selection.append(option)
       }
+      ctx.drafts.forEach(addDraft)
+      let nextOffset=ctx.nextDraftOffset
+      const more=action('以前の修正案をさらに取得',async()=>{
+        if(nextOffset===null)return
+        more.disabled=true
+        try{
+          const q=new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,expectation:expectationId,offset:String(nextOffset)})
+          const res=await request('/api/v1/gap-drafts?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+          if(!res.ok)throw Error('修正案を取得できません。')
+          const page=await res.json()
+          if(page.previewDigest!==ctx.previewDigest||page.snapshotId!==ctx.snapshotId)throw Error('根拠の版が変わりました。')
+          page.drafts.forEach(addDraft);nextOffset=page.nextDraftOffset;more.hidden=nextOffset===null
+        }catch(error){if(!signal.aborted)status.textContent=error.message}
+        finally{more.disabled=false}
+      })
+      more.type='button';more.hidden=nextOffset===null
+      const historyPanel=node('section','')
+      let historyCursor=null, historyDraft=null
+      const historyButton=action('修正案の履歴を表示',async()=>{
+        const id=selection.value
+        if(!id)return
+        historyButton.disabled=true
+        try{
+          const q=new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,expectation:expectationId,draft:id})
+          if(historyDraft===id&&historyCursor!==null)q.set('before',String(historyCursor))
+          const res=await request('/api/v1/gap-drafts?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+          if(!res.ok)throw Error('修正案の履歴を取得できません。')
+          const data=await res.json()
+          if(signal.aborted||selection.value!==id)return
+          if(historyDraft!==id)historyPanel.replaceChildren()
+          historyDraft=id;historyCursor=data.nextBefore
+          for(const revision of data.history){
+            const entry=node('details','')
+            entry.append(node('summary','r'+revision.revision+' · '+revision.createdAt),
+              node('p','当時の原文'),node('pre',revision.anchor.text),
+              node('p','修正案'),node('pre',revision.replacement),node('p',revision.reason))
+            historyPanel.append(entry)
+          }
+          historyButton.textContent=historyCursor===null?'履歴を表示済み':'以前の履歴を取得'
+          historyButton.disabled=historyCursor===null
+        }catch(error){if(!signal.aborted)status.textContent=error.message}
+        finally{if(historyCursor!==null)historyButton.disabled=false}
+      })
+      historyButton.type='button';historyButton.disabled=true
       const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
       const submit=node('button','修正案を保存');submit.type='submit'
       replacement.value=anchor.text;replacement.maxLength=16384;reason.maxLength=2000;reason.required=true
       selection.onchange=()=>{
         const d=drafts.find(item=>item.draftId===selection.value)
-        replacement.value=d?.replacement??anchor.text;reason.value=d?.reason??''
+        historyPanel.replaceChildren();historyDraft=null;historyCursor=null
+        historyButton.disabled=!d;historyButton.textContent='修正案の履歴を表示'
+        const stale=!!d&&(d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest)
+        rebasePanel.hidden=!stale;acknowledge.checked=false;oldText.textContent=stale?d.anchor.text:''
+        replacement.value=d?.replacement??anchor.text;reason.value=stale?'':d?.reason??''
       }
       let pending=null, busy=false
       form.onsubmit=async event=>{
         event.preventDefault()
         if(busy||!reason.value.trim()||replacement.value===anchor.text)return
         const d=drafts.find(item=>item.draftId===selection.value)
+        const stale=!!d&&(d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest)
+        if(stale&&!acknowledge.checked){status.textContent='旧版と現行原文の確認が必要です。';return}
         const fields={expectedSnapshotId:ctx.snapshotId,profileId:ctx.profileId,previewDigest:ctx.previewDigest,
           caseId,expectationId,anchorId,draftId:d?.draftId||null,expectedRevision:d?.revision||0,
-          replacement:replacement.value,reason:reason.value}
+          replacement:replacement.value,reason:reason.value,...(stale?{rebase:true}:{})}
         const signature=JSON.stringify(fields)
         if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID().replaceAll('-','')}
         busy=true;submit.disabled=true
@@ -127,12 +184,14 @@ export function setupInteractionPreview(button,{request,snapshot}){
           let option=Array.from(selection.options).find(o=>o.value===saved.draftId)
           if(!option){option=document.createElement('option');option.value=saved.draftId;selection.append(option)}
           option.textContent=saved.draftId+' · r'+saved.revision;selection.value=saved.draftId
+          rebasePanel.hidden=true;acknowledge.checked=false
+          historyPanel.replaceChildren();historyDraft=null;historyCursor=null
+          historyButton.disabled=false;historyButton.textContent='修正案の履歴を表示'
         }catch(error){status.textContent=error.message+' 同じ内容で再送できます。'}
         finally{busy=false;submit.disabled=false}
       }
-      form.append(label('修正案',selection),node('p','原文 · '+anchorId),original,
-        label('修正後の原文案',replacement),label('理由',reason),submit,status)
-      if(ctx.draftCount>ctx.drafts.length)form.append(node('p','先頭 '+ctx.drafts.length+' / '+ctx.draftCount+' 件を表示しています。'))
+      form.append(label('修正案',selection),more,historyButton,historyPanel,node('p','原文 · '+anchorId),original,
+        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,status)
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
