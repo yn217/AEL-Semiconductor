@@ -407,7 +407,7 @@ class Source:
 
     def sv_context(self, first):
         """Return display lexer state before a source line, using sparse checkpoints."""
-        from sv_lex_context import SPECIAL, scan_line
+        from sv_lex_context import COMMENT_ONLY_BLOCK, SPECIAL, scan_line
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
         with self._cache_lock:
@@ -425,7 +425,7 @@ class Source:
                     if size <= LIMIT:
                         offset = stream.tell()
                         raw = stream.read(size)
-                        if not SPECIAL.search(raw):
+                        if not SPECIAL.search(raw) or COMMENT_ONLY_BLOCK.fullmatch(raw):
                             line += STRIDE
                             with self._cache_lock:
                                 self._sv_states[line] = state

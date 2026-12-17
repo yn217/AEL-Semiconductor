@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import Changed, Source, version
@@ -10,6 +11,27 @@ from sv_lex_context import scan_line
 
 
 class SvContextTest(unittest.TestCase):
+    def test_comment_blocks_skip_line_scans_only_in_normal_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'comments.sv'
+            path.write_bytes(b'  // " /* ignored\r\n' * 1024 + b'/* open\n' +
+                             b'// */ still inside block\n' + b'next\n')
+            source = Source(path, version(path.stat()))
+            with patch('sv_lex_context.scan_line', wraps=scan_line) as scan:
+                self.assertEqual(source.sv_context(1025), dict(block=False, string=False))
+                self.assertEqual(scan.call_count, 0)
+                self.assertEqual(source.sv_context(1026), dict(block=True, string=False))
+                self.assertEqual(source.sv_context(1027), dict(block=False, string=False))
+                self.assertGreater(scan.call_count, 0)
+
+    def test_comment_looking_lines_inside_block_are_scanned(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'nested.sv'
+            path.write_bytes(b'/* open\n' + b'body\n' * 255 + b'// */\n' * 256 + b'next\n')
+            source = Source(path, version(path.stat()))
+            self.assertEqual(source.sv_context(257), dict(block=True, string=False))
+            self.assertEqual(source.sv_context(513), dict(block=False, string=False))
+
     def test_comments_strings_identifiers_and_crlf(self):
         lines = [
             b'assign x = "/* not a comment */"; // /*\r\n',
