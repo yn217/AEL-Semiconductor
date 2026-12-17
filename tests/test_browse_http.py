@@ -410,6 +410,7 @@ class BrowseHTTPTest(unittest.TestCase):
 
     def test_trace_edge_window_beyond_first_candidate_page(self):
         from browse import BrowseIndex
+        from collections import OrderedDict
         from threading import Lock
         index = BrowseIndex.__new__(BrowseIndex)
         def anchor(aid, artifact, line):
@@ -421,8 +422,10 @@ class BrowseHTTPTest(unittest.TestCase):
         index.anchors = {a["id"]: a for a in [source, *targets]}
         index.impact_links = {"REQ": [dict(id="TRACE", relation="implemented_by",
             reviewState="proposed", anchors=[dict(anchorId=a["id"]) for a in targets])]}
-        impact = {"_rangeLock": Lock()}
-        index.implementation = lambda rid: impact
+        index.trace_edge_cache = OrderedDict()
+        index.impact_builds = {}
+        index.impact_lock = Lock()
+        index.implementation = lambda rid: self.fail("Trace edges must not build the impact graph")
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed")
         self.assertEqual([e["dest"]["id"] for e in edges], ["RTL-349", "RTL-350"])
         self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "approved"), [])
@@ -435,7 +438,7 @@ class BrowseHTTPTest(unittest.TestCase):
         index.records["CHILD"] = dict(kind="Requirement", sourceAnchors=["SPEC-1"])
         index.impact_links["CHILD"] = [dict(id="CHILD-TRACE", relation="implemented_by",
             reviewState="approved", anchors=[dict(anchorId="RTL-349")])]
-        impact["edgeIndexes"].clear()
+        index.trace_edge_cache.clear()
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved", "SPEC-FILE", 2, 2)
         self.assertEqual([(e["owner"], e["source"]["id"]) for e in edges], [("CHILD", "SPEC-1")])
 

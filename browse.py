@@ -122,6 +122,7 @@ class BrowseIndex:
         self.impact_cache = OrderedDict()
         self.dock_cursors = OrderedDict()
         self.verification_cache = OrderedDict()
+        self.trace_edge_cache = OrderedDict()
         self.impact_builds = {}
         self.reason_pages = OrderedDict()
         self.reason_builds = {}
@@ -1235,7 +1236,8 @@ class BrowseIndex:
             if (not source_artifact or source_first is None or source_last is None
                     or not 1 <= source_first <= source_last or source_last - source_first >= 192):
                 raise ValueError("Invalid source edge window")
-        impact = self.implementation(rid)
+        # Trace geometry needs only endpoint indexes, not the full impact graph.
+        impact = self._cached_impact(("trace-edges", rid), dict)
         with impact["_rangeLock"]:
             indexes = impact.setdefault("edgeIndexes", {})
             key = (artifact, state)
@@ -1387,7 +1389,8 @@ class BrowseIndex:
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)
-        cache = self.verification_cache if verification else self.impact_cache
+        cache = (self.trace_edge_cache if verification and rid[0] == "trace-edges" else
+                 self.verification_cache if verification else self.impact_cache)
         with self.impact_lock:
             if rid in cache:
                 cache.move_to_end(rid)
