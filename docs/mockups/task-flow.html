@@ -1,0 +1,46 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AEL 作業導線デモ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f5;color:#192738;font:15px/1.65 system-ui,"Yu Gothic",sans-serif}header{background:#152538;color:white;padding:14px max(20px,4vw);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}header small{color:#c3d2e0}main{max-width:1300px;margin:auto;padding:24px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:26px}h2{font-size:20px}h3{font-size:16px}.muted{color:#4b6278}.steps{display:flex;gap:10px;list-style:none;padding:0;margin:16px 0;flex-wrap:wrap}.steps li{border:1px solid #c5d2de;border-radius:8px;padding:4px 10px}.steps [aria-current=step]{background:#dbeaf8;color:#154777;border-color:#628db4;font-weight:bold}.work{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 56px minmax(0,1fr);align-items:stretch}.pane,.action,.drawer{background:#fff;border:1px solid #c5d2de;border-radius:12px;padding:20px}.action,.drawer{margin-top:14px}.line{display:flex;align-items:center;justify-content:center}.line svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}.narrow{display:none}.block{border:1px solid #bed1e4;border-left:4px solid #4777a2;background:#f3f8fc;padding:12px;margin:8px 0}.warn{background:#fff7df;border-left-color:#956c20}.tag{color:#51411b;font-size:.85em}.actions{display:flex;gap:10px;flex-wrap:wrap}button{font:inherit;cursor:pointer;background:white;color:#214564;border:1px solid #879db0;border-radius:7px;padding:7px 12px;margin:3px 0}button.primary{background:#173f63;color:white;border-color:#173f63}button[aria-pressed=true]{background:#dbeaf8}button:focus-visible{outline:3px solid #c48417;outline-offset:2px}pre{overflow:auto;background:#eff4f9;padding:12px;border-radius:4px}code{overflow-wrap:anywhere}summary{cursor:pointer;color:#214564}.drawer{max-height:240px;overflow:auto}[hidden]{display:none!important}@media(max-width:760px){.work{display:block}.line{min-height:34px}.line svg{display:none}.narrow{display:inline}.pane{padding:15px}main{padding:14px}}
+</style>
+<header><strong>AEL / 検証レビュー</strong><small>同期FIFO / default · 固定fixtureの操作デモ · 製品や実行結果ではありません</small></header>
+<main><h1>仕様から、検証の根拠まで</h1><p class="muted">要求を選ぶと、次に見るべき場所だけを案内します。仕様は左に残ります。</p><ol class="steps" id="steps" aria-label="現在の作業段階"></ol>
+<div class="work"><section class="pane" aria-label="仕様"><h2>仕様</h2><small class="muted">specs/fifo.md · REQ-FIFO-001</small><div class="block" id="source-anchor"><h3>データ順序</h3><p>受理されたwriteデータは、resetによる廃棄がない限り、受理されたreadに対してFIFO順で応答する。</p></div><details><summary>同じ箇所の補足を読む</summary>未受理writeはキューに追加しない。未受理readはキューから削除しない。</details></section>
+<div id="edge" class="line" aria-label="未レビューの関連候補"><svg aria-hidden="true"><path id="edgepath" fill="none" stroke="#4878a2" stroke-width="2" stroke-dasharray="5 4"/></svg><span class="narrow">↓ 関連候補</span></div>
+<section class="pane" id="target" aria-live="polite"></section></div>
+<section class="action" aria-label="次の操作"><div class="actions" id="actions"></div></section>
+<section class="drawer" id="drawer" aria-label="詳細" hidden></section>
+</main><script>
+"use strict";
+const $=id=>document.getElementById(id);
+const lines=[[37,"mem[wr_ptr] <= wr_data;"],[50,"rd_data <= mem[rd_ptr];"],[38,"wr_ptr <= next_ptr(wr_ptr);"],[51,"rd_ptr <= next_ptr(rd_ptr);"]];
+const labels=["仕様を選ぶ","RTLの根拠を見る","検証パタンを読む","証拠の不足を確認"];
+let s={step:0,anchor:null,drawer:null}, history=[];
+function go(p){history.push({...s});s={...s,...p};render(true)}
+function back(){if(history.length){s=history.pop();render(true)}}
+function button(label,fn,primary=false){const b=document.createElement("button");b.type="button";b.textContent=label;if(primary)b.className="primary";b.addEventListener("click",fn);return b}
+function render(focus=false){
+ $("steps").innerHTML=labels.map((x,i)=>'<li'+(i===s.step?' aria-current="step"':'')+'>'+(i+1)+' '+x+'</li>').join("");
+ const t=$("target");t.replaceChildren();
+ const h=document.createElement("h2");h.tabIndex=-1;h.textContent=["確認する要求を選ぶ","RTLの関連候補","検証パタン：FIFO順序","CP-01：データ順序の証拠"][s.step];t.append(h);
+ $("edge").style.visibility=s.step===1&&s.anchor!==null||s.step===2?"visible":"hidden";
+ if(s.step===0){t.insertAdjacentHTML("beforeend","<p>この画面では、1件の要求を起点に確認できます。</p><p class='muted'>最初からすべてのツールは開きません。</p>");}
+ if(s.step===1){t.insertAdjacentHTML("beforeend","<p class='tag'>TR-RTL-001 · 4件すべて未レビュー</p><p>確認する位置を選んでください。候補を勝手に1件に絞りません。</p>");lines.forEach(([n,code],i)=>{const b=button("行 "+n+" · "+code,()=>go({anchor:i}));b.setAttribute("aria-pressed",String(s.anchor===i));t.append(b,document.createElement("br"))});if(s.anchor!==null){const pre=document.createElement("pre");pre.id="target-anchor";pre.textContent=lines[s.anchor][0]+"  "+lines[s.anchor][1];t.append(pre)}}
+ if(s.step===2)t.insertAdjacentHTML("beforeend","<p class='tag' id='target-anchor'>VP-FIFO-001-01 · 下書き</p><div class='block'><b>CP-01 データ順序</b><br>A・B・Cを順に書き込み、同じ順で読み出す。</div><p><b>CP-02 登録valid</b><br>別のチェック項目。validだけでは順序を証明できない。</p>");
+ if(s.step===3)t.insertAdjacentHTML("beforeend","<div class='block warn'><b>チェッカーへの関連付けなし</b><br>実行：未実施 ／ カバレッジ：不明</div><p>次に確認するのは、出力データ順序を検査するチェッカーです。RTLのFAILとは判定しません。</p>");
+ const actions=$("actions");actions.replaceChildren();if(history.length)actions.append(button("戻る",back));
+ if(s.step<3)actions.append(button(["この要求を確認","検証パタンを見る","CP-01 の証拠を見る"][s.step],()=>go({step:s.step+1,drawer:null}),true));
+ if(s.step===0)actions.append(button("検証漏れから確認",()=>go({step:3,drawer:null})));
+ if(s.step===3){actions.append(button(s.drawer?"候補の確認を閉じる":"チェッカー候補の確認へ",()=>go({drawer:s.drawer?null:"evidence"}),true));actions.append(button("パタン全体を確認",()=>go({step:2,drawer:null})));}
+ const d=$("drawer");d.hidden=!s.drawer;d.innerHTML=s.drawer?"<h3>根拠メモ（下段）</h3><p>確認するのは、rd_validだけでなく、受理した書き込み値と読み出し値の順序を比較するチェッカーです。候補はここでは登録せず、不足の状態は変えません。根拠：E2E-CMP-05。</p>":"";
+ drawEdge();
+ if(focus)h.focus({preventScroll:true});
+}
+function drawEdge(){
+ const target=$("target-anchor");if(!target){$("edgepath").removeAttribute("d");return;}
+ const w=document.querySelector(".work").getBoundingClientRect(),a=$("source-anchor").getBoundingClientRect(),b=target.getBoundingClientRect();
+ const x=a.right-w.left,y=a.top+a.height/2-w.top, xx=b.left-w.left, yy=b.top+b.height/2-w.top,mid=(x+xx)/2;
+ $("edgepath").setAttribute("d","M"+x+" "+y+" H"+mid+" V"+yy+" H"+xx);
+}
+window.addEventListener("resize",drawEdge);document.addEventListener("toggle",drawEdge,true);
+render();
+</script></html>
