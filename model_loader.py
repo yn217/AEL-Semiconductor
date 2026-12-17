@@ -1023,7 +1023,6 @@ class Model:
         """Build the ordered HDL module catalog once per immutable model/profile."""
         if profile_id in self._profile_module_sources:
             return self._profile_module_sources[profile_id]
-        from sv_adapter import module_names
         by_path = defaultdict(list)
         for item_id, item in self.records.items():
             if item.get("kind") == "Artifact" and item.get("artifactKind") in {
@@ -1039,7 +1038,10 @@ class Model:
             source_id = candidates[0]
             try:
                 if source_id not in self.sv_module_names:
-                    self.sv_module_names[source_id] = module_names(self.sources[source_id])
+                    # Share the single-flight unit scan with outline and definition lookup.
+                    units = self.sv_units(source_id)
+                    self.sv_module_names[source_id] = tuple(
+                        name for name, entries in units.items() for _ in entries)
                 for name in self.sv_module_names[source_id]:
                     modules[name].append(source_id)
             except (OSError, UnicodeError, ValueError) as exc:

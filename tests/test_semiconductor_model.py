@@ -4,6 +4,7 @@ from hashlib import sha256
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -16,6 +17,25 @@ from semiconductor_model import evaluate_width
 
 
 class SemiconductorModelTest(unittest.TestCase):
+    def test_profile_catalog_reuses_outline_unit_scan(self):
+        from source_index import open_source
+        from sv_adapter import module_units
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "a.sv"
+            path.write_text("module a; endmodule\nmodule b; endmodule\n", encoding="utf8")
+            model = model_loader.Model.__new__(model_loader.Model)
+            model._profile_module_sources, model.sv_module_names = {}, {}
+            model.sv_unit_ranges, model._sv_unit_builds = {}, {}
+            model._sv_unit_lock = threading.Lock()
+            model.sources = {"ART-A": open_source(path)}
+            model.records = {"ART-A": {"kind": "Artifact", "artifactKind": "rtl", "path": "a.sv"}}
+            model.profiles = {"default": {"orderedSources": ["a.sv"]}}
+            with patch("sv_adapter.module_units", wraps=module_units) as scan:
+                model.sv_units("ART-A")
+                self.assertEqual(model.profile_module_sources("default"),
+                                 ({"a": ("ART-A",), "b": ("ART-A",)}, None))
+                self.assertEqual(scan.call_count, 1)
+
     def test_profile_module_catalog_is_shared_and_rejects_ambiguous_paths(self):
         model = model_loader.Model.__new__(model_loader.Model)
         model._profile_module_sources = {}
@@ -26,12 +46,12 @@ class SemiconductorModelTest(unittest.TestCase):
             "ART-B": {"kind": "Artifact", "artifactKind": "rtl", "path": "rtl/b.sv"},
         }
         model.sources = {"ART-A": object(), "ART-B": object()}
-        with patch("sv_adapter.module_names", side_effect=[["a"], ["b"]]) as scan:
+        with patch.object(model, "sv_units", side_effect=[{"a": [()], "dup": [(), ()]}, {"b": [()]}]) as scan:
             first = model.profile_module_sources("default")
             for _ in range(100):
                 self.assertIs(model.profile_module_sources("default"), first)
             self.assertEqual(scan.call_count, 2)
-        self.assertEqual(first, ({"a": ("ART-A",), "b": ("ART-B",)}, None))
+        self.assertEqual(first, ({"a": ("ART-A",), "dup": ("ART-A", "ART-A"), "b": ("ART-B",)}, None))
         model._profile_module_sources.clear()
         model.records["ART-C"] = dict(model.records["ART-A"])
         self.assertIn("ambiguous", model.profile_module_sources("default")[1])
