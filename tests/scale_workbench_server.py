@@ -1,5 +1,7 @@
 """Serve the generated bundle-scale fixture read-only for in-app browser measurements."""
 import argparse
+import json
+from http import HTTPStatus
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
@@ -11,11 +13,11 @@ import source_index
 
 
 class ScaleState(serve.State):
-    def refresh(self, *, cancel_event=None, progress=None):
+    def refresh(self, *, cancel_event=None, progress=None, verify=False):
         with self.lock:
             previous = self.versions[0] if self.versions else None
             model = model_loader.load(self.project, self.profile, previous=previous,
-                allow_bundles=True, cancel_event=cancel_event, progress=progress)
+                allow_bundles=True, cancel_event=cancel_event, progress=progress, verify=verify)
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("project indexing canceled")
             if progress:
@@ -28,9 +30,35 @@ class ReadOnlyHandler(serve.Handler):
         pass
 
     def do_POST(self):
+        if self.path == "/benchmark-result":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 65536:
+                    raise ValueError("invalid size")
+                report = json.loads(self.rfile.read(length))
+                if not isinstance(report, dict):
+                    raise ValueError("invalid report")
+                print("BROWSER_BENCHMARK " + json.dumps(report), flush=True)
+                self.send_response(HTTPStatus.NO_CONTENT)
+                self.end_headers()
+            except (ValueError, UnicodeError):
+                self.error(400, "Invalid benchmark result")
+            return
         if self.path == "/api/v1/index/cancel":
             return super().do_POST()
         self.error(403, "Scale measurement server is read-only")
+
+    def do_GET(self):
+        if self.path in ("/benchmark", "/scale_browser_probe.mjs"):
+            name = "scale_browser_probe.html" if self.path == "/benchmark" else "scale_browser_probe.mjs"
+            data = Path(__file__).with_name(name).read_bytes()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/html; charset=utf-8" if name.endswith("html") else "text/javascript; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        return super().do_GET()
 
 
 def main():
