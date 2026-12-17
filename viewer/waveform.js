@@ -7,7 +7,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
   const button=document.createElement('button')
   button.textContent='波形 VCD'
-  document.querySelector('header').append(button)
+  document.getElementById('evidence-commands').append(button)
   const panel=document.createElement('dialog')
   panel.className='wave-panel'
   panel.setAttribute('aria-label','VCD 波形')
