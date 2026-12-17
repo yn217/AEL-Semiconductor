@@ -1,5 +1,6 @@
 """Serve the generated bundle-scale fixture read-only for in-app browser measurements."""
 import argparse
+from datetime import datetime, timezone
 import json
 from http import HTTPStatus
 from http.server import ThreadingHTTPServer
@@ -45,6 +46,12 @@ class ReadOnlyHandler(serve.Handler):
                 report = json.loads(self.rfile.read(length))
                 if not isinstance(report, dict):
                     raise ValueError("invalid report")
+                if self.server.report_path:
+                    report["receivedAt"] = datetime.now(timezone.utc).isoformat()
+                    report["expectedSnapshotId"] = self.server.state.versions[0].snapshot_id
+                    report["snapshotMatches"] = report.get("snapshotId") == report["expectedSnapshotId"]
+                    self.server.report_path.parent.mkdir(parents=True, exist_ok=True)
+                    self.server.report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
                 print("BROWSER_BENCHMARK " + json.dumps(report), flush=True)
                 self.send_response(HTTPStatus.NO_CONTENT)
                 self.end_headers()
@@ -72,6 +79,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
     parser.add_argument("--port", type=int, default=8794)
+    parser.add_argument("--report", type=Path, help="Save the browser measurement locally")
     args = parser.parse_args()
     project = args.project.resolve()
     config = model_loader.read_object(project / "sael.project.yaml")
@@ -79,6 +87,7 @@ def main():
         parser.error("Expected a generated SCALE-BENCH project")
     with ThreadingHTTPServer(("127.0.0.1", args.port), ReadOnlyHandler) as server:
         server.project, server.profile = project, None
+        server.report_path = args.report
         server.state = ScaleState(server)
         print(f"http://127.0.0.1:{server.server_port}/?metrics=1", flush=True)
         server.state.poll()

@@ -7,3 +7,11 @@ workbench-probe.json は tests/inapp_workbench_server.py と tests/inapp_workben
     python tests/inapp_workbench_server.py --port 18992 --report .sael-cache/inapp-evidence-probe.json
 
 報告は当該 viewport の操作検査に限定されます。ブラウザの版、DPR、画面画像、独立した人のレビューは記録していません。全画面サイズや性能目標の受入は未判定です。
+
+## 大規模比較の内蔵ブラウザ計測
+
+scale-repeat.json は生成プロジェクトを使った計測結果です。対象ソースの fingerprint は `fe969176780d0afcb4121309eb007696c0ffe873fcc4cdbf366ed5df498225c6` です。入力の実数は要求 10,000、Trace 50,000、Anchor 60,000、RTL 1,000,000 行でした。スナップショット ID は報告内に記録しています。
+
+`python tests/scale_workbench_server.py .sael-cache/scale-p0-bundled --port 18994 --report .sael-cache/scale-browser-repeat.json` で起動し、内蔵ブラウザで `/benchmark` を開きます。入力は `python tests/generate_scale_project.py .sael-cache/scale-p0-bundled --bundle-size 500` と同形式の生成プロジェクトです。生成先は未作成のパスを指定してください。
+
+計測は 3 回の準備後、30 回の選択と同じ順序の再選択を行います。対向 RTL は明示的なリンククリックから計測しています。iframe は 652×677、DPR 1 でした。再選択時のキャッシュ常駐は保証していません。初期表示は 1 回の値で、10,000 行ファイルの非キャッシュ操作は未測定です。1920×1080 の P0 受入は未判定です。
