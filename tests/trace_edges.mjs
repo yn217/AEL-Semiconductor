@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -51,6 +51,13 @@ const grouped=groupTraceEndpoints(traceEdges(impact,requirement,find,{artifact:'
 assert.equal(grouped.length,1)
 assert.deepEqual([...grouped[0].sources.keys()],['S1','S2'])
 assert.deepEqual([...grouped[0].destinations.keys()],['D1'])
+const groupedVisible=traceEndpointGroups({targets:[
+  {anchor:destinations[0],refs:[{t:{id:'T',reviewState:'approved'},node:requirement}]},
+  {anchor:destinations[1],refs:[{t:{id:'T',reviewState:'approved'},node:requirement}]}
+]},requirement,find,{artifact:'RTL'})
+assert.equal(groupedVisible.overflow,false)
+assert.deepEqual(groupedVisible.groups[0].sources.map(a=>a.id),['S1','S2'])
+assert.deepEqual(groupedVisible.groups[0].destinations.map(a=>a.id),['D1','D2'])
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL'}).map(e=>[e.source.id,e.dest.id]),
   [['S1','D1'],['S2','D1']])
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL',onlyAnchor:'D2'}),[])

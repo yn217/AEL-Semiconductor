@@ -471,6 +471,18 @@ class BrowseHTTPTest(unittest.TestCase):
         index.trace_edge_cache.clear()
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "proposed", "SPEC-FILE", 1, 1)
         self.assertEqual(len(edges), 9)
+        grouped = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
+                                          "SPEC-FILE", 1, 1, grouped=True)
+        self.assertTrue(grouped["overflow"])
+        self.assertEqual(len(grouped["groups"][0]["sources"]), 8)
+        self.assertEqual(len(grouped["groups"][0]["destinations"]), 1)
+        index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources[:3]]
+        index.trace_edge_cache.clear()
+        grouped = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
+                                          "SPEC-FILE", 1, 1, grouped=True)
+        self.assertFalse(grouped["overflow"])
+        self.assertEqual(len(grouped["groups"][0]["sources"]), 3)
+        self.assertEqual(len(grouped["groups"][0]["destinations"]), 2)
 
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,

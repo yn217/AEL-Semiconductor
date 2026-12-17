@@ -1257,7 +1257,7 @@ class BrowseIndex:
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
     def trace_edge_window(self, rid, artifact, first, last, state,
-                          source_artifact=None, source_first=None, source_last=None):
+                          source_artifact=None, source_first=None, source_last=None, grouped=False):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
@@ -1343,11 +1343,32 @@ class BrowseIndex:
             return dict(id=anchor["id"], artifact=anchor["artifact"], valid=True,
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
+        groups, source_count, dest_count = {}, 0, 0
         for pos in range(bisect_right(ends, (first, 1)), len(ordered)):
             start, end, anchor, trace, owner = ordered[pos]
             if start >= (last + 1, 1):
                 break
             if end <= (first, 1):
+                continue
+            if grouped:
+                sources = sources_for(owner)
+                if not sources:
+                    continue
+                group_key = (owner, trace)
+                if group_key not in groups:
+                    if dest_count >= 8 or source_count >= 8:
+                        return dict(groups=list(groups.values()), overflow=True)
+                    visible = sources[:8 - source_count]
+                    groups[group_key] = dict(owner=owner, trace=trace, state=state,
+                                             sources=[endpoint(s) for s in visible], destinations=[])
+                    source_count += len(visible)
+                    if len(visible) < len(sources):
+                        groups[group_key]["destinations"].append(endpoint(anchor))
+                        return dict(groups=list(groups.values()), overflow=True)
+                if dest_count >= 8:
+                    return dict(groups=list(groups.values()), overflow=True)
+                groups[group_key]["destinations"].append(endpoint(anchor))
+                dest_count += 1
                 continue
             for source in sources_for(owner):
                 edges.append(dict(source=endpoint(source), dest=endpoint(anchor), owner=owner, trace=trace, state=state))
@@ -1355,7 +1376,7 @@ class BrowseIndex:
                 # the overlay can draw. It is not itself rendered.
                 if len(edges) == 9:
                     return edges
-        return edges
+        return dict(groups=list(groups.values()), overflow=False) if grouped else edges
 
     def verification_impact(self, rid, artifact_kind=None, approved_only=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":

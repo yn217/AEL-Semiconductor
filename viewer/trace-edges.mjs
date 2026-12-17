@@ -31,6 +31,56 @@ export function groupTraceEndpoints(edges){
   return [...groups.values()]
 }
 
+// Resolve each trace as endpoint sets, avoiding a source × destination product.
+export function traceEndpointGroups(impact,requirement,lookup,options={}){
+  const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
+  const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
+  let sourceCount=0,destCount=0
+  function inSubtree(id){
+    const path=new Set()
+    while(id&&!belongs.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
+    const result=belongs.get(id)===true
+    for(const part of path)belongs.set(part,result)
+    return result
+  }
+  for(const target of windowTargets(impact?.targets||[],artifact,destinationWindow)){
+    const dest=target.anchor
+    if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
+    for(const {t,node} of target.refs||[]){
+      if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
+      const owner=node.id===requirement.id?requirement:lookup(node.id)
+      if(!owner)continue
+      if(!sourcesByOwner.has(owner.id)){
+        const sources=[]
+        for(const id of owner.sourceAnchors||[]){
+          const source=lookup(id)
+          if(source?.valid&&acceptSource(source))sources.push(source)
+          if(sources.length===9)break
+        }
+        sourcesByOwner.set(owner.id,sources)
+      }
+      const sources=sourcesByOwner.get(owner.id)
+      if(!sources.length)continue
+      const key=owner.id+'|'+t.id
+      if(!groups.has(key)){
+        if(sourceCount>=8||destCount>=8)return {groups:[...groups.values()],overflow:true}
+        const visible=sources.slice(0,8-sourceCount)
+        groups.set(key,{owner:owner.id,trace:t.id,state:t.reviewState,sources:visible,destinations:[]})
+        sourceCount+=visible.length
+        if(visible.length<sources.length){
+          groups.get(key).destinations.push(dest)
+          return {groups:[...groups.values()],overflow:true}
+        }
+      }
+      const group=groups.get(key)
+      if(group.destinations.some(a=>a.id===dest.id))continue
+      if(destCount>=8)return {groups:[...groups.values()],overflow:true}
+      group.destinations.push(dest);destCount++
+    }
+  }
+  return {groups:[...groups.values()],overflow:false}
+}
+
 // Pixel scrolling often leaves the same source rows visible. Resolve the
 // relationship set once per pair of visible line windows, then redraw its
 // endpoints at their current pixel positions.

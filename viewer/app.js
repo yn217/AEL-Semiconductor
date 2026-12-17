@@ -15,7 +15,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEdges,candidateRanges,visibleLineWindow} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -59,7 +59,7 @@ function queueRemoteEdges(){
     const controller=remoteEdgeRequest=new AbortController()
     remoteEdgeKey=key
     try{
-      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state})
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1'})
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
@@ -2823,7 +2823,7 @@ function render(jump){
   }else{
     setRemoteEdges(null)
     const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown}
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEdges(impact,r,id=>db.get(id),{...options,...visible},9):null)
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null)
   }
 }
 const reasonsDialog=document.createElement('dialog')
