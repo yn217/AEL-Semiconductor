@@ -226,3 +226,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.94 M2 共通受付・公開復旧
 [詳細契約](docs/m2-request-publication-contract.md)。共通requestId受付、世代公開、障害復旧、型境界を具体化。受入20件は未実行、正式移行は未承認。
+
+## v0.95 M2 型付き参照・DB制約
+[詳細契約](docs/m2-typed-reference-storage-contract.md) / [派生索引置換候補](db/combination-index-typed-candidate.sql) / [作業DB置換候補](db/combination-work-scope-candidate.sql) / [SQLite対照試験](tests/contracts/check_m2_typed_storage.py)。隔離DBで17試験成功。正式移行・製品Core/APIの受入は未完了。
