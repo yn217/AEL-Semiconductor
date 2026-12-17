@@ -22,6 +22,17 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
   const prev=dialog.querySelector('[data-prev]')
   const structure=dialog.querySelector('[data-structure]')
   const trace=dialog.querySelector('[data-trace]')
+  const rankDetails=candidate=>{
+    const details=document.createElement('details'), summary=document.createElement('summary')
+    summary.textContent='順位の根拠 · '+candidate.score+' / 100 · 既知重み '+candidate.knownWeight
+    details.append(summary)
+    for(const [name,feature] of Object.entries(candidate.featureValues||{})){
+      const row=document.createElement('p')
+      row.textContent=name+' ('+feature.weight+'): '+(feature.value===null?'未確認':feature.value+' · '+feature.evidence)
+      details.append(row)
+    }
+    return details
+  }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
     const searchId=crypto.randomUUID().replaceAll('-','')
@@ -252,7 +263,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
           b.textContent=candidate.symbol+' · L'+candidate.span.startLine
           b.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
             detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))}
-          results.append(b)
+          results.append(b,rankDetails(candidate))
         }
       }
       const note=document.createElement('p')
@@ -309,7 +320,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         b.textContent=candidate.symbol+' · L'+candidate.span.startLine+' · '+candidate.kind
         b.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
           detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))}
-        results.append(b)
+        results.append(b,rankDetails(candidate))
       }
     }catch(error){if(!current.signal.aborted)status.textContent=error.message}
   }

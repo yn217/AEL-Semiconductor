@@ -4,7 +4,9 @@ This is L1 syntax evidence. It does not establish elaborated connectivity,
 semantic equivalence, approval or verification success.
 """
 from collections import defaultdict, deque
+from heapq import nsmallest
 from time import perf_counter
+from rtl_candidate_ranking import rank
 
 ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
 
@@ -85,8 +87,24 @@ class RtlCandidateIndex:
                     continue
                 entry = found.setdefault(key, dict(item, matchedSymbols=[]))
                 entry['matchedSymbols'].append(symbol)
-        ordered = sorted(found.values(), key=lambda x: (-len(x['matchedSymbols']), x['byteStart'], x['byteEnd']))
-        return dict(candidates=ordered[:limit], total=len(ordered), truncated=len(ordered) > limit,
+        # This query supplies the same feature values for every match. Select
+        # the stable span order before allocating per-candidate score details.
+        selected = nsmallest(limit, found.values(), key=lambda x: (x['byteStart'], x['byteEnd']))
+        candidates = []
+        for item in selected:
+            # Syntax hints are deliberately partial. No elaborated hierarchy,
+            # timing, semantic equivalence or approved dictionary is inferred.
+            features = {'terms': dict(value=.5, evidence='Exact syntax identifier; no approved term binding')}
+            if scope:
+                features['hierarchy'] = dict(value=.5, evidence='Module syntax scope; instance not elaborated')
+            if mode in ('read', 'control'):
+                features['dependency'] = dict(value=.5, evidence='Syntax read/control hint; connectivity unverified')
+            candidates.append(dict(item, features=features,
+                canonicalKey=f"{self.artifact}:{item['byteStart']:020d}:{item['byteEnd']:020d}:{mode}"))
+        ordered = rank(candidates)
+        for item in ordered:
+            del item['features']
+        return dict(candidates=ordered, total=len(found), truncated=len(found) > limit,
                     analysisLevel=self.level, diagnostics=list(self.diagnostics),
                     elapsedMs=(perf_counter()-started)*1000, snapshotId=self.snapshot_id,
                     profileId=self.profile_id, evidence='syntax_only')
