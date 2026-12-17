@@ -270,3 +270,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99k.1 ビット比較詳細
 [詳細契約](docs/contract-oracle-bit-comparison-detail.md)、[固定vector 24件](tests/readiness/oracle-comparison-vectors-v099k.json)。候補・未実行。
+
+## v0.99k.2 数値演算・許容誤差比較
+[詳細契約](docs/contract-oracle-numeric-comparison-detail.md)、[固定vector 16件](tests/readiness/oracle-numeric-vectors-v099k2.json)。候補・未実行。
