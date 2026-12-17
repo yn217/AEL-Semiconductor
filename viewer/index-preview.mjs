@@ -17,11 +17,16 @@ export function openIndexPreview(){
   }
   window.addEventListener('sael:index-ready',indexReady,{signal:lifetime.signal})
   if(ready)indexReady()
-  openIndexed.onclick=()=>{
+  openIndexed.onclick=async()=>{
+    openIndexed.disabled=true
     const detail={...selected,opened:false}
-    window.dispatchEvent(new CustomEvent('sael:open-source-pair',{detail}))
-    if(detail.opened)dialog.close()
-    else dialog.querySelector('[data-index-status]').textContent=detail.error||'通常ビューを開けません。'
+    try{
+      window.dispatchEvent(new CustomEvent('sael:open-source-pair',{detail}))
+      await detail.complete
+      if(detail.opened)dialog.close()
+      else dialog.querySelector('[data-index-status]').textContent=detail.error||'通常ビューを開けません。'
+    }catch(error){dialog.querySelector('[data-index-status]').textContent=error.message}
+    finally{updateButton()}
   }
   function pane(kind,title){
     const section=document.createElement('section')
@@ -51,7 +56,7 @@ export function openIndexPreview(){
         const data=await response.json()
         if(signal.aborted)return
         find('[data-text]').textContent=data.text
-        selected[kind]=selectedPath;updateButton()
+        selected[kind]={path:selectedPath,offset:data.offset,version:data.version};updateButton()
         find('[data-text]').scrollTop=0
         next=data.next
         version=data.version

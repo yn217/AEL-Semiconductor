@@ -1,17 +1,38 @@
 import sys
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from source_preview import read_spec, spec_paths, WINDOW
-from source_index import Changed
+from source_preview import read_spec, spec_paths, indexed_line, WINDOW
+from source_index import Changed, index_files
 from project_init import initialize
 from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_indexed_line_uses_same_version_and_sparse_offsets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'large.sv'
+            (root / 'cache').mkdir()
+            lines = ['甲😀 ' + str(n) + '\r\n' for n in range(900)]
+            path.write_bytes(''.join(lines).encode('utf8'))
+            source = index_files({'rtl': path}, root, cache=root / 'cache')['rtl']
+            token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
+            for line in (1, 2, 256, 257, 513, 900):
+                offset = len(''.join(lines[:line-1]).encode('utf8'))
+                self.assertEqual(indexed_line(source, offset, token), line)
+            with self.assertRaises(Changed):
+                indexed_line(source, 0, '0' * 64)
+            with self.assertRaises(ValueError):
+                indexed_line(source, -1, token)
+            path.write_bytes(b'changed')
+            with self.assertRaises(Changed):
+                indexed_line(source, 0, token)
+
     def test_bounded_utf8_and_path_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

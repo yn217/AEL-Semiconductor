@@ -2463,6 +2463,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "Invalid preview parameters")
         versions = self.state.versions
         request_url = urlsplit(self.path)
+        if request_url.path == "/api/v1/preview-position":
+            import source_preview
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) != {"snapshot", "artifact", "offset", "version"}
+                    or not re.fullmatch(r"[0-9]{1,15}", params["offset"])
+                    or not re.fullmatch(r"[a-f0-9]{64}", params["version"])):
+                return self.error(400, "Invalid preview position")
+            model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+            source = model.sources.get(params["artifact"]) if model else None
+            if source is None:
+                return self.error(409, "Snapshot changed")
+            try:
+                line = source_preview.indexed_line(source, int(params["offset"]), params["version"])
+            except (source_index.Changed, OSError):
+                return self.error(409, "Preview source changed")
+            except ValueError:
+                return self.error(400, "Invalid preview offset")
+            return self.send(encode(dict(line=line)))
         if request_url.path == "/api/v1/change-impact":
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)

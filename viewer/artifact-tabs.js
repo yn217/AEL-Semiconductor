@@ -119,7 +119,19 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   paint()
   return {
     get current(){return active?tabs.get(active):null},
-    openFile(id){const file=byId.get(id);if(file)open(file)},
+    openFile(id,line){
+      const file=byId.get(id)
+      if(!file)return
+      if(Number.isInteger(line)&&line>0){
+        const tabId=key(file), tab=tabs.get(tabId)||closed.get(tabId)
+        if(tab){tab.line=line;tab.requestedLine=line;tab.scroll=null}
+        else closed.set(tabId,{id:tabId,file,kind:kind(file),line,requestedLine:line,scroll:null})
+        if(active===tabId){
+          this.invalidate();onChange(tabs.get(tabId));return
+        }
+      }
+      open(file)
+    },
     follow(){select(null,true)},
     activate(id){
       if(id&&!tabs.has(id)){
@@ -185,7 +197,9 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       pane.dataset.manualTab=t.id;delete pane.dataset.manualReady
       pane.dataset.manualReady='loading'
       const ranges=highlightSource?.filter(a=>a.artifact===t.file.id)||[]
-      await load(paneFor(t),t.file.id,ranges,ranges.length?undefined:t.line||1,false,null,t.archiveFile?t.file:null)
+      const requestedLine=t.requestedLine
+      await load(paneFor(t),t.file.id,ranges,requestedLine||(ranges.length?undefined:t.line||1),false,null,t.archiveFile?t.file:null)
+      if(t.requestedLine===requestedLine)delete t.requestedLine
       if(active!==t.id||pane.dataset.manualTab!==t.id||t.highlightSource!==highlightSource)return
       if(!pane.querySelector('.row,.raw')){delete pane.dataset.manualReady;return}
       pane.dataset.manualFirst=String(firstLine(paneFor(t))||1)

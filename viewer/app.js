@@ -3885,14 +3885,25 @@ workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>curr
 window.addEventListener('sael:open-source-pair',event=>{
   const detail=event.detail
   const match=(path,kind)=>files.filter(file=>file.path===path&&file.artifactKind===kind)
-  const specs=match(detail.spec,'spec'), rtl=match(detail.rtl,'rtl')
+  const specs=match(detail.spec.path,'spec'), rtl=match(detail.rtl.path,'rtl')
   if(specs.length!==1||rtl.length!==1){
     detail.error='選択した原文を一意の登録済みファイルに対応付けられません。'
     return
   }
-  specTabs.openFile(specs[0].id)
-  artifactTabs.openFile(rtl[0].id)
-  detail.opened=true
+  detail.complete=(async()=>{
+    const position=async(file,selection)=>{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,
+        offset:String(selection.offset),version:selection.version})
+      const response=await fetch('/api/v1/preview-position?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(response.status===409)throw Error('原文の版が変わりました。通常ビューを再読み込みしてください。')
+      if(!response.ok)throw Error('原文位置を取得できません。')
+      return (await response.json()).line
+    }
+    const [specLine,rtlLine]=await Promise.all([position(specs[0],detail.spec),position(rtl[0],detail.rtl)])
+    specTabs.openFile(specs[0].id,specLine)
+    artifactTabs.openFile(rtl[0].id,rtlLine)
+    detail.opened=true
+  })()
 })
 document.documentElement.dataset.indexReady='true'
 window.dispatchEvent(new Event('sael:index-ready'))
