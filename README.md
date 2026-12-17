@@ -276,3 +276,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## Workbench GUI改善 UX-R2
 [作業目的中心の再設計仕様](docs/workbench-task-centered-redesign-v1.md)。5作業モード、関連線、右/下dock、状態復元、受入候補22件。正式採用・製品実装・試験未済。
+
+## Workbench GUI改善 UX-R3
+[操作グループ・メニュー・リボン詳細仕様](docs/workbench-command-grouping-ribbon-contract.md)。コマンド共通登録、作業別グループ、overflow、受入候補18件。正式採用・実装・試験未済。
