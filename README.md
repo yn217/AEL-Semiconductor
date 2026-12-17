@@ -252,3 +252,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99f 契約試験ハーネス・CI統合
 [詳細仕様](docs/contract-test-harness-ci-contract.md) / [実行計画候補](tests/readiness/contract-runner-plan-v099f.json)。20 runnerの基準blob照合、直接入力33辺のtree照合。受入候補18件未実行。間接依存・実行・CI導入・正式受入は未完了。
+
+## v0.99g ハーネス事前検査参照実装
+[詳細仕様](docs/contract-harness-preflight-reference.md) / [参照コード](tests/readiness/run_contract_preflight.py) / [単体試験](tests/readiness/test_contract_preflight.py)。直接入力のblob検査候補。今回の単体試験・20 runner実行は未実施。隔離実行・独立判定・CI・正式受入は未完了。
