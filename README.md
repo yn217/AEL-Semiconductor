@@ -291,3 +291,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-03 RTL構文・信号依存関係解析
 [詳細契約](docs/rtl-semantic-dependency-index-contract.md)。依存IR、制御・時間、階層、双方向slice、索引、GUI、受入候補24件。候補・未実装・未実行。
+
+## STR-04 仕様・RTL関連候補探索とランキング
+[詳細契約](docs/spec-rtl-candidate-search-ranking-contract.md)。多経路検索、用語対応、順位、複数箇所bundle、AI任意連携、精度評価、受入候補24件。候補・未実装・未実行。
