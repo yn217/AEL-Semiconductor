@@ -1,0 +1,52 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import acceptance_audit as audit
+
+
+class AcceptanceAuditTest(unittest.TestCase):
+    def test_execution_rejects_mixed_source_versions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "report.json"
+            entries = {"AT-001": {"tests": ["test_example.py"], "review": "required"}}
+            with patch.object(audit, "load_map", return_value=entries), \
+                 patch.object(audit, "evidence_fingerprint", side_effect=["before", "after"]), \
+                 patch.object(audit.platform, "platform", return_value="test"), \
+                 patch.object(audit.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                 patch.object(sys, "argv", ["audit", "--run", "AT-001", "--report", str(report)]), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(audit.main(), 1)
+            data = json.loads(report.read_text(encoding="utf8"))
+            self.assertFalse(data["sourceUnchanged"])
+            self.assertEqual(data["finalSourceFingerprint"], "after")
+            self.assertEqual(data["cases"]["AT-001"]["acceptance"], "unverified")
+            self.assertEqual(data["cases"]["AT-001"]["executions"][0]["exitCode"], 0)
+
+    def test_fingerprint_includes_api_and_scoreboard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "api").mkdir()
+            (root / "tests/rtl").mkdir(parents=True)
+            api = root / "api/openapi.json"
+            bench = root / "tests/rtl/bench.cpp"
+            api.write_text("{}", encoding="utf8")
+            bench.write_text("int a;", encoding="utf8")
+            with patch.object(audit, "ROOT", root):
+                first = audit.evidence_fingerprint()
+                bench.write_text("int b;", encoding="utf8")
+                second = audit.evidence_fingerprint()
+                api.write_text('{"version":1}', encoding="utf8")
+                third = audit.evidence_fingerprint()
+            self.assertEqual(len({first, second, third}), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

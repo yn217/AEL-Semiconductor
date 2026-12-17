@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import platform
 import re
 import subprocess
 import sys
@@ -45,12 +46,15 @@ def command(name):
 def evidence_fingerprint():
     """Identify the checked source tree, excluding caches and generated output."""
     files = list(ROOT.glob("*.py"))
-    for folder in ("viewer", "schemas", "docs", "tests", "examples/sync_fifo"):
+    files.extend(ROOT / name for name in ("README.md", "AGENTS.md", "requirements.txt") if (ROOT / name).is_file())
+    for folder in ("viewer", "schemas", "api", "db", "docs", "tests", "examples/sync_fifo"):
         files.extend(p for p in (ROOT / folder).rglob("*") if p.is_file()
                      and not any(part in {"__pycache__", ".sael-cache", "benchmarks", "node_modules"}
                                  for part in p.relative_to(ROOT).parts)
                      and p.suffix.lower() in {".py", ".js", ".mjs", ".css", ".html", ".json",
-                                             ".yaml", ".sv", ".svh", ".md", ".sql"})
+                                             ".yaml", ".yml", ".sv", ".svh", ".md", ".sql",
+                                             ".cpp", ".c", ".h", ".hpp", ".txt", ".ps1", ".sh",
+                                             ".png", ".svg", ".jpg", ".webp"})
     digest = hashlib.sha256()
     for path in sorted(set(files)):
         digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
@@ -75,17 +79,28 @@ def main():
     failed = False
     if args.run or args.report:
         report["sourceFingerprint"] = evidence_fingerprint()
+        report["environment"] = {"platform": platform.platform(), "python": platform.python_version()}
     if args.run and not entries[args.run]["tests"]:
         parser.error("No automated checks are mapped for this acceptance ID")
     for case, entry in selected.items():
         result = dict(entry, acceptance="unverified", executions=[])
         if args.run:
             for name in entry["tests"]:
-                proc = subprocess.run(command(name), cwd=ROOT, check=False)
-                result["executions"].append({"test": name, "exitCode": proc.returncode})
+                argv = command(name)
+                started = datetime.now(timezone.utc).isoformat()
+                proc = subprocess.run(argv, cwd=ROOT, check=False)
+                result["executions"].append({"test": name, "command": argv, "startedAt": started,
+                                             "endedAt": datetime.now(timezone.utc).isoformat(),
+                                             "exitCode": proc.returncode})
                 failed |= proc.returncode != 0
         report["cases"][case] = result
         print(case, "checks=" + str(len(entry["tests"])), "review=" + entry["review"])
+    if args.run:
+        report["finalSourceFingerprint"] = evidence_fingerprint()
+        report["sourceUnchanged"] = report["sourceFingerprint"] == report["finalSourceFingerprint"]
+        if not report["sourceUnchanged"]:
+            failed = True
+            print("Source changed during execution; evidence is invalid.", file=sys.stderr)
     if args.report:
         args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     return int(failed)
