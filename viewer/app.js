@@ -1,7 +1,7 @@
 import {bindLazyButton} from './lazy-action.mjs'
 import {setupWorkGuide,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
-import {setWritable} from './connection.mjs'
+import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
 import {setupMatrix} from './matrix.js'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt} from './span-index.js'
@@ -3491,13 +3491,15 @@ if(snapshot.session){
     connectionMode=mode
     setWritable(mode==='online')
     warning.hidden=mode==='online'
-    warning.querySelector('span').textContent=mode==='offline'?
+    warning.querySelector('span').textContent=mode==='restarted'?
+      'Coreが再起動しました。保存するには画面を再読込してください。':
+      mode==='offline'?
       'Coreとの接続が切れました。表示中の版を保持し、保存を停止しています。':
       mode==='problem'?'Coreの更新に問題があります。保存を停止しています。':
       mode==='stale'?'新版があります。保存するには新版を開いてください。':''
-    connectionRetry.textContent=mode==='stale'?'新版を開く':'接続を確認'
+    connectionRetry.textContent=mode==='restarted'?'再読込':mode==='stale'?'新版を開く':'接続を確認'
   }
-  connectionRetry.onclick=()=>connectionMode==='stale'?location.reload():pollStatus()
+  connectionRetry.onclick=()=>['stale','restarted'].includes(connectionMode)?location.reload():pollStatus()
   $('fresh').onclick=async()=>{
     if(connectionMode==='offline')return pollStatus()
     if(indexState==='cancelling')return
@@ -3525,7 +3527,7 @@ if(snapshot.session){
       if(!response.ok)throw Error('status')
       const status=await response.json()
       const changed=status.snapshotId!==snapshot.snapshotId
-      connectionState(status.problem?'problem':changed?'stale':'online')
+      connectionState(statusMode(snapshot,status))
       indexJobId=status.indexJobId;indexState=status.indexState||'idle'
       $('fresh').hidden=!changed&&!status.problem&&!status.indexing&&indexState!=='canceled'
       $('fresh').textContent=status.indexing?(indexState==='cancelling'?'索引を停止しています…':

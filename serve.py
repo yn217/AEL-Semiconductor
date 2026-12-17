@@ -515,6 +515,8 @@ class State:
         self.archive = SourceArchive(self.project)
         self.profile = getattr(server, "profile", None)
         self.token = secrets.token_urlsafe(32)
+        # Public lifecycle identifier. Never derive this from the write token.
+        self.instance_id = secrets.token_hex(16)
         self.lock = threading.Lock()
         # Snapshot-local API views can be initialized while a new index is
         # being built under the write lock.
@@ -893,7 +895,8 @@ class State:
                                     projectTitle=model.config["title"],
                                     demo=model.config["projectId"].startswith("DEMO-"),
                                     profile=model.profiles[model.profile],
-                                    snapshotId=model.snapshot_id, session=self.token))
+                                    snapshotId=model.snapshot_id, session=self.token,
+                                    instanceId=self.instance_id))
         # Published snapshots are immutable. Compress once per version rather
         # than spending CPU on every browser load of a large catalog.
         model.payload_gzip = (gzip.compress(model.payload, compresslevel=1, mtime=0)
@@ -2434,6 +2437,7 @@ class Handler(BaseHTTPRequestHandler):
             self.state.poll()
             latest = self.state.versions
             return self.send(encode(dict(snapshotId=latest[0].snapshot_id if latest else None,
+                instanceId=self.state.instance_id,
                 indexing=self.state.busy, problem=self.state.problem,
                 indexJobId=self.state.index_job_id, indexState=self.state.index_state,
                 indexProgress=(self.state.index_jobs.get(self.state.index_job_id) or {}).get("progress"))))

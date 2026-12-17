@@ -2,6 +2,12 @@
 // The Core still validates the snapshot and session on every write.
 let writable=true
 
+export function statusMode(snapshot,status){
+  if(snapshot.instanceId&&status.instanceId!==snapshot.instanceId)return 'restarted'
+  if(status.problem)return 'problem'
+  return status.snapshotId!==snapshot.snapshotId?'stale':'online'
+}
+
 export function setWritable(value){
   writable=Boolean(value)
 }

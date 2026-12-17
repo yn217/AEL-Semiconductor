@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
-import {request,setWritable} from '../viewer/connection.mjs'
+import {request,setWritable,statusMode} from '../viewer/connection.mjs'
+
+const snapshot={instanceId:'first',snapshotId:'same'}
+assert.equal(statusMode(snapshot,{instanceId:'first',snapshotId:'same'}),'online')
+assert.equal(statusMode(snapshot,{instanceId:'first',snapshotId:'new'}),'stale')
+assert.equal(statusMode(snapshot,{instanceId:'first',snapshotId:'same',problem:true}),'problem')
+assert.equal(statusMode(snapshot,{instanceId:'second',snapshotId:'same'}),'restarted')
+assert.equal(statusMode(snapshot,{snapshotId:'same'}),'restarted')
 
 const calls=[]
 globalThis.fetch=(...args)=>{calls.push(args);return Promise.resolve({ok:true})}

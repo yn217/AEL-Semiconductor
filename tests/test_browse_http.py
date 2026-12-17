@@ -97,6 +97,14 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(self.base_url + path, timeout=5) as response:
             return json.loads(response.read())
 
+    def test_status_identifies_core_instance_without_write_token(self):
+        snapshot = self.get("/api/snapshot")
+        status = self.get("/api/status")
+        self.assertEqual(snapshot["instanceId"], status["instanceId"])
+        self.assertEqual(status["instanceId"], self.state.instance_id)
+        self.assertNotEqual(status["instanceId"], self.state.token)
+        self.assertNotIn("session", status)
+
     def test_trace_dock_assets(self):
         with urlopen(self.base_url + "/trace-edges.mjs", timeout=5) as response:
             self.assertIn(b"traceEdges", response.read())
