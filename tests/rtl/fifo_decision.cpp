@@ -1,0 +1,44 @@
+// Uses the independently reviewed table values supplied by the runner.
+#define main fifo_scoreboard_main
+#include "fifo_verilator.cpp"
+#undef main
+#include "fifo_decision_rows.h"
+
+static void edge(Vsync_fifo& dut, bool rst, bool wr, bool rd, uint32_t data) {
+    dut.clk = 0; dut.rst_n = rst; dut.wr_en = wr; dut.rd_en = rd;
+    dut.wr_data = data; dut.eval(); dut.clk = 1; dut.eval();
+    dut.clk = 0; dut.eval();
+}
+
+int main(int argc, char** argv) {
+    Verilated::commandArgs(argc, argv);
+    for (const auto& row : decision_rows) {
+        Vsync_fifo dut;
+        edge(dut, false, false, false, 0);
+        for (int i = 0; i < row.pre; ++i) edge(dut, true, true, false, 0x100 + i);
+        dut.clk = 0; dut.rst_n = row.rst; dut.wr_en = row.wr; dut.rd_en = row.rd; dut.eval();
+        if (dut.wr_accept != row.wa || dut.rd_accept != row.ra) {
+            std::cerr << "FAIL " << row.id << " acceptance\n"; return 1;
+        }
+        dut.clk = 1; dut.eval();
+        if (DUT_INTERNAL(occupancy) != row.post || dut.rd_valid != row.valid) {
+            std::cerr << "FAIL " << row.id << " post state\n"; return 1;
+        }
+        dut.final();
+        std::cout << "ROW_PASS " << row.id << '\n';
+    }
+    // CP-01 checks data order independently of the valid signal.
+    Vsync_fifo dut;
+    edge(dut, false, false, false, 0);
+    for (uint32_t value : {0x11u, 0x22u, 0x33u}) edge(dut, true, true, false, value);
+    for (uint32_t expected : {0x11u, 0x22u, 0x33u}) {
+        edge(dut, true, false, true, 0);
+        if (!dut.rd_valid) { std::cerr << "FAIL VP-FIFO-001-01 CP-02 valid\n"; return 1; }
+        if (dut.rd_data != expected) {
+            std::cerr << "FAIL VP-FIFO-001-01 CP-01 data order\n"; return 1;
+        }
+    }
+    dut.final();
+    std::cout << "CP_PASS VP-FIFO-001-01 CP-01\n";
+    return fifo_scoreboard_main(argc, argv);
+}

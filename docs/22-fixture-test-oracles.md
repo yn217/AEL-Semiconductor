@@ -58,5 +58,13 @@ REQ-FIFO-003を受付・pointer保持・memory write禁止の3 leafへ分解し�
 |MUT-12|PASSログの版を変更、証跡削除|stale/欠損、現行成功に算入しない|
 機能mutationは実際のシミュレータとoracleを使用して検証する。リンク/構文検査だけで機能誤りを検出できたとは称さない。
 
+### 2026-12-18 実行記録
+
+`python -B tests/run_fifo_decisions.py --sva --report .sael-cache/fifo-decisions.json`
+
+WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付と post 状態、12 パタンの scoreboard が正常 RTL で成功した。SVA は既存の Verilator 用メモリサンプリング変換を使用した。`rd_data` の参照先を次の pointer に変えた隔離コピーでは 24 行の受付・post 状態を通過し、`rd_valid` が立った状態で `VP-FIFO-001-01 CP-01 data order` が失敗した。故障版の結果は実証跡の PASS に登録しない。
+
+期待値 SHA-256 は `0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a`、RTL SHA-256 は `248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad`。独立した人による期待値の査読と SVA の全前件カバレッジは未確認。コンパイラ名が異なる環境では `--make-arg=CXX=g++ --make-arg=LINK=g++ --make-arg=AR=ar` を指定できる。
+
 ## 7. 将来の複雑fixture
 M3で非同期FIFO（domain/Gray同期、独立reset方針）とAXI Arbiter（複数channel/lock/公平性）を追加。M5でL2 Cache/MSHR、NoC/creditを追加。既存プロジェクトの回路を無断転用しない。各fixtureは仕様→RTL→パタン→SVA→実証跡の正解を別途レビューする。
