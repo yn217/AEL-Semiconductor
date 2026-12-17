@@ -1,5 +1,5 @@
 # 組合せ検証 API・永続化・通信契約 v0.27（REV-02B候補）
-既存20・OpenAPI v1・index-v1.sqlは変更しない。追加契約は [OpenAPI候補](../api/combination-openapi-candidate.json)、[派生索引DDL](../db/combination-index-candidate.sql)、[永続作業DB DDL](../db/combination-work-state-candidate.sql)。既存の13 pathをそのまま含む全体候補に追加13 pathを定義。実稼働や正式統合を意味しない。
+既存20・OpenAPI v1・index-v1.sqlは変更しない。追加契約は [OpenAPI候補](../api/combination-openapi-candidate.json)、[派生索引DDL](../db/combination-index-candidate.sql)、[永続作業DB DDL](../db/combination-work-state-candidate.sql)。既存13パスをそのまま含む全体候補に、カタログGETを含む14パスを追加（合計27パス）。当初の13追加案は末尾のカタログ追加で更新された。実稼働や正式統合を意味しない。
 ## 1. HTTP・通信
 GETはsnapshot/profile必須。profile不一致409、引数不正400、セッション不正401、禁止403、存在しないID404、競合409、モデル/参照不正422、内部500、対象未索引/利用不能503。正しい空集合だけ空成功。partialはdiagnosticsと対応するcomplete属性を表示。リストのcomplete属性がない場合はdiagnosticsを参照し完全索引と誤認しない。
 envelope={snapshotId,profileId,data,diagnostics,nextCursor}。一覧limit既定100・最大200、既存500は変更なし。cursorはopaque、snapshot/profile/endpoint/正規化filter/sort/直前sort key/索引世代に結合。改竄、異条件再使用は400、破棄snapshotは404、世代不一致は409で先頭再取得。cursor形式・署名方式はDEV-001で決定し機密本文を入れない。順序はID昇順またはordinalの数値順とID tie-break。数値文字列はlength→ASCII順、比較に浮動小数点を使わない。cursorをoffset代わりにクライアントが生成しない。

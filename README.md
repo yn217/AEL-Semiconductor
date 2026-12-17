@@ -217,3 +217,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.91 拡張仕様の候補登録完了
 [自動整合監査（EXT-155）](docs/continuous-consistency-audit-contract.md) / [固定受入ベクタ12件](tests/contracts/continuous-consistency-audit-vectors.json)。[拡張ロードマップ](tests/contracts/extended-specification-roadmap.json)の60項目すべてに候補仕様を登録。要求承認・正式 schema/API/DDL・実装や実機能の受入は未完了。[横断レビュー計画](docs/specification-cross-review-plan.md)・[実装準備台帳](docs/implementation-readiness-backlog.md)で別管理する。
+
+## v0.92 M2正式化の準備
+[組合せ検証の統合レビュー候補](docs/m2-combination-integration-review.md) / [既存受入36項目の段階対応](tests/contracts/m2-combination-acceptance-map.json) / [基準blob台帳](tests/contracts/specification-review-inventory-v092.json)。候補APIの件数表記を現行ファイルと整合。正式承認・全節レビュー・製品実装は未完了。

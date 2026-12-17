@@ -75,3 +75,5 @@ REQ-FIFO-003の複数対応: wr_accept式、write pointer更新、memory write e
 
 ## 7. M2追加受入の参照（v0.17）
 11のDEV-019/020に従い33〜36のM2対象受入を追加する。M3/M5の自動探索・複雑IP・非同期詳細はMVP対象外。受入IDごとの適用範囲はREV-04で確定し、未確定をPASSにしない。
+
+[v0.92 M2受入対応表](../tests/contracts/m2-combination-acceptance-map.json) に対象候補と後続を分離して記録。最終承認・試験実行は未済。
