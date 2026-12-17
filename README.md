@@ -312,3 +312,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-10 機械可読Schema候補
 [詳細契約](docs/spec-rtl-machine-readable-schema-contract.md) / [6型候補Schema](schemas/semantic-trace-candidate.schema.json) / [固定形式vector8件](tests/contracts/semantic-trace-schema-vectors.json)。限定初稿、意味試験候補16件、未実行・正式統合未済。
+
+## STR-11 OpenAPI候補
+[詳細契約](docs/spec-rtl-openapi-contract.md) / [OpenAPI 10 path候補](api/semantic-trace-openapi-candidate.json)。受入候補20件、限定初稿、validator未実行、正式統合未済。
