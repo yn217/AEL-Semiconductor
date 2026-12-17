@@ -6,6 +6,26 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
+## Workbench スクリーンショット
+
+同期 FIFO の DEMO fixture を使用した画面例です。候補リンクと実行証跡は区別して表示します。画像は 2026-12-16 のビルドで撮影したもので、現行画面の配置と一部異なる場合があります。
+
+### 仕様と RTL の複数範囲比較
+
+![仕様と RTL の複数範囲比較](docs/images/workbench/spec-rtl.png)
+
+### 仕様と検証パタン
+
+![仕様と検証パタンの比較](docs/images/workbench/spec-pattern.png)
+
+### RTL と SVA
+
+![RTL と SVA の比較](docs/images/workbench/rtl-sva.png)
+
+### 検証マトリクス
+
+![要求と検証義務のマトリクス](docs/images/workbench/verification-matrix.png)
+
 ## 仕様書 v0.29（正規化参照実装）
 
 | 文書 | 内容 |
