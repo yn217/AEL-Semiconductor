@@ -26,6 +26,10 @@
 
 ![要求と検証義務のマトリクス](docs/images/workbench/verification-matrix.png)
 
+## UI／UX 再設計モックアップ
+
+[8画面の設計モックアップを見る](docs/mockups/workbench-ui/README.md)。画面構想の参考画像で、上記の実画面スクリーンショットとは区別しています。
+
 ## 仕様書 v0.29（正規化参照実装）
 
 | 文書 | 内容 |
