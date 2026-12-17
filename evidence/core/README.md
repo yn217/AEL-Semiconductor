@@ -1,5 +1,13 @@
 # Core の構文状態取得計測
 
+## FIFO の実行証跡
+
+`fifo-sva-coverage.json` と `.dat` は WSL2 Linux、Verilator 5.052 で `python tests/run_fifo_sim.py <新規ディレクトリ> --coverage --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++` を実行した結果です。32 checkpoint を記録し、14種類の前件にすべてヒットしました。RTL SHA-256 は `248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad`、SVA は `2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2` です。JSON の rawSha256 は同ディレクトリの `.dat` に対応します。
+
+前件ヒット数は証明結果や機能カバレッジ率ではありません。メモリ保持の前件は共通条件を1回計数し、各セルの独立したカウンタは測定しません。生成時には Verilator 向けにメモリのサンプリングを変換しています。
+
+`fifo-mutations.json` は `python tests/run_fifo_decisions.py --mutations` による行動検査の結果です。正常版と故障9種を分離して実行し、この計測では SVA を無効にしています。
+
 sv-context-scale.json は `python tests/sv_context_scale.py --report .sael-cache/sv-context-scale.json` の実行結果です。100万行の行コメントと末尾のブロックコメントを含む合成ファイルを使用しました。
 
 索引構築を除き、未照会の Source で末尾の構文状態を取得する時間を各3回測定しました。lineScan はコメント行ブロックの高速経路を無効にした比較です。両経路の結果が通常状態で一致することも確認しています。

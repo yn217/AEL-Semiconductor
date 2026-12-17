@@ -64,16 +64,20 @@ def prepare_sva(source, destination, coverage=False):
 
 def coverage_counts(path):
     """Read Verilator user-cover counters, keyed by generated cover label."""
+    source = (ROOT / "examples/sync_fifo/verif/fifo_sva.sv").read_text(encoding="utf8")
+    expected = set(re.findall(r"(a_\w+):\s*assert property", source))
+    if len(expected) != 14:
+        raise ValueError("SVA changed; review expected coverage counters")
     counts = {}
     for line in path.read_text(encoding="utf8").splitlines():
-        match = re.search(r"c_sael_(a_\w+)", line)
-        if match:
-            count = re.search(r"\s(\d+)\s*$", line)
-            if not count or match[1] in counts:
-                raise ValueError("Invalid or duplicate SVA coverage counter")
-            counts[match[1]] = int(count[1])
-    if len(counts) != 14:
-        raise ValueError(f"Expected 14 SVA antecedent counters, got {len(counts)}")
+        if "c_sael_" not in line:
+            continue
+        match = re.fullmatch(r"C '[^']*c_sael_(a_\w+)'\s+(\d+)\s*", line)
+        if not match or match[1] not in expected or match[1] in counts:
+            raise ValueError("Invalid, unknown or duplicate SVA coverage counter")
+        counts[match[1]] = int(match[2])
+    if counts.keys() != expected:
+        raise ValueError("Missing SVA antecedent counters: " + ", ".join(sorted(expected - counts.keys())))
     return counts
 
 

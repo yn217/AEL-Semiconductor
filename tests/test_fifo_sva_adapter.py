@@ -35,8 +35,16 @@ class FifoSvaAdapterTest(unittest.TestCase):
             labels = re.findall(r"c_sael_(a_\w+): cover property", adapted.read_text(encoding="utf8"))
             self.assertEqual(len(labels), 14)
             raw = Path(tmp) / "coverage.dat"
-            raw.write_text("\n".join(f"C 'c_sael_{label}' {i}" for i, label in enumerate(labels)), encoding="utf8")
+            lines = [f"C 'f\x02fifo.sv\x01o\x02c_sael_{label}\x01h\x02TOP.c_sael_{label}' {i}"
+                     for i, label in enumerate(labels)]
+            raw.write_text("\n".join(lines), encoding="utf8")
             self.assertEqual(coverage_counts(raw)[labels[0]], 0)
+            for invalid in (lines[:-1], lines + [lines[0]],
+                            [line.replace(labels[0], "a_unknown") for line in lines],
+                            [line.replace("C '", "comment '") for line in lines]):
+                raw.write_text("\n".join(invalid), encoding="utf8")
+                with self.assertRaises(ValueError):
+                    coverage_counts(raw)
             raw.write_text("C 'c_sael_a_reset' 1\n", encoding="utf8")
             with self.assertRaises(ValueError):
                 coverage_counts(raw)
