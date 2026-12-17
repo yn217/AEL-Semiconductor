@@ -1,0 +1,749 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "STR-10 derived record candidate draft 1",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/atom"
+    },
+    {
+      "$ref": "#/$defs/fragment"
+    },
+    {
+      "$ref": "#/$defs/dependency"
+    },
+    {
+      "$ref": "#/$defs/candidate"
+    },
+    {
+      "$ref": "#/$defs/aiResponse"
+    },
+    {
+      "$ref": "#/$defs/impact"
+    }
+  ],
+  "$defs": {
+    "span": {
+      "type": "object",
+      "properties": {
+        "artifactId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "byteStart": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "byteEnd": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "contentDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "artifactId",
+        "snapshotId",
+        "byteStart",
+        "byteEnd",
+        "contentDigest"
+      ],
+      "additionalProperties": false
+    },
+    "context": {
+      "type": "object",
+      "properties": {
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "indexDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "snapshotId",
+        "profileId",
+        "indexDigest"
+      ],
+      "additionalProperties": false
+    },
+    "atom": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "semantic_atom"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "indexDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "atomId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "requirementId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "role": {
+          "enum": [
+            "condition",
+            "acceptance",
+            "datapath",
+            "state_update",
+            "storage",
+            "output",
+            "priority",
+            "timing",
+            "reset",
+            "exception",
+            "configuration",
+            "inhibition"
+          ]
+        },
+        "sourceSpans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          },
+          "minItems": 1
+        },
+        "predicate": {
+          "type": "string",
+          "minLength": 1
+        },
+        "conditionRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "minItems": 0
+        },
+        "effectRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "minItems": 0
+        },
+        "interpretation": {
+          "enum": [
+            "candidate",
+            "unknown",
+            "spec_gap"
+          ]
+        },
+        "sourceDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "kind",
+        "snapshotId",
+        "profileId",
+        "indexDigest",
+        "atomId",
+        "requirementId",
+        "role",
+        "sourceSpans",
+        "predicate",
+        "conditionRefs",
+        "effectRefs",
+        "interpretation",
+        "sourceDigest"
+      ],
+      "additionalProperties": false
+    },
+    "fragment": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rtl_fragment"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "indexDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "fragmentId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "artifactId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "qualifiedScope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "syntaxKind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "analysisLevel": {
+          "enum": [
+            "L0",
+            "L1",
+            "L2",
+            "L3"
+          ]
+        },
+        "originalSpans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          },
+          "minItems": 0
+        },
+        "origin": {
+          "enum": [
+            "source",
+            "generated",
+            "unresolved"
+          ]
+        },
+        "fingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "symbolRefs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "snapshotId",
+        "profileId",
+        "indexDigest",
+        "fragmentId",
+        "artifactId",
+        "qualifiedScope",
+        "syntaxKind",
+        "analysisLevel",
+        "originalSpans",
+        "origin",
+        "fingerprint",
+        "symbolRefs"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "origin": {
+                "const": "source"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "originalSpans": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "dependency": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "rtl_dependency"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "indexDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "edgeId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "from": {
+          "$ref": "#/$defs/nodeRef"
+        },
+        "to": {
+          "$ref": "#/$defs/nodeRef"
+        },
+        "edgeKind": {
+          "enum": [
+            "DATA",
+            "CONTROL",
+            "STATE",
+            "CLOCK",
+            "RESET",
+            "PORT",
+            "PARAMETER",
+            "CALL",
+            "MEMORY"
+          ]
+        },
+        "certainty": {
+          "enum": [
+            "must",
+            "may",
+            "unknown"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          },
+          "minItems": 0
+        },
+        "temporalBoundary": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "kind",
+        "snapshotId",
+        "profileId",
+        "indexDigest",
+        "edgeId",
+        "from",
+        "to",
+        "edgeKind",
+        "certainty",
+        "evidence",
+        "temporalBoundary"
+      ],
+      "additionalProperties": false
+    },
+    "nodeRef": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "fragment",
+            "symbol",
+            "process"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "feature": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "enum": [
+            "role",
+            "meaning",
+            "dependency",
+            "term",
+            "scope",
+            "timing"
+          ]
+        },
+        "value": {
+          "enum": [
+            0,
+            0.5,
+            1,
+            null
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "candidate": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "trace_candidate"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "indexDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "candidateId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "atomId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "fragmentIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "minItems": 1
+        },
+        "role": {
+          "enum": [
+            "condition",
+            "acceptance",
+            "datapath",
+            "state_update",
+            "storage",
+            "output",
+            "priority",
+            "timing",
+            "reset",
+            "exception",
+            "configuration",
+            "inhibition"
+          ]
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/feature"
+          },
+          "minItems": 6,
+          "maxItems": 6
+        },
+        "score": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "knownWeight": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "contradictions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "origin": {
+          "enum": [
+            "tag",
+            "dictionary",
+            "text",
+            "ast",
+            "dependency",
+            "hierarchy",
+            "ai",
+            "combined"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "snapshotId",
+        "profileId",
+        "indexDigest",
+        "candidateId",
+        "atomId",
+        "fragmentIds",
+        "role",
+        "features",
+        "score",
+        "knownWeight",
+        "contradictions",
+        "unknowns",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "findingId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "atomId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "fragmentIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "minItems": 0
+        },
+        "verdict": {
+          "enum": [
+            "related",
+            "partial",
+            "unrelated",
+            "conflict",
+            "unknown"
+          ]
+        },
+        "role": {
+          "enum": [
+            "condition",
+            "acceptance",
+            "datapath",
+            "state_update",
+            "storage",
+            "output",
+            "priority",
+            "timing",
+            "reset",
+            "exception",
+            "configuration",
+            "inhibition"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceQuotes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "fragmentId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              "span": {
+                "$ref": "#/$defs/span"
+              },
+              "quote": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "fragmentId",
+              "span",
+              "quote"
+            ],
+            "additionalProperties": false
+          },
+          "minItems": 0
+        },
+        "counterEvidence": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        },
+        "missingInformation": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "findingId",
+        "atomId",
+        "fragmentIds",
+        "verdict",
+        "role",
+        "reason",
+        "sourceQuotes",
+        "counterEvidence",
+        "missingInformation"
+      ],
+      "additionalProperties": false
+    },
+    "aiResponse": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "ai_review_response"
+        },
+        "schemaVersion": {
+          "const": "str-10-draft-1"
+        },
+        "requestId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "requestDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/finding"
+          },
+          "minItems": 0
+        },
+        "limitations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "schemaVersion",
+        "requestId",
+        "requestDigest",
+        "findings",
+        "limitations"
+      ],
+      "additionalProperties": false
+    },
+    "impact": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "semantic_impact"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "indexDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "changeId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "beforeSnapshot": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "affectedRef": {
+          "$ref": "#/$defs/nodeRef"
+        },
+        "action": {
+          "enum": [
+            "relocate",
+            "review",
+            "relink",
+            "reparse",
+            "retest",
+            "investigate"
+          ]
+        },
+        "certainty": {
+          "enum": [
+            "must",
+            "may",
+            "unknown"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "minItems": 1
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "kind",
+        "snapshotId",
+        "profileId",
+        "indexDigest",
+        "changeId",
+        "beforeSnapshot",
+        "affectedRef",
+        "action",
+        "certainty",
+        "reason",
+        "paths"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
