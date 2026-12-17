@@ -462,6 +462,15 @@ class BrowseHTTPTest(unittest.TestCase):
         index.trace_edge_cache.clear()
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved", "SPEC-FILE", 2, 2)
         self.assertEqual([(e["owner"], e["source"]["id"]) for e in edges], [("CHILD", "SPEC-1")])
+        # Nine sources for one destination must preserve the overflow signal.
+        index.parents = {}
+        index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources]
+        for source in sources:
+            source["snapshot"]["span"]["startLine"] = 1
+            source["snapshot"]["span"]["endLine"] = 1
+        index.trace_edge_cache.clear()
+        edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "proposed", "SPEC-FILE", 1, 1)
+        self.assertEqual(len(edges), 9)
 
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,

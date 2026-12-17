@@ -2738,7 +2738,7 @@ function render(jump){
   }else{
     setRemoteEdges(null)
     const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown}
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEdges(impact,r,id=>db.get(id),{...options,...visible}):null)
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEdges(impact,r,id=>db.get(id),{...options,...visible},9):null)
   }
 }
 const reasonsDialog=document.createElement('dialog')

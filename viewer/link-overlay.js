@@ -238,7 +238,8 @@ export function setupLinkOverlay(){
     }
     const edges=traceState.resolve?traceState.resolve({acceptSource:anchor=>visible(left,anchor,a),
       acceptDest:anchor=>visible(right,anchor,b)}):traceState.edges
-    for(const edge of edges){
+    const overflowed=edges.length>8
+    for(const edge of edges.slice(0,8)){
       const p=point(left,edge.source,a,stacked||side?'right':'left')
       const q=point(right,edge.dest,b,stacked||!side?'right':'left')
       if(!p||!q)continue
@@ -254,11 +255,17 @@ export function setupLinkOverlay(){
       }
     }
     if(!paths.length){hide();return}
+    overflow.style.display=overflowed?'':'none'
+    if(overflowed){
+      overflow.textContent='…'
+      overflow.setAttribute('x',stacked?Math.min(a.right,b.right)-14:(side?a.right+b.left:a.left+b.right)/2)
+      overflow.setAttribute('y',stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14)
+      overflow.setAttribute('text-anchor',stacked?'end':'middle')
+    }
+    button.title='表示中の要求とRTLの登録済み関連範囲'+(overflowed?' · 関連線を一部省略。関連箇所一覧で確認できます。':'')
     const geometry=JSON.stringify([paths,endpoints])
     if(geometry===lastGeometry)return
     lastGeometry=geometry;path.style.display='';path.setAttribute('d',paths.join(' '))
-    overflow.style.display='none'
-    button.title='表示中の要求とRTLの登録済み関連範囲'
     for(let i=0;i<dots.length;i++){
       const point=endpoints[i], dot=dots[i]
       if(!point){dot.style.display='none';continue}

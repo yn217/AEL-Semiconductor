@@ -1304,7 +1304,7 @@ class BrowseIndex:
                     break
                 if source_first is None or end > (source_first, 1):
                     sources.append(anchor)
-                    if len(sources) == 8:
+                    if len(sources) == 9:
                         break
             visible_sources[owner] = sources
             return sources
@@ -1320,7 +1320,9 @@ class BrowseIndex:
                 continue
             for source in sources_for(owner):
                 edges.append(dict(source=endpoint(source), dest=endpoint(anchor), owner=owner, trace=trace, state=state))
-                if len(edges) == 8:
+                # One extra edge signals that the viewport has more links than
+                # the overlay can draw. It is not itself rendered.
+                if len(edges) == 9:
                     return edges
         return edges
 
