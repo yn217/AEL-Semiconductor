@@ -255,3 +255,15 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99g ハーネス事前検査参照実装
 [詳細仕様](docs/contract-harness-preflight-reference.md) / [参照コード](tests/readiness/run_contract_preflight.py) / [単体試験](tests/readiness/test_contract_preflight.py)。直接入力のblob検査候補。今回の単体試験・20 runner実行は未実施。隔離実行・独立判定・CI・正式受入は未完了。
+
+## v0.99h 隔離実行・証跡公開
+[詳細仕様](docs/contract-harness-isolated-execution-contract.md)。受入候補16件、未実行。 正式採用・製品受入は未完了。
+
+## v0.99i 実行計画・依存閉包検査
+[詳細仕様](docs/contract-runner-plan-validation-contract.md)。[候補Schema](schemas/contract-runner-plan-candidate.schema.json)、受入候補20件、未実行。 正式採用・製品受入は未完了。
+
+## v0.99j 実行証跡Manifest
+[詳細仕様](docs/contract-execution-manifest-contract.md)。[候補Schema](schemas/contract-execution-manifest-candidate.schema.json)、受入候補20件、未実行。 正式採用・製品受入は未完了。
+
+## v0.99k 独立Oracle・期待値比較
+[詳細仕様](docs/contract-independent-oracle-comparison.md)。比較演算子17種、試験目標120件。固定vector・Schema・実装・実行未済。 正式採用・製品受入は未完了。
