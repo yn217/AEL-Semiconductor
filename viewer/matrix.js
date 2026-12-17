@@ -41,7 +41,7 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId) {
   const css = add(document.head, 'link')
   css.rel = 'stylesheet'
   css.href = '/matrix.css'
-  const button = add(document.querySelector('header'), 'button', '検証表')
+  const button = add(document.getElementById('evidence-commands'), 'button', '検証表')
   button.id = 'matrix-open'
   button.setAttribute('aria-haspopup', 'dialog')
   const dialog = add(document.body, 'dialog')

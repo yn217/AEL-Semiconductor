@@ -72,3 +72,54 @@ header button{white-space:nowrap}
 .task-catalog-controls input[type=search]{width:min(240px,100%);height:auto;appearance:auto;writing-mode:horizontal-tb}
 .task-catalog-controls>div{display:flex;gap:4px;flex-wrap:wrap;max-height:100px;overflow:auto;flex-basis:100%}
 .task-catalog-controls>div:empty{display:none}
+/* Task context and document tools are separate from project-wide controls. */
+body>header{padding:6px 14px;gap:8px;min-height:38px}
+.global-commands,.pane-commands{display:flex;align-items:center;gap:5px;min-width:0}
+.global-commands{margin-left:auto}
+#work-mode{display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
+#work-mode [aria-current]{border-bottom:2px solid var(--a);padding:4px 10px;font-weight:700}
+.mode-context,.command-caption{color:var(--dim)}
+#work-commands{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;flex:none;padding:4px 14px 5px;background:var(--panel);border-bottom:1px solid var(--line)}
+#work-commands .command-group{border-inline-start:1px solid var(--line);padding-inline-start:9px}
+#work-commands .command-group>div,#work-extra{display:flex;align-items:center;gap:5px}
+#work-extra{gap:10px}
+.command-caption{display:block;font-size:11px}
+#work-commands button,.pane-commands button{min-height:28px;white-space:nowrap}
+.command-menu,#work-overflow{position:relative}
+.command-menu summary,#work-overflow>summary{cursor:pointer;white-space:nowrap;padding:3px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bar);font-weight:500}
+.command-menu summary:focus-visible,#work-overflow summary:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.command-popup,#work-overflow[open]>#work-extra{background:var(--panel)}
+.command-popup{position:absolute;z-index:12;inset-inline-end:0;top:calc(100% + 4px);display:grid;gap:3px;min-width:max-content;padding:5px;border:1px solid var(--line);border-radius:5px;box-shadow:0 6px 14px #0003}
+.command-popup button{text-align:start;min-height:28px}
+#work-guide #jump{width:min(240px,48vw);margin:0}
+#work-guide [data-context]{flex:1 1 100px}
+#work-guide [data-next]:not(:disabled){font-weight:700;background:var(--a);color:var(--bg)}
+#relation-bar{margin:0 14px 4px;padding:3px 8px;background:var(--panel);flex:none}
+#relation-bar #summary{flex:1 1 auto;min-width:0}
+.pane-commands{margin-inline-start:auto}
+main section h2:has(.command-menu[open]){position:relative;z-index:5}
+@media(min-width:1220px){#work-overflow>summary{display:none}}
+@media(max-width:1219px){
+ #work-overflow{align-self:flex-end}
+ #work-overflow[open]>#work-extra{position:absolute;z-index:11;inset-inline-start:0;top:calc(100% + 4px);border:1px solid var(--line);border-radius:5px;padding:8px;display:grid;gap:7px;width:max-content;max-width:calc(100vw - 24px)}
+ #work-extra .command-group>div{flex-wrap:wrap}
+}
+@media(max-width:900px){
+ body>header{padding:4px 8px}
+ .mode-context{display:none}
+ #work-mode,#work-commands{padding-inline:7px}
+ #relation-bar{margin-inline:6px}
+}
+@media(max-width:520px){
+ #work-commands{gap:4px}
+ #work-commands .command-group{padding-inline-start:4px}
+ #work-commands button{padding-inline:5px}
+ #work-overflow[open]>#work-extra{inset-inline-start:auto;inset-inline-end:0}
+ .pane-commands{flex-wrap:wrap}
+}
+#work-guide [data-context]{color:var(--dim)}
+#work-mode [aria-current]::before{content:"";display:inline-block;width:6px;height:6px;margin-inline-end:7px;border-radius:50%;background:var(--a);vertical-align:middle}
+@media(min-width:901px){
+ #right-kind{width:auto;max-width:145px}
+ #workspace h2 .pane-commands{gap:4px}
+}
