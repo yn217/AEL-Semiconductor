@@ -321,7 +321,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   el('version').title = snapshotId
   el('close').onclick = () => dialog.close()
   dialog.oncancel = e => { if (writing) e.preventDefault() }
-  dialog.addEventListener('close',()=>{selectionTicket++;selectionController?.abort();readController.abort()})
+  dialog.addEventListener('close',()=>{
+    selectionTicket++;selectionController?.abort();readController.abort()
+    anchorTicket++;anchorRequest?.abort();clearTimeout(anchorSearchTimer);anchorLoading=false
+  })
   dialog.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!writing){e.preventDefault();dialog.close()}
   })
@@ -593,7 +596,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   let anchorIterator=null, anchorTicket=0, anchorLoading=false, anchorIds=new Set()
-  let anchorRequest=null, anchorCursor=0
+  let anchorRequest=null, anchorCursor=0, anchorSearchTimer=null
   async function appendAnchors() {
     if(anchorLoading||(!snapshot.windowed&&!anchorIterator))return
     const ticket=anchorTicket, iterator=anchorIterator
@@ -648,9 +651,16 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('anchor-more').hidden=false
     return appendAnchors()
   }
-  el('anchor-search').oninput=()=>restartAnchors(true)
+  el('anchor-search').maxLength=100
+  el('anchor-search').oninput=()=>{
+    anchorTicket++;anchorRequest?.abort();anchorLoading=false
+    clearTimeout(anchorSearchTimer)
+    el('anchor-more').disabled=true
+    anchorSearchTimer=setTimeout(()=>restartAnchors(true),180)
+  }
   el('anchor-more').onclick=appendAnchors
   function ranges() {
+    clearTimeout(anchorSearchTimer)
     anchors.replaceChildren()
     anchorTicket++;anchorIterator=null;anchorLoading=false
     anchorRequest?.abort()

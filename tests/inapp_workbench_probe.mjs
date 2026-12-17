@@ -103,11 +103,22 @@ try{
     await waitFor(()=>!find('#review-ranges').hidden,'anchor controls')
     const anchorSearch=find('#review-anchor-search')
     anchorSearch.value='NO-SUCH-ANCHOR-PROBE';anchorSearch.dispatchEvent(new Event('input'))
-    await waitFor(()=>find('#review-anchor-more').hidden,'anchor search completes')
+    await waitFor(()=>find('#review-anchor-more').hidden&&!find('#review-anchors').options.length,
+      'anchor search completes')
     check(find('#review-anchors').options.length===0,'Anchor search filters existing ranges')
     anchorSearch.value='';anchorSearch.dispatchEvent(new Event('input'))
     await waitFor(()=>find('#review-anchors').options.length>0,'anchor results restored')
     check(true,'Anchor search restores available ranges')
+    const anchorList=find('#review-anchors'), anchorId=anchorList.options[0].value
+    find('#review-spans').value=''
+    find('#review-spans').dispatchEvent(new Event('change'))
+    anchorList.options[0].selected=true
+    anchorList.dispatchEvent(new Event('change'))
+    find('#review-preview-button').click()
+    await waitFor(()=>find('#review-preview')?.textContent.includes(anchorId),'existing anchor preview')
+    check(find('#review-preview').textContent.includes('追加予定'),
+      'Existing anchor appears in the draft preview')
+    check(!find('#review-confirm').checked,'Preview does not approve the draft')
     selection.removeAllRanges()
     find('#review-close').click()
     check(!drawer.open,'Review drawer closes')
