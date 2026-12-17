@@ -66,5 +66,10 @@ WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付�
 
 期待値 SHA-256 は `0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a`、RTL SHA-256 は `248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad`。独立した人による期待値の査読と SVA の全前件カバレッジは未確認。コンパイラ名が異なる環境では `--make-arg=CXX=g++ --make-arg=LINK=g++ --make-arg=AR=ar` を指定できる。
 
+### 行動故障注入の追加実行
+
+`python tests/run_fifo_decisions.py --mutations --make-arg=CXX=g++ --make-arg=LINK=g++ --make-arg=AR=ar`
+を WSL2 Linux の Verilator 5.052 で実行した。[結果](../evidence/core/fifo-mutations.json)では正常版の24行と12パタンが成功し、MUT-01〜08およびデータ順序故障がそれぞれ期待した行動検査で失敗した。故障版は一時ディレクトリに生成する。ビルド失敗や異常終了は検出成功に数えない。この実行では SVA を無効とし、SVA 自体の網羅性は判定しない。
+
 ## 7. 将来の複雑fixture
 M3で非同期FIFO（domain/Gray同期、独立reset方針）とAXI Arbiter（複数channel/lock/公平性）を追加。M5でL2 Cache/MSHR、NoC/creditを追加。既存プロジェクトの回路を無断転用しない。各fixtureは仕様→RTL→パタン→SVA→実証跡の正解を別途レビューする。

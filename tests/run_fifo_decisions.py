@@ -11,6 +11,22 @@ ROOT = Path(__file__).resolve().parents[1]
 ORACLE = ROOT / 'tests/contracts/fifo-decision-oracle.json'
 RTL = ROOT / 'examples/sync_fifo/rtl/sync_fifo.sv'
 
+# Each edit is applied to a fresh temporary copy. The expected failure must
+# come from a behavioral check, never a failed build or a simulator crash.
+MUTATIONS = (
+    ('MUT-01', 'rst_n && wr_en && !full', 'rst_n && wr_en && full', ' acceptance'),
+    ('MUT-02', 'wr_ptr <= next_ptr(wr_ptr);\n    end',
+     'wr_ptr <= next_ptr(wr_ptr);\n    end else if (wr_en) begin\n      wr_ptr <= next_ptr(wr_ptr);\n    end', 'pointers'),
+    ('MUT-03', 'mem[wr_ptr] <= wr_data;\n      wr_ptr <= next_ptr(wr_ptr);\n    end',
+     'mem[wr_ptr] <= wr_data;\n      wr_ptr <= next_ptr(wr_ptr);\n    end else if (wr_en) begin\n      mem[wr_ptr] <= wr_data;\n    end', 'physical memory write'),
+    ('MUT-04', "default: occupancy <= occupancy;",
+     "2'b11: occupancy <= occupancy + OCC_W'(1);\n        default: occupancy <= occupancy;", 'post state'),
+    ('MUT-05', 'rst_n && wr_en && !full', 'rst_n && wr_en && (!full || rd_accept)', ' acceptance'),
+    ('MUT-06', 'rst_n && rd_en && !empty', 'rst_n && rd_en && (!empty || wr_en)', ' acceptance'),
+    ('MUT-07', "ptr == PTR_W'(DEPTH-1)", "ptr == PTR_W'(DEPTH-2)", 'pointers'),
+    ('MUT-08', "rd_valid <= 1'b0;", 'rd_valid <= rd_valid;', 'registered response'),
+)
+
 
 def header(rows):
     expected_inputs = {(rst, occ, wr, rd) for rst in (0, 1) for occ in (0, 4, 8)
@@ -36,7 +52,7 @@ def header(rows):
             'static const DecisionRow decision_rows[] = {\n' + ',\n'.join(lines) + '\n};\n')
 
 
-def run(verilator, make, make_args=(), sva=False):
+def run(verilator, make, make_args=(), sva=False, mutations=False):
     raw = RTL.read_text(encoding='utf8')
     old = 'rd_data <= mem[rd_ptr];'
     if raw.count(old) != 1:
@@ -54,7 +70,15 @@ def run(verilator, make, make_args=(), sva=False):
             prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
         version = subprocess.run([verilator, '--version'], capture_output=True, text=True,
                                  check=True, timeout=30).stdout.strip()
-        for mode, source in (('baseline', raw), ('data-order-mutant', raw.replace(old, "rd_data <= mem[next_ptr(rd_ptr)];"))):
+        cases = [('baseline', raw, None), ('data-order-mutant', raw.replace(old, "rd_data <= mem[next_ptr(rd_ptr)];"), 'CP-01 data order')]
+        if mutations:
+            if sva:
+                raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
+            for name, before, after, expected in MUTATIONS:
+                if raw.count(before) != 1:
+                    raise ValueError('Review mutation against current RTL: ' + name)
+                cases.append((name, raw.replace(before, after), expected))
+        for mode, source, expected in cases:
             folder = base / mode
             folder.mkdir()
             rtl = folder / 'sync_fifo.sv'
@@ -79,7 +103,8 @@ def run(verilator, make, make_args=(), sva=False):
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
                           and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
             else:
-                passed = proc.returncode != 0 and 'FAIL VP-FIFO-001-01 CP-01 data order' in output
+                passed = proc.returncode == 1 and any(
+                    line.startswith('FAIL ') and expected in line for line in output.splitlines())
             results.append(dict(mode=mode, passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
                                               if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL '))]))
@@ -94,9 +119,10 @@ def main():
     parser.add_argument('--make', default='make')
     parser.add_argument('--make-arg', action='append', default=[])
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
+    parser.add_argument('--mutations', action='store_true', help='Run isolated behavioral mutations MUT-01 through MUT-08')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    report = run(args.verilator, args.make, args.make_arg, args.sva)
+    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
