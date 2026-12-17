@@ -1,5 +1,30 @@
 import assert from 'node:assert/strict'
-import {traceEdges,visibleSpanRow} from '../viewer/trace-edges.mjs'
+import {traceEdges,visibleSpanRow,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
+
+assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
+assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
+assert.deepEqual(textSlice('😀x',5,6,7),{from:2,to:3})
+assert.equal(textSlice('abc',0,3,4),null)
+
+// Markdown segments carry original code-point offsets even when syntax is hidden.
+const textNode=(data,x,hidden=false)=>({data,x,hidden,parentElement:{closest:()=>false}})
+const segments=[
+  {dataset:{sourceStart:'0'},nodes:[textNode('**',0,true)]},
+  {dataset:{sourceStart:'2'},nodes:[textNode('日😀x',10)]},
+  {dataset:{sourceStart:'5'},nodes:[textNode('**',30,true)]}
+]
+globalThis.NodeFilter={SHOW_TEXT:4}
+globalThis.document={
+  createTreeWalker(group){let i=0;return {nextNode:()=>group.nodes[i++]||null}},
+  createRange(){return {setStart(n,i){this.n=n;this.a=i},setEnd(n,i){this.b=i},
+    getClientRects(){return this.n.hidden?[]:[{left:this.n.x+this.a,right:this.n.x+this.b,
+      top:10,bottom:20}]}}}
+}
+const row={dataset:{sourceLine:'1'},querySelectorAll:()=>segments}
+const bounds2={left:0,right:100,top:0,bottom:100}
+assert.deepEqual(sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right'),
+  {x:13,y:15})
+assert.equal(sourceRangePoint(row,{startLine:1,startColumn:1,endLine:1,endColumn:3},bounds2,'left'),null)
 
 const anchor=(id,artifact,startLine,endLine=startLine)=>({id,artifact,valid:true,
   snapshot:{span:{startLine,endLine,startColumn:1,endColumn:4}}})

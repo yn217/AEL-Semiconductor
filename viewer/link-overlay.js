@@ -1,4 +1,4 @@
-import {visibleSpanRow} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -218,19 +218,31 @@ export function setupLinkOverlay(){
     const paths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
+    const measured=new Map()
+    function point(pane,anchor,bounds,direction){
+      const key=pane.id+'|'+anchor.id+'|'+direction
+      if(measured.has(key))return measured.get(key)
+      const span=anchor.snapshot.span
+      let result=null
+      for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds)){
+        result=sourceRangePoint(row,span,bounds,direction)
+        if(result)break
+      }
+      measured.set(key,result);return result
+    }
     for(const edge of traceState.edges){
-      const p=visibleSpanRow(sourceRows(left,edge.source.artifact),edge.source.snapshot.span,a)
-      const q=visibleSpanRow(sourceRows(right,edge.dest.artifact),edge.dest.snapshot.span,b)
+      const p=point(left,edge.source,a,stacked||side?'right':'left')
+      const q=point(right,edge.dest,b,stacked||!side?'right':'left')
       if(!p||!q)continue
       if(stacked){
         const x=Math.min(a.right,b.right)-3-endpoints.length/2*4
-        paths.push(`M${a.right} ${p.y} H${x} V${q.y} H${b.right}`)
-        endpoints.push([a.right,p.y],[b.right,q.y])
+        paths.push(`M${p.x} ${p.y} H${x} V${q.y} H${q.x}`)
+        endpoints.push([p.x,p.y],[q.x,q.y])
       }else{
         const x1=side?a.right:a.left, x2=side?b.left:b.right, mid=(x1+x2)/2
         if(side?x2<=x1:x1<=x2)continue
-        paths.push(`M${x1} ${p.y} C${mid} ${p.y} ${mid} ${q.y} ${x2} ${q.y}`)
-        endpoints.push([x1,p.y],[x2,q.y])
+        paths.push(`M${p.x} ${p.y} H${x1} C${mid} ${p.y} ${mid} ${q.y} ${x2} ${q.y} H${q.x}`)
+        endpoints.push([p.x,p.y],[q.x,q.y])
       }
     }
     if(!paths.length){hide();return}

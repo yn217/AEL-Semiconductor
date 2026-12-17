@@ -25,8 +25,8 @@ export function traceEdges(impact, requirement, lookup, options={}, limit=8){
 
 // Mounted source rows are ordered by line. Seek the first visible row and
 // intersect with the anchor, including multiline anchors.
-export function visibleSpanRow(rows,span,bounds){
-  if(!bounds.width||!bounds.height)return null
+export function* visibleSpanElements(rows,span,bounds){
+  if(!bounds.width||!bounds.height)return
   let lo=0,hi=rows.length
   while(lo<hi){
     const mid=(lo+hi)>>>1
@@ -39,7 +39,68 @@ export function visibleSpanRow(rows,span,bounds){
     if(line<span.startLine)continue
     const r=row.getBoundingClientRect(), top=Math.max(r.top,bounds.top), bottom=Math.min(r.bottom,bounds.bottom)
     if(top>=bounds.bottom)break
-    if(bottom>top)return {y:(top+bottom)/2}
+    if(bottom>top)yield row
   }
-  return null
+}
+
+export function visibleSpanRow(rows,span,bounds){
+  const row=visibleSpanElements(rows,span,bounds).next().value
+  if(!row)return null
+  const r=row.getBoundingClientRect()
+  return {y:(Math.max(r.top,bounds.top)+Math.min(r.bottom,bounds.bottom))/2}
+}
+
+// Source columns count Unicode code points. DOM Range offsets count UTF-16
+// units, so convert only the text nodes intersecting the selected span.
+export function textSlice(text,start,first,last){
+  if(start>=last)return null
+  let column=start, from=-1, to=-1, offset=0
+  for(const ch of text){
+    if(column>=first&&column<last){
+      if(from<0)from=offset
+      to=offset+ch.length
+    }
+    offset+=ch.length;column++
+    if(column>=last)break
+  }
+  return from<0?null:{from,to}
+}
+
+export function sourceRangePoint(row,span,bounds,side){
+  const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
+  const last=line===span.endLine?span.endColumn-1:Infinity
+  const mapped=[...row.querySelectorAll('[data-source-start]')]
+  const groups=mapped.length?mapped:[row]
+  const rects=[]
+  let sequential=0
+  for(const group of groups){
+    if(mapped.length&&Number(group.dataset.sourceStart)>=last)break
+    const walker=document.createTreeWalker(group,NodeFilter.SHOW_TEXT)
+    let node, column=mapped.length?Number(group.dataset.sourceStart):0
+    while((node=walker.nextNode())){
+      if((mapped.length?column:sequential)>=last)break
+      if(node.parentElement?.closest('.num,button'))continue
+      const start=mapped.length?column:sequential
+      const slice=textSlice(node.data,start,first,last)
+      if(slice){
+        const range=document.createRange()
+        range.setStart(node,slice.from);range.setEnd(node,slice.to)
+        for(const r of range.getClientRects()){
+          const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
+          const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
+          if(right>left&&bottom>top)rects.push({left,right,top,bottom})
+        }
+      }
+      // Keep counting hidden Markdown delimiters to preserve source columns.
+      let length=0
+      for(const _ of node.data)length++
+      column+=length
+      if(!mapped.length)sequential+=length
+    }
+    if(!mapped.length&&sequential>=last)break
+  }
+  if(!rects.length)return null
+  const r=side==='right'?rects.reduce((a,b)=>b.right>a.right?b:a):
+    rects.reduce((a,b)=>b.left<a.left?b:a)
+  return {x:side==='right'?r.right:r.left,y:(r.top+r.bottom)/2}
 }

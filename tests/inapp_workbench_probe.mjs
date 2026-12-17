@@ -200,7 +200,8 @@ try{
   }
   find(interaction+' [data-close]').click()
 }catch(error){
-  checks.push({check:String(error.message).slice(0,160),passed:false})
+  const context=[error.message,find('#notice')?.textContent,find('#status')?.textContent].filter(Boolean).join(' · ')
+  checks.push({check:String(context).slice(0,160),passed:false})
 }
 let snapshotId=null
 try{snapshotId=(await (await fetch('/api/snapshot')).json()).snapshotId}catch{}
