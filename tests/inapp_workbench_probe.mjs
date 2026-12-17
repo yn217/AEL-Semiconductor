@@ -19,6 +19,12 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  const {markdownLine}=await import('/markdown-line.js')
+  const listTemplate=document.createElement('template')
+  listTemplate.innerHTML=markdownLine('  - **信号😀** と *条件*',[[6,9]]).html
+  check(!!listTemplate.content.querySelector('.md-list-marker')&&
+    !!listTemplate.content.querySelector('strong mark')&&!!listTemplate.content.querySelector('em'),
+    'Markdown list and emphasis retain source mapping')
   const {prepareSvAnalysis}=await import('/sv-lex-jobs.mjs')
   const {svWindowAnalysis,renderSvSlice}=await import('/sv-lex.mjs')
   const dense=Array.from({length:32},()=>('assign logic x = 1; ').repeat(100))

@@ -103,13 +103,24 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
   }
   function inline(start,end){
     let result='',plain=start
+    const unclosed=new Set(),word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c)
     for(let i=start;i<end;i++){
-      const token=chars[i]==='`'?'`':chars[i]==='*'&&chars[i+1]==='*'?'**':null
-      if(!token)continue
+      if(chars[i]==='\\'){i++;continue}
+      const token=chars[i]==='`'?'`':chars[i]==='*'&&chars[i+1]==='*'?'**':
+        (chars[i]==='*'||chars[i]==='_')&&chars[i+1]&&!/\s/.test(chars[i+1])&&
+          (chars[i]!=='_'||!word(chars[i-1]))?chars[i]:null
+      if(!token||unclosed.has(token))continue
       let close=i+token.length
-      while(close+token.length<=end&&chars.slice(close,close+token.length).join('')!==token)close++
-      if(close+token.length>end)continue
-      const tag=token==='`'?'code':'strong'
+      while(close+token.length<=end){
+        if(chars[close]==='\\'&&token!=='`'){close+=2;continue}
+        const matches=chars.slice(close,close+token.length).join('')===token
+        const single=token==='*'||token==='_'
+        if(matches&&(!single||(close>i+1&&!/\s/.test(chars[close-1])&&
+          chars[close-1]!==token&&chars[close+1]!==token&&(token!=='_'||!word(chars[close+1])))))break
+        close++
+      }
+      if(close+token.length>end){unclosed.add(token);continue}
+      const tag=token==='`'?'code':token==='**'?'strong':'em'
       result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,i+token.length)+
         '</span><'+tag+'>'+piece(i+token.length,close)+'</'+tag+'><span class="md-syntax" aria-hidden="true">'+
         piece(close,close+token.length)+'</span>'
@@ -163,6 +174,18 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
       return {className:'md-table'+(separator?' md-divider':''),columns:count,
         html:'<span class="md-grid">'+cells.join('')+'</span>'}
     }
+  }
+  const list=/^( {0,12})([-+*]|\d{1,9}[.)])(\s+)/.exec(text)
+  if(list){
+    const end=list[0].length
+    return {className:'md-list md-indent-'+Math.min(4,Math.floor(list[1].length/3)),
+      html:'<span class="md-list-marker">'+piece(0,end)+'</span>'+inline(end,length)}
+  }
+  const quote=/^ {0,3}>\s?/.exec(text)
+  if(quote){
+    const end=quote[0].length
+    return {className:'md-quote',html:'<span class="md-syntax" aria-hidden="true">'+piece(0,end)+
+      '</span>'+inline(end,length)}
   }
   return {className:/^\s*```/.test(text)?'md-fence':'',html:inline(0,length)}
 }

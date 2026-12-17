@@ -44,4 +44,13 @@ check((overlap.html.match(/<mark>/g)||[]).length===1&&overlap.html.includes('�
 const separated=markdownLine('a **bc** d',[[0,1],[4,5],[5,6],[9,10]])
 check(separated.html.includes('<strong>')&&(separated.html.match(/<mark>/g)||[]).length===3,
   'merged ranges preserve inline formatting')
+const list=markdownLine('   - **信号😀** と *条件*',[[9,10]])
+check(list.className.includes('md-list')&&list.className.includes('md-indent-1')&&
+  list.html.includes('<strong>')&&list.html.includes('<em>'),'list and emphasis')
+check(markdownLine('12. 順序').className.includes('md-list'),'ordered list')
+check(markdownLine('> 注意').className==='md-quote','blockquote')
+check(markdownLine('signal_name_value').html.includes('signal_name_value')&&
+  !markdownLine('signal_name_value').html.includes('<em>'),'identifier remains literal')
+check(!markdownLine('\\*literal\\*').html.includes('<em>'),'escaped emphasis')
+check(!markdownLine('_a '.repeat(1000)).html.includes('<em>'),'unclosed emphasis remains literal')
 console.log('Markdown source rendering: PASS')

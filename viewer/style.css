@@ -189,6 +189,10 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .md-h1{font-size:1.55em}.md-h2{font-size:1.32em}.md-h3{font-size:1.15em}
 .md-syntax{display:none}
 .md-rendered code{font-family:Consolas,monospace;background:var(--bar);padding:1px 3px}
+.md-rendered .md-list-marker{color:var(--dim);font-weight:600}
+.md-indent-1 .md-list-marker{padding-left:1.5em}.md-indent-2 .md-list-marker{padding-left:3em}
+.md-indent-3 .md-list-marker{padding-left:4.5em}.md-indent-4 .md-list-marker{padding-left:6em}
+.raw.md-quote{color:var(--dim);box-shadow:inset 3px 0 var(--line)}
 .md-rendered.md-fence{color:var(--dim);font-family:Consolas,monospace}
 .raw.md-table{display:flex;align-items:stretch;white-space:normal;min-width:max-content;padding:0 14px}
 .md-table .num{align-self:center;flex-shrink:0}
