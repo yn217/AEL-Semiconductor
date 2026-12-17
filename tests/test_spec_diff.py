@@ -4,6 +4,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -12,6 +13,17 @@ import spec_diff
 
 
 class SpecDiffTest(unittest.TestCase):
+    def test_many_sections_use_sequential_reader(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "many.md"
+            path.write_text("# Intro\n\n" + "".join(
+                f"## REQ-{i}\n\nBody {i}.\n\n" for i in range(1000)), encoding="utf8")
+            source = source_index.open_source(path)
+            with patch.object(source, "byte_offset", side_effect=AssertionError("unexpected random seek")):
+                sections = spec_diff.sections(source)
+            self.assertEqual(len(sections), 1000)
+            self.assertEqual(sections["REQ-999"][0]["text"], "Body 999.")
+
     def test_long_unicode_paragraph_is_hashed_without_truncation(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "spec.md"

@@ -9,28 +9,24 @@ import source_diff
 _cache = ComparisonCache()
 
 
-def section_text(source, first, last):
+def section_text(stream, first, last):
     """Hash normalized lines in chunks, retaining only a bounded preview."""
     digest, preview = hashlib.sha256(), bytearray()
     def emit(data):
         digest.update(data)
         if len(preview) < 8192:
             preview.extend(data[:8192-len(preview)])
-    with source.path.open("rb") as stream:
-        source.check(stream)
-        stream.seek(source.byte_offset(first))
-        for _ in range(first, last + 1):
-            carry = b""
-            while True:
-                chunk = stream.readline(64 * 1024)
-                data = carry + chunk
-                if chunk.endswith(b"\n") or not chunk:
-                    emit(data.removesuffix(b"\n").removesuffix(b"\r"))
-                    emit(b"\n")
-                    break
-                carry = b"\r" if data.endswith(b"\r") else b""
-                emit(data[:-1] if carry else data)
-        source.check(stream)
+    for _ in range(first, last + 1):
+        carry = b""
+        while True:
+            chunk = stream.readline(64 * 1024)
+            data = carry + chunk
+            if chunk.endswith(b"\n") or not chunk:
+                emit(data.removesuffix(b"\n").removesuffix(b"\r"))
+                emit(b"\n")
+                break
+            carry = b"\r" if data.endswith(b"\r") else b""
+            emit(data[:-1] if carry else data)
     return preview.decode("utf8", errors="ignore")[:2048].rstrip(), digest.hexdigest()
 
 
@@ -38,8 +34,18 @@ def sections(source):
     result = defaultdict(list)
     with source.path.open("rb") as stream:
         source.check(stream)
+        cursor = 1
         for rid, title, first, last in headings(source.path):
-            preview, digest = section_text(source, first, last)
+            if first < cursor:
+                raise ValueError("Overlapping specification sections")
+            while cursor < first:
+                chunk = stream.readline(64 * 1024)
+                if not chunk:
+                    raise ValueError("Specification ended before heading")
+                if chunk.endswith(b"\n"):
+                    cursor += 1
+            preview, digest = section_text(stream, first, last)
+            cursor = last + 1
             result[rid].append(dict(title=title, first=first, last=last, text=preview.rstrip(),
                                     textHash=digest))
         source.check(stream)
