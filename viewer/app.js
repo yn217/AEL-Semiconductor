@@ -7,7 +7,7 @@ import {setupMatrix} from './matrix.js'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference} from './markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference} from './markdown-line.js'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
@@ -299,6 +299,13 @@ setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line
 })
 const files=records.filter(r=>r.kind==='Artifact')
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
+const artifactPaths=new Map()
+for(const file of files){
+  if(!['spec','rtl','test','uvm','sva','checker','coverage','log'].includes(file.artifactKind))continue
+  if(file.artifactKind==='log'&&!/\.(log|txt|json|jsonl|csv|out)$/i.test(file.path))continue
+  // Ambiguous paths must not silently open an arbitrary artifact.
+  artifactPaths.set(file.path,artifactPaths.has(file.path)?null:file)
+}
 const defaultFile=kind=>files.find(r=>r.artifactKind===kind)?.id
 const head=document.querySelector('header')
 head.querySelector('strong').textContent=snapshot.projectTitle||snapshot.projectId||'SAEL'
@@ -2013,7 +2020,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const length=sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
       const rendered=markdownLine(text,intervals,fenced?.has(n),
-        target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),tables?.has(n))
+        target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),tables?.has(n),
+        target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id)
       return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
@@ -3637,6 +3645,13 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     }catch(error){$('status').textContent=error.message}
   }})
 document.addEventListener('click',event=>{
+  const artifact=event.target.closest('[data-artifact-open]')
+  if(artifact){
+    event.stopPropagation()
+    const file=db.get(artifact.dataset.artifactOpen)||known.get(artifact.dataset.artifactOpen)
+    if(file?.kind==='Artifact')(file.artifactKind==='spec'?specTabs:artifactTabs).openFile(file.id)
+    return
+  }
   const button=event.target.closest('[data-diagram-open]')
   if(!button)return
   event.stopPropagation()

@@ -1,4 +1,4 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference} from '../viewer/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference} from '../viewer/markdown-line.js'
 function check(ok,message){if(!ok)throw Error(message)}
 const heading=markdownLine('### 要求 **受付**',[[7,9]])
 check(heading.className.includes('md-h3')&&heading.html.includes('<strong>'),'heading')
@@ -53,4 +53,16 @@ check(markdownLine('signal_name_value').html.includes('signal_name_value')&&
   !markdownLine('signal_name_value').html.includes('<em>'),'identifier remains literal')
 check(!markdownLine('\\*literal\\*').html.includes('<em>'),'escaped emphasis')
 check(!markdownLine('_a '.repeat(1000)).html.includes('<em>'),'unclosed emphasis remains literal')
+const artifacts=new Map([['rtl/fifo.sv',{id:'ART-RTL',artifactKind:'rtl',path:'rtl/fifo.sv'}]])
+const resolveFile=target=>projectReference('specs/fifo.md',target,artifacts)?.id
+check(resolveFile('../rtl/fifo.sv')==='ART-RTL','registered source reference')
+for(const target of ['../../rtl/fifo.sv','https://example.com','../rtl/fifo.sv#L2',
+  '..\\rtl\\fifo.sv','../rtl/%66ifo.sv','/rtl/fifo.sv'])check(!resolveFile(target),'reject source link '+target)
+const linked=markdownLine('参照 [信号😀](../rtl/fifo.sv)',[[5,7]],false,null,false,resolveFile).html
+check(linked.includes('data-artifact-open="ART-RTL"')&&linked.includes('<mark>')&&
+  linked.includes('data-source-start="4"'),'source link preserves Unicode coordinates')
+check(!markdownLine('[外部](https://example.com)',[],false,null,false,resolveFile).html.includes('<button'),
+  'external link stays inert')
+check(!markdownLine('`[RTL](../rtl/fifo.sv)`',[],false,null,false,resolveFile).html.includes('<button'),
+  'code link stays literal')
 console.log('Markdown source rendering: PASS')

@@ -409,6 +409,23 @@ try{
   await waitFor(()=>find('#rtl [data-source-line="2"] mark'),'Multiline source jump')
   check(!!find('#rtl [data-source-line="1"] mark')&&!!find('#rtl [data-source-line="3"] mark'),
     'Multiline source jump highlights every intersecting line')
+  const {markdownLine:renderLink,projectReference}=await import('/markdown-line.js')
+  const catalog=(await (await fetch('/api/snapshot')).json()).records
+  const spec=catalog.find(r=>r.kind==='Artifact'&&r.artifactKind==='spec')
+  const rtl=catalog.find(r=>r.kind==='Artifact'&&r.artifactKind==='rtl')
+  const target='../'.repeat(spec.path.split('/').length-1)+rtl.path
+  const files=new Map([[rtl.path,rtl]])
+  const holder=document.createElement('div')
+  holder.innerHTML=renderLink('[RTL]('+target+')',[],false,null,false,
+    path=>projectReference(spec.path,path,files)?.id).html
+  document.body.append(holder)
+  const link=holder.querySelector('[data-artifact-open]')
+  check(!!link,'Registered specification link rendered')
+  link.click()
+  await waitFor(()=>find('#rtl [data-source-artifact="'+rtl.id+'"]'),'linked RTL source')
+  check([...document.querySelectorAll('#artifact-tabs button')].some(b=>b.textContent.includes(rtl.path)),
+    'Registered specification link opens RTL tab')
+  holder.remove()
 
   }
   }

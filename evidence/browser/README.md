@@ -8,6 +8,8 @@ workbench-probe.json は tests/inapp_workbench_server.py と tests/inapp_workben
 
 報告は当該 viewport の操作検査に限定されます。ブラウザの版、DPR、画面画像、独立した人のレビューは記録していません。全画面サイズや性能目標の受入は未判定です。
 
+artifact-link-probe.json は登録済みRTLへの相対リンクを試験用DOMに配置し、実際の比較タブへの遷移を内蔵ブラウザで確認した記録です。外部URLは開きません。試験サーバーは読み取り専用のため、タブの旧版保存操作は403となり未検証です。
+
 ## 大規模比較の内蔵ブラウザ計測
 
 scale-repeat.json は生成プロジェクトを使った計測結果です。対象ソースの fingerprint は `fe969176780d0afcb4121309eb007696c0ffe873fcc4cdbf366ed5df498225c6` です。入力の実数は要求 10,000、Trace 50,000、Anchor 60,000、RTL 1,000,000 行でした。スナップショット ID は報告内に記録しています。

@@ -17,8 +17,8 @@ export function markdownFenceRows(rows,first,initial=null){
   return fenced
 }
 
-// Resolve only registered project diagrams. Paths never become browser URLs.
-export function diagramReference(specPath,target,files){
+// Resolve project-relative references without turning paths into browser URLs.
+export function projectReference(specPath,target,files){
   if(!specPath||!target||/[\\\\?#:%\u0000-\u001f]/.test(target)||target.startsWith('/'))return null
   const parts=String(specPath).split('/').slice(0,-1)
   for(const part of target.split('/')){
@@ -27,8 +27,13 @@ export function diagramReference(specPath,target,files){
     else parts.push(part)
   }
   const path=parts.join('/')
-  const file=files instanceof Map?files.get(path):files.find(f=>f.path===path&&f.artifactKind==='diagram')
-  return file?.artifactKind==='diagram'&&/\.svg$/i.test(path)&&/^[A-Z][A-Z0-9_-]*$/.test(file.id)?file.id:null
+  const file=files instanceof Map?files.get(path):files.find(f=>f.path===path)
+  return file&&/^[A-Z][A-Z0-9_-]*$/.test(file.id)?file:null
+}
+
+export function diagramReference(specPath,target,files){
+  const file=projectReference(specPath,target,files)
+  return file?.artifactKind==='diagram'&&/\.svg$/i.test(target)?file.id:null
 }
 
 function tableCells(text){
@@ -66,7 +71,7 @@ export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()
   return result
 }
 
-export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false){
+export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false,resolveArtifact=null){
   const chars=Array.from(text), length=chars.length
   // Many trace anchors can overlap the same line. Paint their union once.
   const sorted=intervals.map(([a,b])=>[Math.max(0,a),Math.min(length,b)])
@@ -106,6 +111,18 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     const unclosed=new Set(),word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c)
     for(let i=start;i<end;i++){
       if(chars[i]==='\\'){i++;continue}
+      if(chars[i]==='['&&chars[i-1]!=='!'&&resolveArtifact){
+        const match=/^\[([^\]\r\n]{1,256})\]\(([^()\s]{1,1024})\)/.exec(chars.slice(i,Math.min(end,i+1286)).join(''))
+        const id=match&&resolveArtifact(match[2])
+        if(id&&/^[A-Z][A-Z0-9_-]*$/.test(id)){
+          const labelEnd=i+1+Array.from(match[1]).length, linkEnd=i+Array.from(match[0]).length
+          result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,i+1)+
+            '</span><button type="button" class="md-artifact-link" data-artifact-open="'+id+'">'+
+            piece(i+1,labelEnd)+'</button><span class="md-syntax" aria-hidden="true">'+
+            piece(labelEnd,linkEnd)+'</span>'
+          i=linkEnd-1;plain=linkEnd;continue
+        }
+      }
       const token=chars[i]==='`'?'`':chars[i]==='*'&&chars[i+1]==='*'?'**':
         (chars[i]==='*'||chars[i]==='_')&&chars[i+1]&&!/\s/.test(chars[i+1])&&
           (chars[i]!=='_'||!word(chars[i-1]))?chars[i]:null
