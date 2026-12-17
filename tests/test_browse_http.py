@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
+from project_write_lock import publication_lock
 import task_router
 from task_router import ProviderSpec
 
@@ -104,6 +105,19 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(self.base_url + "/", timeout=5) as response:
             html = response.read()
         self.assertIn(b'id="trace-dock-body" data-trace-body hidden', html)
+
+    def test_publication_busy_returns_conflict_for_write_routes(self):
+        origin = self.base_url
+        headers = {"Origin": origin, "Content-Type": "application/json",
+                   "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"}
+        with publication_lock(self.state.project):
+            for route in ("manual-requirements", "proposals", "gap-drafts"):
+                with self.subTest(route=route):
+                    request = Request(origin + "/api/v1/" + route, data=b"{}",
+                                      method="POST", headers=headers)
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(request, timeout=10)
+                    self.assertEqual(error.exception.code, 409)
 
     def test_rtl_structural_candidates(self):
         query = dict(snapshot=self.revision, artifact="ART-RTL", module="sync_fifo",

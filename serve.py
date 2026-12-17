@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import model_loader
+from project_write_lock import publication_lock
 import reviews
 import task_router
 import source_index
@@ -1572,7 +1573,7 @@ class State:
                 raise Changed("checkpoint candidate job is unavailable or stale")
             candidate = next((item for item in job["data"].get("proposals", []) if item.get("id") == body["traceId"]), None)
             if not candidate: raise ValueError("candidate does not belong to this completed task")
-        with self.lock:
+        with self.lock, publication_lock(self.project):
             current = model_loader.load(self.project, self.profile, previous=self.versions[0] if self.versions else None, verify=True)
             if current.snapshot_id != body["snapshotId"]: raise Changed("snapshot changed; reload before saving")
             candidate = json.loads(json.dumps(candidate))
@@ -1798,7 +1799,7 @@ class State:
             candidate = next((item for item in job["data"].get("proposals", [])
                 if item["record"].get("id") == body["requirementId"]), None)
             if not candidate: raise ValueError("candidate does not belong to this completed task")
-        with self.lock:
+        with self.lock, publication_lock(self.project):
             model = model_loader.load(self.project, self.profile, previous=self.versions[0] if self.versions else None, verify=True)
             if model.snapshot_id != body["snapshotId"]: raise Changed("snapshot changed; reload and review the candidate")
             record_id = reviews.write(self.project, model, "/api/v1/requirement-proposals", {
@@ -2004,7 +2005,7 @@ class State:
                               if item.get("id") == body["patternId"]), None)
             if not candidate:
                 raise ValueError("candidate does not belong to this completed task")
-        with self.lock:
+        with self.lock, publication_lock(self.project):
             model = model_loader.load(self.project, self.profile, previous=self.versions[0] if self.versions else None, verify=True)
             if model.snapshot_id != body["snapshotId"]:
                 raise Changed("snapshot changed; reload and review the current candidate")
@@ -3587,7 +3588,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400,"Expected object")
             if self.path == "/api/v1/gap-drafts":
                 import gap_drafts
-                with self.state.lock:
+                with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
                     if model.fatal:
@@ -3681,7 +3682,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.state.archive.pin(body["artifactId"], src)
                 return self.send(encode(dict(data=dict(archived=True))))
             if self.path == "/api/v1/manual-requirements":
-                with self.state.lock:
+                with self.state.lock, publication_lock(self.state.project):
                     model = model_loader.load(self.state.project,self.state.profile,previous=self.state.versions[0] if self.state.versions else None,verify=True)
                     key = reviews.write_manual_requirement(model, body)
                     updated = self.state.publish(model_loader.load(self.state.project,self.state.profile,previous=model))
@@ -3777,7 +3778,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.state.execute_conflict_review(body)
                 return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"],
                     data=result, diagnostics=[], nextCursor=None)), 202)
-            with self.state.lock:
+            with self.state.lock, publication_lock(self.state.project):
                 model = model_loader.load(self.state.project,self.state.profile,previous=self.state.versions[0] if self.state.versions else None,verify=True)
                 if model.fatal:
                     return self.error(422,"Invalid project")

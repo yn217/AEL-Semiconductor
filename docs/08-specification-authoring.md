@@ -98,4 +98,4 @@ python sael.py --project <project> import-spec --file specs/interface.md --apply
 
 `--file` は複数指定できる。計画の digest は原文ハッシュとスナップショットを含む。保存前に再照合する。既存の原文は変更しない。見出しのない要求は原文選択から手動登録する。回帰試験は `python tests/test_spec_import.py` と `python tests/viewer_spec_import.py`。
 
-同一ユーザーの CLI と Workbench による仕様取り込みは、プロジェクト別の OS ロックで直列化する。競合時は再読込して計画を作り直す。ロックはプロセス終了時に解放される。他のツールによる正本の直接編集はロック対象外で、公開直前の版照合で検出する。
+同一ユーザーの CLI と Workbench による仕様取り込み、Workbench の要求・関連付け・パタン・レビュー保存は、プロジェクト別の OS ロックで直列化する。競合時は再読込して計画を作り直す。ロックはプロセス終了時に解放される。外部ツールによる正本の直接編集やライブラリの直接呼び出しはロック対象外で、検出には版照合を用いる。
