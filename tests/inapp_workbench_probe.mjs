@@ -248,9 +248,16 @@ try{
   forward.click()
   await waitFor(()=>find(interaction+' [data-cases] button'),'interaction cases')
   find(interaction+' [data-cases] button').click()
-  await waitFor(()=>find(interaction+' [data-timeline] button'),'interaction timeline')
+  await waitFor(()=>find(interaction+' .timing-grid button'),'interaction timeline')
   check(!!find(interaction+' [data-timeline] table'),'Interaction timeline')
-  find(interaction+' [data-timeline] button').click()
+  check(!!find(interaction+' .timing-grid thead th[colspan="4"]')&&
+    !!find(interaction+' .timing-grid tbody th'),'Horizontal timing phases')
+  const signalSearch=find(interaction+' [aria-label="時系列の信号を検索"]')
+  signalSearch.value='wr_accept';signalSearch.dispatchEvent(new Event('input',{bubbles:true}))
+  const filteredSignals=[...document.querySelectorAll(interaction+' .timing-grid tbody th')]
+  check(filteredSignals.length>0&&filteredSignals.every(th=>th.textContent.includes('wr_accept')),'Timing signal filter')
+  signalSearch.value='';signalSearch.dispatchEvent(new Event('input',{bubbles:true}))
+  find(interaction+' .timing-grid button').click()
   check(!!find(interaction+' [data-detail] button'),'Interaction source evidence')
   if(new URLSearchParams(location.search).get('reviewProbe')==='1'){
     const edit=Array.from(document.querySelectorAll(interaction+' [data-detail] button'))

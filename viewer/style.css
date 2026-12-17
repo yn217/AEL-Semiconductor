@@ -399,6 +399,14 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .interaction-preview header,.interaction-preview nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .interaction-preview [data-cases],.interaction-preview [data-detail]{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .interaction-preview [data-timeline]{overflow:auto;max-height:40vh}
+.interaction-preview .timing-grid{width:max-content;min-width:100%}
+.timing-grid th,.timing-grid td{min-width:76px;white-space:nowrap}
+.timing-grid thead th{position:sticky;top:0;background:var(--bar);z-index:2;height:26px;box-sizing:border-box}
+.timing-grid thead tr:nth-child(2) th{top:26px}
+.timing-grid tbody th,.timing-grid thead th[rowspan]{position:sticky;left:0;background:var(--panel);z-index:1}
+.timing-grid thead th[rowspan]{z-index:3;top:0}
+.timing-grid .timing-empty{color:var(--muted);text-align:center}
+.timing-grid button[aria-pressed=true]{outline:2px solid var(--accent,#3977bb)}
 .interaction-preview table{border-collapse:collapse;width:100%}
 .interaction-preview th,.interaction-preview td{border:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}
 .interaction-preview [data-matrix]{max-height:25vh}

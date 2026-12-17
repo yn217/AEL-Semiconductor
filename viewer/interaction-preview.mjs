@@ -1,3 +1,26 @@
+// Each value belongs to a specific edge and phase. Empty cells stay empty.
+export function timelineGrid(interaction){
+  const steps=[...interaction.steps].sort((a,b)=>a.edge-b.edge)
+  const columns=['input','pre','sample','post']
+  const positions=new Map(steps.map((step,i)=>[step.id,i])),rows=new Map()
+  function put(kind,label,step,phase,value){
+    const index=positions.get(step),column=columns.indexOf(phase)
+    if(index===undefined||column<0)return
+    const key=JSON.stringify([kind,label])
+    if(!rows.has(key))rows.set(key,{kind,label,cells:new Map()})
+    const cells=rows.get(key).cells,position=index*4+column
+    if(!cells.has(position))cells.set(position,[])
+    cells.get(position).push(value)
+  }
+  for(const step of steps)for(const [signal,value] of Object.entries(step.stimuli||{}))
+    put('input',signal,step.id,'input',{value})
+  for(const occurrence of interaction.occurrences||[])
+    put('operation','動作',occurrence.stepRef,'sample',{value:occurrence.operationId+' · '+occurrence.phaseId})
+  for(const expectation of interaction.expectations||[])
+    put('expectation',expectation.observable,expectation.stepRef,expectation.phase,{value:expectation.value,expectation})
+  return {steps,columns,rows:[...rows.values()]}
+}
+
 export function setupInteractionPreview(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
@@ -200,10 +223,16 @@ export function setupInteractionPreview(button,{request,snapshot}){
     try{
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
-      const table=node('table',''), header=node('tr','')
-      for(const label of ['edge / domain','pre','sample','post'])header.append(node('th',label))
-      table.append(header)
-      const refs=new Map(c.expectations.map(e=>[e.id,e]))
+      const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
+      table.className='timing-grid'
+      const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
+      const corner=node('th','信号 / 動作');corner.rowSpan=2;header.append(corner)
+      for(const step of grid.steps){
+        const edge=node('th','E'+step.edge+' · '+step.domainRef);edge.colSpan=4;header.append(edge)
+        for(const phase of grid.columns)phaseRow.append(node('th',phaseLabels[phase]))
+      }
+      const head=document.createElement('thead'),body=document.createElement('tbody')
+      head.append(header,phaseRow);table.append(head,body)
       function inspect(e){
         const panel=el('detail');panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+e.value))
         for(const ref of e.sourceAnchorRefs){
@@ -217,16 +246,46 @@ export function setupInteractionPreview(button,{request,snapshot}){
           }
         }
       }
-      for(const step of [...c.steps].sort((a,b)=>a.edge-b.edge)){
-        const tr=node('tr',''), phases={pre:node('td',''),sample:node('td',''),post:node('td','')}
-        tr.append(node('th','E'+step.edge+' · '+step.domainRef))
-        for(const [signal,value] of Object.entries(step.stimuli||{}))phases.pre.append(node('div',signal+'='+value))
-        for(const o of c.occurrences.filter(o=>o.stepRef===step.id))
-          phases.sample.append(node('div',o.operationId+' · '+o.phaseId))
-        for(const e of refs.values())if(e.stepRef===step.id)
-          phases[e.phase].append(action(e.observable+'='+e.value,()=>inspect(e)))
-        tr.append(phases.pre,phases.sample,phases.post);table.append(tr)
+      function renderRow(row){
+        const tr=node('tr',''),label={input:'入力刺激',operation:'動作',expectation:'仕様上の期待'}[row.kind]
+        tr.append(node('th',label+' · '+row.label))
+        for(let column=0;column<grid.steps.length*4;column++){
+          const values=row.cells.get(column)||[]
+          const td=node('td','')
+          if(!values.length){td.textContent='—';td.className='timing-empty';td.title='記録なし'}
+          for(const item of values){
+            if(item.expectation){
+              const b=action(item.value,()=>{
+                table.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
+                b.setAttribute('aria-pressed','true');inspect(item.expectation)
+              })
+              b.setAttribute('aria-pressed','false')
+              b.setAttribute('aria-label',row.label+' = '+item.value+' · '+item.expectation.phase)
+              td.append(b)
+            }else td.append(node('div',item.value))
+          }
+          tr.append(td)
+        }
+        body.append(tr)
       }
+      const controls=node('nav',''), search=document.createElement('input'), count=node('small','')
+      search.type='search';search.placeholder='信号・動作を検索';search.setAttribute('aria-label','時系列の信号を検索')
+      let rowPage=0,matching=grid.rows
+      const previous=action('前の信号',()=>{rowPage--;showRows()})
+      const next=action('次の信号',()=>{rowPage++;showRows()})
+      function showRows(){
+        body.replaceChildren()
+        matching.slice(rowPage*40,(rowPage+1)*40).forEach(renderRow)
+        count.textContent=matching.length?(rowPage*40+1)+'–'+Math.min((rowPage+1)*40,matching.length)+' / '+matching.length:'0 件'
+        previous.disabled=rowPage===0;next.disabled=(rowPage+1)*40>=matching.length
+      }
+      search.oninput=()=>{
+        const term=search.value.toLocaleLowerCase()
+        matching=grid.rows.filter(row=>row.label.toLocaleLowerCase().includes(term))
+        rowPage=0;showRows()
+      }
+      controls.append(search,previous,count,next);out.append(controls)
+      showRows()
       out.append(table)
       if(start)out.append(action('前の edge',()=>detail(id,Math.max(0,start-50))))
       if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
