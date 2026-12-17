@@ -30,3 +30,7 @@ RTL原文検索ダイアログからモジュール、信号、書込み・読�
 同名信号の解決は構文上のモジュール範囲に限定する。型・階層・時間・意味等価の判定、仕様語彙対応、候補束、契約の重み付き順位、正式承認は未実装。検索結果は承認やPASSに変換しない。
 
 対象試験は `python -B -m unittest discover -s tests -p test_rtl_candidate_search.py`。同期FIFOの実RTLと小規模な複数モジュールで構文候補を照合する。
+
+「要求からRTL候補」では選択中要求の受入条件に登録された観測信号を用い、指定モジュールの書込み・読出し・制御候補を検索する。条件、期待、時点と候補を併記する。信号名は検索語としてのみ利用し、仕様の意味分解や関連承認を行わない。識別子として検索できない観測項目は未検索として返す。
+
+HTTP対象試験は `python -B -m unittest discover -s tests -p test_browse_http.py -k test_requirement_rtl_candidates`。

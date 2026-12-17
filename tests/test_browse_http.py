@@ -112,6 +112,21 @@ class BrowseHTTPTest(unittest.TestCase):
             fetch(dict(query, snapshot="old"))
         self.assertEqual(error.exception.code, 409)
 
+    def test_requirement_rtl_candidates(self):
+        query = dict(snapshot=self.revision, artifact="ART-RTL", module="sync_fifo",
+                     requirement="REQ-FIFO-002")
+        request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(query),
+                          headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            page = json.loads(response.read())
+        self.assertEqual(page["requirementId"], "REQ-FIFO-002")
+        self.assertEqual(page["evidence"], "observable_name_and_syntax_only")
+        self.assertIn("ANC-SPEC-002", page["sourceAnchors"])
+        self.assertTrue(any(g["signal"] == "rd_accept" and g["mode"] == "write" and g["total"]
+                            for g in page["groups"]))
+        self.assertTrue(any(g["signal"] == "rd_ptr" and g["mode"] == "write" and g["total"]
+                            for g in page["groups"]))
+
     def test_snapshot_reuses_private_compressed_payload(self):
         self.assertEqual(gzip.decompress(self.model.payload_gzip), self.model.payload)
         with patch.object(serve.gzip, "compress", side_effect=AssertionError("unexpected recompression")):

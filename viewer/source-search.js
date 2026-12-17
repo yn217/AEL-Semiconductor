@@ -11,12 +11,16 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     '<label>信号 <input name="symbol" required maxlength="256"></label>'+
     '<label>構文 <select name="mode"><option value="write">書込み</option><option value="read">読出し</option>'+
     '<option value="control">制御</option></select></label><button>RTL候補を検索</button></form>'+
+    '<form data-trace hidden><p>要求の受入条件に登録された観測信号を検索します。</p>'+
+    '<label>要求 <input name="requirement" required readonly></label>'+
+    '<label>モジュール <input name="module" required maxlength="256"></label><button>対応候補を検索</button></form>'+
     '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button></nav>'
   document.body.append(dialog)
   const input=dialog.querySelector('input'), status=dialog.querySelector('[role=status]')
   const results=dialog.querySelector('[data-results]'), next=dialog.querySelector('[data-next]')
   const prev=dialog.querySelector('[data-prev]')
   const structure=dialog.querySelector('[data-structure]')
+  const trace=dialog.querySelector('[data-trace]')
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
     const searchId=crypto.randomUUID().replaceAll('-','')
@@ -44,6 +48,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     status.textContent=file?.path||'検索できる原文がありません。'
     dialog.querySelector('form').hidden=!file
     structure.hidden=!(target==='rtl'&&file)
+    trace.hidden=true
     dialog.showModal()
     if(file){input.focus();input.select()}
   }
@@ -55,6 +60,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     status.textContent=globalFiles.length+' ファイルを検索できます。'
     dialog.querySelector('form').hidden=false
     structure.hidden=true
+    trace.hidden=true
     dialog.showModal();input.focus();input.select()
   }
   async function scanGlobal(start={index:0,position:{line:1,column:1}}){
@@ -149,6 +155,44 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError')status.textContent=error.message}
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  trace.onsubmit=async event=>{
+    event.preventDefault()
+    if(!file||trace.hidden)return
+    controller?.abort()
+    const current=controller=new AbortController(), data=new FormData(trace)
+    const q=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:file.id,
+      module:data.get('module'),requirement:data.get('requirement')})
+    results.replaceChildren();next.disabled=prev.disabled=true;status.textContent='要求の観測信号を検索中…'
+    try{
+      const response=await fetch('/api/v1/rtl-candidates?'+q,{signal:current.signal,
+        headers:{'X-SAEL-Session':dialog.dataset.session||''}})
+      if(!response.ok)throw Error('要求とRTLの版、モジュールを確認してください。')
+      const page=await response.json()
+      if(current.signal.aborted)return
+      status.textContent=page.requirementId+' · 信号名と構文による候補 · 意味照合・承認は未実施'
+      for(const ac of page.acceptance){
+        const heading=document.createElement('p')
+        heading.textContent=ac.id+' · '+ac.condition+' → '+ac.expected+' · '+ac.timing
+        results.append(heading)
+      }
+      for(const group of page.groups){
+        if(!group.total)continue
+        const heading=document.createElement('strong')
+        heading.textContent=group.signal+' · '+group.mode+' · '+group.total+' 件'+(group.truncated?'（先頭5件）':'')
+        results.append(heading)
+        for(const candidate of group.candidates){
+          const b=document.createElement('button');b.type='button'
+          b.textContent=candidate.symbol+' · L'+candidate.span.startLine
+          b.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+            detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))}
+          results.append(b)
+        }
+      }
+      const note=document.createElement('p')
+      note.textContent='未検索の信号表記 '+page.unresolvedSignals.length+' 件。候補なしは未実装の証明ではありません。'
+      results.append(note)
+    }catch(error){if(!current.signal.aborted)status.textContent=error.message}
+  }
   structure.onsubmit=async event=>{
     event.preventDefault()
     if(!file||structure.hidden)return
@@ -211,7 +255,15 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     }
     button.disabled=false
   }
-  return {setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},open:(target,term='')=>{
+  return {setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},
+    openTrace:requirement=>{
+      open('rtl')
+      if(!file){dialog.close();return}
+      dialog.querySelector('header strong').textContent='要求からRTL候補'
+      dialog.querySelector('form').hidden=true;structure.hidden=true;trace.hidden=false
+      trace.elements.requirement.value=requirement
+      trace.elements.module.focus()
+    },open:(target,term='')=>{
     open(target)
     if(term&&file){input.value=term;dialog.querySelector('form').requestSubmit()}
   }}

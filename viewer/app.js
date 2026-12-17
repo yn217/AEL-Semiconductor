@@ -3246,6 +3246,14 @@ const sourceSearch=setupSourceSearch(id=>{
   ['spec','rtl','sva','checker','coverage','test','uvm'].includes(r.artifactKind))
   .sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id)))
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
+  const specTraceButton=$('spec-trace-open')
+  const updateSpecTrace=()=>{specTraceButton.hidden=$('right-kind').value!=='rtl'}
+  $('right-kind').addEventListener('change',updateSpecTrace)
+  updateSpecTrace()
+  specTraceButton.onclick=()=>{
+    if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
+    else $('status').textContent='要求を選択してください。'
+  }
   setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term)})
   setupEda(snapshot,()=>current?.id,files)
   setupUvm(files,snapshot)
