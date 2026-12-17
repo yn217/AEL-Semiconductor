@@ -2363,6 +2363,7 @@ function render(jump){
   document.querySelector('[data-search-pane="spec"]').hidden=leftPattern
   $('source').hidden=leftPattern
   $('source-format').hidden=leftPattern||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
+  if($('spec-selection'))$('spec-selection').hidden=$('source-format').hidden
   $('manual-requirement').hidden=leftPattern||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
   if(!specTabs.current||leftPattern)requests.get('spec')?.abort()
   if(leftPattern){
@@ -3444,7 +3445,8 @@ if(snapshot.session){
         const anchor=db.get(id)
         return anchor?.valid&&anchor.artifact===art&&contains(anchor.snapshot.span)
       })
-      return {art,range:start+'-'+end,kind:'spec',linked}
+      return {art,range:start+'-'+end,kind:'spec',linked,first:Number(left.line),column:left.column,
+        last:Number(right.line),endColumn:right.column}
     }
     return {art,range:start+'-'+end,kind:'rtl',first:Number(left.line),column:left.column,
       last:Number(right.line),endColumn:right.column}
@@ -3452,13 +3454,48 @@ if(snapshot.session){
   // Explicit action keeps ordinary text selection and review drafts unchanged.
   const selectionLink=document.createElement('button')
   selectionLink.textContent='選択範囲の関連'
-  selectionLink.title='RTL本文を選択して関連するアンカーを確認'
+  selectionLink.title='コード本文を選択して関連するアンカーを確認'
   $('right-kind').after(selectionLink)
   const selectionDialog=document.createElement('dialog')
   selectionDialog.setAttribute('aria-label','選択範囲の関連')
   document.body.append(selectionDialog)
   let selectedRange=null, selectionRequest=null
   selectionLink.onpointerdown=()=>{selectedRange=capture()}
+  const specSelection=document.createElement('button')
+  specSelection.id='spec-selection'
+  specSelection.hidden=$('source-format').hidden
+  specSelection.textContent='仕様範囲の関連'
+  specSelection.title='仕様本文または表セルを選択して関連を確認'
+  $('source-format').after(specSelection)
+  let selectedCell=null,cellNode=null
+  function selectSpecCell(event){
+    const cell=event.target.closest('[data-cell-start]')
+    if(!cell||!$('spec').contains(cell)||!window.getSelection().isCollapsed)return
+    const row=cell.closest('[data-source-line]'), view=mounted.get('spec')
+    if(!row||!view)return
+    const line=Number(row.dataset.sourceLine), column=Number(cell.dataset.cellStart)+1
+    const endColumn=Number(cell.dataset.cellEnd)+1
+    if(!Number.isSafeInteger(line)||column>=endColumn)return
+    event.preventDefault();event.stopPropagation()
+    cellNode?.classList.remove('cell-selected')
+    cellNode=cell;cell.classList.add('cell-selected')
+    selectedCell={kind:'spec',art:view.art,hash:view.hash,first:line,column,last:line,endColumn,
+      range:line+':'+column+'–'+line+':'+endColumn}
+  }
+  $('spec').addEventListener('click',selectSpecCell,true)
+  $('spec').addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ')selectSpecCell(event)
+  },true)
+  specSelection.onpointerdown=()=>{selectedRange=capture()}
+  specSelection.onclick=()=>{
+    const range=selectedRange||capture()||
+      (cellNode?.isConnected&&selectedCell?.art===mounted.get('spec')?.art&&
+        selectedCell?.hash===mounted.get('spec')?.hash?selectedCell:null)
+    selectedRange=null
+    if(range?.kind!=='spec'){$('notice').textContent='仕様本文または表セルを選択してください。';return}
+    selectionDialog.showModal()
+    showSelectionPage(range)
+  }
   selectionDialog.addEventListener('close',()=>{selectionRequest?.abort();selectedRange=null})
   const selectionLabels={exact:'完全一致',contains:'選択を包含',contained:'選択に包含',overlap:'部分重複'}
   function selectionElement(parent,tag,text){
@@ -3555,7 +3592,7 @@ if(snapshot.session){
     const range=selectedRange||capture()
     selectedRange=null
     selectionDialog.showModal()
-    if(range?.kind==='rtl'){showSelectionPage(range);return}
+    if(range?.kind==='rtl'||range?.kind==='spec'){showSelectionPage(range);return}
     const view=mounted.get('rtl')
     if(!view){selectionDialog.close();$('notice').textContent='RTL本文を表示してください。';return}
     selectionDialog.replaceChildren()

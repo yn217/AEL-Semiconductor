@@ -116,6 +116,13 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     }
     return result+piece(plain,end)
   }
+  function cell(a,b,interactive=true){
+    let start=a,end=b
+    while(start<end&&/\s/.test(chars[start]))start++
+    while(end>start&&/\s/.test(chars[end-1]))end--
+    return '<span class="md-cell"'+(interactive&&start<end?' role="button" tabindex="0" title="セルの関連範囲を選択" data-cell-start="'+start+
+      '" data-cell-end="'+end+'"':'')+'>'+inline(a,b)+'</span>'
+  }
   if(fenced||/^ {0,3}(?:```|~~~)/.test(text))return {className:'md-fence',html:piece(0,length)}
   const image=/^ {0,3}!\[([^\]\r\n]*)\]\(([^()\s]+)\)\s*$/.exec(text)
   const diagram=image&&resolveDiagram?.(image[2])
@@ -134,8 +141,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
       if(cells.length){
         const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
         return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
-          html:'<span class="md-grid">'+cells.map(([a,b])=>
-            '<span class="md-cell">'+inline(a,b)+'</span>').join('')+'</span>'}
+          html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
       }
     }
     const pipes=[]
@@ -152,7 +158,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
       const separator=chars.slice(pipes[0],pipes.at(-1)+1).join('').split('|')
         .filter(x=>x.trim()).every(x=>/^:?-{3,}:?$/.test(x.trim()))
       const cells=[]
-      for(let i=0;i<count;i++)cells.push('<span class="md-cell">'+inline(pipes[i]+1,pipes[i+1])+'</span>')
+      for(let i=0;i<count;i++)cells.push(cell(pipes[i]+1,pipes[i+1],!separator))
       return {className:'md-table'+(separator?' md-divider':''),columns:count,
         html:'<span class="md-grid">'+cells.join('')+'</span>'}
     }

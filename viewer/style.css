@@ -194,6 +194,8 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .md-table .num{align-self:center;flex-shrink:0}
 .md-grid{display:inline-grid;grid-auto-flow:column;grid-auto-columns:18ch;width:max-content}
 .md-cell{border:1px solid var(--line);border-top:0;padding:4px 8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.md-cell[data-cell-start]{cursor:pointer}
+.md-cell[data-cell-start]:focus-visible,.md-cell.cell-selected{outline:2px solid var(--a);outline-offset:-2px}
 .md-divider .md-grid{height:3px;background:var(--line)}
 .md-divider .md-cell{visibility:hidden;padding:0;border:0;overflow:hidden}
 .column-more{font:12px system-ui;margin-left:12px;white-space:nowrap}

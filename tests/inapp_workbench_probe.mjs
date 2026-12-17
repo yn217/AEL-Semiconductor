@@ -222,6 +222,20 @@ try{
   await waitFor(()=>find('#rtl mark')||find('#related-stepper small').textContent.includes('ありません'),
     'related range navigation')
   check(!!find('#rtl mark'),'Related range navigation highlights source')
+  if(find('#source').textContent==='原文')find('#source').click()
+  if(find('#source-format').textContent==='整形表示')find('#source-format').click()
+  await waitFor(()=>find('#spec [data-cell-start]'),'Specification table cells')
+  const cell=find('#spec [data-cell-start]')
+  check(!!cell,'Specification table cell available')
+  cell.click()
+  check(cell.classList.contains('cell-selected'),'Specification cell selected')
+  const specRanges=Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='仕様範囲の関連')
+  specRanges.click()
+  const cellDialog=find('dialog[aria-label="選択範囲の関連"]')
+  await waitFor(()=>cellDialog?.open&&cellDialog.textContent.includes('範囲 ·'),'Specification cell lookup')
+  check(cellDialog.textContent.includes('選択範囲の関連'),'Specification cell related anchors')
+  cellDialog.querySelector('header button').click()
+
   }
 }catch(error){
   const context=[error.message,find('#notice')?.textContent,find('#status')?.textContent].filter(Boolean).join(' · ')

@@ -6,6 +6,10 @@ check(heading.html.includes('<mark>'),'heading highlight')
 const table=markdownLine('| `a|b` | 信号 |',[[10,12]])
 check(table.columns===2&&table.html.includes('<code>')&&table.html.includes('a|b'),'table code pipe')
 check(!table.html.includes('style='),'table rendering works under the strict CSP')
+const cellSource='| 甲😀 | `a|b` |'
+const cellMarkup=markdownLine(cellSource,[],false,null,true).html
+check(cellMarkup.includes('data-cell-start="2" data-cell-end="4"'),'Unicode cell coordinates')
+check(!markdownLine('| --- | --- |',[],false,null,true).html.includes('data-cell-start'),'divider not selectable')
 check(markdownLine('| --- | :---: |').className.includes('md-divider'),'divider')
 const rows=['信号 | 意味','--- | :---:','`a|b` | 値','通常文','x | y']
 const tableRows=markdownTableRows(rows,20)
