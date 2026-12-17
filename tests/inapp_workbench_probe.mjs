@@ -142,6 +142,20 @@ try{
   check(!!find(decision+' [data-detail] strong')&&!!linked,'Decision cell linked RTL candidate')
   linked.click()
   await waitFor(()=>!find(decision).open&&find('#rtl mark'),'decision source jump')
+  await click('#interaction-preview-open')
+  const interaction='dialog.interaction-preview'
+  await waitFor(()=>find(interaction+' [data-matrix] button:not([disabled])'),'interaction matrix')
+  const forward=find(interaction+' [data-left=READ][data-right=WRITE]')
+  const reverse=find(interaction+' [data-left=WRITE][data-right=READ]')
+  check(!!forward&&!forward.disabled&&forward.textContent===reverse?.textContent,'Symmetric interaction matrix')
+  forward.click()
+  await waitFor(()=>find(interaction+' [data-cases] button'),'interaction cases')
+  find(interaction+' [data-cases] button').click()
+  await waitFor(()=>find(interaction+' [data-timeline] button'),'interaction timeline')
+  check(!!find(interaction+' [data-timeline] table'),'Interaction timeline')
+  find(interaction+' [data-timeline] button').click()
+  check(!!find(interaction+' [data-detail] button'),'Interaction source evidence')
+  find(interaction+' [data-close]').click()
 }catch(error){
   checks.push({check:String(error.message).slice(0,160),passed:false})
 }

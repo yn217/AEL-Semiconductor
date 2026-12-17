@@ -1,0 +1,57 @@
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from interaction_preview import interaction_page
+
+
+class InteractionPreviewTest(unittest.TestCase):
+    def setUp(self):
+        self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
+                                     snapshot_id='S', records={})
+
+    def test_symmetric_and_directional_pairs(self):
+        a = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=12)
+        counts = {(c['left'], c['right']): c['count'] for c in a['cells']}
+        self.assertEqual(counts[('READ', 'WRITE')], 4)
+        self.assertEqual(counts[('WRITE', 'READ')], 4)
+        b = interaction_page(self.model, matrix=(0, 0, 'before'), size=12)
+        counts = {(c['left'], c['right']): c['count'] for c in b['cells']}
+        self.assertEqual(counts[('READ', 'WRITE')], 2)
+        self.assertEqual(counts[('WRITE', 'READ')], 1)
+        self.assertEqual(counts[('WRITE', 'WRITE')], 1)
+        reverse = interaction_page(self.model, pair=('before', 'WRITE', 'READ'))
+        self.assertEqual(reverse['total'], 1)
+        self.assertEqual(reverse['cases'][0]['id'], 'OPC-FIFO-04')
+        pair = interaction_page(self.model, pair=('same_edge', 'WRITE', 'READ'), size=1)
+        self.assertEqual(pair['total'], 4)
+        self.assertEqual(pair['next'], 1)
+
+    def test_timeline_windows_keep_observation_phase_and_provenance(self):
+        first = interaction_page(self.model, case_id='OPC-FIFO-02', size=1)
+        self.assertEqual(first['nextStep'], 1)
+        self.assertEqual(first['case']['expectations'][0]['phase'], 'post')
+        self.assertEqual(first['case']['expectations'][0]['value'], '7')
+        last = interaction_page(self.model, case_id='OPC-FIFO-02', start=1, size=1)
+        self.assertIsNone(last['nextStep'])
+        self.assertEqual(last['case']['steps'][0]['edge'], 1)
+        self.assertEqual(first['previewDigest'], last['previewDigest'])
+        self.assertFalse(last['behaviorVerified'])
+        self.assertTrue(last['case']['expectations'][0]['sourceAnchorRefs'])
+
+    def test_invalid_profile_and_window(self):
+        self.model.profile = 'other'
+        with self.assertRaises(ValueError):
+            interaction_page(self.model)
+        self.model.profile = 'default'
+        with self.assertRaises(ValueError):
+            interaction_page(self.model, size=51, matrix=(0, 0, 'same_edge'))
+        with self.assertRaises(KeyError):
+            interaction_page(self.model, case_id='UNKNOWN')
+
+
+if __name__ == '__main__':
+    unittest.main()

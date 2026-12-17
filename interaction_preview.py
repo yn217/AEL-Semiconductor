@@ -1,0 +1,95 @@
+"""Read-only, bounded manual interaction scenarios for the Workbench."""
+from functools import lru_cache
+from collections import defaultdict
+from hashlib import sha256
+import json
+from model_loader import safe_path
+from interaction_cases import validate_interaction
+from combination_preview import related_links
+
+
+@lru_cache(maxsize=4)
+def _compile(raw):
+    data = json.loads(raw)
+    cases, pairs = {}, defaultdict(set)
+    for case in data['cases']:
+        if case['id'] in cases:
+            raise ValueError('Duplicate interaction case')
+        validate_interaction(case, data['operations'])
+        if len({step['domainRef'] for step in case['steps']}) != 1:
+            raise ValueError('Preview requires a single clock domain per case')
+        steps = {s['id'] for s in case['steps']}
+        for expectation in case['expectations']:
+            if expectation['phase'] not in ('pre', 'sample', 'post') or expectation['stepRef'] not in steps:
+                raise ValueError('Invalid observation phase or step')
+            if not isinstance(expectation['sourceAnchorRefs'], list):
+                raise ValueError('Invalid source references')
+        occurrences = {o['id']: o for o in case['occurrences']}
+        for relation in case['relations']:
+            left, right = (occurrences[relation[k]]['operationId'] for k in ('from', 'to'))
+            if relation['kind'] == 'same_edge':
+                left, right = sorted((left, right))
+            pairs[(relation['kind'], left, right)].add(case['id'])
+        cases[case['id']] = case
+    return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}
+
+
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None):
+    path = safe_path(model.root, 'analysis/interaction-preview.json')
+    with path.open('rb') as stream:
+        raw = stream.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError('Interaction preview exceeds size limit')
+    data, cases, pairs = _compile(raw)
+    if data['profileId'] != model.profile:
+        raise ValueError('Interaction preview profile differs')
+    if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+        raise ValueError('Invalid interaction page')
+    common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=sha256(raw).hexdigest())
+    if matrix is not None:
+        row, col, kind = matrix
+        if min(row, col) < 0 or size > 50:
+            raise ValueError('Invalid matrix window')
+        operations = sorted(data['operations'])
+        rows, columns = operations[row:row+size], operations[col:col+size]
+        cells = []
+        for left in rows:
+            for right in columns:
+                a, b = sorted((left, right)) if kind == 'same_edge' else (left, right)
+                count = len(pairs.get((kind, a, b), ()))
+                if count:
+                    cells.append(dict(left=left, right=right, count=count))
+        return dict(common, rows=rows, columns=columns, cells=cells, total=len(operations),
+                    relationKinds=sorted({key[0] for key in pairs}))
+    if pair is not None:
+        kind, left, right = pair
+        if left not in data['operations'] or right not in data['operations']:
+            raise KeyError('Unknown operation')
+        if kind == 'same_edge':
+            left, right = sorted((left, right))
+        ids = pairs.get((kind, left, right), ())
+        return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
+                    cases=[dict(id=key, title=cases[key]['title']) for key in ids[start:start+size]])
+    if case_id is None:
+        rows = sorted(cases.values(), key=lambda case: case['id'])
+        return dict(common, total=len(rows), next=start+size if start+size < len(rows) else None,
+                    cases=[dict(id=c['id'], title=c['title']) for c in rows[start:start+size]])
+    if case_id not in cases:
+        raise KeyError('Unknown interaction case')
+    case = cases[case_id]
+    steps = sorted(case['steps'], key=lambda step: step['edge'])
+    window = steps[start:start+size]
+    step_ids = {step['id'] for step in window}
+    observations = [e for e in case['expectations'] if e['stepRef'] in step_ids]
+    occurrences = [o for o in case['occurrences'] if o['stepRef'] in step_ids]
+    visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
+                   occurrences=occurrences, expectations=observations)
+    refs = {a for e in observations for a in e['sourceAnchorRefs']}
+    anchors = {}
+    for key in refs:
+        record = model.records.get(key)
+        if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+            anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
+    return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
+                totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
+                behaviorVerified=False)

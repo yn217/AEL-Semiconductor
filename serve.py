@@ -100,6 +100,7 @@ STATIC.add("/sv-lex-worker.mjs")
 STATIC.add("/sv-lex-jobs.mjs")
 STATIC.add("/sv-outline.mjs")
 STATIC.add("/decision-preview.mjs")
+STATIC.add("/interaction-preview.mjs")
 STATIC.add("/lazy-action.mjs")
 INIT = threading.Lock()
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
@@ -844,9 +845,14 @@ class State:
             decision_preview = model_loader.safe_path(model.root, "analysis/decision-table-preview.json").is_file()
         except (OSError, ValueError):
             decision_preview = False
+        try:
+            interaction_preview = model_loader.safe_path(model.root, "analysis/interaction-preview.json").is_file()
+        except (OSError, ValueError):
+            interaction_preview = False
         model.payload = encode(dict(records=model.browse.catalog if model.browse else rows,
                                     windowed=bool(model.browse), page=PAGE,
                                     decisionPreview=decision_preview,
+                                    interactionPreview=interaction_preview,
                                     lazyAnchors=bool(model.browse and model.browse.lazy_anchors),
                                     invalidAnchors=bool(model.browse and model.browse.invalid_anchors),
                                     projectId=model.config["projectId"], profileId=model.profile,
@@ -3122,6 +3128,38 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400,"Duplicate argument")
             if not versions:
                 return self.error(409,"Load snapshot first")
+            if url.path == "/api/v1/interaction-preview":
+                keys = set(params)
+                if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
+                                {"snapshot", "row", "col", "size", "relation"},
+                                {"snapshot", "left", "right", "relation", "start", "size"}):
+                    return self.error(400, "Invalid interaction arguments")
+                numbers = keys & {"start", "size", "row", "col"}
+                if any(not params[k].isascii() or not params[k].isdecimal()
+                        or len(params[k]) > 10 for k in numbers):
+                    return self.error(400, "Invalid interaction page")
+                if any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k])
+                       for k in keys & {"case", "left", "right"}):
+                    return self.error(400, "Invalid interaction case")
+                if "relation" in params and params["relation"] not in (
+                        "same_edge", "before", "during", "overlap", "interrupted_by"):
+                    return self.error(400, "Invalid interaction relation")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                try:
+                    from interaction_preview import interaction_page
+                    result = interaction_page(model, start=int(params.get("start", "0")),
+                        size=int(params.get("size", "50")), case_id=params.get("case"),
+                        matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
+                        pair=(params["relation"], params["left"], params["right"]) if "left" in params else None)
+                except FileNotFoundError:
+                    return self.error(404, "Interaction preview unavailable")
+                except KeyError:
+                    return self.error(404, "Interaction case unavailable")
+                except (ValueError, TypeError):
+                    return self.error(400, "Invalid interaction preview")
+                return self.send(encode(result))
             if url.path == "/api/v1/decision-preview":
                 if (set(params) != {"snapshot", "start", "size"}
                         or not params["start"].isascii() or not params["start"].isdecimal() or len(params["start"]) > 128

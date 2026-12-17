@@ -1207,6 +1207,11 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
+$('interaction-preview-open').hidden=!snapshot.interactionPreview
+bindLazyButton($('interaction-preview-open'),async()=>{
+  const {setupInteractionPreview}=await import('./interaction-preview.mjs')
+  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('./decision-preview.mjs')
