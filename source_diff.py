@@ -9,7 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from threading import Event, Lock, Timer
+from threading import BoundedSemaphore, Event, Lock, Timer
 
 from source_index import cache_dir, Source, version
 
@@ -23,6 +23,8 @@ _alignment_lock = Lock()
 _pending_alignments = {}
 _leases = {}
 _retired = {}
+_pending_blobs = {}
+_blob_workers = BoundedSemaphore(2)
 
 
 def git(project, *args):
@@ -43,30 +45,53 @@ def resolve_commit(project, revision):
                revision + "^{commit}").decode("ascii").strip()
 
 
-def _old_source(project, commit, path):
-    oid = git(project, "rev-parse", "--verify", "--end-of-options",
-              commit + ":./" + path).decode("ascii").strip()
-    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", oid):
-        raise ValueError("Invalid Git object")
+def _materialize_blob(project, oid):
+    if git(project, "cat-file", "-t", oid).strip() != b"blob":
+        raise ValueError("Git object is not a source file")
+    size = int(git(project, "cat-file", "-s", oid))
+    directory = cache_dir(Path(project))
+    if size > MAX_BLOB or shutil.disk_usage(directory).free < size + 16 * 1024**2:
+        raise ValueError("Git source exceeds the cache or free disk limit")
+    temporary = tempfile.TemporaryDirectory(prefix="diff-", dir=directory)
+    try:
+        blob = Path(temporary.name) / "source"
+        with blob.open("wb") as output:
+            subprocess.run(["git", "-C", str(project), "cat-file", "blob", oid],
+                           stdout=output, stderr=subprocess.DEVNULL, check=True, timeout=300)
+        return temporary, Source(blob, version(blob.stat()))
+    except (OSError, subprocess.SubprocessError, ValueError) as exc:
+        temporary.cleanup()
+        raise ValueError("Git source could not be indexed") from exc
+
+
+def _acquire_blob(project, oid):
     key = (str(Path(project).resolve()), oid)
-    entry = _blobs.get(key)
-    if entry is None:
-        if git(project, "cat-file", "-t", oid).strip() != b"blob":
-            raise ValueError("Git object is not a source file")
-        size = int(git(project, "cat-file", "-s", oid))
-        directory = cache_dir(Path(project))
-        if size > MAX_BLOB or shutil.disk_usage(directory).free < size + 16 * 1024**2:
-            raise ValueError("Git source exceeds the cache or free disk limit")
-        temporary = tempfile.TemporaryDirectory(prefix="diff-", dir=directory)
-        try:
-            blob = Path(temporary.name) / "source"
-            with blob.open("wb") as output:
-                subprocess.run(["git", "-C", str(project), "cat-file", "blob", oid],
-                               stdout=output, stderr=subprocess.DEVNULL, check=True, timeout=300)
-            entry = (temporary, Source(blob, version(blob.stat())))
-        except (OSError, subprocess.SubprocessError, ValueError) as exc:
-            temporary.cleanup()
-            raise ValueError("Git source could not be indexed") from exc
+    with _lock:
+        entry = _blobs.get(key)
+        if entry:
+            _blobs.move_to_end(key)
+            source = entry[1]
+            _leases[source.path] = _leases.get(source.path, 0) + 1
+            return source
+        pending = _pending_blobs.get(key)
+        owner = pending is None
+        if owner:
+            pending = _pending_blobs[key] = [Future(), 0]
+        pending[1] += 1
+    if not owner:
+        return pending[0].result()
+    try:
+        with _blob_workers:
+            entry = _materialize_blob(project, oid)
+    except BaseException as error:
+        with _lock:
+            _pending_blobs.pop(key)
+            pending[0].set_exception(error)
+        raise
+    with _lock:
+        source = entry[1]
+        # Reserve every waiting reader's lease before the entry can be evicted.
+        _leases[source.path] = pending[1]
         _blobs[key] = entry
         while len(_blobs) > 2:
             _, (old, old_src) = _blobs.popitem(last=False)
@@ -74,16 +99,19 @@ def _old_source(project, commit, path):
                 _retired[old_src.path] = old
             else:
                 old.cleanup()
-    _blobs.move_to_end(key)
-    return oid, entry[1]
+        _pending_blobs.pop(key)
+        pending[0].set_result(source)
+    return source
 
 
 @contextmanager
 def open_old_source(project, commit, path):
     """Keep an evicted Git blob alive until every reader has finished."""
-    with _lock:
-        oid, source = _old_source(project, commit, path)
-        _leases[source.path] = _leases.get(source.path, 0) + 1
+    oid = git(project, "rev-parse", "--verify", "--end-of-options",
+              commit + ":./" + path).decode("ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", oid):
+        raise ValueError("Invalid Git object")
+    source = _acquire_blob(project, oid)
     try:
         yield oid, source
     finally:

@@ -13,6 +13,42 @@ import source_diff
 
 
 class DiffConcurrencyTest(unittest.TestCase):
+    def test_blob_materialization_does_not_block_unrelated_readers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            def git(*args):
+                return subprocess.run(['git', '-C', folder, *args], check=True,
+                    capture_output=True, text=True).stdout.strip()
+            git('init')
+            (root / 'slow.sv').write_text('module slow; endmodule\n', encoding='utf8')
+            (root / 'fast.sv').write_text('module fast; endmodule\n', encoding='utf8')
+            git('add', '.')
+            git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'base')
+            slow_oid = git('rev-parse', 'HEAD:slow.sv')
+            entered, release = threading.Event(), threading.Event()
+            materialize = source_diff._materialize_blob
+            calls = []
+            def build(project, oid):
+                calls.append(oid)
+                if oid == slow_oid:
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError()
+                return materialize(project, oid)
+            def read(path):
+                with source_diff.open_old_source(root, 'HEAD', path) as (_, source):
+                    return source.read(1, 1)[0]
+            with patch.object(source_diff, '_materialize_blob', side_effect=build), ThreadPoolExecutor(3) as pool:
+                first = pool.submit(read, 'slow.sv')
+                self.assertTrue(entered.wait(5))
+                second = pool.submit(read, 'slow.sv')
+                try:
+                    self.assertIn('fast', pool.submit(read, 'fast.sv').result(3))
+                finally:
+                    release.set()
+                self.assertEqual(first.result(5), second.result(5))
+            self.assertEqual(calls.count(slow_oid), 1)
+
     def test_evicted_blob_remains_available_to_active_reader(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
