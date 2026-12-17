@@ -12,14 +12,15 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     '<input type="search" aria-label="ファイル名で検索" placeholder="ファイル名で検索"><div data-results></div>'
   document.body.append(dialog)
   const input=dialog.querySelector('input'), results=dialog.querySelector('[data-results]')
-  const eligible=files.filter(f=>['spec','rtl','test','uvm','sva','checker','coverage'].includes(f.artifactKind))
+  const eligible=files.filter(f=>['spec','rtl','test','uvm','sva','checker','coverage'].includes(f.artifactKind)||
+    f.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(f.path))
   const byId=new Map(eligible.map(file=>[file.id,file]))
   const tabs=new Map()
   const closed=new Map() // Retain view state for the bounded comparison history.
   const storageKey='sael:tabs:'+snapshot.projectId+':'+snapshot.profileId+':'+side
   let active=null, signature=''
   const key=f=>JSON.stringify([snapshot.snapshotId,snapshot.profileId,f.id])
-  const kind=f=>f.artifactKind==='spec'?'spec':['test','uvm'].includes(f.artifactKind)?'test':
+  const kind=f=>f.artifactKind==='log'?'log':f.artifactKind==='spec'?'spec':['test','uvm'].includes(f.artifactKind)?'test':
     ['sva','checker','coverage'].includes(f.artifactKind)?'sva':'rtl'
   const paneFor=t=>left?'spec':['rtl','spec','test'].includes(t.kind)?'rtl':'verification'
   function paint(){
@@ -115,13 +116,14 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   paint()
   return {
     get current(){return active?tabs.get(active):null},
-    openFile(id,line){
+    openFile(id,line,span=null){
       const file=byId.get(id)
       if(!file)return
       if(Number.isInteger(line)&&line>0){
         const tabId=key(file), tab=tabs.get(tabId)||closed.get(tabId)
-        if(tab){tab.line=line;tab.requestedLine=line;tab.scroll=null}
-        else closed.set(tabId,{id:tabId,file,kind:kind(file),line,requestedLine:line,scroll:null})
+        const jumpAnchor=span?{id:'JUMP-'+id,artifact:id,kind:'Anchor',valid:true,snapshot:{span}}:null
+        if(tab){tab.line=line;tab.requestedLine=line;tab.scroll=null;tab.jumpAnchor=jumpAnchor}
+        else closed.set(tabId,{id:tabId,file,kind:kind(file),line,requestedLine:line,scroll:null,jumpAnchor})
         if(active===tabId){
           this.invalidate();onChange(tabs.get(tabId));return
         }
@@ -192,7 +194,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       t.highlightSource=highlightSource
       pane.dataset.manualTab=t.id;delete pane.dataset.manualReady
       pane.dataset.manualReady='loading'
-      const ranges=highlightSource?.filter(a=>a.artifact===t.file.id)||[]
+      const ranges=t.jumpAnchor?[t.jumpAnchor]:highlightSource?.filter(a=>a.artifact===t.file.id)||[]
       const requestedLine=t.requestedLine
       await load(paneFor(t),t.file.id,ranges,requestedLine||(ranges.length?undefined:t.line||1),false,null,t.archiveFile?t.file:null)
       if(t.requestedLine===requestedLine)delete t.requestedLine

@@ -19,7 +19,26 @@ async function click(selector){
   find(selector).click()
 }
 try{
-  if(new URLSearchParams(location.search).has('evidenceProbe')){
+  if(new URLSearchParams(location.search).has('evidenceLogProbe')){
+    await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
+    const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))
+    await waitFor(()=>find('#verification select[aria-label="検証パタン"]'),'evidence picker')
+    const picker=find('#verification select[aria-label="検証パタン"]')
+    check([...picker.options].some(o=>o.value==='VP-FIFO-003-01'),'Synthetic test pattern is available')
+    picker.value='VP-FIFO-003-01';picker.dispatchEvent(new Event('change'))
+    await waitFor(()=>find('#verification [data-evidence-key="VP-FIFO-003-01/CP-01"]')||
+      find('#verification button')?.textContent.includes('証跡原文'),'synthetic evidence')
+    const open=[...document.querySelectorAll('#verification button')].find(b=>b.textContent.includes('証跡原文'))
+    check(!!open,'Evidence offers registered log source')
+    open.click()
+    await waitFor(()=>find('#verification [data-source-artifact="ART-PROBE-LOG"][data-source-line="2"] mark'),
+      'evidence log highlight',90000)
+    check(find('#verification [data-source-line="2"]').textContent.includes('synthetic failure'),
+      'Evidence opens and highlights the recorded log span')
+    await waitFor(()=>[...document.querySelectorAll('#artifact-tabs button')].some(b=>
+      b.textContent.includes('probe-result.log')&&!b.textContent.includes('保存中')),'log tab saved')
+    check(!find('#artifact-tabs').textContent.includes('旧版保存を再試行'),'Log tab archive succeeds')
+  }else if(new URLSearchParams(location.search).has('evidenceProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
     const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))
     await waitFor(()=>find('#verification select[aria-label="検証パタン"]'),'evidence pattern picker')

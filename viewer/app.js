@@ -1745,7 +1745,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
   let syntaxAnalysis=null
   try{
-    if(file.artifactKind!=='spec'){
+    if(!['spec','log'].includes(file.artifactKind)){
       let context=priorSyntax
       if(!context&&first>1){
         context=await svContextCache.read(file,first,controller.signal)
@@ -1985,9 +1985,10 @@ window.addEventListener('resize',()=>{
   })
 },{passive:true})
 function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null){
-  const markdown=(artifactKind||db.get(art)?.artifactKind)==='spec'
+  const sourceKind=artifactKind||db.get(art)?.artifactKind
+  const markdown=sourceKind==='spec', plain=sourceKind==='log'
   const index=spans.get(art)
-  const syntaxRows=markdown?null:(codeTokens||syntaxForWindow(rows).tokens)
+  const syntaxRows=markdown||plain?null:(codeTokens||syntaxForWindow(rows).tokens)
   return rows.map((text,i)=>{
     const n=i+first
     const mapped=mappedLines?mappedLines.has(n):hasAnchorAt(index,n)
@@ -2016,7 +2017,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
-    if(!matched.length)return prefix+(markdown?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
+    if(!matched.length)return prefix+(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
     const offsets=sourceColumnOffsets(text)
     const length=offsets?offsets.length-1:text.length
     const intervals=matched.map(s=>[Math.max(0,s.startLine===n?s.startColumn-1:0),
@@ -2033,7 +2034,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const start=cuts[j]
       covering+=events.get(start)||0
       const from=offsets?offsets[start]:start, to=offsets?offsets[end]:end
-      const rendered=markdown?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
+      const rendered=markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
       return covering>0?'<mark>'+rendered+'</mark>':rendered
     }).join('')
     return prefix+content+more+'</div>'
@@ -2197,6 +2198,16 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
+      const artifact=db.get(item.artifactId)
+      if(artifact?.kind==='Artifact'&&artifact.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(artifact.path)){
+        const open=document.createElement('button');open.textContent='証跡原文 · '+artifact.path
+        open.onclick=()=>{
+          const s=item.span, valid=s&&[s.startLine,s.startColumn,s.endLine,s.endColumn].every(n=>Number.isSafeInteger(n)&&n>0)&&
+            s.endLine<=artifact.lines&&(s.endLine>s.startLine||s.endLine===s.startLine&&s.endColumn>s.startColumn)
+          artifactTabs.openFile(artifact.id,valid?s.startLine:1,valid?s:null)
+        }
+        row.append(' ',open)
+      }
       container.append(row)
     }
     if(data.total>20){
@@ -2680,7 +2691,7 @@ function render(jump){
   $('right-kind').classList.toggle('on',rightKind!=='rtl')
   $('verification').classList.toggle('code',rightKind==='sva')
   const rightLabel=$('right-file')
-  rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':'SVA'
+  rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':rightKind==='log'?'ログ原文':'SVA'
   $('pattern-back').hidden=rightKind!=='sva'||!selectedPattern
   const manual=artifactTabs.current
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
@@ -2691,7 +2702,7 @@ function render(jump){
     $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
     $('rtl').classList.toggle('code',rightKind!=='spec')
     $('verification').hidden=['rtl','spec','test'].includes(rightKind)
-    $('verification').classList.toggle('code',rightKind==='sva')
+    $('verification').classList.toggle('code',['sva','log'].includes(rightKind))
     rightLabel.textContent=manual.file.path
     requests.get(['rtl','spec','test'].includes(rightKind)?'verification':'rtl')?.abort()
     const selected=leftPattern&&chosenPattern?sva(chosenPattern,selectedCheckpoint):null
@@ -2712,6 +2723,13 @@ function render(jump){
     artifactTabs.invalidate()
     $('rtl').hidden=true
     renderEvidencePane(ps,r)
+  }else if(rightKind==='log'){
+    $('rtl').hidden=true;$('verification').hidden=false
+    const pane=$('verification'), file=files.find(f=>f.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(f.path))
+    pane.replaceChildren()
+    if(file){const button=document.createElement('button');button.textContent='ログ原文を開く · '+file.path
+      button.onclick=()=>artifactTabs.openFile(file.id,1);pane.append(button)}
+    else pane.textContent='登録済みのテキストログがありません。'
   }else if(rightKind==='rtl'){
     artifactTabs.invalidate()
     $('verification').hidden=true

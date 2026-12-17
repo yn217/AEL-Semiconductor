@@ -44,6 +44,8 @@ class ProbeHandler(serve.Handler):
             return
         if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts"):
             return super().do_POST()
+        if self.server.evidence_sandbox and self.path == "/api/v1/source-pin":
+            return super().do_POST()
         if self.path != "/__probe/result":
             return self.error(403, "Read-only probe server")
         if not self.authorize(write=True):
@@ -84,6 +86,7 @@ def main():
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
                         help="Extend an isolated specification for source-window resume testing")
+    parser.add_argument("--evidence-sandbox", action="store_true", help="Add explicitly synthetic checkpoint evidence in an isolated fixture")
     parser.add_argument("--coverage-sandbox", action="store_true", help="Load recorded FIFO counters in an isolated fixture")
     parser.add_argument("--wave-sandbox", action="store_true",
                         help="Register a synthetic VCD in an isolated fixture")
@@ -98,7 +101,28 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox else fixture)
+        if args.evidence_sandbox:
+            import evidence
+            import model_loader
+            from project_init import record, encode
+            source = server.project / 'verif/probe-result.log'
+            source.write_text('DEMO only\nCP-01 synthetic failure\n', encoding='utf8')
+            artifact = record('Artifact', 'ART-PROBE-LOG', artifactKind='log', path='verif/probe-result.log',
+                              profiles=['default'], contentHash=sha256(source.read_bytes()).hexdigest())
+            (server.project / '.sael/artifacts/ART-PROBE-LOG.json').write_bytes(encode(artifact))
+            model = model_loader.load(server.project)
+            run = dict(schemaVersion=1, kind='EvidenceRun', id='EV-PROBE', title='Synthetic probe', revision=1,
+                lifecycle='draft', owner='fixture', profileId='default', runId='probe-demo',
+                tool=dict(name='fixture', version='1.0'), seed=1, startedAt='2026-01-01T00:00:00Z',
+                endedAt='2026-01-01T00:01:00Z', provenance='synthetic', artifacts=['ART-PROBE-LOG'],
+                inputs=dict(evidence.input_digests(model), commandDigest='0'*64),
+                results=[dict(patternId='VP-FIFO-003-01', checkpointId='CP-01', status='fail',
+                    artifactId='ART-PROBE-LOG', reason='Synthetic probe only',
+                    span=dict(startLine=2, startColumn=1, endLine=2, endColumn=6))])
+            folder = server.project / '.sael/evidence'
+            folder.mkdir(exist_ok=True)
+            (folder / 'EV-PROBE.json').write_bytes(encode(run))
         if args.coverage_sandbox:
             from project_init import record, encode
             source = server.project / 'verif/fifo_sva_coverage.json'
@@ -129,6 +153,7 @@ def main():
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox
+        server.evidence_sandbox = args.evidence_sandbox
         server.restart_sandbox = args.restart_sandbox
         server.simulated_restart = False
         server.source_fingerprint = evidence_fingerprint()

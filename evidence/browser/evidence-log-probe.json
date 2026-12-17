@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "check": "Synthetic test pattern is available",
+      "passed": true
+    },
+    {
+      "check": "Evidence offers registered log source",
+      "passed": true
+    },
+    {
+      "check": "Evidence opens and highlights the recorded log span",
+      "passed": true
+    },
+    {
+      "check": "Log tab archive succeeds",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "6175c1230dbcb880cffc39dfbda43ce91b60fc848d8c4a69b48b31293b9efcd6",
+  "sourceFingerprint": "f8d8ffbb29755c8cd248085a9b9b06ff6cd236a7d2f42522c9bb07dfd94dfe7c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T20:39:38.701974+00:00"
+}
