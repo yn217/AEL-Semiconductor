@@ -1,0 +1,308 @@
+{
+  "version": "0.99k.3",
+  "status": "candidate_not_run",
+  "defaults": {
+    "domain": "A",
+    "epoch": 0,
+    "edgeKind": "rising",
+    "phase": "POST_SETTLED",
+    "endDomain": "A",
+    "endEpoch": 0,
+    "endPhase": "POST_SETTLED",
+    "timeUnit": "1ps",
+    "complete": true
+  },
+  "cases": [
+    {
+      "caseId": "CLK-V01",
+      "operator": "CYCLE_EXACT",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "delay": 2
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V02",
+      "operator": "CYCLE_EXACT",
+      "input": {
+        "start": 3,
+        "end": 6,
+        "delay": 2
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "VALUE_MISMATCH"
+      }
+    },
+    {
+      "caseId": "CLK-V03",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "min": 2,
+        "max": 4
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V04",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": 7,
+        "min": 2,
+        "max": 4
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V05",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": 8,
+        "min": 2,
+        "max": 4
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "DEADLINE_MISSED"
+      }
+    },
+    {
+      "caseId": "CLK-V06",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": 4,
+        "min": 2,
+        "max": 4
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "VALUE_MISMATCH"
+      }
+    },
+    {
+      "caseId": "CLK-V07",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "min": 4,
+        "max": 2
+      },
+      "expected": {
+        "verdict": "ERROR",
+        "diagnostic": "INVALID_WINDOW"
+      }
+    },
+    {
+      "caseId": "CLK-V08",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "min": -1,
+        "max": 2
+      },
+      "expected": {
+        "verdict": "ERROR",
+        "diagnostic": "INVALID_WINDOW"
+      }
+    },
+    {
+      "caseId": "CLK-V09",
+      "operator": "CYCLE_EXACT",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "delay": 2,
+        "endDomain": "B"
+      },
+      "expected": {
+        "verdict": "ERROR",
+        "diagnostic": "CROSS_DOMAIN_CYCLE"
+      }
+    },
+    {
+      "caseId": "CLK-V10",
+      "operator": "CYCLE_EXACT",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "delay": 2,
+        "endPhase": "PRE_EDGE"
+      },
+      "expected": {
+        "verdict": "ERROR",
+        "diagnostic": "PHASE_MISMATCH"
+      }
+    },
+    {
+      "caseId": "CLK-V11",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": null,
+        "min": 2,
+        "max": 4,
+        "observedThrough": 7,
+        "complete": true
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "DEADLINE_MISSED"
+      }
+    },
+    {
+      "caseId": "CLK-V12",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": null,
+        "min": 2,
+        "max": 4,
+        "observedThrough": 6,
+        "complete": true
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "OBSERVATION_INCOMPLETE"
+      }
+    },
+    {
+      "caseId": "CLK-V13",
+      "operator": "CYCLE_WINDOW",
+      "input": {
+        "start": 3,
+        "end": null,
+        "min": 2,
+        "max": 4,
+        "observedThrough": 9,
+        "complete": false
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "OBSERVATION_INCOMPLETE"
+      }
+    },
+    {
+      "caseId": "CLK-V14",
+      "operator": "CYCLE_EXACT",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "delay": 2,
+        "endEpoch": 1
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "RESET_POLICY_UNDEFINED"
+      }
+    },
+    {
+      "caseId": "CLK-V15",
+      "operator": "CYCLE_EXACT",
+      "input": {
+        "start": 3,
+        "end": 5,
+        "delay": 2,
+        "clock": "gated",
+        "wallTicks": [
+          "10",
+          "100"
+        ]
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V16",
+      "operator": "TIME_WINDOW",
+      "input": {
+        "startTicks": "10",
+        "endTicks": "30",
+        "minTicks": "20",
+        "maxTicks": "25",
+        "endDomain": "B"
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V17",
+      "operator": "TIME_WINDOW",
+      "input": {
+        "startTicks": "10",
+        "endTicks": "10",
+        "minTicks": "0",
+        "maxTicks": "0",
+        "endDomain": "B"
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V18",
+      "operator": "STABILITY",
+      "input": {
+        "samples": [
+          "101",
+          "101",
+          "101"
+        ],
+        "complete": true
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "CLK-V19",
+      "operator": "STABILITY",
+      "input": {
+        "samples": [
+          "101",
+          "100"
+        ],
+        "complete": false
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "STABILITY_VIOLATION"
+      }
+    },
+    {
+      "caseId": "CLK-V20",
+      "operator": "HANDSHAKE",
+      "input": {
+        "valid": "1",
+        "ready": "X"
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "UNKNOWN_HANDSHAKE"
+      }
+    }
+  ]
+}
