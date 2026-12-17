@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createRangeReader,mapConcurrent} from '../viewer/range-reader.mjs'
+import {createRangeReader,mapConcurrent,readRangePreview} from '../viewer/range-reader.mjs'
 let active=0, peak=0
 const calls=[]
 globalThis.fetch=async (url,{signal})=>{
@@ -22,4 +22,14 @@ assert.ok(peak<=4)
 controller.abort()
 await assert.rejects(read(file,{startLine:99,startColumn:1,endLine:99,endColumn:2},192))
 await assert.rejects(read(file,{startLine:0,startColumn:1,endLine:1,endColumn:2},192))
+const long={startLine:2,startColumn:3,endLine:250,endColumn:4}
+let requested
+const preview=await readRangePreview(async(_file,span)=>{requested=span;return 'prefix'},file,long,192)
+assert.deepEqual(requested,{startLine:2,startColumn:3,endLine:18,endColumn:1})
+assert.deepEqual(preview,{text:'prefix',truncated:true})
+assert.equal(long.endLine,250)
+const unavailable=await readRangePreview(async()=>{throw Error('oversized')},file,long,192)
+assert.deepEqual(unavailable,{text:null,truncated:true})
+await assert.rejects(readRangePreview(async()=>{throw new DOMException('Aborted','AbortError')},
+  file,long,192))
 console.log('Range reader: PASS')

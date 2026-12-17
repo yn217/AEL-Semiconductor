@@ -1,0 +1,77 @@
+{
+  "checks": [
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Review drawer preserves comparison area",
+      "passed": true
+    },
+    {
+      "check": "Review drawer keyboard resize",
+      "passed": true
+    },
+    {
+      "check": "Comparison remains visible while reviewing",
+      "passed": true
+    },
+    {
+      "check": "RTL source row is available",
+      "passed": true
+    },
+    {
+      "check": "RTL source text is available",
+      "passed": true
+    },
+    {
+      "check": "Review captures selected RTL range",
+      "passed": true
+    },
+    {
+      "check": "Selected RTL range survives asynchronous destination loading",
+      "passed": true
+    },
+    {
+      "check": "Captured range requires confirmation",
+      "passed": true
+    },
+    {
+      "check": "Anchor search filters existing ranges",
+      "passed": true
+    },
+    {
+      "check": "Anchor search restores available ranges",
+      "passed": true
+    },
+    {
+      "check": "Existing anchor appears in the draft preview",
+      "passed": true
+    },
+    {
+      "check": "Preview does not approve the draft",
+      "passed": true
+    },
+    {
+      "check": "Review drawer closes",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "619f0bffbedd2762183d794f6c04a0070b46565347de1d5c5e3cf643065b2811",
+  "sourceFingerprint": "318c99c8590e915effcc79107bffcf3f40a5e9b5c000505f2ea4ce2dfc24be74",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T21:59:51.071002+00:00"
+}

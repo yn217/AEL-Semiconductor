@@ -1,5 +1,5 @@
 import {request as fetch} from './connection.mjs'
-import {createRangeReader,mapConcurrent} from './range-reader.mjs'
+import {createRangeReader,mapConcurrent,readRangePreview} from './range-reader.mjs'
 import {reconcileRanges} from './review-ranges.mjs'
 // The server checks the snapshot and target digest again under its write lock.
 const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認'}
@@ -426,10 +426,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       if(!anchor||anchor.valid===false)return {id}
       const file=db.get(anchor.artifact)
-      const text=await reader(file,anchor.snapshot.span,page)
-      return {id,anchor,file,text}
+      const preview=await readRangePreview(reader,file,anchor.snapshot.span,page,signal)
+      return {id,anchor,file,...preview}
     })
-    for (const {id,anchor,file,text} of previews) {
+    for (const {id,anchor,file,text,truncated} of previews) {
       if (ticket !== generation) return
       if (!anchor) {
         add(panel, 'p', id + '　未解決')
@@ -439,7 +439,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const position = span.startLine + ':' + span.startColumn + '–' + span.endLine + ':' + span.endColumn
       add(panel, 'small', (local.has(id) ? '新規 ' : '既存 ') + id + ' · ' + file.path + ' · ' +
         position + ' · ' + file.hash.slice(0,12) + (anchorRoles.get(id)?' · '+anchorRoles.get(id):''))
-      add(panel, 'pre', text)
+      if(text!==null)add(panel, 'pre', text)
+      if(truncated)add(panel,'p',text===null?'原文をプレビューできません。比較ビューで範囲を確認してください。':
+        '長い範囲の先頭のみ表示しています。全範囲は比較ビューで確認してください。')
       if(!local.has(id)){
         const details=add(panel,'details','')
         add(details,'summary','共有リンクへの影響を確認')
