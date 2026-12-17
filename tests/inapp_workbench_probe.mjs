@@ -31,7 +31,10 @@ try{
   // Exercise the actual panes, including the narrow-screen comparison mode.
   const mobileSplit=find('#mobile-split'), workspace=find('#workspace')
   const narrow=getComputedStyle(find('#pane-switch')).display!=='none'
+  const initiallyStacked=workspace.classList.contains('stacked')
+  const orientation=find(narrow?'#mobile-orientation':'#split-orientation')
   if(narrow)mobileSplit.click()
+  if(initiallyStacked)orientation.click()
   try{
     const specPane=find('#spec'), rtlPane=find('#rtl')
     const left=specPane.getBoundingClientRect(), right=rtlPane.getBoundingClientRect()
@@ -45,16 +48,16 @@ try{
       specPane.scrollTop=leftTop
     }
     check(workspace.getBoundingClientRect().width>0,'Workspace remains visible')
-  }finally{if(narrow)mobileSplit.click()}
-  if(!narrow&&!find('#split-orientation').disabled){
-    const orientation=find('#split-orientation')
-    const wasStacked=workspace.classList.contains('stacked')
     orientation.click()
-    await waitFor(()=>workspace.classList.contains('stacked')!==wasStacked,'split orientation')
-    check(orientation.getAttribute('aria-pressed')===String(!wasStacked),'Split orientation state')
-    const a=find('#spec').getBoundingClientRect(), b=find('#rtl').getBoundingClientRect()
-    check(wasStacked?a.right<=b.left+1:a.bottom<=b.top+1,'Comparison split geometry')
+    await waitFor(()=>workspace.classList.contains('stacked'),'split orientation')
+    const a=find('#workspace > section:first-child').getBoundingClientRect()
+    const b=find('#workspace > section:nth-of-type(2)').getBoundingClientRect()
+    check(a.bottom<=b.top+1&&a.height>0&&b.height>0,'Stacked comparison geometry')
+    check(!narrow||orientation.textContent==='左右分割','Mobile orientation label')
     orientation.click()
+  }finally{
+    if(workspace.classList.contains('stacked')!==initiallyStacked)orientation.click()
+    if(narrow)mobileSplit.click()
   }
   const dockToggle=find('[data-trace-toggle]')
   if(dockToggle.getAttribute('aria-expanded')!=='true'){

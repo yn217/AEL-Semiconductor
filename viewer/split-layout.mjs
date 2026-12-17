@@ -124,6 +124,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   splitter.addEventListener('input',()=>set(splitter.value,true))
   const observer=new ResizeObserver(render)
   observer.observe(workspace)
+  window.addEventListener?.('sael:split-measure',render)
   applyOrientation()
   render()
 }

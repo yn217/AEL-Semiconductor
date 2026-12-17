@@ -286,17 +286,20 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   #pane-switch button[aria-pressed="true"]{border-color:var(--a);color:var(--a)}
   #workspace,#workspace.swapped,#workspace.max-spec,#workspace.max-right{
     grid-template-columns:minmax(0,1fr);padding:0 6px 6px}
-  #workspace.stacked{grid-template-rows:1fr!important}
+  #workspace.stacked{grid-template-rows:1fr}
   #workspace>input{display:none!important}
   #workspace:not([data-mobile-split="true"])[data-mobile-pane="spec"]>section:first-child,
   #workspace:not([data-mobile-split="true"])[data-mobile-pane="right"]>section:nth-of-type(2){display:flex!important;grid-area:1 / 1!important}
   #workspace:not([data-mobile-split="true"])[data-mobile-pane="spec"]>section:nth-of-type(2),
   #workspace:not([data-mobile-split="true"])[data-mobile-pane="right"]>section:first-child{display:none!important}
-  #workspace[data-mobile-split="true"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px}
-  #workspace[data-mobile-split="true"]>section:first-child{display:flex!important;grid-area:1 / 1!important}
-  #workspace[data-mobile-split="true"]>section:nth-of-type(2){display:flex!important;grid-area:1 / 2!important}
-  #workspace.swapped[data-mobile-split="true"]>section:first-child{grid-area:1 / 2!important}
-  #workspace.swapped[data-mobile-split="true"]>section:nth-of-type(2){grid-area:1 / 1!important}
+  #workspace:not(.stacked)[data-mobile-split="true"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px}
+  #workspace:not(.stacked)[data-mobile-split="true"]>section:first-child{display:flex!important;grid-area:1 / 1!important}
+  #workspace:not(.stacked)[data-mobile-split="true"]>section:nth-of-type(2){display:flex!important;grid-area:1 / 2!important}
+  #workspace.swapped:not(.stacked)[data-mobile-split="true"]>section:first-child{grid-area:1 / 2!important}
+  #workspace.swapped:not(.stacked)[data-mobile-split="true"]>section:nth-of-type(2){grid-area:1 / 1!important}
+  #workspace.stacked[data-mobile-split="true"]{grid-template-rows:var(--top,45%) 12px minmax(0,1fr)}
+  #workspace.stacked[data-mobile-split="true"]>section{display:flex!important}
+  #workspace.stacked[data-mobile-split="true"]>input{display:block!important}
   #workspace[data-mobile-split="true"]>section{min-width:0;min-height:0}
   #workspace[data-mobile-split="true"] #topology,
   #workspace[data-mobile-split="true"] #interface{max-height:64px}

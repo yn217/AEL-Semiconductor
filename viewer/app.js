@@ -3118,9 +3118,15 @@ function setMobilePane(pane){
 function setMobileSplit(enabled){
   $('workspace').dataset.mobileSplit=String(enabled)
   $('mobile-split').setAttribute('aria-pressed',String(enabled))
+  $('mobile-orientation').hidden=!enabled
   setMobilePane($('workspace').dataset.mobilePane||'spec')
+  window.dispatchEvent(new Event('sael:split-measure'))
 }
 $('mobile-split').onclick=()=>setMobileSplit($('workspace').dataset.mobileSplit!=='true')
+$('mobile-orientation').onclick=()=>$('split-orientation').click()
+window.addEventListener('sael:split-orientation',()=>{
+  $('mobile-orientation').textContent=$('workspace').classList.contains('stacked')?'左右分割':'上下分割'
+})
 for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
   button.onclick=()=>{setMobileSplit(false);setMobilePane(button.dataset.pane)}
 $('nav-collapse').onclick=()=>setNavCollapsed(!$('nav-collapse').closest('nav').classList.contains('compact'),true)
