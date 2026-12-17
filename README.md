@@ -300,3 +300,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-06 仕様・RTL変更追跡と影響解析
 [詳細契約](docs/spec-rtl-change-tracking-impact-contract.md)。変更分類、再アンカー、分割統合、旧新依存探索、承認鮮度、GUI、受入候補24件。候補・未実装・未実行。
+
+## STR-07 仕様・RTL関連付け精度評価
+[詳細契約](docs/spec-rtl-trace-benchmark-contract.md)。独立gold、評価分割、span/role一致、精度指標、負例・変更版、比較実験、受入候補26件。暫定目標・fixture/gold/runner未作成・未実行。
