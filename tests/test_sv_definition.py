@@ -1,15 +1,37 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import open_source
-from sv_adapter import definition_at
+from sv_adapter import definition_at, definition_in_profile, module_reference_at, module_units
 
 
 class DefinitionTests(unittest.TestCase):
+    def test_cross_file_module_reference_requires_unique_profile_definition(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            top, leaf = root / "top.sv", root / "fifo.sv"
+            top.write_bytes("// 信号\r\nmodule top;\r\n  fifo #(.W(8)) u_fifo();\r\nendmodule\r\n".encode())
+            leaf.write_bytes("// 日本語\r\nmodule fifo #(parameter W=8)(); endmodule\r\n".encode())
+            sources = {"ART-TOP": open_source(top), "ART-FIFO": open_source(leaf)}
+            catalog = {"top": ("ART-TOP",), "fifo": ("ART-FIFO",)}
+            model = SimpleNamespace(sources=sources, profile="default",
+                profile_module_sources=lambda profile: (catalog, None),
+                sv_units=lambda artifact: module_units(sources[artifact]))
+            self.assertEqual(module_reference_at(sources["ART-TOP"], 3, 5), "fifo")
+            self.assertIsNone(module_reference_at(sources["ART-TOP"], 3, 19))
+            result = definition_in_profile(model, "ART-TOP", 3, 5)
+            self.assertEqual(result["artifactId"], "ART-FIFO")
+            self.assertEqual(result["span"], dict(startLine=2, startColumn=8, endLine=2, endColumn=12))
+            catalog["fifo"] = ("ART-FIFO", "ART-TOP")
+            self.assertIsNone(definition_in_profile(model, "ART-TOP", 3, 5))
+            catalog.pop("fifo")
+            self.assertIsNone(definition_in_profile(model, "ART-TOP", 3, 5))
+
     def test_navigation_uses_selected_unit_budget(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "sample.sv"

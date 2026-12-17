@@ -33,7 +33,31 @@ try{
   const reference=svWindowAnalysis(dense)
   check(renderSvSlice(dense[0],transferred.tokens[0],100,130,s=>s)===
     renderSvSlice(dense[0],reference.tokens[0],100,130,s=>s),'Packed RTL tokens render identically')
-  if(new URLSearchParams(location.search).has('evidenceLogProbe')){
+  if(new URLSearchParams(location.search).has('definitionProbe')){
+    await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial workbench')
+    const opener=document.createElement('button')
+    opener.dataset.artifactOpen='ART-PROBE-TOP';document.body.append(opener);opener.click()
+    try{await waitFor(()=>find('#rtl [data-source-artifact="ART-PROBE-TOP"][data-source-line="2"]'),'top RTL')}
+    catch(error){throw Error(error.message+' · '+find('#artifact-tabs')?.textContent+' · '+find('#rtl')?.textContent.slice(0,80))}
+    if(getComputedStyle(find('#pane-switch')).display!=='none')find('#pane-switch [data-pane="right"]').click()
+    const row=find('#rtl [data-source-artifact="ART-PROBE-TOP"][data-source-line="2"]')
+    row.scrollIntoView({block:'center',inline:'center'})
+    const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+    let node
+    while((node=walker.nextNode())&&!node.data.includes('probe_leaf')){}
+    check(!!node,'Module reference source visible')
+    const range=document.createRange(), index=node.data.indexOf('probe_leaf')
+    range.setStart(node,index+2);range.setEnd(node,index+3)
+    const box=range.getBoundingClientRect()
+    const caret=document.caretRangeFromPoint?.(box.left+1,(box.top+box.bottom)/2)
+    if(!caret||!row.contains(caret.startContainer))throw Error('Caret outside RTL '+
+      [box.left,box.top,innerWidth,innerHeight,document.elementFromPoint(box.left+1,(box.top+box.bottom)/2)?.tagName].join(','))
+    row.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true,clientX:box.left+1,clientY:(box.top+box.bottom)/2}))
+    try{await waitFor(()=>find('#rtl [data-source-artifact="ART-PROBE-LEAF"] mark'),'cross-file module definition')}
+    catch(error){throw Error(error.message+' · '+find('#notice')?.textContent+' · '+find('#artifact-tabs')?.textContent)}
+    check(!!find('#rtl [data-source-artifact="ART-PROBE-LEAF"] mark'),'Cross-file module definition highlighted')
+    opener.remove()
+  }else if(new URLSearchParams(location.search).has('evidenceLogProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
     const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))
     await waitFor(()=>find('#verification select[aria-label="検証パタン"]'),'evidence picker')

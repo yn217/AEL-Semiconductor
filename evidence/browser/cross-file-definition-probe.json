@@ -1,0 +1,33 @@
+{
+  "checks": [
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Module reference source visible",
+      "passed": true
+    },
+    {
+      "check": "Cross-file module definition highlighted",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "ba71742a351532d42cef65c8b89419c58039e3658b5402a5584471fecbd26568",
+  "sourceFingerprint": "605b494f60d444d97db1a946955a71bf30d1ccd452404e047d7b1d482b34cc37",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T21:21:10.876703+00:00"
+}

@@ -891,6 +891,7 @@ def _navigation_module(source, start, end):
             declare(node)
 
     definitions, blocked = defaultdict(list), set()
+    module_references = []
     reference_offsets, reference_names = array("Q"), array("I")
     names, name_ids = [], {}
     ordered = True
@@ -900,6 +901,11 @@ def _navigation_module(source, start, end):
     def visit(node):
         nonlocal ordered
         kind = getattr(getattr(node, "kind", None), "name", "")
+        if kind == "HierarchyInstantiation":
+            token = node.type
+            name = token.valueText
+            if token.kind.name == "Identifier" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
+                module_references.append((token.location.offset, name))
         if kind == "Declarator":
             token = node.name
             if token.location.offset not in declarations:
@@ -936,7 +942,7 @@ def _navigation_module(source, start, end):
         pairs = sorted(zip(reference_offsets, reference_names))
         reference_offsets = array("Q", (offset for offset, _ in pairs))
         reference_names = array("I", (name_id for _, name_id in pairs))
-    return definitions, blocked, reference_offsets, reference_names, names
+    return definitions, blocked, reference_offsets, reference_names, names, sorted(module_references)
 
 
 def definition_at(source, line, column):
@@ -956,7 +962,7 @@ def definition_at(source, line, column):
         return None
     if data is None:
         return None
-    definitions, blocked, offsets, reference_names, names = data
+    definitions, blocked, offsets, reference_names, names, _module_references = data
     offset -= start
     i = bisect_right(offsets, offset) - 1
     if i < 0:
@@ -973,6 +979,61 @@ def definition_at(source, line, column):
     last_line, last_col = source.coordinate_at_byte(start + matches[0] + len(name))
     return dict(name=name, span=dict(startLine=first_line, startColumn=first_col,
                                      endLine=last_line, endColumn=last_col))
+
+
+def module_reference_at(source, line, column):
+    """Return only a syntactic module-instantiation type at the cursor."""
+    offset = source.byte_offset(line, column)
+    try:
+        units = _navigation_units(source)
+        pos = bisect_right(units, (offset, float("inf"))) - 1
+        if pos < 0 or not units[pos][0] <= offset < units[pos][1]:
+            return None
+        start, end = units[pos]
+        data = _navigation_module(source, start, end)
+        if data is None:
+            return None
+        refs = data[5]
+        relative = offset - start
+        i = bisect_right(refs, (relative, chr(0x10ffff))) - 1
+        if i >= 0:
+            at, name = refs[i]
+            if at <= relative < at + len(name):
+                return name
+    except (ValueError, UnicodeError):
+        return None
+    return None
+
+
+def definition_in_profile(model, artifact, line, column):
+    """Resolve a module instance only when its profile has one definition."""
+    source = model.sources[artifact]
+    name = module_reference_at(source, line, column)
+    if name is None:
+        return definition_at(source, line, column)
+    modules, error = model.profile_module_sources(model.profile)
+    candidates = modules.get(name, ())
+    if error or len(candidates) != 1:
+        return None
+    target = candidates[0]
+    units = model.sv_units(target).get(name, ())
+    if len(units) != 1:
+        return None
+    start, end, _, _ = units[0]
+    target_source = model.sources[target]
+    with target_source.path.open("rb") as stream:
+        target_source.check(stream)
+        stream.seek(start)
+        prefix = stream.read(min(8192, end - start))
+        target_source.check(stream)
+    match = re.match(rb"(?:module|macromodule)\s+(?:(?:automatic|static)\s+)?(" +
+                     re.escape(name.encode("ascii")) + rb")(?![A-Za-z0-9_$])", prefix)
+    if not match:
+        return None
+    first = target_source.coordinate_at_byte(start + match.start(1))
+    last = target_source.coordinate_at_byte(start + match.end(1))
+    return dict(name=name, artifactId=target, hash=target_source.hash,
+                span=dict(startLine=first[0], startColumn=first[1], endLine=last[0], endColumn=last[1]))
 
 
 def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):

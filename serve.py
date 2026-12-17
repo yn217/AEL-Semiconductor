@@ -3450,8 +3450,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.definition_slots.acquire(blocking=False):
                     return self.error(429, "Definition lookup is busy")
                 try:
-                    from sv_adapter import definition_at
-                    result = definition_at(src, int(params["line"]), int(params["column"]))
+                    from sv_adapter import definition_in_profile
+                    result = definition_in_profile(model, params["artifact"], int(params["line"]), int(params["column"]))
                 finally:
                     self.state.definition_slots.release()
                 return self.send(encode(result))

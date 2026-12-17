@@ -94,6 +94,7 @@ def main():
                         help="Simulate a new Core instance in status responses")
     parser.add_argument("--windowed-sandbox", action="store_true",
                         help="Exercise server-side catalog and source range paging on the fixture")
+    parser.add_argument("--definition-sandbox", action="store_true", help="Add isolated cross-file RTL navigation fixtures")
     args = parser.parse_args()
     if args.windowed_sandbox:
         serve.EAGER_LIMIT = 0
@@ -101,7 +102,21 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox else fixture)
+        if args.definition_sandbox:
+            from project_init import record, encode
+            config_path = server.project / "sael.project.yaml"
+            config = json.loads(config_path.read_text(encoding="utf8"))
+            for rid, filename, content in (
+                    ("ART-PROBE-TOP", "rtl/probe_top.sv", "module probe_top;\n  probe_leaf u_leaf();\nendmodule\n"),
+                    ("ART-PROBE-LEAF", "rtl/probe_leaf.sv", "module probe_leaf;\nendmodule\n")):
+                raw = content.encode("utf8")
+                (server.project / filename).write_bytes(raw)
+                artifact = record("Artifact", rid, artifactKind="rtl", path=filename, profiles=["default"],
+                                  contentHash=sha256(raw).hexdigest())
+                (server.project / (".sael/artifacts/" + rid + ".json")).write_bytes(encode(artifact))
+                config["profiles"][0]["orderedSources"].append(filename)
+            config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf8")
         if args.evidence_sandbox:
             import evidence
             import model_loader
