@@ -54,7 +54,9 @@ def build(source, destination, cancel=None):
             db.executescript("""
                 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
                 CREATE TABLE signals(id INTEGER PRIMARY KEY, code TEXT, name TEXT, width INTEGER, type TEXT);
-                CREATE TABLE changes(code TEXT, t INTEGER, value TEXT);
+                CREATE TABLE changes(code TEXT, t INTEGER, value TEXT, epoch INTEGER);
+                CREATE TABLE epochs(epoch INTEGER PRIMARY KEY, t INTEGER, enabled INTEGER);
+                INSERT INTO epochs VALUES(0,0,1);
             """)
             it = iter(tokens(stream, cancel))
             scope, codes, count, scale = [], set(), 0, "unknown"
@@ -100,7 +102,7 @@ def build(source, destination, cancel=None):
                     raise ValueError("Invalid VCD header")
             else:
                 raise ValueError("Missing VCD enddefinitions")
-            time, batch, skipped = 0, [], 0
+            time, batch, skipped, epoch, enabled = 0, [], 0, 0, True
             for token in it:
                 if token.startswith("#"):
                     if not re.fullmatch(r"#[0-9]{1,19}", token):
@@ -109,7 +111,11 @@ def build(source, destination, cancel=None):
                     if not time <= new_time <= MAX_TIME:
                         raise ValueError("VCD time out of range or unordered")
                     time = new_time
-                elif token in ("$dumpvars", "$dumpall", "$dumpon", "$dumpoff", "$end"):
+                elif token in ("$dumpon", "$dumpoff"):
+                    enabled = token == "$dumpon"
+                    epoch += 1
+                    db.execute("INSERT INTO epochs VALUES(?,?,?)", (epoch, time, int(enabled)))
+                elif token in ("$dumpvars", "$dumpall", "$end"):
                     continue
                 elif token.startswith("$"):
                     directive(it)
@@ -130,12 +136,16 @@ def build(source, destination, cancel=None):
                         raise ValueError("Unknown VCD identifier")
                     if len(value) > 65536:
                         raise ValueError("VCD value exceeds limit")
-                    batch.append((code, time, value))
+                    if not enabled:
+                        continue
+                    batch.append((code, time, value, epoch))
                     if len(batch) >= 8192:
-                        db.executemany("INSERT INTO changes VALUES(?,?,?)", batch)
+                        db.executemany("INSERT INTO changes VALUES(?,?,?,?)", batch)
                         batch.clear()
-            db.executemany("INSERT INTO changes VALUES(?,?,?)", batch)
+            db.executemany("INSERT INTO changes VALUES(?,?,?,?)", batch)
             db.execute("CREATE INDEX change_lookup ON changes(code,t)")
+            db.execute("CREATE INDEX change_epoch_lookup ON changes(code,epoch,t)")
+            db.execute("CREATE INDEX epoch_time ON epochs(t,epoch)")
             db.execute("CREATE INDEX signal_name ON signals(name)")
             db.executemany("INSERT INTO meta VALUES(?,?)",
                            [("hash", source.hash), ("scale", scale), ("end", str(time)), ("skipped", str(skipped))])
@@ -168,8 +178,9 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
             if row is None:
                 raise ValueError("Unknown signal")
             code, name, width = row
-            prior = db.execute("SELECT value FROM changes WHERE code=? AND t<? ORDER BY t DESC,rowid DESC LIMIT 1",
-                               (code, start)).fetchone()
+            prior = db.execute("""SELECT value FROM changes WHERE code=? AND t<?
+                AND epoch=COALESCE((SELECT max(epoch) FROM epochs WHERE t<?),0)
+                ORDER BY t DESC,rowid DESC LIMIT 1""", (code, start, start)).fetchone()
             initial = prior[0] if prior else None
             if initial:
                 if len(initial) > budget:
@@ -177,17 +188,20 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
                 else:
                     budget -= len(initial)
             changes, valid_before = [], None
-            for time, value in db.execute(
-                    "SELECT t,value FROM changes WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid LIMIT ?",
-                    (code, start, end, remaining + 1)):
-                if len(changes) >= remaining or len(value) > budget:
+            for time, value in db.execute("""SELECT t,value FROM (
+                    SELECT t,value,epoch,1 AS kind,rowid AS seq FROM changes WHERE code=? AND t>=? AND t<=?
+                    UNION ALL SELECT t,NULL,epoch,0,0 FROM epochs WHERE epoch>0 AND t>=? AND t<=?
+                    ) ORDER BY t,epoch,kind,seq LIMIT ?""",
+                    (code, start, end, start, end, remaining + 1)):
+                size = len(value) if value is not None else 0
+                if len(changes) >= remaining or size > budget:
                     truncated = True
                     # The omitted event may share a tick with a returned
                     # event. No value at or after this tick is authoritative.
                     valid_before = time
                     break
                 changes.append((time, value))
-                budget -= len(value)
+                budget -= size
             remaining -= len(changes)
             result.append(dict(id=sid, name=name, width=width, initial=initial,
                                changes=changes, validBefore=valid_before))
@@ -200,7 +214,7 @@ class Jobs:
         self.jobs = OrderedDict()
 
     def start(self, source, folder, retry=False):
-        key = str(Path(folder) / ("wave-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v2-" + source.hash + ".sqlite"))
         with self.lock:
             if Path(key).is_file():
                 return "ready", Path(key)
@@ -230,12 +244,12 @@ class Jobs:
             return "running", None
 
     def status(self, source, folder):
-        key = str(Path(folder) / ("wave-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v2-" + source.hash + ".sqlite"))
         with self.lock:
             return self.jobs.get(key, {}).get("state", "missing")
 
     def cancel(self, source, folder):
-        key = str(Path(folder) / ("wave-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v2-" + source.hash + ".sqlite"))
         with self.lock:
             job = self.jobs.get(key)
             if not job or job["state"] != "running":

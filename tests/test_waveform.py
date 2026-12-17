@@ -109,6 +109,21 @@ class WaveformTests(unittest.TestCase):
                 waveform.build(open_source(path), root / "wave.sqlite", cancel)
             self.assertFalse((root / "wave.sqlite").exists())
 
+    def test_dump_gap_and_partial_resume(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "run.vcd"
+            path.write_text(VCD + "#12\n$dumpoff\nx!\nbx \"\n$end\n#20\n$dumpon\n1!\n$end\n#25\n", encoding="ascii")
+            db = root / "wave.sqlite"
+            waveform.build(open_source(path), db)
+            clock = waveform.query(db, signals=[1], start=10, end=25)["signals"][0]
+            self.assertEqual(clock["changes"], [(10, "0"), (12, None), (20, None), (20, "1")])
+            data = waveform.query(db, signals=[2], start=21, end=25)["signals"][0]
+            self.assertIsNone(data["initial"])
+            gap = waveform.query(db, signals=[1], start=15, end=19)["signals"][0]
+            self.assertIsNone(gap["initial"])
+            self.assertEqual(gap["changes"], [])
+
     def test_truncated_window_marks_first_unavailable_tick(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

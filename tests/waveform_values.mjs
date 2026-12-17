@@ -4,6 +4,10 @@ const signal={initial:null,changes:[['5','0'],['10','1'],['10','x'],['9223372036
 for(const [tick,expected] of [[0n,null],[5n,'0'],[9n,'0'],[10n,'x'],[9223372036854775807n,'z']])
   assert.equal(valueAt(signal,tick),expected)
 assert.equal(valueAt({initial:'1',changes:[]},0n),'1')
+const gap={initial:'1',changes:[['12',null],['20',null],['23','0']]}
+assert.equal(valueAt(gap,11n),'1')
+assert.equal(valueAt(gap,21n),null)
+assert.equal(valueAt(gap,23n),'0')
 const truncated={initial:'0',changes:[['5','1'],['10','0']],validBefore:'10'}
 assert.equal(valueAt(truncated,9n),'1')
 assert.equal(valueAt(truncated,10n),null)
