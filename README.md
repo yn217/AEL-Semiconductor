@@ -232,3 +232,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.96 M2 共通エラー・診断・異常時表示
 [詳細契約](docs/m2-error-diagnostic-ui-contract.md) / [エラーカタログ](tests/contracts/m2-error-catalog.json) / [固定ベクタ](tests/contracts/m2-error-ui-vectors.json) / [参照検査](tests/contracts/check_m2_error_ui.py)。22分類・11画面状態・486操作/code整合を参照計算で確認。正式API変更・製品受入は未完了。
+
+## v0.97 M2 移行・互換性・障害復旧
+[詳細契約](docs/m2-migration-compatibility-recovery-contract.md) / [隔離移行リハーサル](tests/contracts/check_m2_migration_rehearsal.py)。ファイル型SQLiteで14試験成功（WAL backup、途中停止、単一DB rollback含む）。正式移行・複数DB公開・実環境耐久性は未検証。
