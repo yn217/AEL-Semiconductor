@@ -282,3 +282,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99k.3 クロック・非同期時系列比較
 [詳細契約](docs/contract-oracle-clock-temporal-detail.md) / [固定vector 20件](tests/readiness/oracle-temporal-vectors-v099k3.json)。候補・未実行、正式契約未変更。
+
+## STR-01 仕様・RTL連携の再重点化
+[意味単位トレーサビリティ詳細契約](docs/spec-rtl-semantic-trace-contract.md)。仕様分解、RTL構文範囲、多対多関連、候補探索、変更追跡、GUI、受入候補20件。正式採用・実装・試験未済。
