@@ -32,6 +32,14 @@
 
 [仕様・RTL照合と条件組合せ・時系列分析のモックアップを見る](docs/mockups/workbench-ui/README.md)。画面構想の参考画像で、上記の実画面スクリーンショットとは区別しています。
 
+### 仕様書と RTL の照合（構想）
+
+![仕様書と RTL の照合モックアップ](docs/mockups/workbench-ui/01-spec-rtl.png)
+
+### 条件組合せ・時系列分析（構想）
+
+![条件組合せ・時系列分析モックアップ](docs/mockups/workbench-ui/02-combination-timing.png)
+
 ## 仕様書 v0.29（正規化参照実装）
 
 | 文書 | 内容 |
