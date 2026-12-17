@@ -3167,9 +3167,16 @@ class Handler(BaseHTTPRequestHandler):
                             for mode in ("write", "read", "control"):
                                 page = index.search([signal], mode, snapshot_id=model.snapshot_id,
                                     profile_id=model.profile, scope=module, limit=5)
-                                groups.append(dict(signal=signal, mode=mode, **page))
+                                groups.append(dict(signal=signal, mode=mode, **page,
+                                    acceptanceIds=[ac["id"] for ac in acceptance if signal in ac["observables"]]))
+                        sources = []
+                        for anchor_id in requirement["sourceAnchors"]:
+                            anchor = model.records.get(anchor_id)
+                            span = model.anchor_spans.get(anchor_id)
+                            if anchor and span and anchor_id in model.resolved:
+                                sources.append(dict(anchorId=anchor_id, artifact=anchor["artifact"], span=span))
                         return self.send(encode(dict(requirementId=requirement["id"],
-                            sourceAnchors=requirement["sourceAnchors"], acceptance=acceptance,
+                            sourceAnchors=requirement["sourceAnchors"], sources=sources, acceptance=acceptance,
                             groups=groups, unresolvedSignals=[s for s in signals if s not in valid],
                             evidence="observable_name_and_syntax_only", snapshotId=model.snapshot_id)))
                     result = index.search([params["symbol"]], params["mode"], snapshot_id=model.snapshot_id,

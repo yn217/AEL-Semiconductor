@@ -171,15 +171,81 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       const page=await response.json()
       if(current.signal.aborted)return
       status.textContent=page.requirementId+' · 信号名と構文による候補 · 意味照合・承認は未実施'
+      const dependency=document.createElement('section')
+      dependency.hidden=true
+      results.append(dependency)
+      let dependencyRequest=0
+      const addButton=(label,action)=>{
+        const button=document.createElement('button');button.type='button';button.textContent=label
+        button.onclick=action;return button
+      }
+      const inspect=async(signal,direction)=>{
+        const serial=++dependencyRequest
+        dependency.hidden=false;dependency.replaceChildren(document.createTextNode('依存を探索中…'))
+        dependency.scrollIntoView({block:'nearest'})
+        const query=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:file.id,
+          module:data.get('module'),symbol:signal,mode:direction})
+        try{
+          const response=await fetch('/api/v1/rtl-candidates?'+query,{signal:current.signal,
+            headers:{'X-SAEL-Session':dialog.dataset.session||''}})
+          if(!response.ok)throw Error('依存を取得できません。')
+          const trace=await response.json()
+          if(current.signal.aborted||serial!==dependencyRequest)return
+          const title=document.createElement('strong')
+          title.textContent=signal+' · '+(direction==='upstream'?'上流':'下流')+' · 構文依存 '+trace.edges.length+
+            ' 件'+(trace.truncated?' · 探索上限':'')
+          dependency.replaceChildren(title,addButton('閉じる',()=>{dependencyRequest++;dependency.hidden=true}),
+            addButton('逆方向',()=>inspect(signal,direction==='upstream'?'downstream':'upstream')))
+          const note=document.createElement('p')
+          note.textContent='構文上の候補です。階層接続、クロック、意味は未確認。'
+          dependency.append(note)
+          let offset=0
+          const more=addButton('続きを表示',()=>append())
+          function append(){
+            more.remove()
+            for(const edge of trace.edges.slice(offset,offset+50)){
+              dependency.append(addButton('段 '+edge.depth+' · '+edge.source+' → '+edge.target+' · '+edge.kind+
+                ' · L'+edge.span.startLine,()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+                  detail:{artifact:edge.artifact,hash:file.hash,span:edge.span,search:true}}))}))
+            }
+            offset+=50
+            if(offset<trace.edges.length)dependency.append(more)
+          }
+          append()
+          for(const frontier of trace.frontier.slice(0,20))
+            dependency.append(addButton('未探索 '+frontier,()=>inspect(frontier,direction)))
+        }catch(error){
+          if(!current.signal.aborted&&serial===dependencyRequest)
+            dependency.replaceChildren(document.createTextNode(error.message),
+              addButton('閉じる',()=>{dependency.hidden=true}))
+        }
+      }
+      const offered=new Set()
+      for(const source of page.sources||[]){
+        results.append(addButton('仕様原文 '+source.anchorId+' · L'+source.span.startLine,()=>{
+          dialog.close()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:source.artifact,
+            span:source.span,search:true,relatedIds:[page.requirementId]}}))
+        }))
+      }
       for(const ac of page.acceptance){
         const heading=document.createElement('p')
         heading.textContent=ac.id+' · '+ac.condition+' → '+ac.expected+' · '+ac.timing
         results.append(heading)
       }
       for(const group of page.groups){
+        if(!offered.has(group.signal)){
+          offered.add(group.signal)
+          const controls=document.createElement('p')
+          controls.append(document.createTextNode(group.signal+' '),
+            addButton('上流を追跡',()=>inspect(group.signal,'upstream')),
+            addButton('下流を追跡',()=>inspect(group.signal,'downstream')))
+          results.append(controls)
+        }
         if(!group.total)continue
         const heading=document.createElement('strong')
-        heading.textContent=group.signal+' · '+group.mode+' · '+group.total+' 件'+(group.truncated?'（先頭5件）':'')
+        heading.textContent=group.signal+' · '+group.mode+' · '+group.total+' 件'+(group.truncated?'（先頭5件）':'')+
+          ' · '+group.acceptanceIds.join(', ')
         results.append(heading)
         for(const candidate of group.candidates){
           const b=document.createElement('button');b.type='button'
