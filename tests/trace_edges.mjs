@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {traceEdges,candidateRanges,visibleSpanRow,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
 
 assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
@@ -63,4 +63,9 @@ const bounds={top:500000,bottom:500100,width:200,height:100}
 assert.deepEqual(visibleSpanRow(rows,{startLine:49999,endLine:50002},bounds),{y:500005})
 assert.equal(visibleSpanRow(rows,{startLine:1,endLine:10},bounds),null)
 assert.ok(reads<50)
+reads=0
+assert.deepEqual(visibleLineWindow(rows,1,100000,bounds),{first:50001,last:50010})
+assert.ok(reads<50)
+assert.deepEqual(visibleLineWindow(rows,1,100000,{...bounds,bottom:501000},3),{first:50001,last:50003})
+assert.equal(visibleLineWindow(rows,1,100000,{...bounds,width:0}),null)
 console.log('Trace edge geometry: PASS')

@@ -68,6 +68,20 @@ export function visibleSpanRow(rows,span,bounds){
   return {y:(Math.max(r.top,bounds.top)+Math.min(r.bottom,bounds.bottom))/2}
 }
 
+// The server accepts at most 192 lines per endpoint window. Avoid materializing
+// every visible row or reading geometry for the rest of a large source file.
+export function visibleLineWindow(rows,first,last,bounds,limit=192){
+  if(!rows.length||limit<1)return null
+  let start=null,end=null
+  for(const row of visibleSpanElements(rows,{startLine:first,endLine:last},bounds)){
+    const line=Number(row.dataset.sourceLine)
+    if(start===null)start=line
+    if(line-start>=limit)break
+    end=line
+  }
+  return start===null?null:{first:start,last:end}
+}
+
 // Source columns count Unicode code points. DOM Range offsets count UTF-16
 // units, so convert only the text nodes intersecting the selected span.
 export function textSlice(text,start,first,last){

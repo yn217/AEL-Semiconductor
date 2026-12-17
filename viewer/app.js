@@ -15,7 +15,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEdges,candidateRanges,visibleSpanElements} from './trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleLineWindow} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -32,6 +32,7 @@ import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verif
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey=''
+const edgeWindowRows=new WeakMap()
 function emitEdges(rtl,edges,resolve=null){
   window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve}}))
 }
@@ -43,12 +44,10 @@ function queueRemoteEdges(){
     if(!context||!view||view.art!==context.artifact||view.archiveFile)return
     function visibleWindow(id,source){
       if(!source||source.archiveFile)return null
-      const element=$(id),rows=[...element.querySelectorAll('[data-source-line]')]
-      const visible=[...visibleSpanElements(rows,{startLine:source.first,endLine:source.first+source.rows.length-1},
-        element.getBoundingClientRect())]
-      if(!visible.length)return null
-      const first=Number(visible[0].dataset.sourceLine)
-      return {first,last:Math.min(first+191,Number(visible.at(-1).dataset.sourceLine))}
+      const element=$(id)
+      let rows=edgeWindowRows.get(source)
+      if(!rows){rows=[...element.querySelectorAll('[data-source-line]')];edgeWindowRows.set(source,rows)}
+      return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect())
     }
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
     if(!rtl||!spec)return
