@@ -43,7 +43,10 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   },{capture:true,signal:lifetime.signal})
   window.addEventListener('sael:pane-rendered',event=>{
     const {pane,requirementId,windowMove,linked}=event.detail
-    if(initialStartup&&initialReady(event.detail))interactiveMs=now()
+    if(initialStartup&&initialReady(event.detail)){
+      interactiveMs=now()
+      performance.mark('sael-interactive-ready')
+    }
     if(windowMove)return
     if(initialStartup&&first[pane]===undefined)first[pane]=now()
     if(pane==='spec'&&selection?.id===requirementId&&!selection.specSeen){

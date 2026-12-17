@@ -21,3 +21,7 @@ scale-repeat.json は生成プロジェクトを使った計測結果です。�
 scale-open.json の対象ソース fingerprint は `c4c7a28f6eb9de76ead6b4b5a23e289893a8c743e292435d7eb4486e08f0da52` です。上記サーバー起動時の `--report .sael-cache/scale-open.json` を指定し、内蔵ブラウザで `/open-benchmark` を開きます。
 
 各回で iframe の Workbench を再読込し、ファイル選択から対象行の描画通知までを30回測定しました。対象は生成プロジェクトの `rtl/short.sv` で、10,000行を確認しました。Core と OS のキャッシュは温まる場合があります。p95 は 102.5ms でした。画面は 652×677、DPR 1 で、標準解像度での正式受入は未判定です。
+
+## 初期操作可能表示
+
+scale-startup.json の対象ソース fingerprint は `04e09296aba981ff6c3c3c94684b649a27c8dd02c94d42eec385083b7c0b7575` です。同じ基準プロジェクトを使用し、`/startup-benchmark` を内蔵ブラウザで開きました。navigation 開始から同一要求の両ペインが描画通知を出すまでを30回測定しています。索引済みサーバーとブラウザのキャッシュは温まる場合があります。652×677、DPR 1 で p95 は 781.3ms でした。標準解像度での正式受入は未判定です。

@@ -2,6 +2,27 @@ import {summarizeSamples} from '/render-metrics.mjs'
 
 const frame=document.querySelector('iframe'), status=document.querySelector('#status')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function startupBenchmark(){
+  const rawMs=[]
+  for(let i=0;i<30;i++){
+    const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}))
+    frame.src='/?metrics=1'
+    await loaded
+    const win=frame.contentWindow, deadline=Date.now()+60000
+    let mark
+    while(!(mark=win.performance.getEntriesByName('sael-interactive-ready','mark')[0])){
+      if(Date.now()>deadline)throw Error('Interactive readiness timeout at sample '+i)
+      await wait(20)
+    }
+    rawMs.push(mark.startTime)
+    status.textContent='初期表示計測 '+rawMs.length+' / 30'
+  }
+  const snapshot=await (await fetch('/api/status')).json()
+  return {operation:'B01-like navigation to hydrated two-pane readiness',snapshotId:snapshot.snapshotId,
+    cacheMode:'fresh iframe application per sample; indexed server and browser caches may be warm',
+    viewport:[frame.clientWidth,frame.clientHeight],devicePixelRatio,userAgent:navigator.userAgent,
+    summary:summarizeSamples(rawMs),rawMs}
+}
 async function openBenchmark(){
   const rawMs=[]
   for(let i=0;i<30;i++){
@@ -92,7 +113,8 @@ async function run(){
     readyMs,firstPass:summarize(firstPass),repeatPass:summarize(repeatPass),rawMs:{firstPass,repeatPass}}
 }
 try{
-  const result=await (location.pathname==='/open-benchmark'?openBenchmark():run())
+  const result=await (location.pathname==='/startup-benchmark'?startupBenchmark():
+    location.pathname==='/open-benchmark'?openBenchmark():run())
   document.querySelector('#result').textContent=JSON.stringify(result,null,2)
   status.textContent='計測完了'
   await fetch('/benchmark-result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})

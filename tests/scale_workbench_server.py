@@ -63,7 +63,7 @@ class ReadOnlyHandler(serve.Handler):
         self.error(403, "Scale measurement server is read-only")
 
     def do_GET(self):
-        if self.path in ("/benchmark", "/open-benchmark", "/scale_browser_probe.mjs"):
+        if self.path in ("/benchmark", "/open-benchmark", "/startup-benchmark", "/scale_browser_probe.mjs"):
             name = "scale_browser_probe.mjs" if self.path.endswith(".mjs") else "scale_browser_probe.html"
             data = Path(__file__).with_name(name).read_bytes()
             self.send_response(HTTPStatus.OK)
