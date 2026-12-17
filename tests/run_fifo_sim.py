@@ -184,7 +184,7 @@ def main():
                         tool=dict(name="Verilator", version=version), seed=None,
                         startedAt=started, endedAt=now(), provenance="real",
                         inputs=dict(evidence.input_digests(model), commandDigest=command_digest),
-                        artifacts=artifacts, results=results)
+                        artifacts=artifacts, commandArtifactId="ART-FIFO-COMMANDS", results=results)
         manifest_path = project / "verif/fifo_evidence.json"
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")
         result = evidence.import_manifest(model, manifest_path, False, command_artifact="ART-FIFO-COMMANDS")

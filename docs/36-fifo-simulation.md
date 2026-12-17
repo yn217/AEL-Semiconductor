@@ -54,3 +54,5 @@ python tests/run_fifo_sim.py <未作成の出力先> --coverage \
 現行 runner はコマンド配列を `ART-FIFO-COMMANDS` として登録する。手動取り込みでは `evidence import <manifest> --command-artifact ART-FIFO-COMMANDS` を指定すると、登録済みログの内容から算出したダイジェストを照合する。配列は Python の `json.dumps(commands, separators=(",", ":"))` の UTF-8 バイト列でハッシュ化する。`commandDigestVerified` は記録内容の一致を表し、コマンドの実行事実や実行者を認証しない。
 
 変更後の Verilator 5.052 実行でも 32 checkpoint が成功し、取り込みは `current`、`commandDigestVerified=true` となった。
+
+runner は `commandArtifactId` も保存する。再読込時に参照先とダイジェストを照合し、不一致の run は blocked とする。Verilator 5.052 の実行コピーを再読込して `current` と一致を確認した。

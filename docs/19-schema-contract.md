@@ -72,3 +72,7 @@ schema自身をmetaschemaで検証し、各kindの正常/異常fixture、未知v
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+
+## EvidenceRun のコマンド記録参照
+
+任意の `commandArtifactId` は run の `artifacts` に含まれる log Artifact を指す。指定時は JSON のコマンド引数配列をコンパクトな Python JSON 形式で符号化し、`inputs.commandDigest` と照合する。不一致は EV-003 で blocked とする。省略時は従来どおりコマンドの照合状態は未確認。照合は実行者の認証を提供しない。

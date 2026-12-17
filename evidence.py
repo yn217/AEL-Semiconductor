@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import model_loader as loader
-from source_index import ValidationReader
+from source_index import Changed, ValidationReader
 
 
 def input_digests(model):
@@ -55,6 +55,11 @@ def validate_run(m, run, current):
     for aid in run["artifacts"]:
         if aid not in m.sources or aid in m.stale:
             errors.append(("EV-002", "Missing or changed result artifact: " + aid))
+    if run.get("commandArtifactId"):
+        try:
+            verify_command_artifact(m, run, run["commandArtifactId"])
+        except (ValueError, OSError, Changed) as exc:
+            errors.append(("EV-003", "Invalid command artifact: " + str(exc)))
     seen = set()
     diagnostic_ids, pointers = set(), set()
     for diagnostic in run.get("edaDiagnostics", []):
@@ -238,10 +243,13 @@ def import_manifest(m, path, dry_run, *, command_artifact=None):
     state, errors = validate_run(m, run, input_digests(m))
     if errors:
         raise ValueError("; ".join(rule + ": " + msg for rule, msg in errors))
-    if command_artifact is not None:
+    declared = run.get("commandArtifactId")
+    if declared and command_artifact is not None and declared != command_artifact:
+        raise ValueError("EV-003: Command artifact differs from manifest")
+    if command_artifact is not None and not declared:
         verify_command_artifact(m, run, command_artifact)
     result = dict(id=run["id"], runId=run["runId"], state=state, dryRun=dry_run,
-                  commandDigestVerified=command_artifact is not None, written=False, existing=False)
+                  commandDigestVerified=bool(declared or command_artifact), written=False, existing=False)
     for old in m.by_kind["EvidenceRun"]:
         if old["runId"] == run["runId"]:
             if loader.digest(old) != loader.digest(run):

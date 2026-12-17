@@ -72,10 +72,23 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(result['commandDigestVerified'])
         self.assertFalse(evidence.import_manifest(model, self.path, True)['commandDigestVerified'])
+        self.run['commandArtifactId'] = 'ART-COMMANDS'
+        self.path.write_text(json.dumps(self.run), 'utf8')
+        self.assertTrue(evidence.import_manifest(model, self.path, True)['commandDigestVerified'])
+        self.assertTrue(evidence.import_manifest(model, self.path, False)['written'])
+        reloaded = model_loader.load(self.root)
+        self.assertEqual(reloaded.runs['EV-01'], 'demo')
+        with self.assertRaisesRegex(ValueError, 'differs from manifest'):
+            evidence.import_manifest(model, self.path, True, command_artifact='ART-LOG')
         self.run['inputs']['commandDigest'] = '0' * 64
         self.path.write_text(json.dumps(self.run), 'utf8')
         with self.assertRaisesRegex(ValueError, 'Command digest mismatch'):
             evidence.import_manifest(model, self.path, True, command_artifact='ART-COMMANDS')
+        state, errors = evidence.validate_run(model, self.run, evidence.input_digests(model))
+        self.assertEqual(state, 'blocked')
+        self.assertTrue(any(rule == 'EV-003' for rule, _ in errors))
+        del self.run['commandArtifactId']
+        self.path.write_text(json.dumps(self.run), 'utf8')
         with self.assertRaisesRegex(ValueError, 'Invalid command artifact'):
             evidence.import_manifest(model, self.path, True, command_artifact='ART-MISSING')
         with self.assertRaisesRegex(ValueError, 'Invalid command list'):
