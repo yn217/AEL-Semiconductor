@@ -2,15 +2,27 @@ export function openIndexPreview(){
   if(document.querySelector('#index-preview-dialog'))return
   const dialog=document.createElement('dialog')
   dialog.id='index-preview-dialog'
-  dialog.innerHTML=`<header><strong>索引前の原文比較</strong><button data-close>閉じる</button></header>
+  dialog.innerHTML=`<header><strong>索引前の原文比較</strong><div><button data-open-indexed disabled>選択ファイルを通常ビューで開く</button> <button data-close>閉じる</button></div></header>
     <p data-index-status role="status">読取専用です。要求・リンクは索引完了後に表示できます。</p>
     <div class="index-preview-panes"></div>`
   document.body.append(dialog)
-  const lifetime=new AbortController(), cleanups=[]
-  window.addEventListener('sael:index-ready',()=>{
+  const lifetime=new AbortController(), cleanups=[], selected={spec:null,rtl:null}
+  const openIndexed=dialog.querySelector('[data-open-indexed]')
+  let ready=document.documentElement.dataset.indexReady==='true'
+  function updateButton(){openIndexed.disabled=!ready||!selected.spec||!selected.rtl}
+  function indexReady(){
+    ready=true;updateButton()
     dialog.querySelector('[data-index-status]').textContent=
-      '索引が完了しました。原文の閲覧を続けられます。要求・リンクの比較は閉じて通常ビューで確認してください。'
-  },{signal:lifetime.signal})
+      '索引が完了しました。選択ファイルを通常ビューで開けます。'
+  }
+  window.addEventListener('sael:index-ready',indexReady,{signal:lifetime.signal})
+  if(ready)indexReady()
+  openIndexed.onclick=()=>{
+    const detail={...selected,opened:false}
+    window.dispatchEvent(new CustomEvent('sael:open-source-pair',{detail}))
+    if(detail.opened)dialog.close()
+    else dialog.querySelector('[data-index-status]').textContent=detail.error||'通常ビューを開けません。'
+  }
   function pane(kind,title){
     const section=document.createElement('section')
     section.innerHTML=`<h3></h3><label>原文 <select data-files></select></label>
@@ -39,6 +51,7 @@ export function openIndexPreview(){
         const data=await response.json()
         if(signal.aborted)return
         find('[data-text]').textContent=data.text
+        selected[kind]=selectedPath;updateButton()
         find('[data-text]').scrollTop=0
         next=data.next
         version=data.version
@@ -48,6 +61,7 @@ export function openIndexPreview(){
       }catch(error){if(!signal.aborted)find('[data-status]').textContent=error.message}
     }
     function select(path){
+      selected[kind]=null;updateButton()
       selectedPath=path;version=null
       find('[data-text]').textContent=''
       find('[data-path]').value=path

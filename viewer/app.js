@@ -159,7 +159,6 @@ if(snapshot.error){
   throw Error(snapshot.error)
 }
 $('index-preview-open').hidden=true
-window.dispatchEvent(new Event('sael:index-ready'))
 const {records,page:wirePage,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans}=snapshot
 // Keep a smaller DOM window than the wire page. Overlap keeps scroll
 // transitions smooth while avoiding hundreds of nodes on each source jump.
@@ -3883,6 +3882,20 @@ if(snapshot.session){
 }
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
+window.addEventListener('sael:open-source-pair',event=>{
+  const detail=event.detail
+  const match=(path,kind)=>files.filter(file=>file.path===path&&file.artifactKind===kind)
+  const specs=match(detail.spec,'spec'), rtl=match(detail.rtl,'rtl')
+  if(specs.length!==1||rtl.length!==1){
+    detail.error='選択した原文を一意の登録済みファイルに対応付けられません。'
+    return
+  }
+  specTabs.openFile(specs[0].id)
+  artifactTabs.openFile(rtl[0].id)
+  detail.opened=true
+})
+document.documentElement.dataset.indexReady='true'
+window.dispatchEvent(new Event('sael:index-ready'))
 if(linkState.get('rev')===snapshot.snapshotId&&linkState.get('pin')){
   const pinId=linkState.get('pin'), initial=current.id
   ;(async()=>{
