@@ -54,6 +54,33 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "EV-003"):
             evidence.import_manifest(current, self.path, False)
 
+    def test_command_artifact_digest_is_optional_and_checked(self):
+        commands = [['simulator', '--version'], ['make', 'test']]
+        raw = json.dumps(commands, separators=(',', ':')).encode()
+        (self.root / 'verif/commands.json').write_bytes(raw)
+        artifact = dict(schemaVersion=1, kind='Artifact', id='ART-COMMANDS', title='Commands',
+                        revision=1, lifecycle='draft', owner='fixture', artifactKind='log',
+                        path='verif/commands.json', contentHash=hashlib.sha256(raw).hexdigest(), profiles=['default'])
+        (self.root / '.sael/artifacts/ART-COMMANDS.json').write_text(json.dumps(artifact), 'utf8')
+        model = model_loader.load(self.root)
+        self.run['artifacts'].append('ART-COMMANDS')
+        self.run['inputs']['commandDigest'] = hashlib.sha256(raw).hexdigest()
+        self.path.write_text(json.dumps(self.run), 'utf8')
+        args = sael.parse(['--project', str(self.root), 'evidence', 'import', str(self.path),
+                           '--dry-run', '--command-artifact', 'ART-COMMANDS'])
+        result, code = sael.execute(args)
+        self.assertEqual(code, 0)
+        self.assertTrue(result['commandDigestVerified'])
+        self.assertFalse(evidence.import_manifest(model, self.path, True)['commandDigestVerified'])
+        self.run['inputs']['commandDigest'] = '0' * 64
+        self.path.write_text(json.dumps(self.run), 'utf8')
+        with self.assertRaisesRegex(ValueError, 'Command digest mismatch'):
+            evidence.import_manifest(model, self.path, True, command_artifact='ART-COMMANDS')
+        with self.assertRaisesRegex(ValueError, 'Invalid command artifact'):
+            evidence.import_manifest(model, self.path, True, command_artifact='ART-MISSING')
+        with self.assertRaisesRegex(ValueError, 'Invalid command list'):
+            evidence.import_manifest(model, self.path, True, command_artifact='ART-LOG')
+
     def test_checkpoint_states(self):
         self.run["provenance"] = "imported"
         self.m.by_kind["EvidenceRun"].append(self.run)

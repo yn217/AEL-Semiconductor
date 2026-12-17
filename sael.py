@@ -62,6 +62,7 @@ def parse(argv):
     manifest = evidence.add_parser("import")
     manifest.add_argument("manifest", type=Path)
     manifest.add_argument("--dry-run", action="store_true")
+    manifest.add_argument("--command-artifact", help="Registered log artifact containing the JSON command list")
     serve = commands.add_parser("serve")
     serve.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
@@ -262,7 +263,7 @@ def execute(args):
         import evidence
         if args.action == "inputs":
             return dict(inputs=evidence.input_digests(m), requiredFromRunner=["commandDigest"]), 0
-        return evidence.import_manifest(m, args.manifest, args.dry_run), 0
+        return evidence.import_manifest(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
     return result, 0
 
 

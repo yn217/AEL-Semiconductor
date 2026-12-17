@@ -152,7 +152,10 @@ def main():
         log_path = project / "verif/fifo_simulation.log"
         log_path.write_text("\n".join(log), encoding="utf8")
         register(project, "ART-FIFO-SIM-LOG", "log", "verif/fifo_simulation.log")
-        artifacts = ["ART-FIFO-SIM-LOG"]
+        command_bytes = json.dumps(commands, separators=(",", ":")).encode()
+        (project / "verif/fifo_commands.json").write_bytes(command_bytes)
+        register(project, "ART-FIFO-COMMANDS", "log", "verif/fifo_commands.json")
+        artifacts = ["ART-FIFO-SIM-LOG", "ART-FIFO-COMMANDS"]
         if args.coverage:
             counts = coverage_counts(coverage_path)
             register(project, "ART-FIFO-SVA-RAW-COVERAGE", "log", "verif/fifo_sva_coverage.dat")
@@ -173,7 +176,7 @@ def main():
                                     artifactId="ART-FIFO-SIM-LOG",
                                     reason=("Cycle scoreboard and physical memory checks passed for " + pid +
                                             ("; adapted SVA enabled" if sva else ""))))
-        command_digest = sha(json.dumps(commands, separators=(",", ":")).encode())
+        command_digest = sha(command_bytes)
         run_id = "fifo-verilator-" + started.replace(":", "").replace("+", "_")
         manifest = dict(schemaVersion=1, kind="EvidenceRun", id="EV-FIFO-VERILATOR",
                         runId=run_id, title="FIFO Verilator scoreboard", revision=1,
@@ -184,7 +187,7 @@ def main():
                         artifacts=artifacts, results=results)
         manifest_path = project / "verif/fifo_evidence.json"
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")
-        result = evidence.import_manifest(model, manifest_path, False)
+        result = evidence.import_manifest(model, manifest_path, False, command_artifact="ART-FIFO-COMMANDS")
         print(json.dumps(dict(project=str(project), checkpoints=len(results), evidence=result), indent=2))
     except Exception:
         (project / "verif/fifo_simulation_failure.log").write_text("\n".join(log), encoding="utf8")

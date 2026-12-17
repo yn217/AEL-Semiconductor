@@ -2,7 +2,8 @@
 
 Input hashes use model_loader.digest of the selected profile or ID -> value
 maps. Trace records include anchors. Log files are outputs, never run inputs.
-The command is not executed or independently known; its digest is recorded.
+Commands are never executed by the importer. An optional registered command
+artifact can be checked against the recorded digest.
 """
 import hashlib
 import json
@@ -201,7 +202,33 @@ def evaluate(m):
         m.execution[req] = state
 
 
-def import_manifest(m, path, dry_run):
+def verify_command_artifact(m, run, artifact_id):
+    """Verify recorded command bytes, without asserting that commands ran."""
+    record = m.records.get(artifact_id, {})
+    source = m.sources.get(artifact_id)
+    if (artifact_id not in run['artifacts'] or record.get('artifactKind') != 'log'
+            or source is None or artifact_id in m.stale or source.stamp[2] > 1024 * 1024):
+        raise ValueError('EV-002: Invalid command artifact')
+    with source.path.open('rb') as stream:
+        source.check(stream)
+        raw = stream.read(1024 * 1024 + 1)
+        source.check(stream)
+    if len(raw) > 1024 * 1024 or hashlib.sha256(raw).hexdigest() != source.hash:
+        raise ValueError('EV-002: Command artifact changed')
+    try:
+        commands = json.loads(raw)
+    except (ValueError, UnicodeError) as exc:
+        raise ValueError('EV-003: Invalid command list') from exc
+    if (not isinstance(commands, list) or not commands or len(commands) > 10000
+            or any(not isinstance(cmd, list) or not cmd or len(cmd) > 1000
+                   or any(not isinstance(arg, str) or '\0' in arg for arg in cmd) for cmd in commands)):
+        raise ValueError('EV-003: Invalid command list')
+    canonical = json.dumps(commands, separators=(',', ':')).encode()
+    if hashlib.sha256(canonical).hexdigest() != run['inputs']['commandDigest']:
+        raise ValueError('EV-003: Command digest mismatch')
+
+
+def import_manifest(m, path, dry_run, *, command_artifact=None):
     run = loader.read_object(Path(path))
     loader.validate(run)
     if run["kind"] != "EvidenceRun" or run["profileId"] != m.profile:
@@ -211,8 +238,10 @@ def import_manifest(m, path, dry_run):
     state, errors = validate_run(m, run, input_digests(m))
     if errors:
         raise ValueError("; ".join(rule + ": " + msg for rule, msg in errors))
+    if command_artifact is not None:
+        verify_command_artifact(m, run, command_artifact)
     result = dict(id=run["id"], runId=run["runId"], state=state, dryRun=dry_run,
-                  commandDigestVerified=False, written=False, existing=False)
+                  commandDigestVerified=command_artifact is not None, written=False, existing=False)
     for old in m.by_kind["EvidenceRun"]:
         if old["runId"] == run["runId"]:
             if loader.digest(old) != loader.digest(run):
