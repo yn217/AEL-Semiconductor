@@ -1,0 +1,200 @@
+{
+  "status": "unexecuted",
+  "schema": "schemas/semantic-trace-candidate.schema.json",
+  "cases": [
+    {
+      "id": "STR10-F01",
+      "valid": true,
+      "record": {
+        "kind": "semantic_atom",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "condition",
+        "sourceSpans": [
+          {
+            "artifactId": "DOC1",
+            "snapshotId": "S1",
+            "byteStart": 0,
+            "byteEnd": 12,
+            "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "STR10-F02",
+      "valid": false,
+      "record": {
+        "kind": "semantic_atom",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "approved",
+        "sourceSpans": [
+          {
+            "artifactId": "DOC1",
+            "snapshotId": "S1",
+            "byteStart": 0,
+            "byteEnd": 12,
+            "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "STR10-F03",
+      "valid": false,
+      "record": {
+        "kind": "semantic_atom",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "condition",
+        "sourceSpans": [],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "STR10-F04",
+      "valid": false,
+      "record": {
+        "kind": "semantic_atom",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "bad",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "condition",
+        "sourceSpans": [
+          {
+            "artifactId": "DOC1",
+            "snapshotId": "S1",
+            "byteStart": 0,
+            "byteEnd": 12,
+            "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "STR10-F05",
+      "valid": false,
+      "record": {
+        "kind": "semantic_atom",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "condition",
+        "sourceSpans": [
+          {
+            "artifactId": "DOC1",
+            "snapshotId": "S1",
+            "byteStart": 0,
+            "byteEnd": 12,
+            "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "reviewState": "approved"
+      }
+    },
+    {
+      "id": "STR10-F06",
+      "valid": false,
+      "record": {
+        "kind": "trace",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "condition",
+        "sourceSpans": [
+          {
+            "artifactId": "DOC1",
+            "snapshotId": "S1",
+            "byteStart": 0,
+            "byteEnd": 12,
+            "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "STR10-F07",
+      "valid": false,
+      "record": {
+        "kind": "semantic_atom",
+        "snapshotId": "S1",
+        "profileId": "P1",
+        "indexDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "atomId": "A1",
+        "requirementId": "REQ-1",
+        "role": "condition",
+        "sourceSpans": [
+          {
+            "artifactId": "DOC1",
+            "snapshotId": "S1",
+            "byteStart": -1,
+            "byteEnd": 12,
+            "contentDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "predicate": "!empty",
+        "conditionRefs": [],
+        "effectRefs": [],
+        "interpretation": "candidate",
+        "sourceDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "id": "STR10-F08",
+      "valid": true,
+      "record": {
+        "kind": "ai_review_response",
+        "schemaVersion": "str-10-draft-1",
+        "requestId": "R1",
+        "requestDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "findings": [],
+        "limitations": []
+      }
+    }
+  ]
+}
