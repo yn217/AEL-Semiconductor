@@ -309,3 +309,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-09 既存仕様との整合レビュー
 [差分・採否台帳](docs/spec-rtl-cross-contract-review.md)。取得済み条項の差分15件、固定対照候補18件。既存契約優先、採否未承認、全節突合・試験未済。
+
+## STR-10 機械可読Schema候補
+[詳細契約](docs/spec-rtl-machine-readable-schema-contract.md) / [6型候補Schema](schemas/semantic-trace-candidate.schema.json) / [固定形式vector8件](tests/contracts/semantic-trace-schema-vectors.json)。限定初稿、意味試験候補16件、未実行・正式統合未済。
