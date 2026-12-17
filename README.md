@@ -294,3 +294,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-04 仕様・RTL関連候補探索とランキング
 [詳細契約](docs/spec-rtl-candidate-search-ranking-contract.md)。多経路検索、用語対応、順位、複数箇所bundle、AI任意連携、精度評価、受入候補24件。候補・未実装・未実行。
+
+## STR-05 手動・AI関連付けレビュー
+[詳細契約](docs/spec-rtl-link-review-ai-exchange-contract.md)。手動承認、サブスクリプションAI交換、取込検証、競合、GUI、受入候補24件。候補・未実装・未実行。
