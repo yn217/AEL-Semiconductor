@@ -575,6 +575,27 @@
         }
       }
     },
+    "/api/v1/preview-position": {
+      "get": {
+        "operationId": "resolvePreviewPosition",
+        "description": "Resolve the beginning of a pre-index preview page to a line in the same indexed source version.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "offset", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 0}},
+          {"name": "version", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "One-based source line.",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["line"], "properties": {"line": {"type": "integer", "minimum": 1}}}}}
+          },
+          "400": {"description": "Invalid position parameters."},
+          "401": {"description": "Invalid local session."},
+          "409": {"description": "Snapshot or preview source version changed."}
+        }
+      }
+    },
     "/api/v1/source-preview": {
       "get": {
         "operationId": "previewSourceLines",

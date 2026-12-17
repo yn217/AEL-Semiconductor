@@ -1,6 +1,7 @@
 """HTTP integration for compact catalogs, hydration, reverse links and source pages."""
 import json
 import gzip
+import hashlib
 import struct
 from pathlib import Path
 import sys
@@ -96,6 +97,26 @@ class BrowseHTTPTest(unittest.TestCase):
     def get(self, path):
         with urlopen(self.base_url + path, timeout=5) as response:
             return json.loads(response.read())
+
+    def test_preview_position_http(self):
+        source = self.state.versions[0].sources['ART-RTL']
+        token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
+        params = dict(snapshot=self.revision, artifact='ART-RTL', offset=0, version=token)
+
+        def fetch(query, authenticated=True):
+            headers = {'X-SAEL-Session': self.state.token} if authenticated else {}
+            request = Request(self.base_url + '/api/v1/preview-position?' + urlencode(query), headers=headers)
+            with urlopen(request, timeout=5) as response:
+                return json.loads(response.read())
+
+        self.assertEqual(fetch(params)['line'], 1)
+        for query, authenticated, status in ((dict(params, version='0' * 64), True, 409),
+                                             (dict(params, snapshot='old'), True, 409),
+                                             (dict(params, offset=-1), True, 400),
+                                             (params, False, 401)):
+            with self.subTest(query=query, authenticated=authenticated), self.assertRaises(HTTPError) as error:
+                fetch(query, authenticated)
+            self.assertEqual(error.exception.code, status)
 
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
