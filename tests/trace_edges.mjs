@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -47,6 +47,10 @@ const impact={targets:[
   {anchor:destinations[1],refs:[{t:{id:'T3',reviewState:'proposed'},node:{id:'REQ'}}]}
 ]}
 const find=id=>db.get(id)
+const grouped=groupTraceEndpoints(traceEdges(impact,requirement,find,{artifact:'RTL'}))
+assert.equal(grouped.length,1)
+assert.deepEqual([...grouped[0].sources.keys()],['S1','S2'])
+assert.deepEqual([...grouped[0].destinations.keys()],['D1'])
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL'}).map(e=>[e.source.id,e.dest.id]),
   [['S1','D1'],['S2','D1']])
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL',onlyAnchor:'D2'}),[])

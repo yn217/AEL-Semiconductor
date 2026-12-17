@@ -17,6 +17,20 @@ export function candidateRanges(impact,artifact){
 
 const targetIndexes=new WeakMap()
 
+// A trace connects a requirement to a set of implementation ranges.
+// The contract does not establish a pairwise mapping between source anchors.
+export function groupTraceEndpoints(edges){
+  const groups=new Map()
+  for(const edge of edges){
+    const key=[edge.owner,edge.trace,edge.state].join('|')
+    if(!groups.has(key))groups.set(key,{sources:new Map(),destinations:new Map()})
+    const group=groups.get(key)
+    group.sources.set(edge.source.id,edge.source)
+    group.destinations.set(edge.dest.id,edge.dest)
+  }
+  return [...groups.values()]
+}
+
 // Pixel scrolling often leaves the same source rows visible. Resolve the
 // relationship set once per pair of visible line windows, then redraw its
 // endpoints at their current pixel positions.

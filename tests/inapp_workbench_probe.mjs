@@ -272,7 +272,7 @@ try{
     check(workspace.getBoundingClientRect().width>0,'Workspace remains visible')
     await waitFor(()=>{
       const path=find('.link-overlay > path')
-      return find('#link-lines')?.title==='表示中の要求とRTLの登録済み関連範囲'&&
+      return find('#link-lines')?.title.includes('要求とRTLのTrace単位の関連')&&
         path?.style.display!=='none'&&path?.getAttribute('d')?.startsWith('M')
     },'Registered trace geometry')
     check(!!find('.link-overlay > path')?.getAttribute('d'),'Registered trace endpoints')

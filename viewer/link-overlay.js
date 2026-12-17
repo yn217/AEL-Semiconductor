@@ -1,4 +1,4 @@
-import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines,createTraceResolutionCache} from './trace-edges.mjs'
+import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -249,20 +249,24 @@ export function setupLinkOverlay(){
           acceptDest:anchor=>visible(right,anchor,b)})):[]
     }
     const overflowed=edges.length>8
-    for(const edge of edges.slice(0,8)){
-      const p=point(left,edge.source,a,stacked||side?'right':'left')
-      const q=point(right,edge.dest,b,stacked||!side?'right':'left')
-      if(!p||!q)continue
+    for(const group of groupTraceEndpoints(edges.slice(0,8))){
+      const sources=[...group.sources.values()].map(anchor=>point(left,anchor,a,stacked||side?'right':'left')).filter(Boolean)
+      const destinations=[...group.destinations.values()].map(anchor=>point(right,anchor,b,stacked||!side?'right':'left')).filter(Boolean)
+      if(!sources.length||!destinations.length)continue
       if(stacked){
-        const x=Math.min(a.right,b.right)-3-endpoints.length/2*4
-        paths.push(`M${p.x} ${p.y} H${x} V${q.y} H${q.x}`)
-        endpoints.push([p.x,p.y],[q.x,q.y])
+        const x=Math.min(a.right,b.right)-3
+        const points=[...sources,...destinations], ys=points.map(p=>p.y)
+        for(const p of points)paths.push(`M${p.x} ${p.y} H${x}`)
+        paths.push(`M${x} ${Math.min(...ys)} V${Math.max(...ys)}`)
       }else{
         const x1=side?a.right:a.left, x2=side?b.left:b.right, mid=(x1+x2)/2
         if(side?x2<=x1:x1<=x2)continue
-        paths.push(`M${p.x} ${p.y} H${x1} C${mid} ${p.y} ${mid} ${q.y} ${x2} ${q.y} H${q.x}`)
-        endpoints.push([p.x,p.y],[q.x,q.y])
+        for(const p of sources)paths.push(`M${p.x} ${p.y} H${mid}`)
+        for(const q of destinations)paths.push(`M${mid} ${q.y} H${q.x}`)
+        const ys=[...sources,...destinations].map(p=>p.y)
+        paths.push(`M${mid} ${Math.min(...ys)} V${Math.max(...ys)}`)
       }
+      for(const p of [...sources,...destinations])endpoints.push([p.x,p.y])
     }
     if(!paths.length){hide();return}
     overflow.style.display=overflowed?'':'none'
@@ -272,7 +276,7 @@ export function setupLinkOverlay(){
       overflow.setAttribute('y',stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14)
       overflow.setAttribute('text-anchor',stacked?'end':'middle')
     }
-    button.title='表示中の要求とRTLの登録済み関連範囲'+(overflowed?' · 関連線を一部省略。関連箇所一覧で確認できます。':'')
+    button.title='要求とRTLのTrace単位の関連。個別範囲の一対一対応は示しません。'+(overflowed?' 一部省略。関連箇所一覧で確認できます。':'')
     const geometry=JSON.stringify([paths,endpoints])
     if(geometry===lastGeometry)return
     lastGeometry=geometry;path.style.display='';path.setAttribute('d',paths.join(' '))
