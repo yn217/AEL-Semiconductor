@@ -249,3 +249,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.99e 契約試験実行・証跡管理
 [詳細仕様](docs/contract-test-execution-evidence.md) / [runner台帳](tests/readiness/contract-runner-inventory-v099e.json)。基準114ファイル、20 runnerを登録。受入候補16件、今回のrunner実行0本。依存閉包・個別受入対応・正式凍結は未完了。
+
+## v0.99f 契約試験ハーネス・CI統合
+[詳細仕様](docs/contract-test-harness-ci-contract.md) / [実行計画候補](tests/readiness/contract-runner-plan-v099f.json)。20 runnerの基準blob照合、直接入力33辺のtree照合。受入候補18件未実行。間接依存・実行・CI導入・正式受入は未完了。
