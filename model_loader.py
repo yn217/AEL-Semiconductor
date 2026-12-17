@@ -1,0 +1,1319 @@
+"""SAEL v1 sidecar validation. No source or record edits."""
+import hashlib
+import json
+import os
+import re
+import stat
+import threading
+from collections import defaultdict, OrderedDict
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+from datetime import datetime, timezone
+from fnmatch import fnmatch
+from functools import lru_cache
+from pathlib import Path, PureWindowsPath
+
+import source_index
+from module_index_cache import ModuleIndexCache
+
+VIEWPOINTS = frozenset("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
+SIDECAR_LIMIT = 4 * 1024**2
+
+
+def approved_na(model, obligation):
+    """A current approval authorizes NA; an explicit review ID must match."""
+    review = model.reviews.get(obligation["id"], {})
+    return (obligation["applicability"] == "NA"
+            and review.get("decision") == "approved"
+            and obligation.get("reviewId") in (None, review.get("id")))
+
+
+def digest(value):
+    return hashlib.sha256(canonical_bytes(value)).hexdigest()
+
+
+def canonical_bytes(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                      allow_nan=False).encode()
+
+
+class CanonicalCache:
+    def __init__(self):
+        self.parts = OrderedDict()
+        self.size = 0
+        self.lock = threading.Lock()
+
+    def encode(self, obj):
+        key = id(obj)
+        with self.lock:
+            entry = self.parts.get(key)
+            if entry is not None and entry[0] is obj:
+                self.parts.move_to_end(key)
+                return entry[1]
+        raw = canonical_bytes(obj)
+        if len(raw) <= 8 * 1024**2:
+            with self.lock:
+                old = self.parts.pop(key, None)
+                if old:
+                    self.size -= len(old[1])
+                self.parts[key] = (obj, raw)
+                self.size += len(raw)
+                while self.size > 8 * 1024**2 or len(self.parts) > 4096:
+                    _, (_, removed) = self.parts.popitem(last=False)
+                    self.size -= len(removed)
+        return raw
+
+
+def snapshot_id(config, profile, records, sources, manifest, *, record_digests=None):
+    return digest(["sael-v1/range-v2-raw", config, profile, manifest,
+                   record_digests if record_digests is not None else
+                   {key: digest(r) for key, r in records.items()},
+                   {key: s.hash for key, s in sources.items()}])
+
+
+def record_hashes(records, previous=None):
+    """Reuse hashes only for objects shared with the immutable previous snapshot."""
+    hashes = getattr(previous, "record_digests", {})
+    return {key: hashes[key] if key in hashes and previous.records.get(key) is record
+            else digest(record) for key, record in records.items()}
+
+
+def unique(pairs):
+    obj = {}
+    for key, val in pairs:
+        if not isinstance(key, str) or key in obj:
+            raise ValueError("non-string or duplicate key: " + str(key))
+        obj[key] = val
+    return obj
+
+
+def read_object(path, manifest=None):
+    with path.open("rb") as f:
+        # Avoid allocating the full safety limit for every small sidecar.
+        data = f.read(16384)
+        if len(data) == 16384:
+            data += f.read(SIDECAR_LIMIT + 1 - len(data))
+    if len(data) > SIDECAR_LIMIT:
+        raise ValueError("sidecar exceeds 4 MiB")
+    if manifest is not None:
+        manifest[path] = hashlib.sha256(data).hexdigest()
+    return parse_object(data, path)
+
+
+def parse_object(data, path):
+    if len(data) > SIDECAR_LIMIT:
+        raise ValueError("sidecar exceeds 4 MiB")
+    text = data.decode("utf-8-sig")
+    if path.suffix.lower() == ".json" or text.lstrip().startswith("{"):
+        obj = json.loads(text, object_pairs_hook=unique)
+    else:
+        import yaml
+
+        class Loader(yaml.SafeLoader):
+            def compose_node(self, parent, index):
+                if self.check_event(yaml.AliasEvent):
+                    raise ValueError("YAML aliases disabled")
+                return super().compose_node(parent, index)
+
+            def construct_mapping(self, node, deep=False):
+                return unique(self.construct_pairs(node, deep=deep))
+
+        try:
+            obj = yaml.load(text, Loader=Loader)
+        except yaml.YAMLError as exc:
+            raise ValueError("invalid YAML") from exc
+    if not isinstance(obj, dict):
+        raise ValueError("expected one object")
+    digest(obj)  # reject non-JSON YAML scalars and non-finite numbers
+    return obj
+
+
+def timestamp(text):
+    return datetime.fromisoformat(text.upper().replace("Z", "+00:00"))
+
+
+@lru_cache(maxsize=1)
+def validators():
+    from jsonschema import Draft202012Validator, FormatChecker
+    formats = FormatChecker()
+
+    @formats.checks("date-time", raises=ValueError)
+    def date_time(text):
+        if not isinstance(text, str):
+            return True
+        return bool(re.fullmatch(r"\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)", text)
+                    and timestamp(text).tzinfo)
+
+    folder = Path(__file__).resolve().parent / "schemas"
+    project = read_object(folder / "project.schema.json")
+    defs = read_object(folder / "record.schema.json")["$defs"]
+    result = {None: Draft202012Validator(project, format_checker=formats)}
+    for schema in defs.values():
+        if "kind" in schema.get("properties", {}):
+            kind = schema["properties"]["kind"]["const"]
+            result[kind] = Draft202012Validator(dict(schema, **{"$defs": defs}), format_checker=formats)
+    return result
+
+
+def validate(obj, project=False):
+    kind = obj.get("kind")
+    if not project and (not isinstance(kind, str) or kind not in validators()):
+        raise ValueError("unknown record kind")
+    error = next(validators()[None if project else kind].iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+
+
+@lru_cache(maxsize=2048)
+def _checked_json(raw):
+    """Cache schema success by value, never by filename, mtime or mutable object."""
+    validate(json.loads(raw))
+
+
+def check_record(r):
+    raw = json.dumps(r, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+    if len(raw) <= 8192:
+        _checked_json(raw)
+    else:
+        validate(r)
+
+
+def validate_bundle_chunk(members, start):
+    """Process-pool entry point for bounded schema-validation chunks."""
+    for offset, member in enumerate(members, start):
+        try:
+            if not isinstance(member, dict):
+                raise ValueError("Expected a record object")
+            check_record(member)
+        except (ValueError, TypeError, RecursionError) as exc:
+            raise ValueError(f"records[{offset}]: {exc}") from exc
+
+
+def validate_record_batch(records):
+    """Validate independent files without losing per-file diagnostics."""
+    errors = []
+    for record in records:
+        try:
+            check_record(record)
+            errors.append(None)
+        except (ValueError, TypeError, RecursionError) as exc:
+            errors.append(str(exc))
+    return errors
+
+def safe_path(root, name):
+    win = PureWindowsPath(name)
+    if win.anchor or ".." in win.parts or ":" in name or "\0" in name or win.is_reserved():
+        raise ValueError("unsafe relative path")
+    path = root
+    for part in win.parts:
+        path /= part
+        try:
+            st = path.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError("link or junction forbidden")
+    if not path.resolve().is_relative_to(root):
+        raise ValueError("outside project")
+    return path
+
+
+def safe_child_file(parent, name, *, with_stamp=False):
+    """Validate one os.walk filename below an already validated directory."""
+    win = PureWindowsPath(name)
+    if (win.anchor or len(win.parts) != 1 or ".." in win.parts or ":" in name
+            or "\0" in name or win.is_reserved()):
+        raise ValueError("unsafe relative path")
+    path = parent / name
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        if with_stamp:
+            raise
+        return path
+    if (stat.S_ISLNK(st.st_mode)
+            or getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        raise ValueError("link or junction forbidden")
+    return (path, source_index.version(st)) if with_stamp else path
+
+
+def fields(record):
+    return {item["id"]: key for key in ("acceptance", "stimulus", "preconditions", "expected")
+            for item in record.get(key, [])}
+
+
+def profiles(record):
+    if record["kind"] == "Requirement":
+        return record["applicability"]["profiles"]
+    if "profileId" in record:
+        return [record["profileId"]]
+    return record.get("profiles", record.get("scope", []))
+
+
+class Model:
+    def __init__(self, project, profile, strict):
+        self.root = Path(project).resolve()
+        self.manifest = {}
+        self.config = read_object(safe_path(self.root, "sael.project.yaml"), self.manifest)
+        validate(self.config, project=True)
+        self.profiles = {p["id"]: p for p in self.config["profiles"]}
+        self.profile = profile or self.config["defaultProfile"]
+        if len(self.profiles) != len(self.config["profiles"]):
+            raise ValueError("ID-001: duplicate profile")
+        if self.profile not in self.profiles or self.config["defaultProfile"] not in self.profiles:
+            raise ValueError("REF-001: unknown profile")
+        self.strict = strict
+        self.records = {}
+        self.sources = {}
+        self.diagnostics = []
+        self.resolved = set()
+        self.sv_checked = set()
+        self.anchor_spans = {}
+        self.ambiguous_anchors = set()
+        self.sv_indexes = {}
+        self.sv_module_indexes = ModuleIndexCache()
+        self.sv_module_names = {}
+        self._profile_module_sources = {}
+        self.sv_unit_ranges = {}
+        self._sv_unit_builds = {}
+        self._sv_unit_lock = threading.Lock()
+        self._sv_outlines = {}
+        self.sv_unit_lookup = {}
+        self.sv_anchor_indexes = OrderedDict()
+        self._digest_cache = CanonicalCache()
+        self.valid_traces = set()
+        self.reviews = {}
+        self.by_kind = defaultdict(list)
+        self.typed_components = {}
+        self.complete = True
+        self.fatal = False
+
+    def report(self, rule, entity, msg, *, warning=False, partial=False, fatal=False, **extra):
+        self.fatal |= fatal
+        self.complete &= not (partial or fatal)
+        self.diagnostics.append(dict(ruleId=rule, severity="warning" if warning else "error",
+                                     entityId=entity, profileId=self.profile, message=msg,
+                                     blocking=not warning or (self.strict and partial), **extra))
+
+    def ignored(self, path):
+        rel = path.relative_to(self.root).as_posix()
+        return any(fnmatch(rel, p) or fnmatch(rel + "/", p) for p in self.config["ignore"])
+
+    def collect(self, previous=None, cancel_event=None, verify=False, progress=None):
+        # A reused model must rebuild snapshot-derived lookup tables.
+        self.__dict__.pop("_rtl_anchor_span_lookup", None)
+        def check_cancelled():
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+        # Only reuse inputs from an immutable published snapshot. CLI full
+        # checks and the write conflict gate always read authoritative files.
+        self.inputs = {}
+        previous_inputs = previous.inputs if previous and previous.root == self.root else {}
+        roots = self.config["roots"]
+        sidecar = safe_path(self.root, roots["sidecar"])
+        if not sidecar.is_dir() or self.ignored(sidecar):
+            raise ValueError("sidecar directory missing or ignored")
+        self.allowed = [safe_path(self.root, p) for key in ("specs", "rtl", "verif") for p in roots[key]]
+        for p in self.profiles.values():
+            for name in p["orderedSources"] + p["includeDirs"]:
+                path = safe_path(self.root, name)
+                if self.ignored(path) or not path.exists():
+                    self.report("REF-001", p["id"], f"Missing or ignored input: {name}", partial=True)
+
+        def fail(error):
+            raise error
+
+        duplicates = set()
+        worker_count, batch_limit = 4, 512
+        collected = 0
+
+        def candidates():
+            for directory, dirs, files in os.walk(sidecar, onerror=fail):
+                base = Path(directory)
+                dirs[:] = sorted(d for d in dirs if not self.ignored(base / d))
+                files.sort()
+                for child in dirs:
+                    safe_path(base, child)
+                for filename in files:
+                    if Path(filename).suffix.lower() not in {".json", ".yaml", ".yml"}:
+                        continue
+                    path = base / filename
+                    if self.ignored(path):
+                        continue
+                    path, stamp = safe_child_file(base, filename, with_stamp=True)
+                    yield path, path.relative_to(self.root).as_posix(), stamp, previous_inputs.get(path)
+
+        def read_candidate(path, stamp, old, defer_validation=False):
+            check_cancelled()
+            if old and verify:
+                # The write gate verifies bytes even when timestamps match.
+                # Reuse the validated object only after its raw digest matches.
+                digest = hashlib.sha256()
+                size = 0
+                with path.open("rb") as stream:
+                    while chunk := stream.read(1024 * 1024):
+                        check_cancelled()
+                        size += len(chunk)
+                        if size > SIDECAR_LIMIT:
+                            raise ValueError("sidecar exceeds 4 MiB")
+                        digest.update(chunk)
+                if source_index.version(path.stat()) != stamp:
+                    raise source_index.Changed
+                if digest.hexdigest() == previous.manifest[path]:
+                    return old[1], True, None, None
+            if old and old[0] == stamp and not verify:
+                return old[1], True, None, None
+            local_manifest = {}
+            record = read_object(path, local_manifest)
+            validation_error = None
+            try:
+                if "records" in record and "kind" not in record:
+                    if not self.allow_bundles:
+                        raise ValueError("Record bundles require explicit allow_bundles=True")
+                    if (set(record) != {"schemaVersion", "records"} or type(record["schemaVersion"]) is not int
+                            or record["schemaVersion"] != 1 or not isinstance(record["records"], list)
+                            or not 1 <= len(record["records"]) <= 10000):
+                        raise ValueError("Invalid sidecar record bundle")
+                    members = record["records"]
+                    for position in range(0, len(members), 128):
+                        check_cancelled()
+                        chunk = members[position:position + 128]
+                        if schema_pool is not None and len(chunk) == 128:
+                            from concurrent.futures.process import BrokenProcessPool
+                            try:
+                                schema_pool.submit(validate_bundle_chunk, chunk, position).result()
+                            except BrokenProcessPool:
+                                validate_bundle_chunk(chunk, position)
+                        else:
+                            validate_bundle_chunk(chunk, position)
+                elif not defer_validation:
+                    check_record(record)
+            except (ValueError, TypeError, RecursionError) as exc:
+                validation_error = exc
+            deferred = defer_validation and not ("records" in record and "kind" not in record)
+            if not deferred and source_index.version(path.stat()) != stamp:
+                raise source_index.Changed
+            check_cancelled()
+            return record, False, local_manifest[path], validation_error
+
+        def accept_candidate(item, loaded):
+            nonlocal collected
+            collected += 1
+            if progress and collected % batch_limit == 0:
+                progress("records", collected, None)
+            path, entity, stamp, old = item
+            if isinstance(loaded, Exception):
+                self.report("SCH-001", entity, str(loaded), fatal=True)
+                return
+            try:
+                record, reused, content_digest, validation_error = loaded
+            except (ValueError, TypeError, RecursionError) as exc:
+                self.report("SCH-001", entity, str(exc), fatal=True)
+                return
+            if reused:
+                self.manifest[path] = previous.manifest[path]
+            else:
+                self.manifest[path] = content_digest
+            if validation_error:
+                self.report("SCH-001", entity, str(validation_error), fatal=True)
+                return
+            self.inputs[path] = (stamp, record)
+            members = record["records"] if "records" in record and "kind" not in record else [record]
+            for member in members:
+                check_cancelled()
+                accept_record(member, entity)
+
+        def accept_record(record, entity):
+            if isinstance(record.get("id"), str):
+                entity = record["id"]
+            if record.get("kind") == "VerificationPattern" and isinstance(record.get("expected"), list):
+                if not record["expected"] or any(isinstance(cp, dict) and not cp.get("observables")
+                                                  for cp in record["expected"]):
+                    self.report("VP-001", entity, "Missing expectation or observable")
+            if entity in self.records or entity in duplicates:
+                duplicates.add(entity)
+                self.records.pop(entity, None)
+                self.report("ID-001", entity, "Duplicate record ID", partial=True)
+                return
+            self.records[entity] = record
+
+        def flush_batch():
+            nonlocal pool, schema_pool
+            if not batch:
+                return
+            check_cancelled()
+            if pool is None:
+                from concurrent.futures import ThreadPoolExecutor
+                pool = ThreadPoolExecutor(max_workers=worker_count)
+            defer = len(batch) >= 128
+            tasks = [pool.submit(read_candidate, path, stamp, old, defer)
+                     for path, _, stamp, old in batch]
+            loaded_batch = []
+            for task in tasks:
+                check_cancelled()
+                try:
+                    loaded = task.result()
+                except (ValueError, TypeError, RecursionError) as exc:
+                    loaded = exc
+                loaded_batch.append(loaded)
+            if defer:
+                indexes = [i for i, item in enumerate(loaded_batch)
+                           if not isinstance(item, Exception) and not item[1] and item[3] is None
+                           and not ("records" in item[0] and "kind" not in item[0])]
+                if indexes:
+                    if schema_pool is None and len(indexes) >= 128:
+                        from concurrent.futures import ProcessPoolExecutor
+                        from multiprocessing import get_context
+                        schema_pool = ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1),
+                                                          mp_context=get_context("spawn"))
+                    from concurrent.futures.process import BrokenProcessPool
+                    chunks = [indexes[i:i + 128] for i in range(0, len(indexes), 128)]
+                    jobs = []
+                    for chunk in chunks:
+                        check_cancelled()
+                        records = [loaded_batch[i][0] for i in chunk]
+                        try:
+                            job = schema_pool.submit(validate_record_batch, records) if schema_pool else None
+                        except BrokenProcessPool:
+                            job = None
+                        jobs.append((chunk, records, job))
+                    for chunk, records, job in jobs:
+                        check_cancelled()
+                        try:
+                            errors = job.result() if job else validate_record_batch(records)
+                        except BrokenProcessPool:
+                            errors = validate_record_batch(records)
+                        for i, error in zip(chunk, errors):
+                            if error:
+                                loaded_batch[i] = (*loaded_batch[i][:3], ValueError(error))
+                    # Validation was deferred beyond the reader's version
+                    # check. Reject changes made while workers were running.
+                    for i in indexes:
+                        path, _, stamp, _ = batch[i]
+                        if source_index.version(path.stat()) != stamp:
+                            raise source_index.Changed
+            for candidate, loaded in zip(batch, loaded_batch):
+                check_cancelled()
+                accept_candidate(candidate, loaded)
+            batch.clear()
+
+        pool = None
+        schema_pool = None
+        if self.allow_bundles:
+            from concurrent.futures import ProcessPoolExecutor
+            from multiprocessing import get_context
+            schema_pool = ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 1),
+                                              mp_context=get_context("spawn"))
+        batch = []
+        batch_bytes = 0
+        try:
+            for item in candidates():
+                check_cancelled()
+                if item[3] and item[3][0] == item[2] and not verify:
+                    flush_batch()
+                    batch_bytes = 0
+                    accept_candidate(item, read_candidate(item[0], item[2], item[3]))
+                    continue
+                if batch and batch_bytes + item[2][2] > 8 * 1024**2:
+                    flush_batch()
+                    batch_bytes = 0
+                batch.append(item)
+                batch_bytes += item[2][2]
+                if len(batch) == batch_limit:
+                    flush_batch()
+                    batch_bytes = 0
+            flush_batch()
+        finally:
+            if pool is not None:
+                pool.shutdown(wait=True, cancel_futures=True)
+            if schema_pool is not None:
+                schema_pool.shutdown(wait=True, cancel_futures=True)
+        if progress:
+            progress("records", collected, collected)
+        self.paths = {}
+        for position, (rid, r) in enumerate(self.records.items()):
+            if position % 128 == 0:
+                check_cancelled()
+            self.by_kind[r["kind"]].append(r)
+            if r["kind"] != "Artifact" or self.profile not in r["profiles"]:
+                continue
+            try:
+                path = safe_path(self.root, r["path"])
+                if self.ignored(path) or not any(path.is_relative_to(p) for p in self.allowed):
+                    raise ValueError("ignored or outside source roots")
+            except ValueError as exc:
+                self.report("SEC-001", rid, str(exc), fatal=True)
+                continue
+            if not path.is_file():
+                self.report("ANC-001", rid, "Missing source file", partial=True)
+                continue
+            self.paths[rid] = path
+
+    def ref(self, owner, target, kind=None, field=None):
+        obj = self.records.get(target)
+        if not obj or (kind and obj["kind"] != kind) or (field and field not in fields(obj)):
+            self.report("REF-001", owner, f"Invalid reference: {target}" + (f"/{field}" if field else ""))
+            return None
+        return obj
+
+    def sv_index(self, art):
+        from sv_adapter import parse
+        index = self.sv_indexes.get(art)
+        if index is None:
+            index = self.sv_indexes[art] = parse(self.sources[art])
+        return index
+
+    def sv_units(self, art, cancel_event=None):
+        from sv_adapter import module_units
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("SV unit indexing canceled")
+            with self._sv_unit_lock:
+                if art in self.sv_unit_ranges:
+                    return self.sv_unit_ranges[art]
+                future = self._sv_unit_builds.get(art)
+                owner = future is None
+                if owner:
+                    future = self._sv_unit_builds[art] = Future()
+            if owner:
+                try:
+                    units = module_units(self.sources[art], cancel_event)
+                except BaseException as error:
+                    with self._sv_unit_lock:
+                        self._sv_unit_builds.pop(art, None)
+                        future.set_exception(error)
+                    raise
+                with self._sv_unit_lock:
+                    self.sv_unit_ranges[art] = units
+                    self._sv_unit_builds.pop(art, None)
+                    future.set_result(units)
+                return units
+            try:
+                while True:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled("SV unit indexing canceled")
+                    try:
+                        return future.result(timeout=0.1)
+                    except FutureTimeout:
+                        if future.done():
+                            raise
+            except source_index.IndexCancelled:
+                # The owner may have canceled its own scan. Other callers
+                # can retry independently without publishing partial units.
+                if cancel_event is not None and cancel_event.is_set():
+                    raise
+
+    def sv_outline_page(self, art, start=0, size=50):
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+            raise ValueError("Invalid SV outline page")
+        with self._sv_unit_lock:
+            outline = self._sv_outlines.get(art)
+        if outline is None:
+            units = self.sv_units(art)
+            outline = tuple(sorted((offset, name, line, column)
+                for name, entries in units.items() for offset, _end, line, column in entries))
+            with self._sv_unit_lock:
+                outline = self._sv_outlines.setdefault(art, outline)
+        return {"total": len(outline), "start": start, "items": [
+            {"name": name, "line": line, "column": column}
+            for _offset, name, line, column in outline[start:start + size]]}
+
+    def sv_module_index(self, art, name):
+        from sv_adapter import parse_module
+        key = (art, name)
+        return self.sv_module_indexes.get_or_build(key, lambda: parse_module(
+            self.sources[art], name, unit_ranges=self.sv_units(art).get(name, [])))
+
+    def sv_anchor_index(self, art, anchor, cancel_event=None):
+        from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units,
+                                named_design_units, parse_module)
+        source = self.sources[art]
+        if source.stamp[2] > min(MAX_BYTES, SELECTIVE_INDEX_BYTES):
+            symbol = anchor["locator"]["symbol"]
+            module = symbol.split(".", 1)[0]
+            units = self.sv_units(art, cancel_event)
+            ranges = units.get(module)
+            node_kind = anchor['locator'].get('nodeKind')
+            candidate_ranges = False
+            cache_name = module
+            if '.' not in symbol and node_kind and node_kind != 'ModuleDeclaration':
+                ranges = None
+                if node_kind not in {'ParameterDeclaration', 'DataDeclaration', 'NetDeclaration',
+                                     'PropertyDeclaration'}:
+                    return self.sv_index(art)
+                cache_name = '@matches:' + symbol
+                match_key = (art, cache_name)
+                if match_key in self.sv_anchor_indexes:
+                    self.sv_anchor_indexes.move_to_end(match_key)
+                    return self.sv_anchor_indexes[match_key]
+                named = getattr(self, '_sv_named_units', None)
+                if named is None:
+                    named = self._sv_named_units = {}
+                if art not in named:
+                    by_name = named_design_units(source, cancel_event)
+                    named[art] = sorted(unit for group in by_name.values() for unit in group)
+                batch = getattr(self, '_sv_candidate_batches', {}).get(art, {})
+                if symbol in batch:
+                    ranges = batch[symbol]
+                else:
+                    ranges = candidate_named_units(source, named[art], symbol, cancel_event)
+                candidate_ranges = bool(ranges)
+            elif ranges is None:
+                named = getattr(self, '_sv_named_units_by_name', None)
+                if named is None:
+                    named = self._sv_named_units_by_name = {}
+                if art not in named:
+                    named[art] = named_design_units(source, cancel_event)
+                ranges = named[art].get(module)
+            if ranges:
+                if len(ranges) != 1 and not candidate_ranges:
+                    raise ValueError("SystemVerilog module is ambiguous: " + module)
+                key = (art, cache_name)
+                index = self.sv_anchor_indexes.get(key)
+                if index is None:
+                    index = parse_module(source, module, unit_ranges=ranges)
+                    if candidate_ranges and (index.parseLevel != 'L1-selective' or index.diagnostics):
+                        # A partial candidate set cannot establish uniqueness.
+                        full = self.sv_index(art)
+                        if full.parseLevel in {'L1', 'L1-selective'} and not full.diagnostics:
+                            return full
+                        index.parseLevel = 'L0'
+                        return index
+                    self.sv_anchor_indexes[key] = index
+                    while len(self.sv_anchor_indexes) > 4:
+                        self.sv_anchor_indexes.popitem(last=False)
+                else:
+                    self.sv_anchor_indexes.move_to_end(key)
+                return index
+        return self.sv_index(art)
+
+    def check_anchor(self, r):
+        rid, art = r["id"], r["artifact"]
+        if not self.ref(rid, art, "Artifact") or art not in self.sources:
+            return
+        from resolver import resolve
+        span = r["snapshot"]["span"]
+        try:
+            if ((span["startLine"], span["startColumn"]) >= (span["endLine"], span["endColumn"])
+                    or r["locator"]["type"] != r["anchorKind"]):
+                raise ValueError("Invalid span or locator")
+            if r["anchorKind"] == "sv_ast":
+                index = self.sv_anchor_index(art, r)
+                result = index.resolve([r])[rid]
+                if result["status"] != "resolved":
+                    if result["status"] == "ambiguous":
+                        self.ambiguous_anchors.add(rid)
+                    detail = "; ".join(index.diagnostics)
+                    raise ValueError("SystemVerilog AST anchor: " + result["status"] +
+                                     (" (" + detail + ")" if detail else ""))
+                self.anchor_spans[rid] = result["span"]
+                self.resolved.add(rid)
+                return
+            status = resolve(self.sources[art], r, search=False)["status"]
+            if status != "resolved" or art in self.stale:
+                raise ValueError("Unresolved anchor: " + status)
+            self.anchor_spans[rid] = span
+            self.resolved.add(rid)
+        except ValueError as exc:
+            self.report("ANC-001", rid, str(exc), partial=True, span=span, artifactId=art)
+
+    def resolve_sv_batches(self, cancel_event=None):
+        """Resolve anchors by design unit so the bounded AST cache cannot thrash.
+
+        Leave failures to check_anchor for its normal per-record diagnostics.
+        """
+        groups = defaultdict(list)
+        for r in self.by_kind["Anchor"]:
+            art = r["artifact"]
+            if (r["id"] in self.resolved or r["anchorKind"] != "sv_ast"
+                    or r["locator"]["type"] != "sv_ast" or art not in self.sources
+                    or self.records.get(art, {}).get("kind") != "Artifact"):
+                continue
+            span = r["snapshot"]["span"]
+            if ((span["startLine"], span["startColumn"]) >=
+                    (span["endLine"], span["endColumn"])):
+                continue
+            symbol = r["locator"]["symbol"]
+            kind = r["locator"].get("nodeKind")
+            # An unqualified declaration can occur in several design units.
+            # Its candidate index differs from the module of the same name.
+            scope = ("symbol", symbol) if "." not in symbol and kind and kind != "ModuleDeclaration" else (
+                "module", symbol.split(".", 1)[0])
+            groups[art, scope].append(r)
+        # Scan each large artifact once for all unqualified declarations.
+        # A declined candidate uses the normal full-index fallback.
+        from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units_batch,
+                                named_design_units)
+        symbols = defaultdict(set)
+        for (art, scope), anchors in groups.items():
+            if (scope[0] == 'symbol' and anchors[0]['locator'].get('nodeKind') in
+                    {'ParameterDeclaration', 'DataDeclaration', 'NetDeclaration', 'PropertyDeclaration'}
+                    and self.sources[art].stamp[2] > min(MAX_BYTES, SELECTIVE_INDEX_BYTES)):
+                symbols[art].add(scope[1])
+        self._sv_candidate_batches = {}
+        for art, names in symbols.items():
+            named = getattr(self, '_sv_named_units', None)
+            if named is None:
+                named = self._sv_named_units = {}
+            try:
+                if art not in named:
+                    by_name = named_design_units(self.sources[art], cancel_event)
+                    named[art] = sorted(unit for entries in by_name.values() for unit in entries)
+                self._sv_candidate_batches[art] = candidate_named_units_batch(
+                    self.sources[art], named[art], names, cancel_event)
+            except ValueError:
+                # The per-group path retains the normal diagnostics.
+                continue
+        for (art, _), anchors in groups.items():
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+            try:
+                index = self.sv_anchor_index(art, anchors[0], cancel_event)
+            except ValueError:
+                continue
+            for start in range(0, len(anchors), 256):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("project indexing canceled")
+                results = index.resolve(anchors[start:start + 256])
+                for aid, result in results.items():
+                    if result["status"] == "resolved":
+                        self.resolved.add(aid)
+                        self.anchor_spans[aid] = result["span"]
+                    else:
+                        anchor = self.records[aid]
+                        if result["status"] == "ambiguous":
+                            self.ambiguous_anchors.add(aid)
+                        detail = "; ".join(index.diagnostics)
+                        message = "SystemVerilog AST anchor: " + result["status"]
+                        if detail:
+                            message += " (" + detail + ")"
+                        self.report("ANC-001", aid, message, partial=True,
+                                    span=anchor["snapshot"]["span"], artifactId=art)
+                        self.sv_checked.add(aid)
+
+    def resolve_range_batches(self, cancel_event=None):
+        """Validate unchanged range anchors with one scoped reader per artifact.
+
+        Unresolved or unsupported entries still go through check_anchor for
+        the normal diagnostics. No source handle survives this pass.
+        """
+        from resolver import resolve
+        groups = defaultdict(list)
+        for r in self.by_kind["Anchor"]:
+            art = r["artifact"]
+            if (r["id"] not in self.resolved and r["anchorKind"] == "range"
+                    and r["locator"]["type"] == "range" and art in self.sources
+                    and art not in self.stale and self.records[art]["kind"] == "Artifact"
+                    and r["snapshot"]["contentHash"] in
+                    (self.sources[art].hash, self.sources[art].lf_hash)):
+                groups[art].append(r)
+        for art, anchors in groups.items():
+            with source_index.ValidationReader(self.sources[art]) as reader:
+                for i, anchor in enumerate(anchors):
+                    if i % 256 == 0 and cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled("project indexing canceled")
+                    span = anchor["snapshot"]["span"]
+                    if ((span["startLine"], span["startColumn"]) >=
+                            (span["endLine"], span["endColumn"])):
+                        continue
+                    try:
+                        result = resolve(reader, anchor, search=False)
+                    except ValueError:
+                        continue
+                    if result["status"] == "resolved":
+                        self.resolved.add(anchor["id"])
+                        self.anchor_spans[anchor["id"]] = result["span"]
+
+    def check_trace(self, r):
+        rid, rel = r["id"], r["relation"]
+        n = len(self.diagnostics)
+        endpoints = [self.ref(rid, end["id"], field=end.get("fieldId")) for end in (r["from"], r["to"])]
+        if not all(endpoints):
+            return
+        src, dst = endpoints
+        if any(profiles(e) and not set(r["scope"]).issubset(profiles(e)) for e in endpoints):
+            self.report("REF-001", rid, "Endpoint profile mismatch")
+        left = src.get("artifactKind", src["kind"])
+        right = dst.get("artifactKind", dst["kind"])
+        slot = fields(src).get(r["from"].get("fieldId"))
+        expected = {
+            "refines": left == right == "Requirement" and dst["parent"] == src["id"],
+            "allocated_to": left == "Requirement" and right == "Component",
+            "implemented_by": left == "Requirement" and right == "rtl",
+            "verified_by": left == "Requirement" and right in {"VerificationPattern", "sva"},
+            "realized_by": left == "VerificationPattern" and slot == "stimulus" and right in {"test", "uvm"},
+            "observed_by": left == "VerificationPattern" and slot == "expected"
+                           and right in {"sva", "checker", "coverage", "test", "uvm"},
+            "evidenced_by": (left == "sva" or slot == "expected") and right == "EvidenceRun",
+            "illustrated_by": left == "Requirement" and right in {"diagram", "timing"},
+        }
+        if rel in {"depends_on", "affects", "conflicts_with"}:
+            ok = not {left, right}.intersection({"EvidenceRun", "Review", "Waiver"})
+        else:
+            ok = expected.get(rel, False) and not r["to"].get("fieldId")
+            if rel in {"refines", "allocated_to", "implemented_by", "illustrated_by"} and slot:
+                ok = False
+        if not ok or (r["origin"] == "ai" and not r.get("proposalMetadata")):
+            self.report("TRC-002", rid, f"Invalid {rel}: {left} -> {right} or missing AI metadata")
+        refs = r["anchors"]
+        if len({a["order"] for a in refs}) != len(refs):
+            self.report("ANC-003", rid, "Duplicate anchor order")
+        if not refs and right in {"rtl", "sva", "checker", "test", "coverage", "uvm"}:
+            self.report("ANC-001", rid, "No source range", partial=True)
+        for ref in refs:
+            anchor = self.ref(rid, ref["anchorId"], "Anchor")
+            if anchor and anchor["artifact"] != dst["id"]:
+                self.report("TRC-002", rid, "Anchor belongs to another artifact")
+        if self.profile in r["scope"]:
+            if any(a["anchorId"] not in self.resolved for a in refs):
+                self.report("ANC-003", rid, "Missing anchor in trace", partial=True)
+            if any(aid not in self.resolved for e in endpoints for aid in e.get("sourceAnchors", [])):
+                self.report("ANC-003", rid, "Unresolved endpoint source", partial=True)
+            if any(e["lifecycle"] == "deprecated" for e in [r, *endpoints]):
+                self.report("TRC-002", rid, "Inactive trace or endpoint", warning=True)
+            if n == len(self.diagnostics):
+                self.valid_traces.add(rid)
+
+    def check_pattern(self, r):
+        rid = r["id"]
+        for req in r["requirements"]:
+            self.ref(rid, req, "Requirement")
+        covered = set()
+        for cp in r["expected"]:
+            if fields(r).get(cp["stimulusRef"]) != "stimulus" or not cp["obligationRefs"]:
+                self.report("VP-001", rid, f"Invalid stimulus or obligation: {cp['id']}")
+            for oid in cp["obligationRefs"]:
+                ob = self.ref(rid, oid, "VerificationObligation")
+                if ob:
+                    covered.add(ob["requirementId"])
+                    if ob["profileId"] not in r["profiles"]:
+                        self.report("VP-001", rid, "Obligation profile mismatch: " + oid)
+        if covered != set(r["requirements"]):
+            self.report("VP-002", rid, "Requirements and referenced obligations differ")
+
+    def check_reviews(self):
+        grouped = defaultdict(list)
+        for r in self.by_kind["Review"]:
+            grouped[r["targetId"]].append(r)
+        for target, rows in grouped.items():
+            if not self.ref(rows[0]["id"], target):
+                continue
+            by_prev = {r["previousReviewId"]: r for r in rows}
+            prev = None
+            visited = set()
+            while prev in by_prev and prev not in visited:
+                visited.add(prev)
+                current = by_prev[prev]
+                prev = current["id"]
+            if len(visited) != len(rows):
+                self.report("REV-002", target, "Review history conflict")
+            elif (current["targetDigest"] != self.target_digest(target)
+                  or current["profileDigest"] != digest(self.profiles[self.profile])
+                  or not self.review_sources_resolved(target)):
+                self.report("REV-001", target, "Review target or profile changed")
+            else:
+                self.reviews[target] = current
+
+    def review_sources_resolved(self, target):
+        """A review cannot remain current when its source evidence is unresolved.
+
+        Anchor records can be unchanged while their underlying source changes.
+        Check resolution as well as the record digest used by target_digest.
+        """
+        return all(key in self.records and
+                   (self.records[key]["kind"] != "Anchor" or key in self.resolved)
+                   for key in self.review_dependencies(target))
+
+    def review_dependencies(self, target):
+        """Stable, cycle-safe source and verification dependencies of a review."""
+        seen, result, pending = {target}, [], [target]
+        while pending:
+            key = pending.pop()
+            obj = self.records.get(key, {})
+            deps = list(obj.get("sourceAnchors", []))
+            if obj.get("kind") == "Trace":
+                deps.extend(ref["anchorId"] for ref in obj["anchors"])
+                deps.extend(obj[side]["id"] for side in ("from", "to"))
+            elif obj.get("kind") == "VerificationObligation":
+                deps.append(obj["requirementId"])
+            elif obj.get("kind") == "VerificationPattern":
+                deps.extend(obj["requirements"])
+                for checkpoint in obj["expected"]:
+                    deps.extend(checkpoint["obligationRefs"])
+            for dep in deps:
+                if dep not in seen:
+                    seen.add(dep)
+                    result.append(dep)
+                    pending.append(dep)
+        return result
+
+    def target_digest(self, target):
+        obj = self.records[target]
+        if obj["kind"] != "Trace":
+            dependencies = self.review_dependencies(target)
+            if not dependencies:
+                return digest(obj)
+            result = hashlib.sha256(b"sael-review-dependencies-v1\0")
+            result.update(canonical_bytes(obj))
+            for key in dependencies:
+                result.update(b"\0" + key.encode() + b"\0")
+                result.update(self._digest_cache.encode(self.records.get(key)))
+            return result.hexdigest()
+        deps = [obj["from"]["id"], obj["to"]["id"]]
+        deps += [aid for key in deps for aid in self.records.get(key, {}).get("sourceAnchors", [])]
+        deps += [a["anchorId"] for a in obj["anchors"]]
+        included = set(deps)
+        deps.extend(key for key in self.review_dependencies(target) if key not in included)
+        result = hashlib.sha256()
+        result.update(b"[" + canonical_bytes(obj) + b",[")
+        for i, key in enumerate(deps):
+            if i:
+                result.update(b",")
+            result.update(self._digest_cache.encode(self.records.get(key)))
+        result.update(b"]," + canonical_bytes(self.profiles[self.profile]) + b"]")
+        return result.hexdigest()
+
+    def profile_module_sources(self, profile_id):
+        """Build the ordered HDL module catalog once per immutable model/profile."""
+        if profile_id in self._profile_module_sources:
+            return self._profile_module_sources[profile_id]
+        from sv_adapter import module_names
+        by_path = defaultdict(list)
+        for item_id, item in self.records.items():
+            if item.get("kind") == "Artifact" and item.get("artifactKind") in {
+                    "rtl", "sva", "checker", "test", "uvm"}:
+                by_path[item.get("path", "").replace("\\", "/")].append(item_id)
+        modules, error = defaultdict(list), None
+        for source_path in self.profiles[profile_id].get("orderedSources", []):
+            normalized = source_path.replace("\\", "/")
+            candidates = by_path.get(normalized, [])
+            if len(candidates) != 1 or candidates[0] not in self.sources:
+                error = "ordered source is missing or ambiguous: " + normalized
+                break
+            source_id = candidates[0]
+            try:
+                if source_id not in self.sv_module_names:
+                    self.sv_module_names[source_id] = module_names(self.sources[source_id])
+                for name in self.sv_module_names[source_id]:
+                    modules[name].append(source_id)
+            except (OSError, UnicodeError, ValueError) as exc:
+                error = "bounded module scan failed for " + normalized + ": " + str(exc)
+                break
+        result = ({name: tuple(ids) for name, ids in modules.items()}, error)
+        self._profile_module_sources[profile_id] = result
+        return result
+
+    def checks(self, cancel_event=None):
+        # Legacy fixture hashes describe the Git LF checkout. Preserve raw
+        # snapshot identity even on a Windows autocrlf working tree.
+        demo = self.config["projectId"] == "DEMO-FIFO"
+        self.stale = {k for k, s in self.sources.items()
+                      if self.records[k]["contentHash"] != s.hash and
+                      not (demo and self.records[k]["contentHash"] == s.lf_hash)}
+        for aid, source in self.sources.items():
+            provenance = self.records[aid].get("documentSource")
+            if not provenance:
+                continue
+            try:
+                if self.records[aid]["artifactKind"] != "spec":
+                    raise ValueError("Invalid document source path or kind")
+                previous = 0
+                for location in provenance["locations"]:
+                    if not previous < location["firstLine"] <= location["lastLine"] <= source.lines:
+                        raise ValueError("Invalid document location")
+                    previous = location["lastLine"]
+                if self.document_hashes.get(aid) != provenance["hash"]:
+                    self.stale.add(aid)
+            except (OSError, ValueError):
+                self.stale.add(aid)
+        for aid in self.stale:
+            self.report("ANC-001", aid, "Source hash changed", partial=True)
+        self.resolve_range_batches(cancel_event)
+        self.resolve_sv_batches(cancel_event)
+        parents = {}
+        for rid, r in self.records.items():
+            if r.get("edaConstraints"):
+                ids = set()
+                for constraint in r["edaConstraints"]:
+                    if (constraint["id"] in ids or not set(constraint["profiles"]).issubset(self.profiles)
+                            or not set(constraint["profiles"]).issubset(r["applicability"]["profiles"])):
+                        self.report("REF-001", rid, "Invalid or duplicate EDA constraint: " + constraint["id"])
+                    ids.add(constraint["id"])
+            if r.get("diagramView"):
+                import diagram
+                import xml.etree.ElementTree as ET
+                try:
+                    if r["kind"] != "Artifact" or r.get("artifactKind") != "diagram" or rid not in self.sources:
+                        raise ValueError("Diagram view requires a registered SVG artifact")
+                    _, ids = diagram.read(self.sources[rid])
+                    seen = set()
+                    for item in r["diagramView"]["elements"]:
+                        eid = item["elementId"]
+                        if eid in seen or eid not in ids:
+                            raise ValueError("Missing or duplicate diagram element: " + eid)
+                        seen.add(eid)
+                        for aid in item["anchorIds"]:
+                            self.ref(rid, aid, "Anchor")
+                        for req in item["requirementIds"]:
+                            self.ref(rid, req, "Requirement")
+                except (ValueError, OSError, ET.ParseError) as exc:
+                    self.report("ANC-001", rid, "Invalid diagram: " + str(exc), partial=True)
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+            if not set(profiles(r)).issubset(self.profiles):
+                self.report("REF-001", rid, "Unknown profile")
+            if r["kind"] == "Component" and self.profile in profiles(r):
+                from semiconductor_model import check_component, compare_rtl_ports, compare_rtl_instance
+                compiled, diagnostics = check_component(r, self.profiles[self.profile])
+                if compiled is not None:
+                    self.typed_components[rid] = compiled
+                for rule, message, warning in diagnostics:
+                    self.report(rule, rid, message, warning=warning, partial=warning)
+                extension = r.get("extensions", {}).get("semiconductor", {})
+                artifact_id, module_name = extension.get("rtlArtifactId"), extension.get("rtlModule")
+                if compiled is not None and artifact_id and module_name:
+                    artifact = self.records.get(artifact_id)
+                    rtl_ports, error = None, None
+                    if not artifact or artifact.get("kind") != "Artifact" or artifact.get("artifactKind") != "rtl":
+                        error = "referenced artifact is not RTL"
+                    elif self.profile not in artifact.get("profiles", []):
+                        error = "RTL artifact is outside the selected profile"
+                    elif artifact_id not in self.sources:
+                        error = "RTL source is unavailable"
+                    else:
+                        index = self.sv_indexes.get(artifact_id)
+                        if index is not None and index.parseLevel == "L1" and len(index.modules.get(module_name, [])) == 1:
+                            module_index = index
+                        else:
+                            module_index = self.sv_module_index(artifact_id, module_name)
+                        rtl_ports, error = module_index.module_ports(module_name, compiled["parameters"])
+                    for rule, message, warning in compare_rtl_ports(r, compiled, rtl_ports, error):
+                        self.report(rule, rid, message, artifactId=artifact_id)
+                    if extension.get("rtlTopModule") and extension.get("rtlInstancePath"):
+                        profile = self.profiles[self.profile]
+                        top_module = extension["rtlTopModule"]
+                        module_sources, path_error = defaultdict(list), None
+                        if top_module not in profile.get("topModules", []):
+                            path_error = "selected top module is not declared in the profile"
+                        else:
+                            module_sources, path_error = self.profile_module_sources(self.profile)
+                        instance, instance_error = (None, path_error)
+                        if instance_error is None:
+                            def load_module(name):
+                                candidates = module_sources.get(name, [])
+                                if len(candidates) != 1:
+                                    return None, ("module is missing or ambiguous: " + name)
+                                source_id = candidates[0]
+                                full = self.sv_indexes.get(source_id)
+                                if full is not None and full.parseLevel == "L1" and len(full.modules.get(name, [])) == 1:
+                                    return full, None
+                                module_index = self.sv_module_index(source_id, name)
+                                if module_index.parseLevel != "L1-selective":
+                                    return None, "bounded module parse failed: " + name
+                                return module_index, None
+
+                            from sv_adapter import resolve_instance_path
+                            instance, instance_error = resolve_instance_path(
+                                load_module, top_module, extension["rtlInstancePath"], module_name,
+                                compiled["parameters"], profile.get("parameterOverrides", {}))
+                        for rule, message in compare_rtl_instance(r, compiled, instance, instance_error):
+                            self.report(rule, rid, message, artifactId=artifact_id)
+            viewpoints = [r["viewpoint"]] if "viewpoint" in r else r.get("viewpoints", [])
+            if not set(viewpoints).issubset(VIEWPOINTS) or r.get("viewpointVersion", 1) != 1:
+                self.report("COV-001", rid, "Unknown viewpoint or version", warning=True, partial=True)
+            if len(fields(r)) != sum(len(r.get(k, [])) for k in ("acceptance", "stimulus", "preconditions", "expected")):
+                self.report("ID-001", rid, "Duplicate field ID")
+            if r.get("parent") and self.ref(rid, r["parent"], r["kind"]):
+                parents[rid] = r["parent"]
+            if r["kind"] == "Anchor" and rid not in self.resolved and rid not in self.sv_checked:
+                self.check_anchor(r)
+            for aid in r.get("sourceAnchors", []):
+                self.ref(rid, aid, "Anchor")
+            if r.get("authority") == "source_document" and not r["sourceAnchors"]:
+                self.report("ANC-001", rid, "Missing source anchor", partial=True)
+        done = set()
+        for node in sorted(parents):
+            path = set()
+            while node in parents and node not in done:
+                if node in path:
+                    self.report("HIER-001", node, "Parent cycle")
+                    break
+                path.add(node)
+                node = parents[node]
+            done.update(path)
+        self.check_reviews()
+        for r in self.by_kind["VerificationObligation"]:
+            rid = r["id"]
+            req = self.ref(rid, r["requirementId"], "Requirement", r["acceptanceId"])
+            if req and r["profileId"] not in profiles(req):
+                self.report("REF-001", rid, "Incompatible obligation profile")
+            if r["reviewId"]:
+                self.ref(rid, r["reviewId"], "Review")
+            if r["profileId"] != self.profile:
+                continue
+            if r["applicability"] == "NA" and not approved_na(self, r):
+                self.report("COV-001", rid, "Unapproved NA")
+            if r["applicability"] == "undecided":
+                self.report("COV-001", rid, "Applicability undecided", warning=True, partial=True)
+        for r in self.by_kind["VerificationPattern"]:
+            self.check_pattern(r)
+        links = defaultdict(set)
+        approved = defaultdict(set)
+        for r in self.by_kind["Trace"]:
+            self.check_trace(r)
+            if r["id"] not in self.valid_traces:
+                continue
+            status = self.reviews.get(r["id"], {}).get("decision")
+            if status != "rejected":
+                links[r["from"]["id"]].add(r["relation"])
+            if status == "approved":
+                approved[r["from"]["id"]].add(r["relation"])
+        for req in self.by_kind["Requirement"]:
+            if req["verificationScope"] != "leaf" or self.profile not in profiles(req):
+                continue
+            rid = req["id"]
+            for rel in req["requiredRelations"]:
+                if rel not in links[rid]:
+                    self.report("TRC-001", rid, "Missing " + rel)
+                elif rel not in approved[rid]:
+                    self.report("TRC-001", rid, "Only candidates for " + rel, warning=True, partial=True)
+        from evidence import evaluate
+        evaluate(self)
+
+    def waivers(self, baseline):
+        waivers = self.by_kind["Waiver"][:]
+        if baseline:
+            entry = read_object(Path(baseline))
+            validate(entry)
+            if entry["kind"] != "Waiver":
+                raise ValueError("expected a Waiver baseline")
+            waivers.append(entry)
+        now = datetime.now(timezone.utc)
+        for w in waivers:
+            if w["profileId"] != self.profile:
+                continue
+            target = w["targetId"]
+            if (target not in self.records or w["targetDigest"] != self.target_digest(target)
+                    or not timestamp(w["reviewedAt"]) <= now < timestamp(w["expiresAt"])):
+                self.report("REV-001", w["id"], "Expired, invalid or stale waiver")
+                continue
+            for d in self.diagnostics:
+                if (d["entityId"] == target and d["ruleId"] == w["ruleId"]
+                        and d["ruleId"] not in {"SCH-001", "SEC-001", "ID-001"}):
+                    d.update(waiverId=w["id"], blocking=False)
+
+
+def load(project, profile=None, strict=False, *, full=False, dry_run=False, baseline=None,
+         previous=None, cancel_event=None, verify=False, allow_bundles=False, progress=None):
+    if type(allow_bundles) is not bool:
+        raise ValueError("allow_bundles must be boolean")
+    model = Model(project, profile, strict)
+    model.allow_bundles = allow_bundles
+    if previous is not None and getattr(previous, "allow_bundles", False) != allow_bundles:
+        previous = None
+    if progress:
+        progress("records", 0, None)
+    model.collect(None if full else previous, cancel_event=cancel_event, verify=verify, progress=progress)
+    if cancel_event is not None and cancel_event.is_set():
+        raise source_index.IndexCancelled("project indexing canceled")
+    if dry_run:
+        return model
+    if progress:
+        progress("sources", 0, len(model.paths))
+    model.sources = source_index.index_files(model.paths, model.root, full=full,
+        verify=verify, previous=previous.sources if verify and previous and not full else None,
+        cancel_event=cancel_event, progress=progress)
+    if cancel_event is not None and cancel_event.is_set():
+        raise source_index.IndexCancelled("project indexing canceled")
+    if previous and not full and previous.profile == model.profile:
+        for art, index in getattr(previous, "sv_indexes", {}).items():
+            if (art in model.sources and art in previous.sources
+                    and model.sources[art].hash == previous.sources[art].hash
+                    and model.sources[art].stamp == previous.sources[art].stamp):
+                model.sv_indexes[art] = index
+        for art, names in getattr(previous, "sv_module_names", {}).items():
+            if (art in model.sources and art in previous.sources
+                    and model.sources[art].hash == previous.sources[art].hash
+                    and model.sources[art].stamp == previous.sources[art].stamp):
+                model.sv_module_names[art] = names
+        for (art, name), index in getattr(previous, "sv_module_indexes", {}).items():
+            if (art in model.sources and art in previous.sources
+                    and model.sources[art].hash == previous.sources[art].hash
+                    and model.sources[art].stamp == previous.sources[art].stamp):
+                model.sv_module_indexes[(art, name)] = index
+        for art, units in getattr(previous, "sv_unit_ranges", {}).items():
+            if (art in model.sources and art in previous.sources
+                    and model.sources[art].hash == previous.sources[art].hash
+                    and model.sources[art].stamp == previous.sources[art].stamp):
+                model.sv_unit_ranges[art] = units
+        for (art, name), index in getattr(previous, "sv_anchor_indexes", {}).items():
+            if (art in model.sources and art in previous.sources
+                    and model.sources[art].hash == previous.sources[art].hash
+                    and model.sources[art].stamp == previous.sources[art].stamp):
+                model.sv_anchor_indexes[(art, name)] = index
+    manifest = {p.relative_to(model.root).as_posix(): h for p,h in model.manifest.items()}
+    from document_source import verified_hashes
+    model.document_hashes = {}
+    model.document_stamps = {}
+    roots = [safe_path(model.root, p) for p in model.config["roots"]["specs"]]
+    document_paths = {}
+    for aid in model.sources:
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("document indexing canceled")
+        provenance = model.records[aid].get("documentSource")
+        if not provenance:
+            continue
+        try:
+            path = safe_path(model.root, provenance["path"])
+            if not any(path.is_relative_to(root) for root in roots) or model.ignored(path):
+                raise ValueError("Invalid document source")
+            document_paths[aid] = path
+        except (OSError, ValueError):
+            document_paths[aid] = None
+    observations, pending = {}, []
+    prior_stamps = getattr(previous, "document_stamps", {}) if previous and not full and not verify else {}
+    for path in dict.fromkeys(p for p in document_paths.values() if p is not None):
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("document indexing canceled")
+        prior = prior_stamps.get(path)
+        try:
+            stamp = source_index.version(path.stat())
+        except OSError:
+            stamp = None
+        if prior is not None and prior[0] == stamp:
+            observations[path] = prior
+        else:
+            pending.append(path)
+    observations.update(verified_hashes(pending, cancel_event, with_stamps=True))
+    model.document_stamps = {path: item for path, item in observations.items() if item is not None}
+    for aid, path in document_paths.items():
+        observation = observations.get(path)
+        observed = observation[1] if observation is not None else None
+        model.document_hashes[aid] = observed
+        manifest["@document/" + aid] = observed
+    # Published records are immutable. Reused inputs retain object identity;
+    # freshly read records must always be hashed, even when their IDs match.
+    model.record_digests = record_hashes(model.records, previous if not full else None)
+    model.snapshot_id = snapshot_id(model.config, model.profile, model.records, model.sources, manifest,
+                                    record_digests=model.record_digests)
+    if previous and not full and previous.profile == model.profile:
+        for aid in previous.resolved:
+            anchor = model.records.get(aid)
+            if anchor is not previous.records.get(aid):
+                continue
+            key = anchor["artifact"]
+            if model.document_hashes.get(key) != previous.document_hashes.get(key):
+                continue
+            if (key in model.sources and key in previous.sources
+                    and previous.sources[key].hash == model.sources[key].hash
+                    and model.records[key] is previous.records[key]):
+                span = previous.anchor_spans.get(aid)
+                if span is not None:
+                    model.anchor_spans[aid] = span
+                    model.resolved.add(aid)
+    if progress:
+        progress("checks", 0, None)
+    model.checks(cancel_event=cancel_event)
+    model.waivers(baseline)
+    model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
+                                          tuple(d.get("span", {}).values()), d["message"]))
+    return model

@@ -1,0 +1,95 @@
+"""Inspect acceptance evidence references. Execute only explicitly selected cases."""
+import argparse
+import ast
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent
+MAP = ROOT / "tests/contracts/acceptance-evidence.json"
+
+
+def load_map():
+    entries = json.loads(MAP.read_text("utf8"))
+    acceptance = (ROOT / "docs/05-acceptance.md").read_text("utf8")
+    workbench = next((ROOT / "docs").glob("07-*.md")).read_text("utf8")
+    required = set(re.findall(r"\|(AT-\d{3})\|", acceptance))
+    required.update(re.findall(r"\|(UIA-\d{2})\|", workbench))
+    if set(entries) != required:
+        raise ValueError(f"Acceptance IDs differ: {sorted(set(entries) ^ required)}")
+    for case, entry in entries.items():
+        for name in entry["tests"]:
+            path = ROOT / "tests" / name
+            if path.parent != ROOT / "tests" or not path.is_file() or path.suffix not in {".py", ".mjs"}:
+                raise ValueError(f"{case}: invalid test reference {name}")
+            if name.startswith("test_"):
+                tree = ast.parse(path.read_text("utf8"))
+                if not any(isinstance(node, ast.FunctionDef) and node.name.startswith("test_")
+                           for node in ast.walk(tree)):
+                    raise ValueError(f"{case}: no test methods in {name}")
+    return entries
+
+
+def command(name):
+    if name.startswith("test_") and name.endswith(".py"):
+        return [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", name]
+    if name.endswith(".mjs"):
+        return ["node", str(ROOT / "tests" / name)]
+    return [sys.executable, str(ROOT / "tests" / name)]
+
+
+def evidence_fingerprint():
+    """Identify the checked source tree, excluding caches and generated output."""
+    files = list(ROOT.glob("*.py"))
+    for folder in ("viewer", "schemas", "docs", "tests", "examples/sync_fifo"):
+        files.extend(p for p in (ROOT / folder).rglob("*") if p.is_file()
+                     and not any(part in {"__pycache__", ".sael-cache", "benchmarks", "node_modules"}
+                                 for part in p.relative_to(ROOT).parts)
+                     and p.suffix.lower() in {".py", ".js", ".mjs", ".css", ".html", ".json",
+                                             ".yaml", ".sv", ".svh", ".md", ".sql"})
+    digest = hashlib.sha256()
+    for path in sorted(set(files)):
+        digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
+        with path.open("rb") as stream:
+            content = hashlib.sha256()
+            while chunk := stream.read(1024 * 1024):
+                content.update(chunk)
+        digest.update(content.digest())
+    return digest.hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--run", metavar="ID", help="Run the referenced checks for one acceptance ID")
+    parser.add_argument("--report", type=Path, help="Write the inventory or execution report as JSON")
+    args = parser.parse_args()
+    entries = load_map()
+    if args.run and args.run not in entries:
+        parser.error("Unknown acceptance ID")
+    selected = {args.run: entries[args.run]} if args.run else entries
+    report = {"generatedAt": datetime.now(timezone.utc).isoformat(), "cases": {}}
+    failed = False
+    if args.run or args.report:
+        report["sourceFingerprint"] = evidence_fingerprint()
+    if args.run and not entries[args.run]["tests"]:
+        parser.error("No automated checks are mapped for this acceptance ID")
+    for case, entry in selected.items():
+        result = dict(entry, acceptance="unverified", executions=[])
+        if args.run:
+            for name in entry["tests"]:
+                proc = subprocess.run(command(name), cwd=ROOT, check=False)
+                result["executions"].append({"test": name, "exitCode": proc.returncode})
+                failed |= proc.returncode != 0
+        report["cases"][case] = result
+        print(case, "checks=" + str(len(entry["tests"])), "review=" + entry["review"])
+    if args.report:
+        args.report.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

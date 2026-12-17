@@ -6,6 +6,29 @@
 
 **ビューワーの実行形態はブラウザ版Webアプリケーションとする。** Chrome / Edge等でローカルサーバーにアクセスし、専用デスクトップGUIを必須にしない。
 
+## 同期FIFOの比較ビューを試す（DEMO）
+
+リポジトリのルートで `python serve.py` を実行し、Chrome または Edge で [ローカルの比較ビュー](http://127.0.0.1:8765/) を開く。Python 3.10 以上を使用し、初回は `python -m pip install -r requirements.txt` で依存を導入する。停止は端末で Ctrl+C。
+
+1. 左の「Full受付禁止」（REQ-FIFO-003-A）を選び、「候補を表示・追従」を押す。中央で `wr_accept` の代入式、右で検証パターンの刺激と期待値を確認する。
+2. 左の「原文」で仕様書の該当箇所を開く。右の「SVA ↗ L17」から対応するアサーションに移動する。
+3. 「RTL 固定」を押し、別の要求を選んでも中央の表示が維持されることを確認する。行番号が色付きのコード行からは関連要求を逆引きできる。
+
+4. 「検証表」で義務と期待値の対応を確認する。要求IDをクリックすると比較画面に戻る。
+5. RTLの式をドラッグ選択し「関連付け」を開く。選択範囲と対応する要求がプレビューされる。保存には理由と確認が必要。保存したい場合は評価データを作業用にコピーしてから開く。
+
+[同期FIFOの評価用データ](examples/sync_fifo/) は未承認の草案。仕様・RTLは読み取り専用。提案・レビューは対象プロジェクトの `.sael` に追記される。シミュレータは起動しない。
+
+[起動・大容量処理の設計と測定方法](docs/34-workbench-runtime.md) に CLI、保存先、制限を記載。
+
+[MVP 必須要件の確認表](docs/37-mvp-readiness.md) に実装箇所と受入確認の残事項を記載。
+
+[同期FIFOの実RTLシミュレーション](docs/36-fifo-simulation.md) で、Verilatorによる実行と証跡の取り込みを再現できる。
+
+AIによる仕様要求抽出、RTLリンク・検証パタン候補生成、checkpointと検証コードのTrace候補、RTLリンク独立反証、snapshot差分の影響レビューは任意機能。`provider-config.example.json` を複製してモデル設定を行い、APIキーは設定ファイルへ書かず環境変数に入れる。設定例では大規模RTLなどの文脈量が1 MiBを超えるタスクをAstraへ割り当てる。独立した検証パタン候補と通常サイズのタスクは、slice単位で入力上限に収まる仕事を別モデルへ優先委譲する。大きいsliceだけAstraに残し、全タスクを一方のモデルへ寄せない。すべてbounded sliceの引用をsnapshotの原文と照合する。候補保存やレビュー操作はWorkbenchで人が確認した場合に限り未承認draftとして保存する。独立レビューと変更影響レビューは助言のみで、承認や検証実行へ変換しない。外部モデルへ設計データを送る場合は、CLIで `--allow-external-send` とタスク単位の送信許可が必要。ルーターの容量上限はバイト単位で、実モデルのtoken上限に合わせて調整する。詳細は [AIハーネス仕様](docs/14-ai-harness.md)。
+
+標準依存にはSystemVerilogのAST解析用pyslangを含む。RTLを8 MiB超のファイルで使う場合も、module等の単位ごとに分割して解析する。
+
 ## 仕様書 v0.8（組合せ検証・仕様漏れ探索）
 
 | 文書 | 内容 |
@@ -43,6 +66,8 @@
 | [31 複雑IP評価fixture](docs/31-evaluation-ip-fixtures.md) | 非同期FIFO、AXI Write Arbiter、L2 MSHR、NoC Credit |
 | [32 ブラウザ導入・運用](docs/32-installation-and-operations.md) | Windows/Linux導入、起動停止、障害復旧 |
 | [33 組合せ検証・仕様漏れ探索](docs/33-decision-table-workbench.md) | 真理値表、期待値の欠落/競合、検証不足、セル単位の根拠 |
+| [35 受入証跡の確認](docs/35-acceptance-audit.md) | 受入IDと試験参照、選択実行、未確認事項 |
+| [38 技術スパイク](docs/38-technology-spike.md) | DEV-001 の選択と Windows/Linux 確認結果 |
 
 01〜06は基本仕様、07〜11は詳細化したMVP仕様、12〜18は言語・解析・AI・文書・連携・運用の追加仕様。19〜22はMVP実装契約、23〜26は画面品質・検証計画・EDA連携・評価の追加仕様。27はブラウザ実行形態の必須仕様、28は検索・索引詳細。29〜32は比較操作・レビュー・評価IP・運用の詳細仕様。MVPの範囲は11、後続機能は各文書の段階定義に従う。データ形式は19とschemasを旧例より優先する。画面の詳細は07を優先し、検証計画は09を参照。各文書は設計提案であり、実装済みの機能ではない。MUST は受入必須、SHOULD は推奨。数値目標はプロトタイプ計測で見直す。
 
@@ -63,7 +88,7 @@
 | [NoC Credit仕様](examples/noc_credit/specs/noc_credit.md) | M5評価用、VC credit、packet lock |
 | [AGENTS.md](AGENTS.md) | Codex/Claude等への実装ルール |
 
-これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。追加の4 IPは機能仕様ドラフトのみでRTL・SVA・実行結果は未作成。
+契約全体の受入は進行中。同期FIFOのRTLシミュレーション手順と実行証跡の取り込みは [36](docs/36-fifo-simulation.md) を参照。追加の4 IPは機能仕様ドラフトの段階。
 
 ## GUIプロトタイプ
 

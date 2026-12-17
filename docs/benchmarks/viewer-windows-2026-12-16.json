@@ -1,0 +1,32 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "browser": "159.0.4402.55",
+  "fixture": "synthetic 10k requirements / 50k links / 1M RTL lines",
+  "initialSingleMs": 1457.96,
+  "warmNavigationMs": {
+    "samples": 30,
+    "p50": 1191.07,
+    "p95": 1410.27,
+    "maximum": 1429.8
+  },
+  "selectionAndLayoutMs": {
+    "samples": 30,
+    "p50": 40.8,
+    "p95": 44.7,
+    "maximum": 46.3
+  },
+  "sourceWindowMs": {
+    "samples": 30,
+    "p50": 41,
+    "p95": 51.1,
+    "maximum": 56.9
+  },
+  "targetsMs": {
+    "warmNavigation": 1500,
+    "selection": 150,
+    "sourceWindow": 500
+  },
+  "machine": "AMD64",
+  "logicalCpus": 20
+}

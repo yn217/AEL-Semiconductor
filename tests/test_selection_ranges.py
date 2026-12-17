@@ -1,0 +1,123 @@
+import random
+from array import array
+from threading import Event
+import time
+from unittest.mock import patch
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browse import BrowseIndex, SelectionBuildError
+
+
+class SelectionRangesTest(unittest.TestCase):
+    def test_unindexed_artifact_does_not_scan_global_anchors(self):
+        anchor = dict(id="A", kind="Anchor", artifact="RTL", valid=True,
+                      snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=4)))
+        with patch("browse.LAZY_ANCHOR_LIMIT", 0):
+            index = BrowseIndex([anchor])
+        class NoGlobalScan(dict):
+            def values(self):
+                raise AssertionError("unexpected global anchor scan")
+        index.anchors = NoGlobalScan(index.anchors)
+        self.assertEqual(index.warm_selection("OTHER"), "ready")
+        self.assertEqual(index.selection_page("OTHER", 1, 1, 1, 5), dict(items=[], total=0))
+        self.assertEqual(index.selection_page("RTL", 1, 1, 1, 5)["total"], 1)
+
+    def test_small_catalog_selection_uses_artifact_partition(self):
+        anchors = [dict(id=f"A-{i}", kind="Anchor", artifact=f"RTL-{i}", valid=True,
+                        snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=4)))
+                   for i in range(100)]
+        index = BrowseIndex(anchors)
+        class NoGlobalScan(dict):
+            def values(self):
+                raise AssertionError("unexpected global anchor scan")
+        index.anchors = NoGlobalScan(index.anchors)
+        self.assertEqual(index.selection_page("RTL-42", 1, 1, 1, 5)["items"][0]["id"], "A-42")
+        self.assertEqual(index.selection_page("UNKNOWN", 1, 1, 1, 5)["total"], 0)
+
+    def test_half_open_overlap_and_paging(self):
+        rng = random.Random(42)
+        rows = []
+        for i in range(500):
+            a = (rng.randrange(1, 20), rng.randrange(1, 50))
+            b = (a[0] + rng.randrange(1, 4), rng.randrange(1, 50))
+            rows.append(dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                snapshot=dict(span=dict(startLine=a[0], startColumn=a[1], endLine=b[0], endColumn=b[1]))))
+        index = BrowseIndex(rows)
+        for begin, end in [((5, 20), (5, 30)), ((3, 1), (12, 15)), ((22, 1), (23, 1))]:
+            expected = []
+            for row in rows:
+                s = row["snapshot"]["span"]
+                a, b = (s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"])
+                if a < end and b > begin:
+                    expected.append((a, b, row["id"]))
+            expected.sort()
+            actual = []
+            for start in range(0, len(expected), 17):
+                page = index.selection_page("RTL", *begin, *end, start, 17)
+                self.assertEqual(page["total"], len(expected))
+                actual.extend(item["id"] for item in page["items"])
+            self.assertEqual(actual, [key for _, _, key in expected])
+        with self.assertRaises(ValueError):
+            index.selection_page("RTL", 3, 5, 3, 5)
+
+    def test_match_categories_and_touching_boundaries(self):
+        spans = [(2, 3), (1, 5), (3, 4), (1, 3), (4, 6)]
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, endLine=1, startColumn=a, endColumn=b)))
+                for i, (a, b) in enumerate(spans)]
+        page = BrowseIndex(rows).selection_page("RTL", 1, 2, 1, 4)
+        self.assertEqual({item["id"]: item["match"] for item in page["items"]},
+                         {"A-0": "contained", "A-1": "contains", "A-2": "contained", "A-3": "overlap"})
+        exact = BrowseIndex(rows).selection_page("RTL", 1, 2, 1, 3)["items"]
+        self.assertEqual(next(item["match"] for item in exact if item["id"] == "A-0"), "exact")
+
+    def test_compact_index_and_wide_coordinates(self):
+        for line, compact in [(1_000_000, True), (2**65, False)]:
+            anchor = dict(id="A", kind="Anchor", artifact="RTL", valid=True,
+                          snapshot=dict(span=dict(startLine=line, startColumn=2, endLine=line, endColumn=7)))
+            index = BrowseIndex([anchor])
+            page = index.selection_page("RTL", line, 3, line, 6)
+            self.assertEqual(page["items"][0]["match"], "contains")
+            self.assertEqual(page["items"][0]["start"], (line, 2))
+            self.assertEqual(isinstance(index.selection_indexes["RTL"][4], array), compact)
+
+    def test_warm_build_is_shared_and_nonblocking(self):
+        index = BrowseIndex([])
+        entered, release = Event(), Event()
+        build = index.selection_page
+        def blocked(*args):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return build(*args)
+        with patch.object(index, "selection_page", side_effect=blocked) as mock:
+            self.assertEqual(index.warm_selection("RTL"), "building")
+            self.assertTrue(entered.wait(5))
+            self.assertEqual(index.warm_selection("RTL"), "building")
+            release.set()
+            deadline = time.monotonic() + 5
+            while index.warm_selection("RTL") != "ready" and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertEqual(index.warm_selection("RTL"), "ready")
+            self.assertEqual(mock.call_count, 1)
+
+    def test_failed_warm_build_can_retry(self):
+        index = BrowseIndex([])
+        entered, release = Event(), Event()
+        def fail(*args):
+            entered.set()
+            release.wait(5)
+            raise ValueError("broken")
+        with patch.object(index, "selection_page", side_effect=fail):
+            self.assertEqual(index.warm_selection("RTL"), "building")
+            self.assertTrue(entered.wait(5))
+            job = index.selection_jobs["RTL"]
+            release.set()
+            with self.assertRaises(ValueError):
+                job.result(timeout=5)
+            with self.assertRaises(SelectionBuildError):
+                index.warm_selection("RTL")
+        self.assertIn(index.warm_selection("RTL"), ("building", "ready"))

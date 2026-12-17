@@ -1,0 +1,881 @@
+{
+  "id": "DT-FIFO-PREVIEW",
+  "profileId": "default",
+  "title": "FIFO acceptance and occupancy",
+  "axes": [
+    {
+      "id": "rst",
+      "partitions": [
+        {
+          "id": "0"
+        },
+        {
+          "id": "1"
+        }
+      ]
+    },
+    {
+      "id": "occ",
+      "partitions": [
+        {
+          "id": "empty"
+        },
+        {
+          "id": "middle"
+        },
+        {
+          "id": "full"
+        }
+      ]
+    },
+    {
+      "id": "wr",
+      "partitions": [
+        {
+          "id": "0"
+        },
+        {
+          "id": "1"
+        }
+      ]
+    },
+    {
+      "id": "rd",
+      "partitions": [
+        {
+          "id": "0"
+        },
+        {
+          "id": "1"
+        }
+      ]
+    }
+  ],
+  "outputs": [
+    {
+      "id": "wr_accept"
+    },
+    {
+      "id": "rd_accept"
+    },
+    {
+      "id": "post_occupancy"
+    },
+    {
+      "id": "post_rd_valid"
+    }
+  ],
+  "rules": [
+    {
+      "id": "RESET",
+      "selector": {
+        "rst": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-005"
+      ]
+    },
+    {
+      "id": "ROW-0",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "empty"
+        ],
+        "wr": [
+          "0"
+        ],
+        "rd": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-1",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "empty"
+        ],
+        "wr": [
+          "0"
+        ],
+        "rd": [
+          "1"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-2",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "empty"
+        ],
+        "wr": [
+          "1"
+        ],
+        "rd": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-3",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "empty"
+        ],
+        "wr": [
+          "1"
+        ],
+        "rd": [
+          "1"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-4",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "middle"
+        ],
+        "wr": [
+          "0"
+        ],
+        "rd": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "expression",
+          "text": "pre",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-5",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "middle"
+        ],
+        "wr": [
+          "0"
+        ],
+        "rd": [
+          "1"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "expression",
+          "text": "pre-1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-6",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "middle"
+        ],
+        "wr": [
+          "1"
+        ],
+        "rd": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "expression",
+          "text": "pre+1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-7",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "middle"
+        ],
+        "wr": [
+          "1"
+        ],
+        "rd": [
+          "1"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "expression",
+          "text": "pre",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-8",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "full"
+        ],
+        "wr": [
+          "0"
+        ],
+        "rd": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "8"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-9",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "full"
+        ],
+        "wr": [
+          "0"
+        ],
+        "rd": [
+          "1"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "7"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-10",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "full"
+        ],
+        "wr": [
+          "1"
+        ],
+        "rd": [
+          "0"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "8"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    },
+    {
+      "id": "ROW-11",
+      "selector": {
+        "rst": [
+          "1"
+        ],
+        "occ": [
+          "full"
+        ],
+        "wr": [
+          "1"
+        ],
+        "rd": [
+          "1"
+        ]
+      },
+      "expectations": {
+        "wr_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "0"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "rd_accept": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_occupancy": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "7"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        "post_rd_valid": {
+          "kind": "literal",
+          "value": {
+            "type": "integer",
+            "value": "1"
+          },
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      },
+      "priority": null,
+      "priorityAnchorRefs": [],
+      "sourceAnchorRefs": [
+        "ANC-SPEC-007"
+      ]
+    }
+  ]
+}

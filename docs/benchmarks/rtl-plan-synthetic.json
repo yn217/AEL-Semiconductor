@@ -1,0 +1,19 @@
+{
+  "environment": {
+    "python": "3.10.9",
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "logicalCpus": 20
+  },
+  "scope": "Synthetic plan and SQLite checkpoint; excludes browser and provider latency",
+  "ranges": 10000,
+  "assignments": 625,
+  "plan_ms": 306.2,
+  "page_ms": 0.1,
+  "plan_encode_ms": 88.11,
+  "plan_bytes": 2192142,
+  "initial_checkpoint_ms": 150.43,
+  "updates": 10,
+  "update_mean_ms": 11.67,
+  "sqlite_bytes": 2211840
+}

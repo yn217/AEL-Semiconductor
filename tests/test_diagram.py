@@ -1,0 +1,38 @@
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import diagram
+import model_loader
+from source_index import open_source
+
+
+class DiagramTests(unittest.TestCase):
+    def test_fixture_links_resolve(self):
+        model = model_loader.load(ROOT / "examples/sync_fifo")
+        svg, ids = diagram.read(model.sources["ART-FIFO-DIAGRAM"])
+        self.assertIn("write_gate", ids)
+        self.assertIn("viewBox", svg)
+        link = diagram.links(model, "ART-FIFO-DIAGRAM", "write_gate")[0]
+        self.assertEqual(link["requirementIds"], ["REQ-FIFO-003-A"])
+        self.assertEqual(link["anchors"][0]["artifactId"], "ART-RTL")
+        self.assertFalse(link["unresolvedAnchorIds"])
+        self.assertFalse([d for d in model.diagnostics if d["entityId"] == "ART-FIFO-DIAGRAM"])
+
+    def test_reject_active_and_external_svg(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unsafe.svg"
+            for content in ('<script>alert(1)</script>', '<rect onload="alert(1)"/>',
+                            '<rect fill="url(https://example.org/x)"/>',
+                            '<foreignObject/>', '<rect id="x"/><rect id="x"/>'):
+                path.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+                                + content + '</svg>', encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    diagram.read(open_source(path))
+
+
+if __name__ == "__main__":
+    unittest.main()

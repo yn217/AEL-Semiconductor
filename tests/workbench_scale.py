@@ -1,0 +1,87 @@
+"""Opt-in Core benchmark for a generated scale project. No browser is launched."""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import random
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import model_loader
+import source_index
+from browse import BrowseIndex
+from serve import display_records
+
+
+def timed(call):
+    start = perf_counter()
+    result = call()
+    return result, (perf_counter() - start) * 1000
+
+
+def summarize(values):
+    values = sorted(values)
+    return {"samples": len(values), "p50Ms": values[math.ceil(len(values) * .5) - 1],
+            "p95Ms": values[math.ceil(len(values) * .95) - 1], "maxMs": values[-1]}
+
+
+def run(project, samples=30, seed=42, *, allow_bundles=False):
+    if samples < 1:
+        raise ValueError("samples must be positive")
+    with TemporaryDirectory() as cache, patch.object(source_index, "cache_dir", return_value=Path(cache)):
+        cold, cold_ms = timed(lambda: model_loader.load(project, allow_bundles=allow_bundles))
+        if cold.fatal:
+            raise ValueError("Project has blocking diagnostics")
+        warm, warm_ms = timed(lambda: model_loader.load(project, previous=cold, allow_bundles=allow_bundles))
+        if warm.snapshot_id != cold.snapshot_id:
+            raise ValueError("Incremental snapshot differs")
+        ids = sorted(r["id"] for r in warm.by_kind["Requirement"] if r["id"].startswith("REQ-SCALE-"))
+        if not ids or "ART-SCALE-RTL" not in warm.sources:
+            raise ValueError("Expected a generated scale project")
+        rng = random.Random(seed)
+        source = warm.sources["ART-SCALE-RTL"]
+        index, browse_ms = timed(lambda: BrowseIndex(display_records(warm, compact_reviews=True)))
+        operations = {name: [] for name in ("window", "impact", "ranges", "reverse", "source")}
+        for _ in range(samples):
+            rid = rng.choice(ids)
+            page, ms = timed(lambda: index.window(rid))
+            operations["window"].append(ms)
+            impact, ms = timed(lambda: index.impact_page(rid))
+            operations["impact"].append(ms)
+            if not impact["active"]:
+                raise ValueError("Generated requirement has no linked range")
+            anchor = impact["active"][0]
+            line = anchor["snapshot"]["span"]["startLine"]
+            _, ms = timed(lambda: index.impact_ranges(rid, "ART-SCALE-RTL", line, line, columns=4096))
+            operations["ranges"].append(ms)
+            _, ms = timed(lambda: index.reverse_many([anchor["id"]]))
+            operations["reverse"].append(ms)
+            _, ms = timed(lambda: source.read(rng.randint(1, max(1, source.lines - 191)), 192))
+            operations["source"].append(ms)
+        return {"environment": {"python": platform.python_version(), "os": platform.platform(),
+                                "machine": platform.machine(), "logicalCpus": os.cpu_count()},
+                "snapshotId": warm.snapshot_id, "seed": seed, "requirements": len(ids),
+                "traces": len(warm.by_kind["Trace"]), "rtlLines": source.lines,
+                "coldSourceCacheMs": cold_ms, "incrementalMs": warm_ms, "browseIndexMs": browse_ms,
+                "operations": {name: summarize(values) for name, values in operations.items()},
+                "scope": "Core only; browser rendering and HTTP latency excluded"}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("project", type=Path)
+    parser.add_argument("--samples", type=int, default=30)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--allow-bundles", action="store_true", help="Measure the optional record bundle extension")
+    args = parser.parse_args()
+    result = json.dumps(run(args.project, args.samples, args.seed, allow_bundles=args.allow_bundles),
+                        indent=2, ensure_ascii=False)
+    if args.report:
+        args.report.write_text(result + "\n", encoding="utf8")
+    print(result)

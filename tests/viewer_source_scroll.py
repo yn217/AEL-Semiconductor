@@ -1,0 +1,41 @@
+"""Bounded source windows advance and retreat through ordinary scrolling."""
+from pathlib import Path
+from threading import Thread
+import shutil
+import sys
+import tempfile
+from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+
+with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
+    project = shutil.copytree(serve.PROJECT, Path(folder) / "fixture",
+                              ignore=shutil.ignore_patterns(".sael-cache"))
+    with (project / "rtl/sync_fifo.sv").open("ab") as stream:
+        stream.write(b"\n" + b"// generated line\n" * 800)
+    with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+        server.project = project
+        server.state = serve.State(server)
+        server.state.refresh()
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            pane = page.locator("#rtl")
+            expect(pane.locator(".row").first).to_be_attached(timeout=20000)
+            pane.evaluate("(el) => {el.scrollTop = el.scrollHeight}")
+            field = pane.locator(".paging input")
+            expect(field).not_to_have_value("1")
+            assert pane.locator(".row").count() <= 192
+            forward = int(pane.locator(".paging input").input_value())
+            pane.evaluate("(el) => {el.scrollTop = 0}")
+            expect(field).not_to_have_value(str(forward))
+            assert int(field.input_value()) < forward
+            assert not errors, errors
+        finally:
+            browser.close()
+            server.shutdown()

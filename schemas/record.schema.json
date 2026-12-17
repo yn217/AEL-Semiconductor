@@ -35,6 +35,100 @@
     }
   ],
   "$defs": {
+    "semiconductorParameter": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+        "type": {"enum": ["UInt", "Int", "Bool", "Enum"]},
+        "default": {"type": ["integer", "boolean", "string"]},
+        "minimum": {"type": "integer"},
+        "maximum": {"type": "integer"},
+        "values": {"type": "array", "items": {"type": "string"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": ["id", "type", "default"],
+      "allOf": [
+        {"if": {"properties": {"type": {"const": "Enum"}}, "required": ["type"]}, "then": {"required": ["values"]}},
+        {"if": {"properties": {"type": {"enum": ["UInt", "Int"]}}, "required": ["type"]}, "then": {"not": {"required": ["values"]}}},
+        {"if": {"properties": {"type": {"const": "Bool"}}, "required": ["type"]}, "then": {"not": {"anyOf": [{"required": ["values", "minimum"]}, {"required": ["values", "maximum"]}, {"required": ["minimum"]}, {"required": ["maximum"]}]}}}
+      ],
+      "additionalProperties": false
+    },
+    "semiconductorClockDomain": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "frequency": {
+          "type": "object",
+          "properties": {
+            "value": {"type": "number", "exclusiveMinimum": 0},
+            "unit": {"enum": ["Hz", "kHz", "MHz", "GHz"]}
+          },
+          "required": ["value", "unit"],
+          "additionalProperties": false
+        },
+        "edge": {"enum": ["rising", "falling"]}
+      },
+      "required": ["id", "frequency", "edge"],
+      "additionalProperties": false
+    },
+    "semiconductorResetDomain": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "clockDomainId": {"$ref": "#/$defs/id"},
+        "signalPortId": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+        "polarity": {"enum": ["active_high", "active_low"]},
+        "assertion": {"enum": ["synchronous", "asynchronous"]},
+        "deassertion": {"enum": ["synchronous", "asynchronous"]}
+      },
+      "required": ["id", "clockDomainId", "signalPortId", "polarity", "assertion", "deassertion"],
+      "additionalProperties": false
+    },
+    "semiconductorPort": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+        "direction": {"enum": ["input", "output", "inout"]},
+        "dataType": {
+          "type": "object",
+          "properties": {
+            "kind": {"const": "Bits"},
+            "widthExpr": {"type": ["integer", "string"], "minimum": 1},
+            "signed": {"type": "boolean"},
+            "state": {"enum": ["2", "4"]}
+          },
+          "required": ["kind", "widthExpr", "signed", "state"],
+          "additionalProperties": false
+        },
+        "clockDomainId": {"$ref": "#/$defs/id"},
+        "resetDomainId": {"$ref": "#/$defs/id"}
+      },
+      "required": ["id", "direction", "dataType"],
+      "additionalProperties": false
+    },
+    "semiconductorExtension": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "parametersComplete": {"type": "boolean"},
+        "parameters": {"type": "array", "items": {"$ref": "#/$defs/semiconductorParameter"}, "uniqueItems": true},
+        "clockDomains": {"type": "array", "items": {"$ref": "#/$defs/semiconductorClockDomain"}, "uniqueItems": true},
+        "resetDomains": {"type": "array", "items": {"$ref": "#/$defs/semiconductorResetDomain"}, "uniqueItems": true},
+        "ports": {"type": "array", "items": {"$ref": "#/$defs/semiconductorPort"}, "uniqueItems": true},
+        "rtlArtifactId": {"$ref": "#/$defs/id"},
+        "rtlModule": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"},
+        "rtlTopModule": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"},
+        "rtlInstancePath": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]*$"}}
+      },
+      "allOf": [
+        {"if": {"required": ["rtlArtifactId"]}, "then": {"required": ["rtlModule"]}},
+        {"if": {"required": ["rtlModule"]}, "then": {"required": ["rtlArtifactId"]}},
+        {"if": {"required": ["rtlTopModule"]}, "then": {"required": ["rtlInstancePath"]}},
+        {"if": {"required": ["rtlInstancePath"]}, "then": {"required": ["rtlTopModule"]}}
+      ],
+      "required": ["schemaVersion", "parametersComplete", "parameters", "clockDomains", "resetDomains", "ports"],
+      "additionalProperties": false
+    },
     "id": {
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9_-]*$"
@@ -329,6 +423,27 @@
             "$ref": "#/$defs/acceptance"
           },
           "minItems": 0
+        },
+        "edaConstraints": {
+          "type": "array", "maxItems": 256,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "metric": {"type": "string", "minLength": 1},
+              "operator": {"enum": ["<=", ">=", "=="]},
+              "value": {"type": "number"},
+              "unit": {"type": "string", "minLength": 1},
+              "scope": {"type": "string", "minLength": 1},
+              "mode": {"type": "string", "minLength": 1},
+              "corner": {"type": "string", "minLength": 1},
+              "domain": {"type": "string", "minLength": 1},
+              "conditionsDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string"}}
+            },
+            "required": ["id", "metric", "operator", "value", "unit", "scope", "mode", "corner", "domain", "conditionsDigest", "profiles"],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -418,7 +533,11 @@
           "type": "string"
         },
         "extensions": {
-          "type": "object"
+          "type": "object",
+          "properties": {
+            "semiconductor": {"$ref": "#/$defs/semiconductorExtension"}
+          },
+          "additionalProperties": true
         },
         "kind": {
           "const": "Component"
@@ -528,6 +647,50 @@
         "contentHash": {
           "type": "string",
           "pattern": "^[a-f0-9]{64}$"
+        },
+        "documentSource": {
+          "type": "object",
+          "properties": {
+            "path": {"type": "string", "minLength": 1},
+            "hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+            "format": {"enum": ["pdf", "docx"]},
+            "locations": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "unit": {"type": "integer", "minimum": 1},
+                  "firstLine": {"type": "integer", "minimum": 1},
+                  "lastLine": {"type": "integer", "minimum": 1}
+                },
+                "required": ["unit", "firstLine", "lastLine"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["path", "hash", "format", "locations"],
+          "additionalProperties": false
+        },
+        "diagramView": {
+          "type": "object",
+          "properties": {
+            "viewId": {"type": "string", "minLength": 1, "maxLength": 128},
+            "elements": {
+              "type": "array", "maxItems": 20000,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "elementId": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$"},
+                  "anchorIds": {"type": "array", "maxItems": 256, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}, "uniqueItems": true},
+                  "requirementIds": {"type": "array", "maxItems": 256, "items": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}, "uniqueItems": true}
+                },
+                "required": ["elementId", "anchorIds", "requirementIds"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["viewId", "elements"],
+          "additionalProperties": false
         },
         "profiles": {
           "type": "array",
@@ -1562,6 +1725,79 @@
             "imported",
             "synthetic"
           ]
+        },
+        "edaDiagnostics": {
+          "type": "array", "maxItems": 10000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "category": {"enum": ["lint", "cdc", "rdc", "sta", "power", "other"]},
+              "ruleId": {"type": "string", "maxLength": 256},
+              "level": {"enum": ["error", "warning", "note", "none", "unknown"]},
+              "message": {"type": "string", "minLength": 1, "maxLength": 4096},
+              "artifactId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "contentHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "reportPointer": {"type": "string", "pattern": "^/runs/0/results/[0-9]+$"},
+              "suppressionPresent": {"type": "boolean"},
+              "locationCount": {"type": "integer", "minimum": 0},
+              "resultKind": {"enum": ["fail", "review", "open", "pass", "notApplicable", "informational", "unknown"]},
+              "location": {
+                "type": "object",
+                "properties": {
+                  "artifactId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+                  "contentHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+                  "line": {"type": "integer", "minimum": 1}
+                },
+                "required": ["artifactId", "contentHash", "line"], "additionalProperties": false
+              },
+              "unresolvedLocation": {"type": "string", "maxLength": 512}
+            },
+            "required": ["id", "category", "ruleId", "level", "message", "artifactId", "contentHash", "reportPointer"],
+            "additionalProperties": false
+          }
+        },
+        "edaMeasurements": {
+          "type": "array", "maxItems": 10000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "requirementId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "artifactId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "contentHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "sourceLine": {"type": "integer", "minimum": 1},
+              "metric": {"type": "string", "minLength": 1},
+              "value": {"type": "number"},
+              "unit": {"type": "string", "minLength": 1},
+              "scope": {"type": "string", "minLength": 1},
+              "mode": {"type": "string", "minLength": 1},
+              "corner": {"type": "string", "minLength": 1},
+              "domain": {"type": "string", "minLength": 1},
+              "conditionsDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "method": {"enum": ["measured", "model"]}
+            },
+            "required": ["id", "requirementId", "artifactId", "contentHash", "sourceLine", "metric", "value", "unit",
+                         "scope", "mode", "corner", "domain", "conditionsDigest", "method"],
+            "additionalProperties": false
+          }
+        },
+        "coverageMeasurements": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "requirementId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "artifactId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+              "contentHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "metric": {"type": "string", "minLength": 1},
+              "covered": {"type": "integer", "minimum": 0},
+              "total": {"type": "integer", "minimum": 0}
+            },
+            "required": ["id", "requirementId", "artifactId", "contentHash", "metric", "covered", "total"],
+            "additionalProperties": false
+          }
         },
         "artifacts": {
           "type": "array",

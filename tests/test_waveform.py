@@ -1,0 +1,113 @@
+from pathlib import Path
+import sys
+import hashlib
+import json
+import shutil
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
+from urllib.request import Request, urlopen
+from urllib.parse import urlencode
+import time
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import waveform
+from source_index import open_source
+import serve
+from project_init import record, encode
+
+VCD = """$timescale 1 ns $end
+$scope module top $end
+$var wire 1 ! clk $end
+$var wire 4 " data $end
+$var wire 4 " alias $end
+$upscope $end
+$enddefinitions $end
+$dumpvars
+0!
+bx "
+$end
+#5
+1!
+b1010 "
+#10
+0!
+"""
+
+
+class WaveformTests(unittest.TestCase):
+    def test_registered_waveform_http(self):
+        with TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            path = project / "verif/run.vcd"
+            path.write_text(VCD, encoding="ascii")
+            artifact = record("Artifact", "ART-WAVE", artifactKind="log", path="verif/run.vcd",
+                profiles=["default"], contentHash=hashlib.sha256(path.read_bytes()).hexdigest())
+            (project / ".sael/ART-WAVE.json").write_bytes(encode(artifact))
+            state = serve.State(SimpleNamespace(project=project, task_cache=Path(tmp) / "jobs.sqlite"))
+            model = state.refresh()
+            class Handler(serve.Handler):
+                def log_message(self, *_args):
+                    pass
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            server.state, server.project = state, project
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_port}/api/v1/waveform/{model.snapshot_id}/ART-WAVE"
+                def get(query=""):
+                    req = Request(base + query, headers={"X-SAEL-Session": state.token})
+                    with urlopen(req, timeout=5) as response:
+                        return json.load(response)
+                deadline = time.monotonic() + 10
+                while True:
+                    result = get()
+                    if result["state"] == "ready":
+                        break
+                    self.assertEqual(result["state"], "running")
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.05)
+                self.assertEqual(len(result["signals"]), 3)
+                window = get("?" + urlencode(dict(signals="1,2", start=4, end=10)))
+                self.assertEqual(window["signals"][0]["changes"], [["5", "1"], ["10", "0"]])
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+
+    def test_index_and_window(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "run.vcd"
+            path.write_text(VCD, encoding="ascii")
+            source = open_source(path)
+            db = root / "wave.sqlite"
+            waveform.build(source, db)
+            result = waveform.query(db, search="top.data")
+            self.assertEqual(result["meta"]["scale"], "1ns")
+            self.assertEqual(result["signals"][0]["id"], 2)
+            window = waveform.query(db, signals=[1, 2, 3], start=4, end=10)
+            self.assertEqual(window["signals"][0]["initial"], "0")
+            self.assertEqual(window["signals"][0]["changes"], [(5, "1"), (10, "0")])
+            self.assertEqual(window["signals"][1]["changes"], window["signals"][2]["changes"])
+            self.assertFalse(window["truncated"])
+            self.assertEqual(waveform.query(db, search="%")["signals"], [])
+
+    def test_cancel_does_not_publish(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "run.vcd"
+            path.write_text(VCD, encoding="ascii")
+            cancel = Event()
+            cancel.set()
+            with self.assertRaises(waveform.Canceled):
+                waveform.build(open_source(path), root / "wave.sqlite", cancel)
+            self.assertFalse((root / "wave.sqlite").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

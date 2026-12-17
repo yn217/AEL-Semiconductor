@@ -1,0 +1,57 @@
+from importlib.util import find_spec
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import rtl_diff
+import source_index
+
+
+@unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt for L1")
+class RtlDiffTest(unittest.TestCase):
+    def test_git_syntax_changes_and_comment_only(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+            git("init")
+            path = root / "fifo.sv"
+            original = "module fifo(input logic a, output logic b);\nassign b = a;\nendmodule\n"
+            path.write_text(original, encoding="utf8")
+            git("add", "fifo.sv")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "base")
+            def model():
+                return SimpleNamespace(records={"ART": {"artifactKind": "rtl", "path": "fifo.sv"}},
+                                       sources={"ART": source_index.open_source(path)})
+            path.write_text("// moved\n" + original, encoding="utf8")
+            self.assertEqual(rtl_diff.compare(model(), root, "ART", "HEAD")["total"], 0)
+            path.write_text(original.replace("b = a", "b = ~a"), encoding="utf8")
+            diff = rtl_diff.compare(model(), root, "ART", "HEAD")
+            change = next(c for c in diff["changes"] if c["nodeKind"] == "ContinuousAssign")
+            self.assertEqual(change["kind"], "replace")
+            self.assertNotEqual(change["old"][0]["fingerprint"], change["new"][0]["fingerprint"])
+
+    def test_incomplete_syntax_is_rejected(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+            git("init")
+            path = root / "fifo.sv"
+            path.write_text("module fifo; endmodule\n", encoding="utf8")
+            git("add", "fifo.sv")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "base")
+            path.write_text("`include \"external.svh\"\nmodule fifo; endmodule\n", encoding="utf8")
+            model = SimpleNamespace(records={"ART": {"artifactKind": "rtl", "path": "fifo.sv"}},
+                                    sources={"ART": source_index.open_source(path)})
+            with self.assertRaises(ValueError):
+                rtl_diff.compare(model, root, "ART", "HEAD")
+
+
+if __name__ == "__main__":
+    unittest.main()

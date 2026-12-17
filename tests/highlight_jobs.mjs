@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict'
+import {createHighlightJobs} from '../viewer/highlight-jobs.mjs'
+import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/span-index.js'
+
+// The transferred representation must paint the same union as the object index.
+const spans=[{startLine:1,startColumn:3,endLine:3,endColumn:2},
+  {startLine:2,startColumn:1,endLine:2,endColumn:7},
+  {startLine:3,startColumn:4,endLine:3,endColumn:9}]
+const coordinates=Float64Array.from(spans.flatMap(s=>[s.startLine,s.startColumn,s.endLine,s.endColumn]))
+const packedIndex=buildPackedHighlight('A',coordinates)
+const objectIndex=buildHighlightIndex('A',spans.map(span=>({snapshot:{span}})))
+function painted(index,line){
+  return Array.from({length:12},(_,i)=>columnHighlights(index,line,i+1,i+2).length>0)
+}
+for(let line=1;line<=4;line++)assert.deepEqual(painted(packedIndex,line),painted(objectIndex,line))
+
+const workers=[]
+class WorkerStub {
+  constructor(){workers.push(this)}
+  postMessage(data){this.sent=data}
+  terminate(){this.terminated=true}
+  complete(index){this.onmessage?.({data:{ticket:this.sent.ticket,index}})}
+}
+const jobs=createHighlightJobs(()=>new WorkerStub())
+const packedJob=jobs.run('spec','SPEC',[{snapshot:{span:{startLine:2,startColumn:3,endLine:4,endColumn:5}}}],'packed')
+assert.deepEqual([...workers[0].sent.packed],[2,3,4,5])
+assert.equal(workers[0].sent.spans,undefined)
+workers[0].complete('packed')
+assert.equal(await packedJob,'packed')
+const first=jobs.run('rtl','ART',[],'a')
+workers[1].complete('one')
+assert.equal(await first,'one')
+const second=jobs.run('rtl','ART',[],'b')
+assert.equal(workers.length,2)
+const cancelled=assert.rejects(second,{name:'AbortError'})
+const third=jobs.run('rtl','ART',[],'c')
+await cancelled
+assert.equal(workers[1].terminated,true)
+assert.equal(workers.length,3)
+workers[2].complete('three')
+assert.equal(await third,'three')
+const other=jobs.run('spec','SPEC',[],'d')
+const closed=assert.rejects(other,{name:'AbortError'})
+jobs.close()
+await closed
+assert.ok(workers.every(worker=>worker.terminated))
+console.log('highlight worker reuse and cancellation OK')

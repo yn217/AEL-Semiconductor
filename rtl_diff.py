@@ -1,0 +1,84 @@
+"""Candidate-only SystemVerilog syntax changes between Git and a snapshot."""
+from collections import Counter, defaultdict, OrderedDict
+from threading import Lock
+
+import source_diff
+import sv_adapter
+
+KINDS = frozenset("""ContinuousAssign AssignmentExpression NonblockingAssignmentExpression
+ConditionalPredicate ParameterDeclaration DataDeclaration NetDeclaration ImplicitAnsiPort
+ExplicitAnsiPort HierarchicalInstance PropertyDeclaration""".split())
+_cache = OrderedDict()
+_lock = Lock()
+
+
+def compare_nodes(before, after):
+    groups = []
+    for index in (before, after):
+        grouped = defaultdict(list)
+        for node in index.nodes:
+            loc = node["locator"]
+            if loc["nodeKind"] in KINDS:
+                grouped[(loc["symbol"], loc["nodeKind"])].append(node)
+        groups.append(grouped)
+    left, right = groups
+    result = []
+    for key in sorted(left.keys() | right.keys()):
+        old, new = left[key], right[key]
+        # Unchanged tokens may move. Match their fingerprints as a multiset.
+        remaining = Counter(n["locator"]["normalizedFingerprint"] for n in new)
+        unmatched_old = []
+        for node in old:
+            fp = node["locator"]["normalizedFingerprint"]
+            if remaining[fp]:
+                remaining[fp] -= 1
+            else:
+                unmatched_old.append(node)
+        unmatched_new = []
+        for node in new:
+            fp = node["locator"]["normalizedFingerprint"]
+            if remaining[fp]:
+                unmatched_new.append(node)
+                remaining[fp] -= 1
+        if not unmatched_old and not unmatched_new:
+            continue
+        def public(node):
+            return dict(span=node["span"], fingerprint=node["locator"]["normalizedFingerprint"])
+        if len(unmatched_old) <= 1 and len(unmatched_new) <= 1:
+            result.append(dict(symbol=key[0], nodeKind=key[1],
+                               kind="replace" if unmatched_old and unmatched_new else
+                                    "remove" if unmatched_old else "add",
+                               old=[public(n) for n in unmatched_old],
+                               new=[public(n) for n in unmatched_new]))
+        else:
+            result.append(dict(symbol=key[0], nodeKind=key[1], kind="ambiguous",
+                               old=[public(n) for n in unmatched_old[:8]],
+                               new=[public(n) for n in unmatched_new[:8]],
+                               oldCount=len(unmatched_old), newCount=len(unmatched_new)))
+    return result
+
+
+def compare(model, project, artifact, revision, start=0):
+    if not 0 <= start <= 100_000:
+        raise ValueError("Invalid RTL diff page")
+    record = model.records.get(artifact, {})
+    if record.get("artifactKind") not in {"rtl", "sva", "checker", "test", "uvm"} or artifact not in model.sources:
+        raise ValueError("Unknown HDL artifact")
+    commit = source_diff.resolve_commit(project, revision)
+    key = str(project), record["path"], commit, model.sources[artifact].hash
+    with _lock:
+        if key not in _cache:
+            # The Git source cache owns temporary files. Retain it throughout parsing.
+            with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
+                before, after = sv_adapter.parse(old), sv_adapter.parse(model.sources[artifact])
+            if before.parseLevel != "L1" or after.parseLevel != "L1":
+                raise ValueError("Complete syntax indexes are required: " +
+                                 "; ".join(before.diagnostics + after.diagnostics or ["partial index"]))
+            _cache[key] = compare_nodes(before, after)
+            while len(_cache) > 2:
+                _cache.popitem(last=False)
+        _cache.move_to_end(key)
+        changes = _cache[key]
+    return dict(commit=commit, artifactId=artifact, contentHash=model.sources[artifact].hash,
+                total=len(changes), start=start, next=start + 100 if start + 100 < len(changes) else None,
+                changes=changes[start:start + 100], analysis="syntax candidates; no elaboration")

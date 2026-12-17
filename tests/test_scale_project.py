@@ -1,0 +1,41 @@
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from generate_scale_project import generate
+from workbench_scale import run
+import model_loader
+
+
+class ScaleProjectTest(unittest.TestCase):
+    def test_small_project_is_valid_and_deterministic(self):
+        with TemporaryDirectory() as tmp:
+            a = generate(Path(tmp) / "a", 3, 30, 10, 42)
+            b = generate(Path(tmp) / "b", 3, 30, 10, 42)
+            files = lambda root: {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            self.assertEqual(files(a), files(b))
+            with self.assertRaises(FileExistsError):
+                generate(a, 3, 30, 10)
+            model = model_loader.load(a)
+            self.assertFalse(model.fatal, model.diagnostics)
+            self.assertEqual(len(model.by_kind["Requirement"]), 3)
+            self.assertEqual(len(model.by_kind["Trace"]), 15)
+            self.assertEqual(len(model.resolved), 18)
+            report = run(a, samples=3)
+            self.assertEqual(report["requirements"], 3)
+            self.assertEqual(report["traces"], 15)
+            self.assertEqual(report["operations"]["ranges"]["samples"], 3)
+
+    def test_invalid_size_does_not_create_output(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "invalid"
+            with self.assertRaises(ValueError):
+                generate(path, 3, 10, 10)
+            self.assertFalse(path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

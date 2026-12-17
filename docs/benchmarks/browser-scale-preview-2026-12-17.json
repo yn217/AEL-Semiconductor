@@ -1,0 +1,14 @@
+{
+  "fixture": "Synthetic bundled scale, seed 42",
+  "requirements": 10000,
+  "traces": 50000,
+  "rtlLines": 1000000,
+  "viewport": [1280, 720],
+  "devicePixelRatio": 1,
+  "environment": "Windows, embedded browser",
+  "firstPaneMs": { "spec": 1751.1, "rtl": 1865.8 },
+  "warmSelectionToSpecMs": { "samples": 30, "p50": 105.2, "p95": 133.0, "max": 146.5 },
+  "selectionThenExplicitLinkToRtlMs": { "samples": 30, "p50": 114.3, "p95": 231.2, "max": 276.8 },
+  "automaticFollowToRtlMs": null,
+  "notes": "Two animation frames included. Link operations immediately followed selection. Synthetic links are unapproved. Initial indexing finished before browser navigation."
+}

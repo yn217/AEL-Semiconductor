@@ -1,0 +1,138 @@
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from source_index import Changed, IndexCancelled, Source, version
+
+
+class SourceSearchTest(unittest.TestCase):
+    def test_ascii_skip_matches_text_reader_at_crlf_and_window_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes((b"header\r\n" + b"wire a;\r\n" * 130000 + b"needle\r\n"))
+            source = Source(path, version(path.stat()))
+            fast = source.search_page("needle")
+            with patch.object(source, "_search_absent_page", return_value=None):
+                slow = source.search_page("needle", line=2)
+            found = []
+            for page in (fast,):
+                found.extend(page["items"])
+                cursor = page["next"]
+            while cursor:
+                page = source.search_page("needle", **cursor)
+                found.extend(page["items"])
+                cursor = page["next"]
+            self.assertEqual([(x["line"], x["column"]) for x in found],
+                             [(x["line"], x["column"]) for x in slow["items"]])
+
+    def test_skip_keeps_match_crossing_byte_window_and_mixed_utf8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes(b"x" * (1024 * 1024 - 2) + "needle日本\r\n".encode())
+            source = Source(path, version(path.stat()))
+            page = source.search_page("needle")
+            if not page["items"]:
+                page = source.search_page("needle", **page["next"])
+            self.assertEqual(page["items"][0]["column"], 1024 * 1024 - 1)
+
+    def test_long_line_after_crlf_resumes_without_rescanning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes(("header\r\n" + "日本xy" * 30000 + "\r\n").encode("utf8"))
+            source = Source(path, version(path.stat()))
+            first = source.search_page("xy")
+            cursor = first["next"]
+            key = cursor["line"], cursor["column"]
+            expected = len(("header\r\n" + ("日本xy" * 30000)[:key[1] - 1]).encode("utf8"))
+            self.assertEqual(source._column_offsets[key], expected)
+            with patch.object(source, "_seek_line", side_effect=AssertionError("rescanned")):
+                second = source.search_page("xy", **cursor)
+            self.assertEqual(second["items"][0]["column"], key[1] + 3)
+
+    def test_cancelled_search_never_returns_cached_or_stores_partial_results(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_text("x" * 500_000 + "end", encoding="utf8")
+            source = Source(path, version(path.stat()))
+            source.search_page("end")
+            cancel = threading.Event()
+            cancel.set()
+            with self.assertRaises(IndexCancelled):
+                source.search_page("end", cancel=cancel)
+            class CancelDuringScan:
+                checks = 0
+                def is_set(self):
+                    self.checks += 1
+                    return self.checks >= 4
+            with self.assertRaises(IndexCancelled):
+                source.search_page("absent", cancel=CancelDuringScan())
+            self.assertFalse(any(key[0] == "absent" for key in source._search_pages))
+
+    def test_cached_pages_are_bounded_isolated_and_version_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_text("a" * 150, encoding="utf8")
+            source = Source(path, version(path.stat()))
+            first = source.search_page("aa")
+            first["items"][0]["column"] = -1
+            first["next"]["column"] = -1
+            with patch.object(source, "_search_page", side_effect=AssertionError("rescanned")):
+                cached = source.search_page("aa")
+            self.assertEqual(cached["items"][0]["column"], 1)
+            self.assertGreater(cached["next"]["column"], 1)
+            for i in range(40):
+                source.search_page("missing-" + str(i))
+            self.assertLessEqual(len(source._search_pages), 32)
+            path.write_text("changed", encoding="utf8")
+            with self.assertRaises(Changed):
+                source.search_page("missing-39")
+
+    def test_cached_long_line_restores_resume_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_text("信" * 1_048_580 + "終点", encoding="utf8")
+            source = Source(path, version(path.stat()))
+            first = source.search_page("終点")
+            source._column_offsets.clear()
+            cached = source.search_page("終点")
+            self.assertEqual(first, cached)
+            cursor = cached["next"]
+            self.assertIn((cursor["line"], cursor["column"]), source._column_offsets)
+            self.assertEqual(source.search_page("終点", **cursor)["items"][0]["column"], 1_048_581)
+
+    def test_unicode_overlap_and_chunk_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes(("x" * 65535 + "信号信号\r\n" + "aaaa\n").encode())
+            source = Source(path, version(path.stat()))
+            page = source.search_page("信号")
+            self.assertEqual([(x["line"], x["column"]) for x in page["items"]], [(1, 65536), (1, 65538)])
+            self.assertEqual([x["column"] for x in source.search_page("aa")["items"]], [1, 2, 3])
+
+    def test_resume_without_losing_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_text("a" * 130, encoding="utf8")
+            source = Source(path, version(path.stat()))
+            cursor, found = dict(line=1, column=1), []
+            while cursor:
+                page = source.search_page("aa", **cursor)
+                found.extend(x["column"] for x in page["items"])
+                cursor = page["next"]
+            self.assertEqual(found, list(range(1, 130)))
+
+    def test_large_line_resumes_from_byte_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_text("信" * 1_048_580 + "終点", encoding="utf8")
+            source = Source(path, version(path.stat()))
+            first = source.search_page("終点")
+            self.assertFalse(first["items"])
+            self.assertIsNotNone(first["next"])
+            second = source.search_page("終点", **first["next"])
+            self.assertEqual(second["items"][0]["column"], 1_048_581)
+            self.assertIsNone(second["next"])

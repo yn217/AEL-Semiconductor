@@ -1,0 +1,359 @@
+"""Snapshot-local server index for paginated traceability matrix results."""
+from array import array
+from collections import defaultdict, OrderedDict
+from concurrent.futures import Future, wait
+from threading import BoundedSemaphore, Event, Lock
+from time import monotonic
+
+
+class MatrixBusy(Exception):
+    """The snapshot's search scan slots are occupied."""
+
+
+class MatrixCancelled(Exception):
+    """A caller no longer needs this search."""
+
+
+def check_cancel(cancel, position=0):
+    if position % 128 == 0 and cancel and cancel.is_set():
+        raise MatrixCancelled()
+
+
+class MatrixSearches:
+    """Track cancellable requests, including cancellation arriving before GET."""
+    def __init__(self):
+        self.lock = Lock()
+        self.entries = OrderedDict()
+
+    def _prune(self):
+        now = monotonic()
+        for key, (event, active, expires) in list(self.entries.items()):
+            if not active and (expires < now or len(self.entries) >= 1024):
+                del self.entries[key]
+
+    def begin(self, key):
+        with self.lock:
+            self._prune()
+            event, active, _ = self.entries.get(key, (Event(), False, 0))
+            if event.is_set():
+                raise MatrixCancelled()
+            if active or len(self.entries) >= 1024:
+                raise MatrixBusy()
+            self.entries[key] = (event, True, 0)
+            return event
+
+    def cancel(self, key):
+        with self.lock:
+            self._prune()
+            event, active, _ = self.entries.get(key, (Event(), False, 0))
+            event.set()
+            if len(self.entries) < 1024 or key in self.entries:
+                self.entries[key] = (event, active, monotonic() + 30)
+
+    def finish(self, key):
+        with self.lock:
+            entry = self.entries.get(key)
+            if entry and entry[0].is_set():
+                self.entries[key] = (entry[0], False, monotonic() + 30)
+            else:
+                self.entries.pop(key, None)
+
+
+def scoped_links(fields, owner, field):
+    """Return unscoped links and links for this field without scanning siblings."""
+    by_field = fields.get(owner, {})
+    return by_field.get(None, []) + (by_field.get(field, []) if field is not None else [])
+
+
+class MatrixIndex:
+    def __init__(self, records, profile, cancel=None):
+        entities = {}
+        for i, item in enumerate(records):
+            check_cancel(cancel, i)
+            entities[item["id"]] = item
+        obligations, links, checkpoints, runs = (defaultdict(list) for _ in range(4))
+        requirements = []
+        for i, item in enumerate(records):
+            check_cancel(cancel, i)
+            if item.get("lifecycle") == "deprecated":
+                continue
+            kind = item["kind"]
+            if kind == "Requirement":
+                if item["verificationScope"] == "leaf" and profile in item["applicability"]["profiles"]:
+                    requirements.append(item)
+            elif kind == "VerificationObligation":
+                if item["profileId"] == profile:
+                    obligations[item["requirementId"]].append(item)
+            elif kind == "Trace":
+                if item["reviewState"] != "rejected" and profile in item["scope"]:
+                    links[item["from"]["id"]].append(item)
+            elif kind == "VerificationPattern":
+                if profile in item["profiles"]:
+                    for checkpoint in item["expected"]:
+                        for key in checkpoint["obligationRefs"]:
+                            checkpoints[key].append({"pattern": item, "cp": checkpoint})
+            elif kind == "EvidenceRun":
+                if item["profileId"] == profile:
+                    for result in item["results"]:
+                        runs[result["patternId"] + "/" + result["checkpointId"]].append(
+                            {"run": item, "result": result})
+
+        fields = defaultdict(lambda: defaultdict(list))
+        for i, (owner, traces) in enumerate(links.items()):
+            check_cancel(cancel, i)
+            for j, trace in enumerate(traces):
+                check_cancel(cancel, j)
+                fields[owner][trace["from"].get("fieldId") or None].append(trace)
+        self.rows = []
+        self._entities = entities
+        self._fields = fields
+        self._runs = runs
+        for i, req in enumerate(sorted(requirements, key=lambda item: item["id"])):
+            check_cancel(cancel, i)
+            registered = defaultdict(list)
+            for obligation in obligations[req["id"]]:
+                registered[obligation["acceptanceId"]].append(obligation)
+            for acceptance in req["acceptance"]:
+                targets = registered[acceptance["id"]] or [None]
+                direct = scoped_links(fields, req["id"], acceptance["id"])
+                verified = {(t["to"]["id"], t["to"].get("fieldId")) for t in direct
+                            if t["relation"] == "verified_by"}
+                for obligation in targets:
+                    self.rows.append(self._row(req, acceptance, obligation, direct,
+                                               verified, checkpoints, fields, runs, entities))
+
+        self.summary = dict(requirements=len(requirements), n=0, a=0, missing=0, linked=0, rtl=0)
+        for i, row in enumerate(self.rows):
+            check_cancel(cancel, i)
+            self.summary["n"] += row["ob"] is not None
+            self.summary["a"] += row["applicable"]
+            self.summary["missing"] += row["ob"] is None
+            self.summary["linked"] += bool(row["applicable"] and row["cps"]
+                                           and "パターン未リンク" not in row["flags"])
+            self.summary["rtl"] += bool(row["applicable"] and row["counts"].get("rtl"))
+        check_cancel(cancel)
+        self._filters = OrderedDict()
+        self._detail_text = OrderedDict()
+        self._detail_chars = 0
+        self._detail_char_limit = 8 * 1024 * 1024
+        self._pending = {}
+        self._lock = Lock()
+        self._search_slots = BoundedSemaphore(2)
+
+    @staticmethod
+    def _row(req, acceptance, obligation, direct, verified, checkpoints, links, runs, entities):
+        flags = []
+
+        def flag(value):
+            if value not in flags:
+                flags.append(value)
+
+        applicable = bool(obligation and obligation["applicability"] == "applicable")
+        approved_na = bool(obligation and obligation.get("naApproved"))
+        if not applicable and not approved_na:
+            flag("適用未決")
+        if not obligation:
+            flag("義務未登録")
+        if obligation and obligation["applicability"] == "NA":
+            flag("対象外・承認済み" if approved_na else "対象外の申請")
+        cps = checkpoints[obligation["id"]] if obligation else []
+        observations = []
+        for item in cps:
+            pattern, cp = item["pattern"], item["cp"]
+            linked = ((pattern["id"], None) in verified or (pattern["id"], cp["id"]) in verified)
+            if not approved_na and not linked:
+                flag("パターン未リンク")
+            key = pattern["id"] + "/" + cp["id"]
+            support = scoped_links(links, pattern["id"], cp["id"])
+            checks = [t for t in support if t["relation"] == "observed_by"
+                      and t["from"].get("fieldId") == cp["id"]]
+            if not approved_na and not checks:
+                flag("観測未リンク")
+            evidence = runs[key]
+            if not approved_na and (not evidence or all(e["result"]["status"] == "not_run" for e in evidence)):
+                flag("未実施")
+            for result in evidence:
+                run, outcome = result["run"], result["result"]
+                synthetic = run["provenance"] == "synthetic"
+                if synthetic:
+                    flag("DEMO")
+                if outcome["status"] == "fail" and not synthetic:
+                    flag("FAIL 記録")
+                observations.append(("DEMO " if synthetic else (run.get("freshness") or "版未照合") + " ")
+                                    + outcome["status"].upper())
+        if not approved_na and not cps:
+            flag("期待未登録")
+        if not approved_na and (not cps or not all(any(e["run"]["provenance"] != "synthetic"
+                                  and e["result"].get("artifactId")
+                                  and e["result"]["artifactId"] in entities
+                                  for e in runs[pattern["id"] + "/" + cp["id"]]) for pattern, cp in
+                              ((item["pattern"], item["cp"]) for item in cps))):
+            flag("証跡不足")
+
+        counts = {}
+        related = {trace["id"]: trace for trace in direct}
+        for item in cps:
+            pattern, cp = item["pattern"], item["cp"]
+            support = scoped_links(links, pattern["id"], cp["id"])
+            related.update((t["id"], t) for t in support)
+        for trace in related.values():
+            kind = entities.get(trace["to"]["id"], {}).get("artifactKind")
+            if not kind:
+                continue
+            current = bool(trace["anchors"]) and all(
+                entities.get(anchor["anchorId"], {}).get("valid") is True for anchor in trace["anchors"])
+            if not approved_na and not current:
+                flag("範囲未解決")
+            if current and (kind != "rtl" or trace["relation"] == "implemented_by"):
+                counts[kind] = counts.get(kind, 0) + 1
+        if not approved_na and not counts.get("rtl") and "implemented_by" in req["requiredRelations"]:
+            flag("RTL 不足")
+        if (not approved_na and "verified_by" in req["requiredRelations"]
+                and not any(t["relation"] == "verified_by" for t in direct)):
+            flag("パターン未リンク")
+        text = " ".join(str(value) for value in (
+            req["id"], req["title"], req["statement"], acceptance["id"], acceptance["expected"],
+            obligation["id"] if obligation else "", obligation.get("condition", "") if obligation else "",
+            obligation.get("viewpoint", "") if obligation else "")).lower()
+        return {"req": req, "ac": acceptance, "ob": obligation, "applicable": applicable,
+                "counts": counts, "cps": cps, "observations": observations,
+                "flags": flags, "text": text}
+
+    def _details(self, row):
+        """Build expanded evidence only for rows being displayed or searched."""
+        details = []
+        related = {trace["id"]: trace for trace in
+                   scoped_links(self._fields, row["req"]["id"], row["ac"]["id"])}
+        for item in row["cps"]:
+            pattern, cp = item["pattern"], item["cp"]
+            key = pattern["id"] + "/" + cp["id"]
+            support = scoped_links(self._fields, pattern["id"], cp["id"])
+            related.update((trace["id"], trace) for trace in support)
+            checks = [trace for trace in support if trace["relation"] == "observed_by"
+                      and trace["from"].get("fieldId") == cp["id"]]
+            for entry in self._runs.get(key, ()):
+                run, outcome = entry["run"], entry["result"]
+                details.append(run["runId"] + " · " + key + " · " + outcome["status"] + " · " + outcome["reason"])
+            details.append(key + "　" + cp["expected"] + "　" +
+                           (", ".join(trace["id"] for trace in checks) if checks else "観測未リンク"))
+        for trace in related.values():
+            kind = self._entities.get(trace["to"]["id"], {}).get("artifactKind")
+            if not kind:
+                continue
+            current = bool(trace["anchors"]) and all(
+                self._entities.get(anchor["anchorId"], {}).get("valid") is True for anchor in trace["anchors"])
+            details.append(trace["id"] + " → " + trace["to"]["id"] + "　" +
+                           ("resolved" if current else "範囲未解決"))
+        return details
+
+    def _matching(self, term, flag, cancel=None):
+        if cancel and cancel.is_set():
+            raise MatrixCancelled()
+        key = term, flag
+        with self._lock:
+            if key in self._filters:
+                self._filters.move_to_end(key)
+                return self._filters[key]
+            pending = self._pending.get(key)
+            if pending is None:
+                if term and not self._search_slots.acquire(blocking=False):
+                    raise MatrixBusy()
+                pending = self._pending[key] = Future()
+                owner = True
+                # A longer substring can only match rows from a shorter query.
+                candidates = [ids for (previous, previous_flag), ids in self._filters.items()
+                              if previous_flag == flag and previous in term]
+                source = min(candidates, key=len) if candidates else range(len(self.rows))
+            else:
+                owner = False
+        if not owner:
+            try:
+                if not cancel:
+                    return pending.result()
+                while not cancel.is_set():
+                    if wait((pending,), timeout=0.1).done:
+                        return pending.result()
+                raise MatrixCancelled()
+            except MatrixCancelled:
+                if cancel and cancel.is_set():
+                    raise
+                return self._matching(term, flag, cancel)
+        def matching_ids():
+            for position, i in enumerate(source):
+                if position % 128 == 0 and cancel and cancel.is_set():
+                    raise MatrixCancelled()
+                row = self.rows[i]
+                if ((not flag or flag in row["flags"]) and
+                        (not term or term in row["text"] or term in self._search_details(i))):
+                    yield i
+        try:
+            matches = array("I", matching_ids())
+            if cancel and cancel.is_set():
+                raise MatrixCancelled()
+        except BaseException as error:
+            with self._lock:
+                self._pending.pop(key, None)
+                pending.set_exception(error)
+            raise
+        finally:
+            if term:
+                self._search_slots.release()
+        with self._lock:
+            if len(matches) <= 2_000_000:
+                self._filters[key] = matches
+                while (len(self._filters) > 4 or
+                       sum(map(len, self._filters.values())) > 2_000_000):
+                    self._filters.popitem(last=False)
+            self._pending.pop(key, None)
+            pending.set_result(matches)
+        return matches
+
+    def _search_details(self, index):
+        """Reuse expanded link text across searches within this immutable snapshot."""
+        with self._lock:
+            if index in self._detail_text:
+                self._detail_text.move_to_end(index)
+                return self._detail_text[index]
+        value = " ".join(self._details(self.rows[index])).lower()
+        # Large individual rows remain searchable without displacing the cache.
+        if len(value) > min(65536, self._detail_char_limit):
+            return value
+        with self._lock:
+            if index in self._detail_text:
+                self._detail_text.move_to_end(index)
+                return self._detail_text[index]
+            self._detail_text[index] = value
+            self._detail_chars += len(value) + 1
+            while self._detail_chars > self._detail_char_limit or len(self._detail_text) > 65536:
+                _, removed = self._detail_text.popitem(last=False)
+                self._detail_chars -= len(removed) + 1
+        return value
+
+    def page(self, *, term="", flag="", start=0, size=100, ticket=0, cancel=None):
+        if not isinstance(start, int) or not isinstance(size, int) or not isinstance(ticket, int) or not 0 <= start <= 10**9 or not 1 <= size <= 100:
+            raise ValueError("Invalid matrix page")
+        term = term.strip().lower()
+        matches = self._matching(term, flag, cancel)
+        total = len(matches)
+        items = [self._public_row(self.rows[i]) for i in matches[start:start + size]]
+        return {"summary": self.summary, "ticket": ticket, "start": start,
+                "total": total, "items": items}
+
+    def _public_row(self, row):
+        """Send only fields the table renders; keep search text and shared models server-side."""
+        req, ac, ob = row["req"], row["ac"], row["ob"]
+        return {
+            "req": {key: req[key] for key in ("id", "title", "statement", "requiredRelations") if key in req},
+            "ac": {key: ac[key] for key in ("id", "expected") if key in ac},
+            "ob": ({key: ob[key] for key in ("id", "viewpoint", "condition", "reason", "applicability", "naApproved")
+                    if key in ob}
+                   if ob else None),
+            "applicable": row["applicable"],
+            "counts": row["counts"],
+            "cps": [{"pattern": {"id": item["pattern"]["id"]},
+                     "cp": {key: item["cp"][key] for key in ("id", "expected") if key in item["cp"]}}
+                    for item in row["cps"]],
+            "observations": row["observations"],
+            "details": self._details(row),
+            "flags": row["flags"],
+        }

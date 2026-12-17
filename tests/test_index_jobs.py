@@ -1,0 +1,152 @@
+"""Cooperative index cancellation leaves the last published snapshot intact."""
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+from http.server import ThreadingHTTPServer
+from urllib.request import Request, urlopen
+import json
+import shutil
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import serve
+import source_index
+
+
+class IndexJobTests(unittest.TestCase):
+    def test_status_poll_coalesces_slow_tree_probe(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=Path(temporary),
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            state.versions = (SimpleNamespace(snapshot_id="published"),)
+            state.stamp = {"current": 1}
+            entered, release = Event(), Event()
+
+            def slow_signature(_model):
+                entered.set()
+                if not release.wait(timeout=3):
+                    raise TimeoutError("probe was not released")
+                return state.stamp
+
+            with patch.object(state, "signature", side_effect=slow_signature) as signature:
+                try:
+                    state.poll()
+                    self.assertTrue(entered.wait(timeout=2))
+                    state.checked = 0
+                    state.poll()
+                    self.assertEqual(signature.call_count, 1)
+                finally:
+                    release.set()
+                    state.probe_thread.join(timeout=3)
+            self.assertFalse(state.probing)
+            self.assertFalse(state.busy)
+
+    def test_deleted_and_restored_artifact_refreshes(self):
+        with TemporaryDirectory() as temporary:
+            project = Path(temporary) / "project"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            state = serve.State(SimpleNamespace(project=project,
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            initial = state.refresh()
+            path = project / "rtl/sync_fifo.sv"
+            original = path.read_bytes()
+            path.unlink()
+            self.assertNotEqual(state.signature(initial), state.stamp)
+            missing = state.refresh()
+            self.assertNotEqual(missing.snapshot_id, initial.snapshot_id)
+            self.assertEqual(state.signature(missing), state.stamp)
+            path.write_bytes(original)
+            self.assertNotEqual(state.signature(missing), state.stamp)
+            restored = state.refresh()
+            self.assertEqual(restored.snapshot_id, initial.snapshot_id)
+
+    def test_missing_dependency_marks_worker_failed(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=Path(temporary),
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            with patch.object(state, "refresh", side_effect=ModuleNotFoundError("jsonschema")):
+                job_id = state.start_initial_index()
+                state.index_thread.join(timeout=3)
+            self.assertFalse(state.index_thread.is_alive())
+            self.assertFalse(state.busy)
+            self.assertTrue(state.problem)
+            self.assertEqual(state.index_job(job_id)["state"], "failed")
+            self.assertIn("requirements.txt", state.index_job(job_id)["message"])
+
+    def test_cancel_background_refresh_preserves_published_model(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=Path(temporary),
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            published = SimpleNamespace(snapshot_id="published-snapshot")
+            state.versions = (published,)
+            state.stamp = {"old": 1}
+            state.checked = 0
+            entered = Event()
+
+            def slow_load(_project, _profile, *, previous=None, cancel_event=None, **_kwargs):
+                self.assertIs(previous, published)
+                entered.set()
+                if not cancel_event.wait(timeout=3):
+                    raise TimeoutError("index cancellation was not requested")
+                raise source_index.IndexCancelled("project indexing canceled")
+
+            with patch.object(state, "signature", return_value={"changed": 2}), \
+                    patch.object(serve.model_loader, "load", side_effect=slow_load):
+                state.poll()
+                self.assertTrue(entered.wait(timeout=2))
+                job_id = state.index_job_id
+                accepted = state.cancel_index_job(job_id)
+                self.assertEqual(accepted["state"], "cancelling")
+                state.index_thread.join(timeout=3)
+
+            self.assertFalse(state.index_thread.is_alive())
+            self.assertIs(state.versions[0], published)
+            self.assertEqual(state.index_state, "canceled")
+            self.assertFalse(state.problem)
+            with self.assertRaises(source_index.Changed):
+                state.cancel_index_job(job_id)
+
+    def test_cancel_index_http_endpoint_requires_session_and_requests_stop(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=Path(temporary),
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            state.busy = True
+            state.index_job_id = "INDEXJOB-" + "A" * 32
+            state.index_state = "running"
+            state.index_cancel = Event()
+            state.index_jobs[state.index_job_id] = {"jobId": state.index_job_id,
+                "state": "running", "message": "indexing"}
+
+            class Handler(serve.Handler):
+                def log_message(self, *_args):
+                    pass
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            server.project, server.state = Path(temporary), state
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            self.addCleanup(thread.join, 2)
+            host = f"127.0.0.1:{server.server_port}"
+            request = Request(f"http://{host}/api/v1/index/cancel", data=json.dumps(
+                {"jobId": state.index_job_id}).encode(), method="POST", headers={
+                    "Content-Type": "application/json", "Origin": "http://" + host,
+                    "X-SAEL-Session": state.token, "X-SAEL-Confirm": "yes"})
+            with urlopen(request, timeout=3) as response:
+                self.assertEqual(response.status, 202)
+                self.assertEqual(json.loads(response.read())["data"]["state"], "cancelling")
+            self.assertTrue(state.index_cancel.is_set())
+            status = Request(f"http://{host}/api/v1/index/jobs/{state.index_job_id}",
+                headers={"X-SAEL-Session": state.token})
+            with urlopen(status, timeout=3) as response:
+                self.assertEqual(json.loads(response.read())["data"]["state"], "cancelling")
+
+
+if __name__ == "__main__":
+    unittest.main()

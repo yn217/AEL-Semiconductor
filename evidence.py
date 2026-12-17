@@ -1,0 +1,232 @@
+"""Check and publish immutable v1 evidence manifests, without running commands.
+
+Input hashes use model_loader.digest of the selected profile or ID -> value
+maps. Trace records include anchors. Log files are outputs, never run inputs.
+The command is not executed or independently known; its digest is recorded.
+"""
+import hashlib
+import json
+import os
+import tempfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import model_loader as loader
+
+
+def input_digests(model):
+    groups = dict(specDigest={}, rtlDigest={}, testDigest={}, traceDigest={})
+    for rid, record in model.records.items():
+        scope = loader.profiles(record)
+        if scope and model.profile not in scope:
+            continue
+        kind = record["kind"]
+        if kind == "Artifact":
+            art = record["artifactKind"]
+            if art not in {"rtl", "spec", "test", "uvm", "sva", "checker"}:
+                continue
+            group = {"rtl": "rtlDigest", "spec": "specDigest"}.get(art, "testDigest")
+            groups[group][rid] = model.sources[rid].hash if rid in model.sources else None
+        elif kind in {"VerificationPattern", "VerificationObligation"}:
+            groups["testDigest"][rid] = record
+        elif kind in {"Requirement", "Component"}:
+            groups["specDigest"][rid] = record
+        elif kind in {"Trace", "Anchor"}:
+            if kind == "Trace" and record["relation"] == "evidenced_by":
+                continue
+            groups["traceDigest"][rid] = record
+    return {**{k: loader.digest(v) for k, v in groups.items()},
+            "profileDigest": loader.digest(model.profiles[model.profile])}
+
+
+def validate_run(m, run, current):
+    """Return independent validity and freshness. Invalid results are never counted."""
+    errors = []
+    if run.get("lifecycle") == "deprecated":
+        return "deprecated", errors
+    if loader.timestamp(run["endedAt"]) < loader.timestamp(run["startedAt"]):
+        errors.append(("EV-003", "Run ends before start"))
+    if run["profileId"] not in m.profiles:
+        errors.append(("EV-001", "Unknown profile"))
+    if run["profileId"] != m.profile:
+        return "other_profile", errors
+    for aid in run["artifacts"]:
+        if aid not in m.sources or aid in m.stale:
+            errors.append(("EV-002", "Missing or changed result artifact: " + aid))
+    seen = set()
+    diagnostic_ids, pointers = set(), set()
+    for diagnostic in run.get("edaDiagnostics", []):
+        did, aid, pointer = (diagnostic[k] for k in ("id", "artifactId", "reportPointer"))
+        source = m.sources.get(aid)
+        location = diagnostic.get("location")
+        target = m.sources.get(location["artifactId"]) if location else None
+        if (did in diagnostic_ids or (aid, pointer) in pointers or aid not in run["artifacts"]
+                or not source or source.hash != diagnostic["contentHash"]
+                or m.records.get(aid, {}).get("artifactKind") not in {"log", "other"}
+                or location and (not target or location["artifactId"] in m.stale
+                                 or target.hash != location["contentHash"] or location["line"] > target.lines)):
+            errors.append(("EV-002", "Invalid EDA diagnostic: " + did))
+        diagnostic_ids.add(did)
+        pointers.add((aid, pointer))
+    measurement_ids = set()
+    for measurement in run.get("edaMeasurements", []):
+        mid, rid, aid = (measurement[k] for k in ("id", "requirementId", "artifactId"))
+        req, source = m.records.get(rid, {}), m.sources.get(aid)
+        if (mid in measurement_ids or req.get("kind") != "Requirement"
+                or m.profile not in req.get("applicability", {}).get("profiles", [])
+                or aid not in run["artifacts"] or not source
+                or source.hash != measurement["contentHash"] or measurement["sourceLine"] > source.lines
+                or m.records.get(aid, {}).get("artifactKind") not in {"log", "other"}):
+            errors.append(("EV-002", "Invalid EDA measurement: " + mid))
+        measurement_ids.add(mid)
+    measurement_ids.clear()
+    for measurement in run.get("coverageMeasurements", []):
+        mid, rid, aid = (measurement[k] for k in ("id", "requirementId", "artifactId"))
+        req = m.records.get(rid, {})
+        if (mid in measurement_ids or req.get("kind") != "Requirement"
+                or m.profile not in req.get("applicability", {}).get("profiles", [])
+                or aid not in run["artifacts"] or m.records.get(aid, {}).get("artifactKind") != "coverage"
+                or aid not in m.sources or m.sources[aid].hash != measurement["contentHash"]
+                or measurement["covered"] > measurement["total"]):
+            errors.append(("EV-002", "Invalid coverage measurement: " + mid))
+        measurement_ids.add(mid)
+    for result in run["results"]:
+        pid, cid, aid = (result[k] for k in ("patternId", "checkpointId", "artifactId"))
+        pattern = m.records.get(pid, {})
+        if ((pid, cid) in seen or loader.fields(pattern).get(cid) != "expected"
+                or m.profile not in pattern.get("profiles", ())):
+            errors.append(("EV-002", f"Unknown or duplicate checkpoint: {pid}/{cid}"))
+        seen.add((pid, cid))
+        if ((result["status"] in {"pass", "fail"} and (not aid or
+                    m.records.get(aid, {}).get("artifactKind") not in {"log", "other"}))
+                or (aid and aid not in run["artifacts"]) or not result["reason"].strip()):
+            errors.append(("EV-002", f"Missing result evidence: {pid}/{cid}"))
+        if "span" in result:
+            span = result["span"]
+            a = span["startLine"], span["startColumn"]
+            b = span["endLine"], span["endColumn"]
+            src = m.sources.get(aid)
+            try:
+                if not src or a >= b or any(col > len(src.read(line, 1)[0])+1 for line, col in (a, b)):
+                    raise ValueError
+            except ValueError:
+                errors.append(("EV-002", f"Invalid evidence span: {pid}/{cid}"))
+    if errors:
+        return "blocked", errors
+    if run["provenance"] == "synthetic":
+        return "demo", []
+    if any(run["inputs"][k] != v for k, v in current.items()):
+        return "stale", []
+    if m.fatal or any(d["blocking"] and d["ruleId"] in {"SCH-001", "ID-001", "REF-001", "VP-001", "VP-002",
+                                                         "SEC-001", "ANC-001"} for d in m.diagnostics):
+        return "blocked", [("EV-002", "Invalid project inputs")]
+    return "current", []
+
+
+def evaluate(m):
+    m.execution = {}
+    m.runs = {}
+    runs = m.by_kind["EvidenceRun"]
+    if not runs:
+        return
+    current = input_digests(m)
+    duplicates = Counter(r["runId"] for r in runs)
+    observations = defaultdict(dict)
+    stale = set()
+    for r in runs:
+        rid = r["id"]
+        state, errors = validate_run(m, r, current)
+        if duplicates[r["runId"]] > 1:
+            errors.append(("EV-003", "Duplicate run ID"))
+        if errors:
+            state = "blocked"
+        m.runs[rid] = state
+        for rule, message in errors:
+            m.report(rule, rid, message)
+        if state == "demo":
+            m.report("EV-001", rid, "DEMO evidence excluded", warning=True)
+        if state == "stale":
+            m.report("EV-001", rid, "Stale evidence excluded", warning=True, partial=True)
+        for result in r["results"]:
+            key = result["patternId"], result["checkpointId"]
+            if state == "current":
+                observations[key][rid] = result["status"]
+            elif state == "stale":
+                stale.add(key)
+
+    obligations = defaultdict(set)
+    undecided = set()
+    expected = defaultdict(set)
+    linked = defaultdict(set)
+    for ob in m.by_kind["VerificationObligation"]:
+        if ob["profileId"] == m.profile:
+            if loader.approved_na(m, ob):
+                continue
+            if ob["applicability"] != "applicable":
+                undecided.add(ob["requirementId"])
+            obligations[ob["requirementId"]].add(ob["id"])
+    for p in m.by_kind["VerificationPattern"]:
+        if m.profile not in p["profiles"]:
+            continue
+        for cp in p["expected"]:
+            for oid in cp["obligationRefs"]:
+                req = m.records.get(oid, {}).get("requirementId")
+                if oid in obligations.get(req, ()):
+                    linked[req].add(oid)
+                    expected[req].add((p["id"], cp["id"]))
+    for req, keys in expected.items():
+        run_ids = {rid for k in keys for rid in observations[k]}
+        states = {s for k in keys for s in observations[k].values()}
+        if "fail" in states:
+            state = "fail"
+        elif not states:
+            state = "stale" if keys & stale else "not_run"
+        elif req in undecided or len(run_ids) != 1 or linked[req] != obligations[req] or any(
+                not observations[k] for k in keys):
+            state = "incomplete"
+        elif len(states) == 1:
+            state = next(iter(states))
+        else:
+            state = "incomplete"
+        m.execution[req] = state
+
+
+def import_manifest(m, path, dry_run):
+    run = loader.read_object(Path(path))
+    loader.validate(run)
+    if run["kind"] != "EvidenceRun" or run["profileId"] != m.profile:
+        raise ValueError("Expected an EvidenceRun for the selected profile")
+    if m.fatal or any(d["ruleId"] == "ID-001" for d in m.diagnostics):
+        raise ValueError("Invalid or duplicate project records")
+    state, errors = validate_run(m, run, input_digests(m))
+    if errors:
+        raise ValueError("; ".join(rule + ": " + msg for rule, msg in errors))
+    result = dict(id=run["id"], runId=run["runId"], state=state, dryRun=dry_run,
+                  commandDigestVerified=False, written=False, existing=False)
+    for old in m.by_kind["EvidenceRun"]:
+        if old["runId"] == run["runId"]:
+            if loader.digest(old) != loader.digest(run):
+                raise ValueError("EV-003: manifest conflicts with existing run")
+            return dict(result, existing=True)
+    if run["id"] in m.records:
+        raise ValueError("ID-001: duplicate record ID")
+    folder = loader.safe_path(m.root, m.config["roots"]["sidecar"])
+    folder = loader.safe_path(folder, "evidence")
+    dest = loader.safe_path(folder, hashlib.sha256(run["runId"].encode()).hexdigest() + ".json")
+    if m.ignored(folder) or m.ignored(dest) or dest.exists():
+        raise ValueError("Ignored or conflicting evidence destination")
+    if dry_run:
+        return result
+    folder.mkdir(exist_ok=True)
+    # Stage on the same volume, then atomically publish without overwriting.
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as out:
+        temp = Path(out.name)
+    try:
+        temp.write_bytes(json.dumps(run, ensure_ascii=False, separators=(",", ":")).encode())
+        refreshed = loader.load(m.root, m.profile)
+        if refreshed.snapshot_id != m.snapshot_id or refreshed.fatal:
+            raise ValueError("Project changed during evidence import")
+        os.link(temp, dest)
+    finally:
+        temp.unlink(missing_ok=True)
+    return dict(result, written=True)

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>SAEL · 比較ビュー</title><link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/review.css">
+<header><b><i>◈</i> SAEL</b><strong>読込中</strong><small></small><em hidden>DEMO</em><button id="fresh" hidden>新版を開く</button><button id="index-preview-open" hidden>仕様を先に読む</button>
+<select id="jump" aria-label="要求一覧"></select>
+<button id="back" title="戻る">←</button><button id="next" title="進む">→</button>
+<button id="project-open">プロジェクト</button><button id="ai-open">AI候補を探す</button><button id="review-open">関連付け</button><button id="diff-open">版を比較</button><button id="export-open">レビュー出力</button><button id="theme">☼ ライト</button></header>
+<div id="notice" role="alert"></div>
+<div id="connection-warning" role="alert" hidden><span></span> <button id="connection-retry">接続を確認</button></div>
+<nav><button id="navigator-toggle" aria-expanded="false" aria-controls="work-navigator">ナビ</button><div id="summary"></div><button id="follow">承認リンクを追従</button><button id="candidate-preview" aria-pressed="false" title="未承認のRTL・検証コード候補を比較表示します" hidden>候補を表示</button><button id="link-lines" aria-pressed="true">関連線</button><button id="relation-map">関連マップ</button><button id="swap" title="仕様とRTLの位置を交換">⇄ 交換</button><button id="pin">RTL 固定</button><button id="nav-collapse" aria-expanded="true" aria-controls="summary">関連バーを折り畳む</button></nav>
+<div id="pane-switch" role="group" aria-label="表示ペイン"><button data-pane="spec" aria-pressed="true">仕様</button><button data-pane="right" aria-pressed="false">比較対象</button><button id="mobile-split" aria-pressed="false">左右比較</button></div>
+<div id="work-area"><aside id="work-navigator" aria-label="ワークスペースナビ" hidden></aside>
+<main id="workspace" data-mobile-pane="spec">
+<section><h2><span id="left-label">01　機能仕様</span> <small>仕様書</small><button data-search-pane="spec" disabled>検索</button><button id="source-format">Markdown 原文</button><button id="source">要求一覧</button><button id="left-pattern" aria-pressed="false">検証パタン</button><button id="manual-requirement" hidden>選択を要求化</button></h2><div id="spec-tabs" aria-label="Specification tabs"></div><div id="spec"></div></section>
+<input type="range" aria-label="仕様ペイン幅" min="0" max="100" value="45">
+<section><h2><span>02　比較対象</span><select id="right-kind" aria-label="右ペインの比較対象"><option value="rtl">RTL</option><option value="spec">仕様</option><option value="pattern">検証パタン</option><option value="sva">SVA</option><option value="test">テストコード</option></select><button data-search-pane="right" disabled>検索</button><button id="compare-pattern-toggle" aria-pressed="false" aria-controls="compare-patterns">パタン併記</button><button id="sv-outline-open" hidden>設計単位</button><button id="sva-structure" hidden>SVA 構造</button><button id="pattern-back" hidden>← 選択中パタン</button><small id="right-file">RTL</small><span id="fixed"></span></h2><div id="artifact-tabs" aria-label="比較ファイルのタブ"></div><div id="topology" hidden></div><div id="interface"></div><div id="links"></div><div id="rtl" class="code"></div><aside id="compare-patterns" aria-label="RTLと併記する検証パタン" hidden></aside><div id="verification" hidden></div></section>
+</main></div>
+<footer><span id="status">読み込み中</span><small>リンク審査と検証結果は別管理　 /　シミュレーション未実行</small></footer>
+  <script type="module" src="/bootstrap.js"></script></html>

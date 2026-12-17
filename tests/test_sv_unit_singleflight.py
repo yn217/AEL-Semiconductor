@@ -1,0 +1,109 @@
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+import sys
+from threading import Event, Lock
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from model_loader import Model
+from source_index import IndexCancelled
+
+
+class SvUnitSingleFlightTest(unittest.TestCase):
+    def model(self):
+        model = Model.__new__(Model)
+        model.sources = {"RTL": object()}
+        model.sv_unit_ranges = {}
+        model._sv_unit_builds = {}
+        model._sv_unit_lock = Lock()
+        model._sv_outlines = {}
+        return model
+
+    def test_outline_pages_preserve_source_order_and_duplicate_names(self):
+        model = self.model()
+        model.sv_unit_ranges["RTL"] = {
+            "fifo": [(40, 70, 8, 2), (100, 120, 15, 1)],
+            "ctrl": [(0, 30, 1, 1)]}
+        first = model.sv_outline_page("RTL", 0, 2)
+        second = model.sv_outline_page("RTL", 2, 2)
+        self.assertEqual(first["total"], 3)
+        self.assertEqual([r["name"] for r in first["items"]], ["ctrl", "fifo"])
+        self.assertEqual(second["items"], [dict(name="fifo", line=15, column=1)])
+        self.assertEqual(model.sv_outline_page("RTL", 10, 2)["items"], [])
+        with self.assertRaises(ValueError):
+            model.sv_outline_page("RTL", 0, 101)
+
+    def test_concurrent_requests_share_scan(self):
+        model = self.model()
+        entered, release = Event(), Event()
+        units = {"fifo": [(0, 20, 1, 1)]}
+        def scan(*args):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return units
+        with patch("sv_adapter.module_units", side_effect=scan) as scan_mock, ThreadPoolExecutor(2) as pool:
+            first = pool.submit(model.sv_units, "RTL")
+            self.assertTrue(entered.wait(5))
+            second = pool.submit(model.sv_units, "RTL")
+            release.set()
+            self.assertIs(first.result(5), units)
+            self.assertIs(second.result(5), units)
+            self.assertEqual(scan_mock.call_count, 1)
+
+    def test_canceled_owner_does_not_publish_partial_index(self):
+        model = self.model()
+        with patch("sv_adapter.module_units", side_effect=[IndexCancelled(), {"fifo": []}]):
+            with self.assertRaises(IndexCancelled):
+                model.sv_units("RTL")
+            self.assertEqual(model.sv_unit_ranges, {})
+            self.assertEqual(model.sv_units("RTL"), {"fifo": []})
+
+    def test_waiter_cancellation_does_not_cancel_owner(self):
+        model = self.model()
+        entered, release, cancel = Event(), Event(), Event()
+        def scan(*args):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return {"fifo": []}
+        with patch("sv_adapter.module_units", side_effect=scan), ThreadPoolExecutor(2) as pool:
+            owner = pool.submit(model.sv_units, "RTL")
+            self.assertTrue(entered.wait(5))
+            cancel.set()
+            try:
+                with self.assertRaises(IndexCancelled):
+                    model.sv_units("RTL", cancel)
+            finally:
+                release.set()
+            self.assertEqual(owner.result(5), {"fifo": []})
+
+    def test_waiter_retries_after_owner_cancels(self):
+        model = self.model()
+        entered, waiting, release = Event(), Event(), Event()
+        class ObservedFuture(Future):
+            def result(self, *args, **kwargs):
+                waiting.set()
+                return super().result(*args, **kwargs)
+        def scan(source, cancel):
+            if not entered.is_set():
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError()
+                raise IndexCancelled()
+            return {"fifo": []}
+        with (patch("model_loader.Future", ObservedFuture),
+              patch("sv_adapter.module_units", side_effect=scan) as scan_mock,
+              ThreadPoolExecutor(2) as pool):
+            owner = pool.submit(model.sv_units, "RTL")
+            self.assertTrue(entered.wait(5))
+            waiter = pool.submit(model.sv_units, "RTL")
+            try:
+                self.assertTrue(waiting.wait(5))
+            finally:
+                release.set()
+            with self.assertRaises(IndexCancelled):
+                owner.result(5)
+            self.assertEqual(waiter.result(5), {"fifo": []})
+            self.assertEqual(scan_mock.call_count, 2)

@@ -1,0 +1,293 @@
+import json
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from providers import ResponsesAdapter, load_provider_config
+from task_router import ContextSlice, TaskRequest, TaskRouter
+from hashlib import sha256
+
+
+class ProviderTests(unittest.TestCase):
+    def setUp(self):
+        self.task = SimpleNamespace(task_id="TASK-1", snapshot_id="snap-1",
+                                    profile_id="default", kind="propose_rtl_links")
+        self.ref = SimpleNamespace(artifact_id="ART-RTL", range_id="RANGE-1",
+                                   start_byte=0, end_byte=3, start_line=1,
+                                   end_line=1, digest="a" * 64)
+        self.assignment = SimpleNamespace(
+            preamble=json.dumps({"requirements": []}).encode(),
+            contexts=((self.ref, b"rtl"),), input_digest="b" * 64)
+
+    def test_responses_request_is_bounded_structured_and_non_stored(self):
+        expected = {"taskId": "TASK-1", "snapshotId": "snap-1",
+                    "profileId": "default", "templateVersion": "sael-rtl-v1",
+                    "generatedAt": "2026-12-16T10:00:00Z", "proposals": [],
+                    "unresolved": [], "searchedArtifactIds": ["ART-RTL"]}
+        envelope = json.dumps({"status": "completed", "output": [{"type": "message",
+            "content": [{"type": "output_text", "text": json.dumps(expected)}]}]}).encode()
+
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                   "TEST_PROVIDER_KEY")
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()) as call:
+            result = adapter.generate(self.task, self.assignment)
+        self.assertEqual(result, expected)
+        request = call.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.openai.com/v1/responses")
+        body = json.loads(request.data)
+        self.assertFalse(body["store"])
+        self.assertEqual(body["text"]["format"]["type"], "json_schema")
+        self.assertEqual(body["model"], "configured-model")
+
+    def test_serialized_prompt_budget_fails_closed_before_network(self):
+        assignment = SimpleNamespace(**vars(self.assignment))
+        assignment.contexts = ((self.ref, b"\n" * 10_000),)
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                   "TEST_PROVIDER_KEY", max_input_bytes=15_000)
+        self.assertLess(len(assignment.contexts[0][1]), adapter.max_input_bytes)
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider") as call:
+            with self.assertRaisesRegex(ValueError, "serialized provider input"):
+                adapter.generate(self.task, assignment)
+        call.assert_not_called()
+
+    def test_pattern_task_selects_pattern_schema(self):
+        expected = {"taskId": "TASK-1", "snapshotId": "snap-1", "profileId": "default",
+                    "templateVersion": "sael-pattern-v1", "generatedAt": "2026-12-16T10:00:00Z",
+                    "candidates": [], "unresolved": []}
+        envelope = json.dumps({"status": "completed", "output_text": json.dumps(expected)}).encode()
+
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+
+        pattern_task = SimpleNamespace(**vars(self.task))
+        pattern_task.kind = "propose_pattern"
+        pattern_assignment = SimpleNamespace(**vars(self.assignment))
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()) as call:
+            self.assertEqual(ResponsesAdapter("MODEL-B", "configured-model", "https://api.openai.com/v1",
+                "TEST_PROVIDER_KEY").generate(pattern_task, pattern_assignment), expected)
+        body = json.loads(call.call_args.args[0].data)
+        self.assertEqual(body["text"]["format"]["name"], "sael_verification_pattern_candidates")
+        self.assertIn("unresolved", body["text"]["format"]["schema"]["properties"])
+
+    def test_requirement_task_selects_strict_evidence_schema(self):
+        expected = {"taskId": "TASK-1", "snapshotId": "snap-1", "profileId": "default",
+                    "templateVersion": "sael-requirement-v1", "generatedAt": "2026-12-16T10:00:00Z",
+                    "candidates": [], "unresolved": []}
+        envelope = json.dumps({"status": "completed", "output_text": json.dumps(expected)}).encode()
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+        task = SimpleNamespace(**vars(self.task)); task.kind = "extract_requirement"
+        assignment = SimpleNamespace(**vars(self.assignment))
+        assignment.preamble = json.dumps({"artifactId": "ART-SPEC"}).encode()
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()) as call:
+            self.assertEqual(ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                "TEST_PROVIDER_KEY").generate(task, assignment), expected)
+        schema = json.loads(call.call_args.args[0].data)["text"]["format"]["schema"]
+        candidate = schema["properties"]["candidates"]["items"]
+        self.assertEqual(schema["additionalProperties"], False)
+        self.assertIn("quote", candidate["required"])
+        self.assertEqual(candidate["additionalProperties"], False)
+
+    def test_conflict_review_selects_rationale_blind_findings_schema(self):
+        expected = {"taskId": "TASK-1", "snapshotId": "snap-1", "profileId": "default",
+            "templateVersion": "sael-conflict-review-v1", "generatedAt": "2026-12-16T10:00:00Z",
+            "verdict": "supported", "summary": "No sourced mismatch found.", "findings": [],
+            "limitations": ["No execution was performed."]}
+        envelope = json.dumps({"status": "completed", "output_text": json.dumps(expected)}).encode()
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+        review_task = SimpleNamespace(**vars(self.task)); review_task.kind = "review_conflict"
+        review_assignment = SimpleNamespace(**vars(self.assignment))
+        review_assignment.preamble = json.dumps({"reviewTarget": {"traceId": "TR-1"},
+            "requirement": {"statement": "required behavior"}}).encode()
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()) as call:
+            self.assertEqual(ResponsesAdapter("MODEL-B", "configured-model", "https://api.openai.com/v1",
+                "TEST_PROVIDER_KEY").generate(review_task, review_assignment), expected)
+        body = json.loads(call.call_args.args[0].data)
+        self.assertEqual(body["text"]["format"]["name"], "sael_independent_conflict_review")
+        self.assertIn("rationale", body["instructions"])
+        self.assertEqual(body["text"]["format"]["schema"]["additionalProperties"], False)
+
+    def test_checkpoint_link_selects_exact_quote_schema(self):
+        expected = {"taskId": "TASK-1", "snapshotId": "snap-1", "profileId": "default",
+            "templateVersion": "sael-checkpoint-link-v1", "generatedAt": "2026-12-16T10:00:00Z",
+            "proposals": [], "unresolved": []}
+        envelope = json.dumps({"status": "completed", "output_text": json.dumps(expected)}).encode()
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+        checkpoint_task = SimpleNamespace(**vars(self.task)); checkpoint_task.kind = "propose_checkpoint_links"
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()) as call:
+            self.assertEqual(ResponsesAdapter("MODEL-B", "configured-model", "https://api.openai.com/v1",
+                "TEST_PROVIDER_KEY").generate(checkpoint_task, self.assignment), expected)
+        body = json.loads(call.call_args.args[0].data)
+        self.assertEqual(body["text"]["format"]["name"], "sael_checkpoint_link_candidates")
+        proposal = body["text"]["format"]["schema"]["properties"]["proposals"]["items"]
+        self.assertIn("quote", proposal["required"])
+        self.assertEqual(proposal["additionalProperties"], False)
+
+    def test_change_impact_selects_source_bound_advisory_schema(self):
+        expected = {"taskId": "TASK-1", "snapshotId": "snap-1", "profileId": "default",
+            "templateVersion": "sael-change-impact-v1", "generatedAt": "2026-12-16T10:00:00Z",
+            "summary": "Review the linked checkpoint.", "findings": [], "unresolved": []}
+        envelope = json.dumps({"status": "completed", "output_text": json.dumps(expected)}).encode()
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+        task = SimpleNamespace(**vars(self.task)); task.kind = "review_change_impact"
+        task.preamble = json.dumps({"baselineSnapshotId": "base", "changedArtifacts": []}).encode()
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()) as call:
+            self.assertEqual(ResponsesAdapter("MODEL-B", "configured-model", "https://api.openai.com/v1",
+                "TEST_PROVIDER_KEY").generate(task, self.assignment), expected)
+        body = json.loads(call.call_args.args[0].data)
+        self.assertEqual(body["text"]["format"]["name"], "sael_change_impact_review")
+        finding = body["text"]["format"]["schema"]["properties"]["findings"]["items"]
+        self.assertIn("quote", finding["required"])
+        self.assertEqual(finding["additionalProperties"], False)
+
+    def test_missing_key_fails_before_network(self):
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                   "SAEL_TEST_MISSING_KEY")
+        with patch.dict(os.environ, {}, clear=False), patch("providers._open_provider") as call:
+            os.environ.pop("SAEL_TEST_MISSING_KEY", None)
+            with self.assertRaisesRegex(RuntimeError, "credentials"):
+                adapter.generate(self.task, self.assignment)
+        call.assert_not_called()
+
+    def test_provider_config_registers_but_does_not_enable_missing_credentials(self):
+        config = {"providers": [
+            {"providerId": "ASTRA", "modelId": "gpt-6.3-astra",
+             "baseUrl": "https://api.openai.com/v1", "apiKeyEnv": "SAEL_TEST_MISSING_KEY",
+             "capabilities": ["propose_rtl_links", "extract_requirement"],
+             "maxInputBytes": 4_000_000, "priority": 100},
+            {"providerId": "MODEL-B", "modelId": "gpt-6.2-sol",
+             "baseUrl": "https://api.openai.com/v1", "apiKeyEnv": "SAEL_TEST_MISSING_KEY",
+             "capabilities": ["propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict"],
+             "maxInputBytes": 524_288, "priority": 10},
+        ]}
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as handle:
+            json.dump(config, handle)
+            path = handle.name
+        try:
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("SAEL_TEST_MISSING_KEY", None)
+                specs, adapters = load_provider_config(path)
+            self.assertEqual([spec.provider_id for spec in specs], ["ASTRA", "MODEL-B"])
+            self.assertEqual(specs[1].capabilities, frozenset({"propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict"}))
+            self.assertNotIn("ASTRA", adapters)
+            self.assertNotIn("MODEL-B", adapters)
+            payload = b"small RTL"
+            small_ref = ContextSlice("ART-RTL", "RANGE-S", 0, len(payload), sha256(payload).hexdigest())
+            small = TaskRequest("TASK-S", "propose_rtl_links", "IP-FIFO", "snap", "default",
+                                (small_ref,), external_allowed=True)
+            router = TaskRouter()
+            small_plan = router.plan(small, specs, external_send_enabled=True)
+            self.assertEqual(small_plan.assignments[0].provider_id, "MODEL-B")
+            small_spec_ref = ContextSlice("ART-SPEC", "RANGE-SPEC-SMALL", 0, 10,
+                                          sha256(b"small spec").hexdigest())
+            small_spec = TaskRequest("TASK-SPEC-SMALL", "extract_requirement", "IP-FIFO", "snap", "default",
+                                     (small_spec_ref,), external_allowed=True)
+            small_spec_plan = router.plan(small_spec, specs, external_send_enabled=True)
+            self.assertEqual(small_spec_plan.assignments[0].provider_id, "MODEL-B")
+            large_payload = b"x" * 1_100_000
+            large_ref = ContextSlice("ART-RTL", "RANGE-L", 0, len(large_payload),
+                                     sha256(large_payload).hexdigest())
+            large = TaskRequest("TASK-L", "propose_rtl_links", "IP-FIFO", "snap", "default",
+                                (large_ref,), external_allowed=True)
+            large_plan = router.plan(large, specs, external_send_enabled=True)
+            self.assertEqual(large_plan.assignments[0].provider_id, "ASTRA")
+            spec_payload = b"x" * 1_100_000
+            spec_ref = ContextSlice("ART-SPEC", "RANGE-SPEC", 0, len(spec_payload), sha256(spec_payload).hexdigest())
+            spec_task = TaskRequest("TASK-SPEC", "extract_requirement", "IP-FIFO", "snap", "default",
+                                    (spec_ref,), external_allowed=True)
+            spec_plan = router.plan(spec_task, specs, external_send_enabled=True)
+            self.assertEqual(spec_plan.assignments[0].provider_id, "ASTRA")
+        finally:
+            os.unlink(path)
+
+    def test_example_provider_config_delegates_fitting_slices_and_reserves_large_tasks(self):
+        with patch.dict(os.environ, {"SAEL_OPENAI_API_KEY": ""}):
+            specs, adapters = load_provider_config(ROOT / "provider-config.example.json")
+        self.assertEqual(adapters, {})
+        router = TaskRouter()
+        def ref(artifact, range_id, size):
+            return ContextSlice(artifact, range_id, 0, size, "a" * 64)
+        mixed = TaskRequest("TASK-MIXED", "propose_rtl_links", "IP-FIFO", "snap", "default",
+            (ref("ART-RTL", "SMALL", 100_000), ref("ART-RTL", "LARGE", 600_000)),
+            external_allowed=True)
+        mixed_plan = router.plan(mixed, specs, external_send_enabled=True)
+        self.assertEqual([(item.provider_id, [part.range_id for part in item.slices])
+            for item in mixed_plan.assignments], [("MODEL-B", ["SMALL"]), ("ASTRA", ["LARGE"])])
+        large = TaskRequest("TASK-PATTERN-LARGE", "propose_pattern", "IP-FIFO", "snap", "default",
+            (ref("REQ-A", "RANGE-A", 600_000), ref("REQ-B", "RANGE-B", 500_000)),
+            external_allowed=True)
+        large_plan = router.plan(large, specs, external_send_enabled=True)
+        self.assertEqual(large_plan.status, "queued")
+        self.assertEqual({item.provider_id for item in large_plan.assignments}, {"ASTRA"})
+
+    def test_remote_provider_rejects_non_https(self):
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "http://example.test/v1",
+                                   "SAEL_TEST_KEY")
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "secret-for-test"}), \
+                patch("providers._open_provider") as call:
+            with self.assertRaisesRegex(ValueError, "HTTPS"):
+                adapter.generate(self.task, self.assignment)
+        call.assert_not_called()
+
+    def test_redirect_cannot_change_provider_origin(self):
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://other.example/v1/responses"
+            def read(self, _limit): return b"{}"
+
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                   "SAEL_TEST_KEY")
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()):
+            with self.assertRaisesRegex(RuntimeError, "redirected"):
+                adapter.generate(self.task, self.assignment)
+
+
+if __name__ == "__main__":
+    unittest.main()

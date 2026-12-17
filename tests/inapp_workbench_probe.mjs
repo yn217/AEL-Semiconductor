@@ -1,0 +1,144 @@
+// Runs only on the opt-in read-only probe server.
+const checks=[]
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function waitFor(test,label){
+  const until=performance.now()+20000
+  while(performance.now()<until){
+    if(test())return
+    await pause(50)
+  }
+  throw Error('Timeout: '+label)
+}
+function check(value,label){
+  checks.push({check:label,passed:!!value})
+  if(!value)throw Error(label)
+}
+const find=selector=>document.querySelector(selector)
+async function click(selector){
+  await waitFor(()=>find(selector),selector)
+  find(selector).click()
+}
+try{
+  await waitFor(()=>find('#spec .raw')||find('#spec article'),'specification')
+  await click('#source')
+  await click('#spec [data-id=REQ-FIFO-003-A]')
+  await waitFor(()=>!find('#candidate-preview').hidden,'candidate action')
+  check(!find('#rtl mark'),'Candidate requires explicit action')
+  await click('#candidate-preview')
+  await waitFor(()=>find('#rtl mark'),'RTL highlight')
+  check(find('#rtl mark')?.textContent.includes('wr_accept'),'RTL candidate source')
+  check(!find('.candidate-state')?.hidden,'Candidate labelled unapproved')
+  // Exercise the actual panes, including the narrow-screen comparison mode.
+  const mobileSplit=find('#mobile-split'), workspace=find('#workspace')
+  const narrow=getComputedStyle(find('#pane-switch')).display!=='none'
+  if(narrow)mobileSplit.click()
+  try{
+    const specPane=find('#spec'), rtlPane=find('#rtl')
+    const left=specPane.getBoundingClientRect(), right=rtlPane.getBoundingClientRect()
+    check(left.width>0&&right.width>0&&left.right<=right.left+1,'Both comparison panes visible')
+    check(getComputedStyle(specPane).overflowY==='auto'&&getComputedStyle(rtlPane).overflowY==='auto','Independent scroll containers')
+    const leftTop=specPane.scrollTop, rightTop=rtlPane.scrollTop
+    const leftMax=specPane.scrollHeight-specPane.clientHeight
+    if(leftMax>1){
+      specPane.scrollTop=leftTop>0?0:Math.min(40,leftMax)
+      check(rtlPane.scrollTop===rightTop,'Specification scrolling preserves RTL position')
+      specPane.scrollTop=leftTop
+    }
+    check(workspace.getBoundingClientRect().width>0,'Workspace remains visible')
+  }finally{if(narrow)mobileSplit.click()}
+  const follow=find('#follow')
+  check(follow.getAttribute('aria-pressed')==='true','Follow initially enabled')
+  follow.click()
+  check(follow.getAttribute('aria-pressed')==='false','Follow disabled')
+  follow.click()
+  check(follow.getAttribute('aria-pressed')==='true','Follow enabled')
+  const theme=find('#theme'), light=document.body.classList.contains('light')
+  theme.click()
+  check(document.body.classList.contains('light')!==light,'Theme switched')
+  theme.click()
+  check(document.body.classList.contains('light')===light,'Theme restored')
+  const pin=find('#pin')
+  pin.click()
+  check(!!find('#fixed')?.textContent,'RTL pinned')
+  pin.click()
+  check(!find('#fixed')?.textContent,'RTL unpinned')
+  await click('#compare-pattern-toggle')
+  await waitFor(()=>!find('#compare-patterns').hidden,'pattern comparison')
+  check(!find('#compare-patterns').hidden,'Pattern comparison opened')
+  const cp=find('#compare-patterns .compare-check button')
+  check(!!cp,'Comparison checkpoint available')
+  cp.click()
+  await waitFor(()=>find('#compare-patterns .compare-sva-code .row.selected'),'comparison SVA')
+  check(!!find('#compare-patterns .compare-sva-code .row.selected'),'Comparison SVA selected')
+  await click('#compare-pattern-toggle')
+  const kind=find('#right-kind')
+  kind.value='pattern'
+  kind.dispatchEvent(new Event('change',{bubbles:true}))
+  await waitFor(()=>find('#verification article'),'verification patterns')
+  check(!!find('#verification article'),'Pattern cards rendered')
+  await click('#verification [data-id=VP-FIFO-003-03]')
+  await click('#verification [data-checkpoint=CP-04]')
+  check(!!find('#verification [data-checkpoint=CP-04][aria-pressed=true]'),'Checkpoint selected')
+  await click('#verification [data-id^=ANC-SVA]')
+  await waitFor(()=>find('#right-kind')?.value==='sva'&&find('#verification .row'),'SVA source')
+  check(!!find('#verification .row'),'SVA source rendered')
+  await click('#pattern-back')
+  check(find('#right-kind').value==='pattern','Return to pattern')
+  if(new URLSearchParams(location.search).get('reviewProbe')==='1'){
+    await click('#review-open')
+    const target=await (async()=>{
+      await waitFor(()=>find('#review-target option[value="TR-RTL-003-A"]'),'review target')
+      return find('#review-target')
+    })()
+    target.value='TR-RTL-003-A'
+    target.dispatchEvent(new Event('change',{bubbles:true}))
+    await waitFor(()=>find('#review-preview')?.textContent.includes('wr_accept'),'review preview')
+    const reason=find('#review-reason'), confirm=find('#review-confirm')
+    reason.value='隔離fixtureでの版競合検証'
+    reason.dispatchEvent(new Event('input',{bubbles:true}))
+    confirm.checked=true
+    confirm.dispatchEvent(new Event('change',{bubbles:true}))
+    const originalFetch=window.fetch.bind(window), statuses=[]
+    window.fetch=async(input,init)=>{
+      if(input!=='/api/v1/reviews'||init?.method!=='POST')return originalFetch(input,init)
+      // Two clients submit the same snapshot. Return the second, stale
+      // response to the real review UI to exercise its conflict handling.
+      const first=await originalFetch(input,init)
+      statuses.push(first.status)
+      if(!first.ok)return first
+      const stale=await originalFetch(input,init)
+      statuses.push(stale.status)
+      return stale
+    }
+    try{
+      await click('#review-approve')
+      await waitFor(()=>find('#review-status')?.textContent.includes('409'),'review conflict')
+      check(statuses[0]===200&&statuses[1]===409,'Stale review rejected')
+      check(find('#review-approve').disabled,'Conflict prevents overwrite')
+      check(find('#review-status').textContent.includes('版競合'),'Conflict shown in review UI')
+    }finally{window.fetch=originalFetch}
+  }
+  const rightKind=find('#right-kind')
+  rightKind.value='rtl'
+  rightKind.dispatchEvent(new Event('change',{bubbles:true}))
+  await waitFor(()=>!find('#sv-outline-open').hidden,'RTL outline action')
+  await click('#sv-outline-open')
+  const outline='dialog[aria-label="RTL 設計単位"]'
+  await waitFor(()=>find(outline+' [data-units] button'),'RTL outline units')
+  check(find(outline)?.open,'RTL outline opened')
+  check(find(outline+' [data-units] button').textContent.includes('sync_fifo'),'RTL outline source module')
+  find(outline+' [data-units] button').click()
+  check(!find(outline).open,'RTL outline navigated')
+}catch(error){
+  checks.push({check:String(error.message).slice(0,160),passed:false})
+}
+let snapshotId=null
+try{snapshotId=(await (await fetch('/api/snapshot')).json()).snapshotId}catch{}
+const result={checks,passed:checks.every(c=>c.passed),viewport:[innerWidth,innerHeight],snapshotId}
+try{
+  await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(result)})
+}catch(error){console.error('Probe reporting failed',error)}
+const status=document.createElement('p')
+status.textContent='内蔵ブラウザ検証 '+(result.passed?'PASS':'FAIL')+' · '+checks.length+' 項目'
+document.querySelector('footer')?.append(status)

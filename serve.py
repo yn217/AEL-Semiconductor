@@ -1,0 +1,3572 @@
+"""Loopback-only SAEL workbench. Run with python serve.py."""
+import json
+import hashlib
+import gzip
+import zlib
+import getpass
+import base64
+import sqlite3
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
+from contextlib import closing, nullcontext, contextmanager
+import re
+import secrets
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime, timezone
+from source_index import version
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+
+import model_loader
+import reviews
+import task_router
+import source_index
+from browse import BrowseIndex, EAGER_LIMIT, SelectionBuildError
+from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
+from source_index import Changed, PAGE
+
+
+@contextmanager
+def source_range_reader(sources, limit=8):
+    """Reuse bounded file handles within one provider assignment.
+
+    Readers are assignment-local and must not be shared between workers.
+    Source identity is checked on both sides of every read.
+    """
+    if limit < 1:
+        raise ValueError("invalid source handle limit")
+    opened = OrderedDict()
+    def read_range(ref):
+        source = sources.get(ref.artifact_id)
+        if source is None:
+            raise Changed("source is unavailable")
+        stream = opened.get(ref.artifact_id)
+        if stream is None:
+            if len(opened) >= limit:
+                _, oldest = opened.popitem(last=False)
+                oldest.close()
+            stream = source.path.open("rb")
+            opened[ref.artifact_id] = stream
+        else:
+            opened.move_to_end(ref.artifact_id)
+        source.check(stream)
+        stream.seek(ref.start_byte)
+        data = stream.read(ref.size_bytes)
+        source.check(stream)
+        if len(data) != ref.size_bytes:
+            raise Changed("source range is incomplete")
+        return data
+    try:
+        yield read_range
+    finally:
+        for stream in opened.values():
+            stream.close()
+
+ROOT = Path(__file__).resolve().parent
+PROJECT = ROOT / "examples/sync_fifo"
+STATIC = {"/", "/app.js", "/artifact-tabs.js", "/style.css", "/graph.js", "/span-index.js", "/markdown-line.js", "/source-search.js", "/topology.js", "/hierarchy.js", "/source-diff.js", "/requirement-search.mjs", "/record-store.mjs", "/range-reader.mjs", "/manual-requirement.mjs", "/index-preview.mjs", "/matrix.js", "/matrix-data.js", "/matrix.css", "/review.js", "/review.css", "/task.js"}
+STATIC.add("/link-overlay.js")
+STATIC.add("/project-settings.js")
+STATIC.add("/review-export.js")
+STATIC.add("/relation-map.js")
+STATIC.add("/waveform.js")
+STATIC.add("/diagram.js")
+STATIC.add("/eda.js")
+STATIC.add("/uvm.js")
+STATIC.add("/sva.js")
+STATIC.add("/highlight-worker.js")
+STATIC.add("/frame-batch.js")
+STATIC.add("/waveform-values.mjs")
+STATIC.add("/source-window.mjs")
+STATIC.add("/review-ranges.mjs")
+STATIC.add("/global-source-search.mjs")
+STATIC.add("/span-wire.mjs")
+STATIC.add("/highlight-jobs.mjs")
+STATIC.add("/render-metrics.mjs")
+STATIC.add("/split-layout.mjs")
+STATIC.add("/file-search.mjs")
+STATIC.add("/navigator-search.mjs")
+STATIC.add("/navigator.js")
+STATIC.add("/bootstrap.js")
+STATIC.add("/connection.mjs")
+STATIC.add("/field-pages.mjs")
+STATIC.add("/task-catalog.mjs")
+STATIC.add("/sv-lex.mjs")
+STATIC.add("/sv-lex-worker.mjs")
+STATIC.add("/sv-lex-jobs.mjs")
+STATIC.add("/sv-outline.mjs")
+STATIC.add("/lazy-action.mjs")
+INIT = threading.Lock()
+ELABORATION_SLOT = threading.BoundedSemaphore(1)
+MAX_PARALLEL_ASSIGNMENTS_PER_JOB = 2
+PLAN_CHUNK_BYTES = 256 * 1024
+MAX_PLAN_BYTES = 512 * 1024 * 1024
+MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024
+
+
+def _store_chunked_plan(db, job_id, task, plan):
+    """Store a compressed plan in bounded SQLite rows within the caller's transaction."""
+    compressor = zlib.compressobj()
+    digest, pending, total, count = hashlib.sha256(), bytearray(), 0, 0
+    db.execute("DELETE FROM rtl_job_plan_chunks WHERE job_id=?", (job_id,))
+
+    def emit(data):
+        nonlocal count
+        pending.extend(data)
+        while len(pending) >= PLAN_CHUNK_BYTES:
+            db.execute("INSERT INTO rtl_job_plan_chunks VALUES(?,?,?)",
+                       (job_id, count, bytes(pending[:PLAN_CHUNK_BYTES])))
+            del pending[:PLAN_CHUNK_BYTES]
+            count += 1
+
+    def write(raw):
+        nonlocal total
+        total += len(raw)
+        if total > MAX_PLAN_BYTES:
+            raise ValueError("RTL plan exceeds the 512 MiB logical size limit")
+        digest.update(raw)
+        emit(compressor.compress(raw))
+    for part in _iter_task_plan_json(task, plan):
+        write(part.encode("utf8"))
+    emit(compressor.flush())
+    if pending:
+        db.execute("INSERT INTO rtl_job_plan_chunks VALUES(?,?,?)", (job_id, count, bytes(pending)))
+        count += 1
+    return json.dumps({"storage": "zlib-chunks-v1", "bytes": total, "chunks": count,
+                       "sha256": digest.hexdigest()}, separators=(",", ":"))
+
+
+def _iter_task_plan_json(task, plan):
+    """Stream the v2 wire format without a second full copy of all ranges."""
+    from itertools import islice
+    dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    positions = {item: index for index, item in enumerate(task.slices)}
+
+    def array(values):
+        yield "["
+        iterator, first = iter(values), True
+        while batch := list(islice(iterator, 256)):
+            if not first:
+                yield ","
+            yield dump(batch)[1:-1]
+            first = False
+        yield "]"
+
+    header = {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
+              "snapshot_id": task.snapshot_id, "profile_id": task.profile_id}
+    yield '{"formatVersion":2,"task":' + dump(header)[:-1] + ',"slices":'
+    yield from array(vars(item) for item in task.slices)
+    yield ',"sensitivity":' + dump(task.sensitivity) + ',"external_allowed":' + dump(task.external_allowed)
+    yield ',"preamble":' + dump(base64.b64encode(task.preamble).decode("ascii"))
+    if task.heavy_ranges is not None:
+        yield ',"heavyIndices":'
+        yield from array(i for i, ref in enumerate(task.slices)
+                         if (ref.artifact_id, ref.range_id) in task.heavy_ranges)
+    yield '},"plan":'
+    yield dump({"task_id": plan.task_id, "snapshot_id": plan.snapshot_id, "status": plan.status})[:-1] + ',"assignments":'
+    def assignments():
+        for item in plan.assignments:
+            yield {"provider_id": item.provider_id, "model_id": item.model_id,
+                   "sliceIndices": [positions[ref] for ref in item.slices],
+                   "context_bytes": item.context_bytes, "input_digest": item.input_digest,
+                   "preamble_digest": item.preamble_digest, "is_local": item.is_local}
+    yield from array(assignments())
+    yield ',"unprocessedIndices":'
+    yield from array(positions[item] for item in plan.unprocessed)
+    yield ',"diagnostics":' + dump(list(plan.diagnostics)) + ',"task_digest":' + dump(plan.task_digest) + '}}'
+
+
+def _load_chunked_plan(db, job_id, descriptor):
+    size, count = descriptor.get("bytes"), descriptor.get("chunks")
+    if (type(size) is not int or not 0 < size <= MAX_PLAN_BYTES or type(count) is not int
+            or not 0 < count <= MAX_PLAN_BYTES // PLAN_CHUNK_BYTES + 1):
+        raise ValueError("invalid RTL plan descriptor")
+    decompressor, raw, digest, seen = zlib.decompressobj(), bytearray(), hashlib.sha256(), 0
+    for ordinal, chunk in db.execute("SELECT ordinal,payload FROM rtl_job_plan_chunks WHERE job_id=? ORDER BY ordinal", (job_id,)):
+        if ordinal != seen or not isinstance(chunk, bytes) or len(chunk) > PLAN_CHUNK_BYTES or seen >= count:
+            raise ValueError("invalid RTL plan chunk")
+        part = decompressor.decompress(chunk, size - len(raw) + 1)
+        if len(raw) + len(part) > size or decompressor.unconsumed_tail or decompressor.unused_data:
+            raise ValueError("invalid compressed RTL plan")
+        raw.extend(part); digest.update(part); seen += 1
+    if not decompressor.eof or seen != count or len(raw) != size or digest.hexdigest() != descriptor.get("sha256"):
+        raise ValueError("RTL plan checksum mismatch")
+    return json.loads(raw)
+
+
+def _pack_checkpoint_data(data, task):
+    """Store repeated unprocessed range metadata as indices into the immutable task."""
+    if not isinstance(data, dict) or "unprocessedRanges" not in data:
+        return data, None
+    ranges = data["unprocessedRanges"]
+    wanted = {(item.get("artifactId"), item.get("rangeId")) for item in ranges}
+    positions = {}
+    for i, ref in (enumerate(task.slices) if wanted else ()):
+        key = ref.artifact_id, ref.range_id
+        if key in wanted:
+            positions[key] = i
+            if len(positions) == len(wanted):
+                break
+    indices = []
+    for item in ranges:
+        index = positions.get((item.get("artifactId"), item.get("rangeId")))
+        if index is None:
+            raise ValueError("unprocessed range is outside the task")
+        ref = task.slices[index]
+        if item != {"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
+                    "endByte": ref.end_byte, "digest": ref.digest}:
+            raise ValueError("unprocessed range does not match the task")
+        indices.append(index)
+    packed = dict(data)
+    del packed["unprocessedRanges"]
+    return packed, indices
+
+
+def _unpack_checkpoint_data(data, indices, task):
+    if indices is None:
+        return data
+    if (not isinstance(data, dict) or not isinstance(indices, list)
+            or any(type(i) is not int or not 0 <= i < len(task.slices) for i in indices)):
+        raise ValueError("invalid checkpoint range indices")
+    return dict(data, unprocessedRanges=[{"artifactId": task.slices[i].artifact_id,
+        "rangeId": task.slices[i].range_id, "startByte": task.slices[i].start_byte,
+        "endByte": task.slices[i].end_byte, "digest": task.slices[i].digest} for i in indices])
+
+
+def rtl_checkpoint_due(completed_since_write, elapsed_seconds):
+    """Bound replay after a crash while batching fast assignment checkpoints."""
+    return completed_since_write >= 8 or elapsed_seconds >= 1.0
+
+
+def order_rtl_proposals(proposals, slices):
+    """Restore task order after provider batches group non-adjacent ranges."""
+    def key(item):
+        return (item.get("to", {}).get("id"), item.get("extensions", {}).get("rangeId"))
+    wanted = {key(item) for item in proposals}
+    positions = {}
+    for position, ref in (enumerate(slices) if wanted else ()):
+        identity = ref.artifact_id, ref.range_id
+        if identity in wanted:
+            positions[identity] = position
+            if len(positions) == len(wanted):
+                break
+    proposals.sort(key=lambda item: positions.get(key(item), len(slices)))
+
+
+def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, before_submit=None):
+    """Yield completed work with at most limit submitted futures retained."""
+    if limit < 1:
+        raise ValueError("assignment concurrency must be positive")
+    work = iter(enumerate(assignments))
+    pending = {}
+    exhausted = False
+    while pending or not exhausted:
+        while len(pending) < limit and not exhausted:
+            try:
+                index, assignment = next(work)
+            except StopIteration:
+                exhausted = True
+            else:
+                if before_submit is not None:
+                    before_submit()
+                pending[pool.submit(execute, assignment)] = index
+        if pending:
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                yield pending.pop(future), future
+
+
+def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+                               before_submit=None):
+    """Refill idle workers while yielding contiguous results in source order.
+
+    Bound both submitted work and completed replies behind a slow assignment.
+    """
+    if limit < 1:
+        raise ValueError("assignment concurrency must be positive")
+    pending, ready = {}, {}
+    submitted = offset = 0
+    while offset < len(assignments):
+        while (offset not in ready and len(pending) < limit
+               and submitted < min(len(assignments), offset + 2 * limit)):
+            if before_submit is not None:
+                before_submit()
+            pending[pool.submit(execute, assignments[submitted])] = submitted
+            submitted += 1
+        if offset not in ready:
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                ready[pending.pop(future)] = future
+            continue
+        batch = []
+        while offset in ready:
+            batch.append((offset, ready.pop(offset)))
+            offset += 1
+        yield offset, batch
+
+
+def _serialize_task_plan(task, plan):
+    positions = {item: index for index, item in enumerate(task.slices)}
+    return {
+        "formatVersion": 2,
+        "task": {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
+            "snapshot_id": task.snapshot_id, "profile_id": task.profile_id,
+            "slices": [vars(item) for item in task.slices], "sensitivity": task.sensitivity,
+            "external_allowed": task.external_allowed,
+            "preamble": base64.b64encode(task.preamble).decode("ascii"),
+            **({"heavyIndices": [i for i, ref in enumerate(task.slices)
+                if (ref.artifact_id, ref.range_id) in task.heavy_ranges]}
+               if task.heavy_ranges is not None else {})},
+        "plan": {"task_id": plan.task_id, "snapshot_id": plan.snapshot_id,
+            "status": plan.status, "assignments": [{"provider_id": item.provider_id,
+                "model_id": item.model_id, "sliceIndices": [positions[ref] for ref in item.slices],
+                "context_bytes": item.context_bytes, "input_digest": item.input_digest,
+                "preamble_digest": item.preamble_digest, "is_local": item.is_local}
+                for item in plan.assignments],
+            "unprocessedIndices": [positions[item] for item in plan.unprocessed],
+            "diagnostics": list(plan.diagnostics), "task_digest": plan.task_digest}}
+
+
+def _rtl_plan_page(plan, adapters, start=0, size=50, assignment=None, unprocessed=False):
+    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+        raise ValueError("invalid plan page")
+    if unprocessed and assignment is not None:
+        raise ValueError("choose assignment or unprocessed ranges")
+    if unprocessed or assignment is not None:
+        if unprocessed:
+            ranges = plan.unprocessed
+        else:
+            if not 0 <= assignment < len(plan.assignments):
+                raise ValueError("invalid assignment index")
+            ranges = plan.assignments[assignment].slices
+        return {"start": start, "total": len(ranges), "items": [
+            {"artifactId": r.artifact_id, "rangeId": r.range_id, "startByte": r.start_byte,
+             "endByte": r.end_byte, "startLine": r.start_line, "endLine": r.end_line,
+             "digest": r.digest} for r in ranges[start:start + size]]}
+    return {"start": start, "total": len(plan.assignments), "items": [
+        {"index": i, "providerId": a.provider_id, "modelId": a.model_id,
+         "isLocal": a.is_local, "contextBytes": a.context_bytes, "inputDigest": a.input_digest,
+         "rangeCount": len(a.slices), "executionAvailable": a.provider_id in adapters}
+        for i, a in enumerate(plan.assignments[start:start + size], start)]}
+
+
+def _deserialize_task_plan(value):
+    task_value, plan_value = value["task"], value["plan"]
+    context_slice = task_router.ContextSlice
+    slices = tuple(context_slice(**item) for item in task_value["slices"])
+    heavy = task_value.get("heavyIndices")
+    if heavy is not None:
+        if (not isinstance(heavy, list) or any(type(i) is not int or not 0 <= i < len(slices) for i in heavy)
+                or len(set(heavy)) != len(heavy)):
+            raise ValueError("invalid checkpoint routing indices")
+        heavy = frozenset((slices[i].artifact_id, slices[i].range_id) for i in heavy)
+    task = task_router.TaskRequest(task_value["task_id"], task_value["kind"],
+        task_value["project_id"], task_value["snapshot_id"], task_value["profile_id"],
+        slices,
+        task_value["sensitivity"], task_value["external_allowed"],
+        base64.b64decode(task_value["preamble"], validate=True), heavy)
+    version = value.get("formatVersion", 1)
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("unsupported task checkpoint format")
+    def indexed_slices(indices):
+        if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(task.slices)
+                                                for i in indices):
+            raise ValueError("invalid checkpoint slice index")
+        return tuple(task.slices[i] for i in indices)
+    def assignment_slices(item):
+        return (indexed_slices(item["sliceIndices"]) if version == 2 else
+                tuple(context_slice(**ref) for ref in item["slices"]))
+    assignments = tuple(task_router.Assignment(item["provider_id"], item["model_id"],
+        assignment_slices(item), item["context_bytes"],
+        item["input_digest"], item["preamble_digest"], item["is_local"])
+        for item in plan_value["assignments"])
+    plan = task_router.RoutePlan(plan_value["task_id"], plan_value["snapshot_id"],
+        plan_value["status"], assignments,
+        (indexed_slices(plan_value["unprocessedIndices"]) if version == 2 else
+         tuple(context_slice(**item) for item in plan_value["unprocessed"])),
+        tuple(plan_value["diagnostics"]), plan_value["task_digest"])
+    if task.digest != plan.task_digest or task.snapshot_id != plan.snapshot_id:
+        raise ValueError("persisted task checkpoint digest is invalid")
+    return task, plan
+
+
+def display_records(model, *, compact_reviews=False):
+    inline_budget = 512 * 1024
+    for key, record in model.records.items():
+        # Most record kinds are already immutable snapshot data and need no
+        # display-only fields. Share those dictionaries with the model rather
+        # than duplicating every row while building a large BrowseIndex.
+        item = record
+        kind = record["kind"]
+        if kind == "Artifact":
+            src = model.sources.get(key)
+            if not src:
+                continue
+            item = record.copy()
+            item.update(hash=src.hash, lines=src.lines)
+            if src.lines <= PAGE and src.stamp[2] <= min(65536, inline_budget) and item["artifactKind"] in ("rtl","spec","sva"):
+                inline_budget -= src.stamp[2]
+                item["text"] = "\n".join(src.read(1, src.lines))
+        elif kind == "Anchor":
+            item = record.copy()
+            item["valid"] = key in model.resolved
+            if key in model.anchor_spans:
+                item["snapshot"] = dict(item["snapshot"], span=model.anchor_spans[key])
+        elif kind == "Trace":
+            if model.profile not in item["scope"]:
+                continue
+            item = record.copy()
+            item.update(reviews.describe(model, item, include_digest=not compact_reviews))
+        elif kind == "VerificationPattern":
+            item = record.copy()
+            item.update(reviews.describe(model, item, include_digest=not compact_reviews))
+        elif kind == "Requirement":
+            if model.profile not in item["applicability"]["profiles"]:
+                continue
+            item = record.copy()
+            item["execution"] = getattr(model,"execution",{}).get(key,"not_run")
+        elif kind == "EvidenceRun":
+            item = record.copy()
+            item["freshness"] = getattr(model,"runs",{}).get(key,"unknown")
+        elif kind == "VerificationObligation" and model_loader.approved_na(model, record):
+            item = dict(record, naApproved=True)
+        elif kind == "Component":
+            if model.profile not in record.get("profiles", []):
+                continue
+            compiled = model.typed_components.get(key)
+            if compiled is not None:
+                item = record.copy()
+                item["typedComponent"] = compiled
+        yield item
+
+
+def review_wire_records(model, rows):
+    """Restore review digests only for the bounded page sent to a client."""
+    return [dict(row, targetDigest=model.target_digest(row["id"]))
+            if row.get("kind") in {"Trace", "VerificationPattern"} and "targetDigest" not in row
+            else row for row in rows]
+
+
+def review_wire_page(model, page):
+    return dict(page, records=review_wire_records(model, page["records"]))
+
+
+def snapshot(project=PROJECT):
+    model = model_loader.load(project)
+    return list(display_records(model)), model.sources
+
+
+class RestoredJobStore(OrderedDict):
+    """Load persisted RTL plans only when a specific job is requested."""
+    def __init__(self, loader):
+        super().__init__()
+        self.loader = loader
+        self.load_lock = threading.RLock()
+
+    def __getitem__(self, key):
+        with self.load_lock:
+            item = super().__getitem__(key)
+            if item.get("_restorePending"):
+                item = self.loader(key)
+                if item is None:
+                    super().pop(key, None)
+                    raise KeyError(key)
+                super().__setitem__(key, item)
+            return item
+
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
+
+
+class SnapshotTaskAdapter:
+    """Recheck the published snapshot immediately before provider dispatch."""
+    def __init__(self, adapter, check):
+        self._adapter = adapter
+        self._check = check
+
+    def __getattr__(self, name):
+        return getattr(self._adapter, name)
+
+    def generate(self, *args, **kwargs):
+        self._check()
+        return self._adapter.generate(*args, **kwargs)
+
+
+class State:
+    def __init__(self, server):
+        from wire_cache import WireCache
+        self.project = server.project
+        self.source_wire_cache = WireCache(max_bytes=16 * 1024**2, max_entries=256)
+        self.task_wire_cache = WireCache(max_bytes=8 * 1024**2, max_entries=16)
+        from source_archive import SourceArchive
+        self.archive = SourceArchive(self.project)
+        self.profile = getattr(server, "profile", None)
+        self.token = secrets.token_urlsafe(32)
+        self.lock = threading.Lock()
+        # Snapshot-local API views can be initialized while a new index is
+        # being built under the write lock.
+        self.view_lock = threading.Lock()
+        self.global_catalog_lock = threading.Lock()
+        self.versions = ()
+        self.busy = False
+        self.problem = False
+        self.checked = 0
+        self.content_checked = time.monotonic()
+        self.index_job_id = None
+        self.index_state = "idle"
+        self.index_cancel = None
+        self.index_thread = None
+        self.probe_thread = None
+        self.probing = False
+        self.index_jobs = OrderedDict()
+        self.suppressed_signature = None
+        self.task_providers = tuple(getattr(server, "task_providers", ()))
+        self.task_adapters = dict(getattr(server, "task_adapters", {}))
+        # Injected local adapters may wrap non-thread-safe in-process models.
+        # Remote HTTP adapters are stateless and can use the bounded worker pool.
+        self.local_adapter_locks = {spec.provider_id: threading.Lock()
+                                    for spec in self.task_providers if spec.is_local}
+        self.external_send_enabled = bool(getattr(server, "external_send_enabled", False))
+        self.task_lock = threading.RLock()
+        self.task_slots = threading.BoundedSemaphore(2)
+        self.search_slots = threading.BoundedSemaphore(4)
+        self.source_searches = MatrixSearches()
+        self.definition_slots = threading.BoundedSemaphore(2)
+        self.task_plans = OrderedDict()
+        self._attached_task_model = None
+        self.task_jobs = RestoredJobStore(self._restore_one_job)
+        self.plan_jobs = OrderedDict()
+        self.plan_job_slots = threading.BoundedSemaphore(1)
+        configured_task_cache = getattr(server, "task_cache", None)
+        self.task_cache = (Path(configured_task_cache) if configured_task_cache else
+                           source_index.cache_dir(self.project) / "task-jobs-v1.sqlite")
+        self.task_cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS rtl_jobs (job_id TEXT PRIMARY KEY, updated REAL NOT NULL, payload TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plans (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plan_chunks (job_id TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(job_id,ordinal))")
+            db.execute("CREATE TABLE IF NOT EXISTS rtl_job_summaries (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        self._restore_task_jobs()
+        for spec in self.task_providers:
+            adapter = self.task_adapters.get(spec.provider_id)
+            if adapter is not None and (getattr(adapter, "provider_id", None) != spec.provider_id
+                    or getattr(adapter, "model_id", None) != spec.model_id
+                    or getattr(adapter, "is_local", None) != spec.is_local):
+                raise ValueError("provider adapter does not match its registered specification")
+
+    def routing_providers(self):
+        # Preserve offline planning when no adapters are installed. If execution
+        # is available, never allocate work to an unregistered adapter.
+        if not self.task_adapters:
+            return self.task_providers
+        return tuple(spec for spec in self.task_providers if spec.provider_id in self.task_adapters)
+
+    def global_source_catalog(self, model):
+        with self.global_catalog_lock:
+            catalog = getattr(model, "global_source_catalog", None)
+            if catalog is None:
+                kinds = {"spec", "rtl", "sva", "checker", "coverage", "test", "uvm"}
+                catalog = tuple(sorted((dict(id=key, path=model.records[key]["path"], hash=src.hash)
+                    for key, src in model.sources.items() if key in model.records
+                    and model.records[key].get("artifactKind") in kinds),
+                    key=lambda item: (item["path"].casefold(), item["path"], item["id"])))
+                model.global_source_catalog = catalog
+            return catalog
+
+    def source_for(self, artifact, digest):
+        current = self.versions[0].sources.get(artifact) if self.versions else None
+        if current and current.hash == digest:
+            try:
+                if source_index.version(current.path.stat()) == current.stamp:
+                    return current
+            except FileNotFoundError:
+                pass
+        try:
+            archived = self.archive.get(artifact, digest)
+        except ValueError:
+            return None
+        if archived:
+            return archived
+        for model in self.versions:
+            src = model.sources.get(artifact)
+            if src and src.hash == digest:
+                try:
+                    if source_index.version(src.path.stat()) == src.stamp:
+                        return src
+                except FileNotFoundError:
+                    pass
+        return None
+
+    def source_lines(self, source, first):
+        # Check the backing file even on cache hits. Encoded pages are shared
+        # across requests and snapshots only when the raw content hash matches.
+        def check_stamp():
+            if source_index.version(source.path.stat()) != source.stamp:
+                raise source_index.Changed
+        check_stamp()
+        result = self.source_wire_cache.get((source.hash, first),
+            lambda: encode(source.read(first, PAGE)))
+        check_stamp()
+        return result
+
+    def signature(self, model, *, cancel_event=None):
+        def checkpoint(position=0):
+            if position % 128 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project signature canceled")
+        checkpoint()
+        sidecar = self.project / model.config["roots"]["sidecar"]
+        files = {self.project / "sael.project.yaml", *model.paths.values()}
+        # Keep missing declared files in the signature so deletion and later
+        # restoration both trigger a refresh. Never follow unvalidated paths.
+        if not hasattr(model, "missing_declared_paths"):
+            missing = set()
+            for position, (rid, record) in enumerate(model.records.items()):
+                checkpoint(position)
+                if record.get("documentSource"):
+                    try:
+                        missing.add(model_loader.safe_path(self.project, record["documentSource"]["path"]))
+                    except (ValueError, KeyError):
+                        pass
+                if (record.get("kind") == "Artifact" and model.profile in record.get("profiles", [])
+                        and rid not in model.paths):
+                    try:
+                        missing.add(model_loader.safe_path(self.project, record["path"]))
+                    except (ValueError, KeyError):
+                        continue
+            model.missing_declared_paths = missing
+        files.update(model.missing_declared_paths)
+        for position, path in enumerate(sidecar.rglob("*")):
+            checkpoint(position)
+            if path.suffix.lower() in {".json", ".yaml", ".yml"}:
+                files.add(path)
+        result = {}
+        for position, path in enumerate(files):
+            checkpoint(position)
+            try:
+                result[path] = version(path.stat())
+            except FileNotFoundError:
+                result[path] = None
+        return result
+
+    def _start_index_job(self, *, force=False, verify=False):
+        with INIT:
+            if self.busy:
+                return self.index_job_id
+            self.busy = True
+            if verify:
+                # Rate-limit failed audits as well as successful ones.
+                self.content_checked = time.monotonic()
+            self.index_job_id = "INDEXJOB-" + uuid.uuid4().hex.upper()
+            job_id = self.index_job_id
+            cancel_event = self.index_cancel = threading.Event()
+            self.index_state = "running"
+            self.index_jobs[job_id] = {"jobId": job_id, "state": "running", "message": "snapshotを読み込んでいます"}
+            while len(self.index_jobs) > 32:
+                self.index_jobs.popitem(last=False)
+        def check():
+            last_progress = [None, 0.0]
+            def progress(phase, completed, total):
+                now = time.monotonic()
+                if phase == last_progress[0] and now - last_progress[1] < .25 and completed != total:
+                    return
+                last_progress[:] = phase, now
+                with INIT:
+                    self.index_jobs[job_id]["progress"] = dict(phase=phase, completed=completed, total=total)
+            try:
+                current_signature = self.signature(self.versions[0]) if self.versions else None
+                needs_refresh = verify or force or not self.versions or current_signature != self.stamp
+                if needs_refresh:
+                    if self.suppressed_signature is not None and current_signature == self.suppressed_signature:
+                        self.index_state = "canceled"
+                        self.index_jobs[job_id].update(state="canceled", message="索引をキャンセルしました")
+                        return
+                    self.suppressed_signature = None
+                    self.refresh(cancel_event=cancel_event, progress=progress,
+                                 verify=verify or bool(self.versions))
+                    if verify:
+                        self.content_checked = time.monotonic()
+                    self.index_state = "completed"
+                    self.index_jobs[job_id].update(state="completed", message="snapshotを公開しました",
+                        snapshotId=self.versions[0].snapshot_id)
+                else:
+                    self.index_state = "idle"
+                    self.index_jobs[job_id].update(state="completed", message="snapshotは最新です",
+                        snapshotId=self.versions[0].snapshot_id)
+                self.problem = False
+            except source_index.IndexCancelled:
+                self.problem = False
+                self.index_state = "canceled"
+                self.index_jobs[job_id].update(state="canceled", message="索引をキャンセルしました。公開済みsnapshotを保持しています")
+                try:
+                    if self.versions:
+                        self.suppressed_signature = self.signature(self.versions[0])
+                except OSError:
+                    self.suppressed_signature = None
+            except (ValueError, Changed, OSError):
+                self.problem = True
+                self.index_state = "failed"
+                self.index_jobs[job_id].update(state="failed", message="索引に失敗しました。公開済みsnapshotを保持しています")
+            except Exception as exc:
+                self.problem = True
+                self.index_state = "failed"
+                message = ("依存パッケージが不足しています。requirements.txt を確認してください。"
+                           if isinstance(exc, ImportError) else
+                           "索引処理で予期しないエラーが発生しました。サーバーログを確認してください。")
+                self.index_jobs[job_id].update(state="failed", message=message)
+                print(f"Index worker failed: {type(exc).__name__}", file=sys.stderr, flush=True)
+            finally:
+                self.checked = time.monotonic()
+                self.busy = False
+                self.index_cancel = None
+        worker = threading.Thread(target=check, daemon=True, name="sael-index-refresh")
+        self.index_thread = worker
+        try:
+            worker.start()
+        except RuntimeError:
+            with INIT:
+                self.checked = time.monotonic()
+                self.busy = False
+                self.index_cancel = None
+                self.index_state = "failed"
+                self.problem = True
+                self.index_jobs[job_id].update(state="failed", message="索引workerを開始できません")
+        return job_id
+
+    def start_initial_index(self):
+        if self.versions:
+            return None
+        return self._start_index_job(force=True, verify=True)
+
+    def poll(self):
+        # Even statting a large tree can block on network storage. Probe off
+        # the HTTP request thread and coalesce concurrent status requests.
+        with INIT:
+            if self.busy or self.probing or time.monotonic() - self.checked < 5:
+                return
+            self.checked = time.monotonic()
+            if self.versions:
+                self.probing = True
+                model = self.versions[0]
+            else:
+                model = None
+        if model is None:
+            return self._start_index_job(force=True, verify=True)
+
+        def probe():
+            try:
+                current_signature = self.signature(model)
+                if not self.versions or self.versions[0] is not model:
+                    return
+                if current_signature == self.stamp:
+                    self.index_state = "idle"
+                    self.problem = False
+                    # Stat is a cheap hint. Periodically verify raw content to
+                    # catch edits that preserve both size and timestamps.
+                    if (time.monotonic() - self.content_checked >= 300
+                            and self.suppressed_signature is None):
+                        self._start_index_job(verify=True)
+                elif (self.suppressed_signature is not None
+                      and current_signature == self.suppressed_signature):
+                    self.index_state = "canceled"
+                else:
+                    self.suppressed_signature = None
+                    self._start_index_job()
+            except (OSError, ValueError):
+                self.problem = True
+                self.index_state = "failed"
+            finally:
+                with INIT:
+                    self.probing = False
+
+        self.probe_thread = threading.Thread(target=probe, daemon=True, name="sael-tree-probe")
+        try:
+            self.probe_thread.start()
+        except RuntimeError:
+            with INIT:
+                self.probing = False
+                self.problem = True
+                self.index_state = "failed"
+
+    def cancel_index_job(self, job_id):
+        with INIT:
+            job = self.index_jobs.get(job_id)
+            if (not self.busy or not self.index_cancel or job_id != self.index_job_id
+                    or not job or job["state"] != "running"):
+                raise Changed("index job is unavailable")
+            self.index_state = "cancelling"
+            self.index_cancel.set()
+            job.update(state="cancelling", message="現在の読み取りチャンク後に停止します")
+            return {"jobId": job_id, "state": "cancelling"}
+
+    def index_job(self, job_id):
+        with INIT:
+            job = self.index_jobs.get(job_id)
+            if not job:
+                raise Changed("index job is unavailable")
+            return dict(job)
+
+    def refresh(self, *, cancel_event=None, progress=None, verify=False):
+        with self.lock:
+            if not verify and self.versions and self.signature(self.versions[0], cancel_event=cancel_event) == self.stamp:
+                return self.versions[0]
+            previous = self.versions[0] if self.versions else None
+            model = model_loader.load(self.project, self.profile, previous=previous,
+                                      cancel_event=cancel_event, progress=progress, verify=verify)
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+            if progress:
+                progress("browse", 0, None)
+            if (verify and previous and model.snapshot_id == previous.snapshot_id
+                    and self.signature(previous, cancel_event=cancel_event) == self.stamp):
+                return previous
+            return self.publish(model, cancel_event=cancel_event)
+
+    def publish(self, model, *, cancel_event=None):
+        if model.fatal:
+            raise ValueError("Invalid project. Run sael check.")
+        if len(model.records) > EAGER_LIMIT:
+            model.browse = BrowseIndex(display_records(model, compact_reviews=True), cancel_event=cancel_event)
+            rows = None
+        else:
+            rows = list(display_records(model))
+            model.browse = BrowseIndex(rows, cancel_event=cancel_event) if len(rows) > EAGER_LIMIT else None
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("project indexing canceled")
+        model.payload = encode(dict(records=model.browse.catalog if model.browse else rows,
+                                    windowed=bool(model.browse), page=PAGE,
+                                    lazyAnchors=bool(model.browse and model.browse.lazy_anchors),
+                                    invalidAnchors=bool(model.browse and model.browse.invalid_anchors),
+                                    projectId=model.config["projectId"], profileId=model.profile,
+                                    projectTitle=model.config["title"],
+                                    demo=model.config["projectId"].startswith("DEMO-"),
+                                    profile=model.profiles[model.profile],
+                                    snapshotId=model.snapshot_id, session=self.token))
+        # Published snapshots are immutable. Compress once per version rather
+        # than spending CPU on every browser load of a large catalog.
+        model.payload_gzip = (gzip.compress(model.payload, compresslevel=1, mtime=0)
+                              if len(model.payload) >= 16 * 1024 else None)
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("project indexing canceled")
+        model.matrix_coverage_lock = threading.Lock()
+        model.checkpoint_evidence_lock = threading.Lock()
+        model.checkpoint_evidence_index = None
+        model.matrix_coverage_summary = None
+        model.functional_coverage_rows = None
+        # Building the browse index and payload can take seconds. Verify the
+        # files after that work so an edit during construction cannot be published.
+        stamp = self.signature(model, cancel_event=cancel_event)
+        if any(entry[0] != stamp.get(path) for path, entry in model.inputs.items()):
+            raise Changed
+        if any(src.stamp != stamp.get(src.path) for src in model.sources.values()):
+            raise Changed
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("project indexing canceled")
+        self.stamp = stamp
+        self.suppressed_signature = None
+        self.versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
+        self._attach_task_models(model)
+        return model
+
+    def _persist_rtl_job_locked(self, job):
+        data, range_indices = _pack_checkpoint_data(job.get("data"), job["_task"])
+        checkpoint = {"identity": {key: job[key] for key in ("taskId", "snapshotId", "profileId")},
+            "state": job["state"], "completedUnits": job["completedUnits"],
+            "totalUnits": job["totalUnits"], "message": job["message"],
+            "data": data, "unprocessedSliceIndices": range_indices, "diagnostics": job.get("diagnostics", []),
+            "finishedAssignments": sorted(job["_finishedAssignments"]),
+            "staleRequested": bool(job.get("_staleRequested"))}
+        encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"))
+        if len(encoded.encode("utf8")) > MAX_CHECKPOINT_BYTES:
+            raise ValueError("RTL task checkpoint exceeds the 16 MiB persistence limit")
+        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+            if not job.get("_planPersisted"):
+                plan_text = _store_chunked_plan(db, job["jobId"], job["_task"], job["_plan"])
+                db.execute("INSERT OR REPLACE INTO rtl_job_plans(job_id,payload) VALUES(?,?)",
+                           (job["jobId"], plan_text))
+            db.execute("INSERT INTO rtl_jobs(job_id,updated,payload) VALUES(?,?,?) "
+                "ON CONFLICT(job_id) DO UPDATE SET updated=excluded.updated,payload=excluded.payload",
+                (job["jobId"], time.time(), encoded))
+            summary = {key: checkpoint[key] for key in ("identity", "state", "completedUnits", "totalUnits", "message")}
+            db.execute("INSERT OR REPLACE INTO rtl_job_summaries VALUES(?,?)",
+                       (job["jobId"], json.dumps(summary, ensure_ascii=False, separators=(",", ":"))))
+            db.execute("DELETE FROM rtl_jobs WHERE job_id IN (SELECT job_id FROM rtl_jobs ORDER BY updated DESC LIMIT -1 OFFSET 32)")
+            db.execute("DELETE FROM rtl_job_plans WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
+            db.execute("DELETE FROM rtl_job_plan_chunks WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
+            db.execute("DELETE FROM rtl_job_summaries WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
+        job["_planPersisted"] = True
+
+    def _restore_task_jobs(self):
+        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+            rows = db.execute("SELECT j.job_id,COALESCE(s.payload,j.payload),s.job_id FROM rtl_jobs j "
+                "LEFT JOIN rtl_job_summaries s ON s.job_id=j.job_id ORDER BY j.updated DESC LIMIT 32").fetchall()
+        migrated = []
+        for job_id, encoded, summary_id in rows:
+            try:
+                if len(encoded.encode("utf8")) > MAX_CHECKPOINT_BYTES:
+                    continue
+                saved = json.loads(encoded)
+                identity = saved.get("identity")
+                if identity and all(isinstance(identity.get(k), str) for k in ("taskId", "snapshotId", "profileId")):
+                    if summary_id is None:
+                        summary = {key: saved[key] for key in ("identity", "state", "completedUnits", "totalUnits", "message")}
+                        migrated.append((job_id, json.dumps(summary, ensure_ascii=False, separators=(",", ":"))))
+                    state = "canceled" if saved["state"] in {"queued", "running"} else saved["state"]
+                    self.task_jobs[job_id] = dict(identity, jobId=job_id, state=state,
+                        completedUnits=saved["completedUnits"], totalUnits=saved["totalUnits"],
+                        message=saved["message"], data=None, diagnostics=[], _restorePending=True)
+                else:
+                    # Older checkpoints lack the summary identity.
+                    job = self._restore_one_job(job_id)
+                    if job is not None:
+                        self.task_jobs[job_id] = job
+            except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError):
+                continue
+        if migrated:
+            with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+                db.executemany("INSERT OR IGNORE INTO rtl_job_summaries VALUES(?,?)", migrated)
+
+    def _restore_one_job(self, job_id):
+        try:
+            with closing(sqlite3.connect(self.task_cache, timeout=15)) as db:
+                row = db.execute("SELECT j.payload,p.payload FROM rtl_jobs j LEFT JOIN rtl_job_plans p "
+                                 "ON p.job_id=j.job_id WHERE j.job_id=?", (job_id,)).fetchone()
+                if not row or len(row[0].encode("utf8")) > MAX_CHECKPOINT_BYTES:
+                    return None
+                saved = json.loads(row[0])
+                value = saved["taskPlan"] if "taskPlan" in saved else json.loads(row[1])
+                if value.get("storage") == "zlib-chunks-v1":
+                    value = _load_chunked_plan(db, job_id, value)
+            task, plan = _deserialize_task_plan(value)
+            data = _unpack_checkpoint_data(saved.get("data"), saved.get("unprocessedSliceIndices"), task)
+            if task.kind != "propose_rtl_links" or not plan.assignments:
+                return None
+            state = "canceled" if saved["state"] in {"queued", "running"} else saved["state"]
+            current = self._attached_task_model or (self.versions[0] if self.versions else None)
+            model = current if current and current.snapshot_id == task.snapshot_id else None
+            if self.versions and model is None:
+                state = "stale"
+            job = {"jobId": job_id, "taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "state": state, "completedUnits": saved["completedUnits"],
+                "totalUnits": saved["totalUnits"], "message": "再起動前のcheckpointから再開できます"
+                    if state == "canceled" else saved["message"], "data": data,
+                "diagnostics": saved.get("diagnostics", []), "_task": task, "_plan": plan, "_model": model,
+                "_finishedAssignments": set(saved["finishedAssignments"]), "_cancelRequested": False,
+                "_staleRequested": saved.get("staleRequested", False)}
+            if row[1] and "taskPlan" not in saved:
+                job["_planPersisted"] = True
+            return job
+        except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError):
+            return None
+
+    def _attach_task_models(self, model):
+        with self.task_lock:
+            self._attached_task_model = model
+            for job in self.task_jobs.values():
+                if "_task" not in job:
+                    continue
+                if job["snapshotId"] != model.snapshot_id:
+                    if job.get("state") != "stale":
+                        if job.get("state") in {"queued", "running", "canceled"}:
+                            job["_cancelRequested"] = True
+                            job["_staleRequested"] = True
+                        job.update(state="stale", message="snapshotが変わりました。最新版で新しいタスクを作成してください")
+                        self._persist_rtl_job_locked(job)
+                    continue
+                job["_model"] = model
+                if job["state"] == "canceled":
+                    self._persist_rtl_job_locked(job)
+
+    def start_rtl_plan(self, body):
+        if not isinstance(body.get("snapshotId"), str) or not 1 <= len(body["snapshotId"]) <= 256:
+            raise ValueError("snapshotId is required")
+        if not self.plan_job_slots.acquire(blocking=False):
+            raise RuntimeError("RTL planning capacity is full")
+        job_id = "PLANJOB-" + uuid.uuid4().hex.upper()
+        event = threading.Event()
+        job = {"jobId": job_id, "snapshotId": body.get("snapshotId"), "state": "queued", "_cancel": event}
+        with self.task_lock:
+            self.plan_jobs[job_id] = job
+            while len(self.plan_jobs) > 16:
+                self.plan_jobs.popitem(last=False)
+
+        def run_plan():
+            try:
+                with self.task_lock:
+                    job["state"] = "running"
+                result = self.plan_rtl_task(dict(body, summaryOnly=True), cancel_event=event)
+                with self.task_lock:
+                    job.update(state="completed", result=result)
+            except source_index.IndexCancelled:
+                with self.task_lock:
+                    job["state"] = "canceled"
+            except Exception as exc:
+                with self.task_lock:
+                    job.update(state="failed", message=str(exc) if isinstance(exc, (ValueError, Changed))
+                               else "RTL planning failed")
+            finally:
+                self.plan_job_slots.release()
+        try:
+            threading.Thread(target=run_plan, name="sael-rtl-plan", daemon=True).start()
+        except RuntimeError:
+            with self.task_lock:
+                self.plan_jobs.pop(job_id, None)
+            self.plan_job_slots.release()
+            raise
+        return {"jobId": job_id, "snapshotId": job["snapshotId"], "state": "queued"}
+
+    def rtl_plan_job(self, job_id, snapshot_id, cancel=False):
+        with self.task_lock:
+            job = self.plan_jobs.get(job_id)
+            if not job or job["snapshotId"] != snapshot_id:
+                raise Changed("RTL plan job is unavailable")
+            if cancel and job["state"] in {"queued", "running"}:
+                job["_cancel"].set()
+            return {key: value for key, value in job.items() if not key.startswith("_")}
+
+    def plan_rtl_task(self, body, *, cancel_event=None):
+        allowed = {"snapshotId", "artifactId", "artifactIds", "requirementIds", "taskId", "sensitivity",
+                   "externalAllowed", "maxSliceBytes", "summaryOnly"}
+        if not isinstance(body, dict) or set(body) - allowed:
+            raise ValueError("invalid RTL task plan fields")
+        summary_only = body.get("summaryOnly", False)
+        if type(summary_only) is not bool:
+            raise ValueError("summaryOnly must be boolean")
+        snapshot_id, requirements = body.get("snapshotId"), body.get("requirementIds")
+        artifact_ids = body.get("artifactIds")
+        if artifact_ids is None:
+            artifact_id = body.get("artifactId")
+            artifact_ids = [artifact_id] if isinstance(artifact_id, str) else None
+        if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
+            raise ValueError("snapshotId is required")
+        if (not isinstance(artifact_ids, list) or not 1 <= len(artifact_ids) <= 64
+                or any(not isinstance(item, str) or not task_router.ID.fullmatch(item) for item in artifact_ids)
+                or len(set(artifact_ids)) != len(artifact_ids)
+                or ("artifactIds" in body and "artifactId" in body)):
+            raise ValueError("artifactId or 1..64 unique artifactIds are required")
+        if (not isinstance(requirements, list) or not 1 <= len(requirements) <= 64
+                or any(not isinstance(item, str) or not task_router.ID.fullmatch(item)
+                       for item in requirements)
+                or len(set(requirements)) != len(requirements)):
+            raise ValueError("requirementIds must contain 1..64 unique IDs")
+        task_id = body.get("taskId", "TASK-" + uuid.uuid4().hex.upper())
+        sensitivity = body.get("sensitivity", "internal")
+        external_allowed = body.get("externalAllowed", False)
+        max_slice_bytes = body.get("maxSliceBytes", 256 * 1024)
+        if not isinstance(task_id, str) or not task_router.ID.fullmatch(task_id):
+            raise ValueError("invalid taskId")
+        if sensitivity not in task_router.SENSITIVITIES or not isinstance(external_allowed, bool):
+            raise ValueError("invalid task data policy")
+        if (not isinstance(max_slice_bytes, int) or isinstance(max_slice_bytes, bool)
+                or not 1 <= max_slice_bytes <= 1024 * 1024):
+            raise ValueError("maxSliceBytes must be between 1 and 1048576")
+        model = next((item for item in self.versions if item.snapshot_id == snapshot_id), None)
+        if model is None:
+            raise Changed("requested snapshot is not loaded")
+        task, context = task_router.prepare_rtl_task(
+            model, artifact_ids, task_id, requirements, sensitivity=sensitivity,
+            external_allowed=external_allowed, max_slice_bytes=max_slice_bytes, cancel_event=cancel_event)
+        plan = task_router.TaskRouter().plan(
+            task, self.routing_providers(), external_send_enabled=self.external_send_enabled)
+        def ref_data(ref):
+            return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                    "startByte": ref.start_byte, "endByte": ref.end_byte,
+                    "startLine": ref.start_line, "endLine": ref.end_line, "digest": ref.digest}
+        result = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "taskDigest": task.digest, "status": plan.status, "strategy": context.strategy,
+                "artifactIds": artifact_ids,
+                "sourceBytes": context.source_bytes, "coveredBytes": context.covered_bytes,
+                "complete": context.complete, "contextBytes": task.context_bytes,
+                "externalSendEnabled": self.external_send_enabled,
+                "assignments": (_rtl_plan_page(plan, self.task_adapters)["items"] if summary_only else
+                                [{"providerId": item.provider_id, "modelId": item.model_id,
+                                 "isLocal": item.is_local, "contextBytes": item.context_bytes,
+                                 "inputDigest": item.input_digest,
+                                 "executionAvailable": item.provider_id in self.task_adapters,
+                                 "ranges": [ref_data(ref) for ref in item.slices]}
+                                for item in plan.assignments]),
+                "unprocessedRanges": ([] if summary_only else [ref_data(ref) for ref in plan.unprocessed]),
+                "diagnostics": list(plan.diagnostics)}
+        if summary_only:
+            result.update(assignmentCount=len(plan.assignments), unprocessedRangeCount=len(plan.unprocessed),
+                providerIds=sorted({item.provider_id for item in plan.assignments if not item.is_local}),
+                hasRemote=any(not item.is_local for item in plan.assignments),
+                canExecute=bool(plan.assignments) and all(item.provider_id in self.task_adapters
+                                                         for item in plan.assignments))
+        with self.task_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("RTL planning canceled")
+            if task.task_id in self.task_plans or task.task_id in self.task_jobs:
+                raise ValueError("taskId already exists")
+            self.task_plans[task.task_id] = (model, task, plan)
+            while len(self.task_plans) > 32:
+                self.task_plans.popitem(last=False)
+        return result
+
+    def plan_pattern_task(self, body):
+        allowed = {"snapshotId", "requirementIds", "taskId", "sensitivity",
+                   "externalAllowed", "maxContextBytes", "batchStart"}
+        if not isinstance(body, dict) or set(body) - allowed:
+            raise ValueError("invalid pattern task plan fields")
+        snapshot_id, requirements = body.get("snapshotId"), body.get("requirementIds")
+        if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
+            raise ValueError("snapshotId is required")
+        if (not isinstance(requirements, list) or not 1 <= len(requirements) <= 32
+                or any(not isinstance(item, str) or not task_router.ID.fullmatch(item)
+                       for item in requirements) or len(set(requirements)) != len(requirements)):
+            raise ValueError("requirementIds must contain 1..32 unique IDs")
+        task_id = body.get("taskId", "TASK-" + uuid.uuid4().hex.upper())
+        sensitivity = body.get("sensitivity", "internal")
+        external_allowed = body.get("externalAllowed", False)
+        max_context_bytes = body.get("maxContextBytes", 400_000)
+        if not isinstance(task_id, str) or not task_router.ID.fullmatch(task_id):
+            raise ValueError("invalid taskId")
+        if sensitivity not in task_router.SENSITIVITIES or not isinstance(external_allowed, bool):
+            raise ValueError("invalid task data policy")
+        if (not isinstance(max_context_bytes, int) or isinstance(max_context_bytes, bool)
+                or not 1 <= max_context_bytes <= 512 * 1024):
+            raise ValueError("maxContextBytes must be between 1 and 524288")
+        model = next((item for item in self.versions if item.snapshot_id == snapshot_id), None)
+        if model is None:
+            raise Changed("requested snapshot is not loaded")
+        task, context_ranges = task_router.prepare_pattern_task(
+            model, task_id, requirements, sensitivity=sensitivity,
+            external_allowed=external_allowed, max_context_bytes=max_context_bytes,
+            batch_start=body.get("batchStart", 0))
+        context_bytes = sum(len(payload) for payload in context_ranges.values())
+        metadata = json.loads(task.preamble)
+        unplanned = metadata.get("unplannedRequirementIds", [])
+        plan = task_router.TaskRouter().plan(
+            task, self.routing_providers(), external_send_enabled=self.external_send_enabled)
+        def ref_data(ref):
+            return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                    "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+        result = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                  "profileId": task.profile_id, "taskDigest": task.digest,
+                  "status": plan.status, "strategy": "structured_requirement_obligations",
+                  "sourceBytes": context_bytes, "coveredBytes": context_bytes,
+                  "complete": not unplanned and metadata["batchStart"] == 0 and metadata["nextBatchStart"] is None,
+                  "batchStart": metadata["batchStart"], "totalBatches": metadata["totalBatches"],
+                  "nextBatchStart": metadata["nextBatchStart"], "contextBytes": task.context_bytes,
+                  "unplannedRequirementIds": unplanned,
+                  "externalSendEnabled": self.external_send_enabled,
+                  "assignments": [{"providerId": item.provider_id, "modelId": item.model_id,
+                      "isLocal": item.is_local, "contextBytes": item.context_bytes,
+                      "inputDigest": item.input_digest,
+                      "executionAvailable": item.provider_id in self.task_adapters,
+                      "ranges": [ref_data(ref) for ref in item.slices]}
+                      for item in plan.assignments],
+                  "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed],
+                  "diagnostics": list(plan.diagnostics)}
+        with self.task_lock:
+            if task.task_id in self.task_plans or task.task_id in self.task_jobs:
+                raise ValueError("taskId already exists")
+            self.task_plans[task.task_id] = (model, task, plan, context_ranges)
+            while len(self.task_plans) > 32:
+                self.task_plans.popitem(last=False)
+        return result
+
+    def plan_requirement_task(self, body):
+        allowed = {"snapshotId", "artifactId", "taskId", "sensitivity", "externalAllowed", "maxSliceBytes"}
+        if not isinstance(body, dict) or set(body) - allowed:
+            raise ValueError("invalid requirement task plan fields")
+        snapshot_id, artifact_id = body.get("snapshotId"), body.get("artifactId")
+        if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
+            raise ValueError("snapshotId is required")
+        if not isinstance(artifact_id, str) or not task_router.ID.fullmatch(artifact_id):
+            raise ValueError("invalid artifactId")
+        task_id = body.get("taskId", "TASK-" + uuid.uuid4().hex.upper())
+        sensitivity, external_allowed = body.get("sensitivity", "internal"), body.get("externalAllowed", False)
+        max_slice_bytes = body.get("maxSliceBytes", 128 * 1024)
+        if not task_router.ID.fullmatch(task_id) or sensitivity not in task_router.SENSITIVITIES or not isinstance(external_allowed, bool):
+            raise ValueError("invalid task identity or data policy")
+        if not isinstance(max_slice_bytes, int) or isinstance(max_slice_bytes, bool) or not 1024 <= max_slice_bytes <= 1024 * 1024:
+            raise ValueError("maxSliceBytes must be between 1024 and 1048576")
+        model = next((item for item in self.versions if item.snapshot_id == snapshot_id), None)
+        if model is None:
+            raise Changed("requested snapshot is not loaded")
+        task, context = task_router.prepare_requirement_task(model, artifact_id, task_id,
+            sensitivity=sensitivity, external_allowed=external_allowed, max_slice_bytes=max_slice_bytes)
+        plan = task_router.TaskRouter().plan(task, self.routing_providers(),
+            external_send_enabled=self.external_send_enabled)
+        def ref_data(ref):
+            return {"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
+                    "endByte": ref.end_byte, "startLine": ref.start_line, "endLine": ref.end_line,
+                    "digest": ref.digest}
+        result = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+            "taskDigest": task.digest, "status": plan.status, "strategy": context.strategy,
+            "sourceBytes": context.source_bytes, "coveredBytes": context.covered_bytes,
+            "complete": context.complete, "contextBytes": task.context_bytes,
+            "externalSendEnabled": self.external_send_enabled,
+            "assignments": [{"providerId": a.provider_id, "modelId": a.model_id, "isLocal": a.is_local,
+                "contextBytes": a.context_bytes, "inputDigest": a.input_digest,
+                "executionAvailable": a.provider_id in self.task_adapters,
+                "ranges": [ref_data(ref) for ref in a.slices]} for a in plan.assignments],
+            "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed], "diagnostics": list(plan.diagnostics)}
+        with self.task_lock:
+            if task.task_id in self.task_plans or task.task_id in self.task_jobs:
+                raise ValueError("taskId already exists")
+            self.task_plans[task.task_id] = (model, task, plan, context)
+            while len(self.task_plans) > 32:
+                self.task_plans.popitem(last=False)
+        return result
+
+    def plan_conflict_review(self, body):
+        allowed = {"snapshotId", "traceId", "taskId", "sensitivity", "externalAllowed"}
+        if not isinstance(body, dict) or set(body) - allowed:
+            raise ValueError("invalid conflict review plan fields")
+        snapshot_id, trace_id = body.get("snapshotId"), body.get("traceId")
+        if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
+            raise ValueError("snapshotId is required")
+        if not isinstance(trace_id, str) or not task_router.ID.fullmatch(trace_id):
+            raise ValueError("invalid traceId")
+        task_id = body.get("taskId", "TASK-" + uuid.uuid4().hex.upper())
+        sensitivity, external_allowed = body.get("sensitivity", "internal"), body.get("externalAllowed", False)
+        if not isinstance(task_id, str) or not task_router.ID.fullmatch(task_id) or sensitivity not in task_router.SENSITIVITIES or not isinstance(external_allowed, bool):
+            raise ValueError("invalid task identity or data policy")
+        model = next((item for item in self.versions if item.snapshot_id == snapshot_id), None)
+        if model is None: raise Changed("requested snapshot is not loaded")
+        task, contexts = task_router.prepare_conflict_review_task(model, trace_id, task_id,
+            sensitivity=sensitivity, external_allowed=external_allowed)
+        plan = task_router.TaskRouter().plan(task, self.routing_providers(),
+            external_send_enabled=self.external_send_enabled)
+        def ref_data(ref):
+            return {"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
+                "endByte": ref.end_byte, "startLine": ref.start_line, "endLine": ref.end_line, "digest": ref.digest}
+        result = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+            "taskDigest": task.digest, "traceId": trace_id, "status": plan.status,
+            "strategy": "rationale_blind_source_review", "sourceBytes": sum(len(v) for v in contexts.values()),
+            "coveredBytes": sum(ref.size_bytes for ref in task.slices), "complete": not plan.unprocessed,
+            "contextBytes": task.context_bytes, "externalSendEnabled": self.external_send_enabled,
+            "assignments": [{"providerId": a.provider_id, "modelId": a.model_id, "isLocal": a.is_local,
+                "contextBytes": a.context_bytes, "inputDigest": a.input_digest,
+                "executionAvailable": a.provider_id in self.task_adapters,
+                "ranges": [ref_data(ref) for ref in a.slices]} for a in plan.assignments],
+            "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed], "diagnostics": list(plan.diagnostics)}
+        with self.task_lock:
+            if task.task_id in self.task_plans or task.task_id in self.task_jobs: raise ValueError("taskId already exists")
+            self.task_plans[task.task_id] = (model, task, plan, contexts)
+            while len(self.task_plans) > 32: self.task_plans.popitem(last=False)
+        return result
+
+    def plan_change_impact(self, body):
+        allowed = {"snapshotId", "baselineSnapshotId", "artifactIds", "taskId", "sensitivity", "externalAllowed"}
+        if not isinstance(body, dict) or set(body) - allowed:
+            raise ValueError("invalid change impact plan fields")
+        snapshot_id = body.get("snapshotId")
+        if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
+            raise ValueError("snapshotId is required")
+        baseline_id = body.get("baselineSnapshotId")
+        if baseline_id is not None and (not isinstance(baseline_id, str) or not baseline_id or len(baseline_id) > 256):
+            raise ValueError("invalid baselineSnapshotId")
+        task_id = body.get("taskId", "TASK-" + uuid.uuid4().hex.upper())
+        sensitivity, external_allowed = body.get("sensitivity", "internal"), body.get("externalAllowed", False)
+        if not task_router.ID.fullmatch(task_id) or sensitivity not in task_router.SENSITIVITIES or not isinstance(external_allowed, bool):
+            raise ValueError("invalid task identity or data policy")
+        current = next((item for item in self.versions if item.snapshot_id == snapshot_id), None)
+        if current is None: raise Changed("current snapshot is not loaded")
+        if baseline_id is None:
+            baseline = next((item for item in self.versions if item.snapshot_id != current.snapshot_id), None)
+        else:
+            baseline = next((item for item in self.versions if item.snapshot_id == baseline_id), None)
+        if baseline is None: raise ValueError("change impact review requires a retained baseline snapshot")
+        task, contexts = task_router.prepare_change_impact_task(baseline, current, task_id,
+            artifact_ids=body.get("artifactIds"), sensitivity=sensitivity,
+            external_allowed=external_allowed)
+        plan = task_router.TaskRouter().plan(task, self.routing_providers(),
+            external_send_enabled=self.external_send_enabled)
+        identity = json.loads(task.preamble.decode("utf8"))
+        result = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "baselineSnapshotId": baseline.snapshot_id,
+            "profileId": task.profile_id, "taskDigest": task.digest, "status": plan.status,
+            "strategy": "snapshot_hash_graph_diff_bounded_current_source",
+            "changedArtifacts": identity["changedArtifacts"], "changedRecordCount": identity["changedRecordCount"],
+            "evidenceArtifactCount": len(identity["evidenceArtifacts"]),
+            "impactedTraceCount": len(identity["impactedTraces"]),
+            "sourceBytes": sum(identity["changedSourceBytes"]), "coveredBytes": sum(ref.size_bytes for ref in task.slices),
+            "complete": all(item["complete"] for item in identity["sourceCoverage"].values()) and not plan.unprocessed,
+            "contextBytes": task.context_bytes, "externalSendEnabled": self.external_send_enabled,
+            "limitations": identity["limitations"],
+            "assignments": [{"providerId": a.provider_id, "modelId": a.model_id, "isLocal": a.is_local,
+                "contextBytes": a.context_bytes, "inputDigest": a.input_digest,
+                "executionAvailable": a.provider_id in self.task_adapters,
+                "ranges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                    "startByte": ref.start_byte, "endByte": ref.end_byte, "startLine": ref.start_line,
+                    "endLine": ref.end_line, "digest": ref.digest} for ref in a.slices]}
+                for a in plan.assignments],
+            "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+                for ref in plan.unprocessed], "diagnostics": list(plan.diagnostics)}
+        with self.task_lock:
+            if task.task_id in self.task_plans or task.task_id in self.task_jobs: raise ValueError("taskId already exists")
+            self.task_plans[task.task_id] = (current, task, plan, contexts)
+            while len(self.task_plans) > 32: self.task_plans.popitem(last=False)
+        return result
+
+    def _current_task_plan_locked(self, task_id, snapshot_id):
+        """Resolve an executable plan only against the published snapshot."""
+        if not isinstance(task_id, str) or not isinstance(snapshot_id, str):
+            raise ValueError("invalid task identity")
+        entry = self.task_plans.get(task_id)
+        if (not entry or entry[1].snapshot_id != snapshot_id or not self.versions
+                or self.versions[0].snapshot_id != snapshot_id):
+            raise Changed("snapshot changed or task plan is unavailable; plan again")
+        return entry
+
+    def _require_current_task_snapshot(self, snapshot_id):
+        with self.task_lock:
+            if not self.versions or self.versions[0].snapshot_id != snapshot_id:
+                raise Changed("snapshot changed; no further provider calls are permitted")
+
+    def _snapshot_task_adapter(self, provider_id, snapshot_id):
+        return SnapshotTaskAdapter(self.task_adapters[provider_id],
+                                   lambda: self._require_current_task_snapshot(snapshot_id))
+
+    def _mark_task_snapshot_stale(self, job_id, snapshot_id):
+        with self.task_lock:
+            if self.versions and self.versions[0].snapshot_id == snapshot_id:
+                return False
+            job = self.task_jobs.get(job_id)
+            if job:
+                job.update(state="stale", message="snapshotが変わりました。最新版で再計画してください")
+            return True
+
+    def execute_change_impact(self, body):
+        if not isinstance(body, dict) or set(body) != {"taskId", "snapshotId"}:
+            raise ValueError("execute requires taskId and snapshotId")
+        with self.task_lock:
+            entry = self._current_task_plan_locked(body["taskId"], body["snapshotId"])
+            model, task, plan, contexts = entry
+            if task.kind != "review_change_impact" or not plan.assignments:
+                raise ValueError("change impact plan has no executable assignments")
+            missing = sorted({a.provider_id for a in plan.assignments} - set(self.task_adapters))
+            if missing: raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not a.is_local for a in plan.assignments) and not (self.external_send_enabled and task.external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False): raise RuntimeError("task execution capacity is full")
+            job_id = "TASKJOB-" + uuid.uuid4().hex.upper()
+            job = {"jobId": job_id, "taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
+                "totalUnits": len(plan.assignments), "message": "キューに登録しました", "data": None,
+                "diagnostics": [], "created": time.monotonic(), "taskKind": task.kind}
+            self.task_jobs[job_id] = job; self.task_plans.pop(task.task_id, None)
+        worker = threading.Thread(target=self._run_change_impact, args=(job_id, model, task, plan, contexts), daemon=True)
+        try: worker.start()
+        except RuntimeError:
+            with self.task_lock: self.task_jobs.pop(job_id, None); self.task_slots.release()
+            raise
+        return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId", "state", "completedUnits", "totalUnits", "message")}
+
+    def _run_change_impact(self, job_id, model, task, plan, contexts):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job: self.task_slots.release(); return
+            job["state"], job["message"] = "running", "変更snapshotから影響する要求・パタンを確認しています"
+        results, failed, diagnostics = {}, [], list(plan.diagnostics)
+        try:
+            def execute_one(assignment):
+                adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
+                with source_range_reader(model.sources) as read_range, self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                    self._require_current_task_snapshot(task.snapshot_id)
+                    return task_router.execute_change_impact_assignment(model, task, plan, assignment,
+                        read_range, adapter, external_send_enabled=self.external_send_enabled)
+            completed = 0
+            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, thread_name_prefix="sael-impact") as pool:
+                for index, future in bounded_assignments(pool, execute_one, plan.assignments,
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                    try: results[index] = future.result()
+                    except Exception:
+                        failed.extend(plan.assignments[index].slices)
+                        diagnostics.append(f"change impact assignment {index + 1} failed validation or transport")
+                    completed += 1
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current: current["completedUnits"] = completed
+            reports = [results[i] for i in sorted(results)]
+            data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "baselineSnapshotId": json.loads(task.preamble)["baselineSnapshotId"],
+                "status": "impact_review" if len(reports) == len(plan.assignments) and not plan.unprocessed
+                    and all(report["status"] == "impact_review" for report in reports) else "incomplete_search",
+                "reports": reports,
+                "unprocessedRanges": [{"artifactId": r.artifact_id, "rangeId": r.range_id,
+                    "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest}
+                    for r in (*plan.unprocessed, *failed)], "diagnostics": diagnostics}
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="completed", message="影響レビューは参考候補です。差分と根拠を確認してください。",
+                    data=data, diagnostics=diagnostics, completedUnits=current["totalUnits"])
+        except Exception:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="failed", message="change impact review failed", diagnostics=["change impact review failed"])
+        finally:
+            self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            self.task_slots.release()
+
+    def plan_checkpoint_links(self, body):
+        allowed = {"snapshotId", "patternId", "artifactId", "taskId", "sensitivity", "externalAllowed", "maxSliceBytes", "maxContextBytes"}
+        if not isinstance(body, dict) or set(body) - allowed:
+            raise ValueError("invalid checkpoint link plan fields")
+        snapshot_id, pattern_id, artifact_id = (body.get(key) for key in ("snapshotId", "patternId", "artifactId"))
+        if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
+            raise ValueError("snapshotId is required")
+        if any(not isinstance(value, str) or not task_router.ID.fullmatch(value) for value in (pattern_id, artifact_id)):
+            raise ValueError("patternId and artifactId are required")
+        task_id = body.get("taskId", "TASK-" + uuid.uuid4().hex.upper())
+        sensitivity, external_allowed = body.get("sensitivity", "internal"), body.get("externalAllowed", False)
+        max_slice, max_context = body.get("maxSliceBytes", 128 * 1024), body.get("maxContextBytes", 1024 * 1024)
+        if not task_router.ID.fullmatch(task_id) or sensitivity not in task_router.SENSITIVITIES or not isinstance(external_allowed, bool):
+            raise ValueError("invalid task identity or data policy")
+        model = next((item for item in self.versions if item.snapshot_id == snapshot_id), None)
+        if model is None: raise Changed("requested snapshot is not loaded")
+        task, source = task_router.prepare_checkpoint_link_task(model, pattern_id, artifact_id, task_id,
+            sensitivity=sensitivity, external_allowed=external_allowed,
+            max_slice_bytes=max_slice, max_context_bytes=max_context)
+        plan = task_router.TaskRouter().plan(task, self.routing_providers(), external_send_enabled=self.external_send_enabled)
+        task_identity = json.loads(task.preamble.decode("utf8"))
+        def ref_data(ref):
+            return {"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
+                    "endByte": ref.end_byte, "startLine": ref.start_line, "endLine": ref.end_line, "digest": ref.digest}
+        result = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+            "taskDigest": task.digest, "patternId": pattern_id, "artifactId": artifact_id,
+            "status": plan.status, "strategy": task_identity["samplingStrategy"], "sourceBytes": source.stamp[2],
+            "coveredBytes": sum(ref.size_bytes for ref in task.slices),
+            "complete": task_identity["coverageComplete"] and not plan.unprocessed,
+            "contextBytes": task.context_bytes, "externalSendEnabled": self.external_send_enabled,
+            "assignments": [{"providerId": a.provider_id, "modelId": a.model_id, "isLocal": a.is_local,
+                "contextBytes": a.context_bytes, "inputDigest": a.input_digest,
+                "executionAvailable": a.provider_id in self.task_adapters,
+                "ranges": [ref_data(ref) for ref in a.slices]} for a in plan.assignments],
+            "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed], "diagnostics": list(plan.diagnostics)}
+        with self.task_lock:
+            if task.task_id in self.task_plans or task.task_id in self.task_jobs: raise ValueError("taskId already exists")
+            self.task_plans[task.task_id] = (model, task, plan, source)
+            while len(self.task_plans) > 32: self.task_plans.popitem(last=False)
+        return result
+
+    def execute_checkpoint_links(self, body):
+        if not isinstance(body, dict) or set(body) != {"taskId", "snapshotId"}:
+            raise ValueError("execute requires taskId and snapshotId")
+        with self.task_lock:
+            entry = self._current_task_plan_locked(body["taskId"], body["snapshotId"])
+            model, task, plan, context = entry
+            if task.kind != "propose_checkpoint_links" or not plan.assignments: raise ValueError("checkpoint plan has no executable assignments")
+            missing = sorted({a.provider_id for a in plan.assignments} - set(self.task_adapters))
+            if missing: raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not a.is_local for a in plan.assignments) and not (self.external_send_enabled and task.external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False): raise RuntimeError("task execution capacity is full")
+            job_id = "TASKJOB-" + uuid.uuid4().hex.upper()
+            job = {"jobId": job_id, "taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
+                "totalUnits": len(plan.assignments), "message": "キューに登録しました", "data": None,
+                "diagnostics": [], "created": time.monotonic(), "taskKind": task.kind}
+            self.task_jobs[job_id] = job; self.task_plans.pop(task.task_id, None)
+        worker = threading.Thread(target=self._run_checkpoint_links, args=(job_id, model, task, plan, context), daemon=True)
+        try: worker.start()
+        except RuntimeError:
+            with self.task_lock: self.task_jobs.pop(job_id, None); self.task_slots.release()
+            raise
+        return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId", "state", "completedUnits", "totalUnits", "message")}
+
+    def _run_checkpoint_links(self, job_id, model, task, plan, context):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job: self.task_slots.release(); return
+            job["state"], job["message"] = "running", "checkpointと検証ソースの対応を照合しています"
+        proposals, unresolved, failed, diagnostics = [], [], [], list(plan.diagnostics)
+        try:
+            for index, assignment in enumerate(plan.assignments):
+                try:
+                    adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
+                    with source_range_reader({ref.artifact_id: context for ref in assignment.slices}) as read_range, \
+                            self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                        self._require_current_task_snapshot(task.snapshot_id)
+                        result = task_router.execute_checkpoint_link_assignment(model, task, plan, assignment,
+                            read_range, adapter, external_send_enabled=self.external_send_enabled)
+                    proposals.extend(result["proposals"][:200-len(proposals)]); unresolved.extend(result["unresolved"])
+                except Exception as exc:
+                    failed.extend(assignment.slices); diagnostics.append(f"checkpoint assignment {index + 1} failed validation or transport: {type(exc).__name__}: {exc}")
+                    raise
+                with self.task_lock:
+                    current = self.task_jobs.get(job_id)
+                    if current: current["completedUnits"] = index + 1
+            data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "status": "completed" if not failed and not plan.unprocessed and json.loads(task.preamble)["coverageComplete"] else "incomplete_search",
+                "proposals": proposals, "unresolved": unresolved,
+                "unprocessedRanges": [{"artifactId": r.artifact_id, "rangeId": r.range_id,
+                    "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest}
+                    for r in (*plan.unprocessed, *failed)], "diagnostics": diagnostics}
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="completed", message="Trace候補と根拠を確認してください", data=data, diagnostics=diagnostics)
+        except Exception as exc:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="failed", message="checkpoint link task failed", diagnostics=diagnostics)
+        finally:
+            self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            self.task_slots.release()
+
+    def save_checkpoint_link_candidate(self, body):
+        if (not isinstance(body, dict) or set(body) != {"taskId", "snapshotId", "traceId", "reason"}
+                or any(not isinstance(body.get(k), str) for k in ("taskId", "snapshotId", "traceId", "reason"))
+                or not body["reason"].strip() or len(body["reason"]) > 2000):
+            raise ValueError("save requires task, snapshot, Trace and review reason")
+        with self.task_lock:
+            job = next((item for item in reversed(self.task_jobs.values())
+                if item["taskId"] == body["taskId"] and item["snapshotId"] == body["snapshotId"]), None)
+            if not job or job["state"] != "completed" or not job.get("data"):
+                raise Changed("checkpoint candidate job is unavailable or stale")
+            candidate = next((item for item in job["data"].get("proposals", []) if item.get("id") == body["traceId"]), None)
+            if not candidate: raise ValueError("candidate does not belong to this completed task")
+        with self.lock:
+            current = model_loader.load(self.project, self.profile, previous=self.versions[0] if self.versions else None, verify=True)
+            if current.snapshot_id != body["snapshotId"]: raise Changed("snapshot changed; reload before saving")
+            candidate = json.loads(json.dumps(candidate))
+            candidate.setdefault("extensions", {})["candidateReview"] = {
+                "reviewer": getpass.getuser(), "reviewedAt": datetime.now(timezone.utc).isoformat(),
+                "reason": body["reason"].strip(), "snapshotId": current.snapshot_id}
+            record_id = reviews.write(self.project, current, "/api/v1/proposals", {
+                "expectedSnapshotId": body["snapshotId"], "profileId": current.profile,
+                "record": candidate})
+            updated = self.publish(model_loader.load(self.project, self.profile, previous=current))
+        return {"snapshotId": updated.snapshot_id, "profileId": updated.profile,
+            "data": {"recordId": record_id, "newSnapshotId": updated.snapshot_id}}
+
+    def execute_conflict_review(self, body):
+        if not isinstance(body, dict) or set(body) != {"taskId", "snapshotId"}:
+            raise ValueError("execute requires taskId and snapshotId")
+        with self.task_lock:
+            entry = self._current_task_plan_locked(body["taskId"], body["snapshotId"])
+            model, task, plan, contexts = entry
+            if task.kind != "review_conflict" or not plan.assignments: raise ValueError("review task has no executable assignment")
+            missing = sorted({a.provider_id for a in plan.assignments} - set(self.task_adapters))
+            if missing: raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not a.is_local for a in plan.assignments) and not (self.external_send_enabled and task.external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False): raise RuntimeError("task execution capacity is full")
+            job_id = "TASKJOB-" + uuid.uuid4().hex.upper()
+            job = {"jobId": job_id, "taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
+                "totalUnits": len(plan.assignments), "message": "キューに登録しました", "data": None,
+                "diagnostics": [], "created": time.monotonic(), "taskKind": task.kind}
+            self.task_jobs[job_id] = job; self.task_plans.pop(task.task_id, None)
+        worker = threading.Thread(target=self._run_conflict_review, args=(job_id, model, task, plan, contexts), daemon=True)
+        try: worker.start()
+        except RuntimeError:
+            with self.task_lock: self.task_jobs.pop(job_id, None); self.task_slots.release()
+            raise
+        return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId", "state", "completedUnits", "totalUnits", "message")}
+
+    def _run_conflict_review(self, job_id, model, task, plan, contexts):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job: self.task_slots.release(); return
+            job["state"], job["message"] = "running", "別モデルが仕様とRTLを独立照合しています"
+        results, failed, diagnostics = {}, [], list(plan.diagnostics)
+        try:
+            def execute_one(assignment):
+                def read_range(ref):
+                    payload = contexts.get(ref.range_id)
+                    if payload is None or len(payload) != ref.size_bytes or hashlib.sha256(payload).hexdigest() != ref.digest:
+                        raise Changed("review context changed")
+                    return payload
+                adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
+                with self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                    self._require_current_task_snapshot(task.snapshot_id)
+                    return task_router.execute_conflict_review_assignment(model, task, plan, assignment,
+                        read_range, adapter, external_send_enabled=self.external_send_enabled)
+            completed = 0
+            last_partial = 0.0
+            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, thread_name_prefix="sael-review") as pool:
+                for end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                    errors = set()
+                    for index, future in batch:
+                        try: results[index] = future.result()
+                        except Exception: errors.add(index)
+                        completed += 1
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current: current["completedUnits"] = completed
+                    for index, _future in batch:
+                        if index in errors:
+                            failed.extend(plan.assignments[index].slices)
+                            diagnostics.append(f"independent review assignment {index + 1} failed validation or transport")
+                    now = time.monotonic()
+                    if end < len(plan.assignments) and now - last_partial < 0.25:
+                        continue
+                    last_partial = now
+                    partial = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                        "status": "in_progress", "reviews": [results[k] for k in sorted(results)],
+                        "unprocessedRanges": [{"artifactId": r.artifact_id, "rangeId": r.range_id,
+                            "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest}
+                            for r in (*plan.unprocessed, *failed, *(r for batch in plan.assignments[end:] for r in batch.slices))],
+                        "diagnostics": list(diagnostics)}
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current: current.update(data=partial, message="独立レビューの途中結果を確認できます")
+            reviews = [results[k] for k in sorted(results)]
+            if failed or plan.unprocessed: verdict = "insufficient"
+            elif any(item["verdict"] == "contradicted" for item in reviews): verdict = "contradicted"
+            elif len(reviews) == 1 and reviews[0]["verdict"] == "supported": verdict = "supported"
+            else: verdict = "insufficient"
+            data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "status": "completed_review", "verdict": verdict, "reviews": reviews,
+                "unprocessedRanges": [{"artifactId": r.artifact_id, "rangeId": r.range_id,
+                    "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest}
+                    for r in (*plan.unprocessed, *failed)], "diagnostics": diagnostics}
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="completed", message="独立レビュー結果を人が確認してください",
+                    data=data, diagnostics=diagnostics, completedUnits=current["totalUnits"])
+        except Exception:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="failed", message="独立レビューに失敗しました", diagnostics=["conflict review failed"])
+        finally:
+            self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            self.task_slots.release()
+
+    def execute_requirement_task(self, body):
+        if not isinstance(body, dict) or set(body) != {"taskId", "snapshotId"}:
+            raise ValueError("execute requires taskId and snapshotId")
+        with self.task_lock:
+            entry = self._current_task_plan_locked(body["taskId"], body["snapshotId"])
+            model, task, plan, context = entry
+            if task.kind != "extract_requirement" or not plan.assignments:
+                raise ValueError("requirement task has no executable assignments")
+            missing = sorted({a.provider_id for a in plan.assignments} - set(self.task_adapters))
+            if missing:
+                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not a.is_local for a in plan.assignments) and not (self.external_send_enabled and task.external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False):
+                raise RuntimeError("task execution capacity is full")
+            job_id = "TASKJOB-" + uuid.uuid4().hex.upper()
+            job = {"jobId": job_id, "taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
+                "totalUnits": len(plan.assignments), "message": "キューに登録しました", "data": None,
+                "diagnostics": [], "created": time.monotonic(), "taskKind": task.kind}
+            self.task_jobs[job_id] = job
+            self.task_plans.pop(task.task_id, None)
+        worker = threading.Thread(target=self._run_requirement_task,
+            args=(job_id, model, task, plan, context), daemon=True)
+        try:
+            worker.start()
+        except RuntimeError:
+            with self.task_lock:
+                self.task_jobs.pop(job_id, None); self.task_slots.release()
+            raise
+        return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId", "state", "completedUnits", "totalUnits", "message")}
+
+    def _run_requirement_task(self, job_id, model, task, plan, context):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job:
+                self.task_slots.release(); return
+            job["state"], job["message"] = "running", "仕様範囲を分割して要求候補を抽出しています"
+        candidates, failed, diagnostics = [], [], list(plan.diagnostics)
+        completed_units = 0
+        last_partial = 0.0
+        try:
+            def execute_one(assignment):
+                adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
+                with source_range_reader(model.sources) as read_range, self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                    self._require_current_task_snapshot(task.snapshot_id)
+                    return task_router.execute_requirement_assignment(model, task, plan, assignment,
+                        read_range, adapter, external_send_enabled=self.external_send_enabled)
+            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+                                    thread_name_prefix="sael-spec-provider") as pool:
+                for batch_end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                    results, errors = {}, set()
+                    for index, future in batch:
+                        try: results[index] = future.result()
+                        except Exception: errors.add(index)
+                        completed_units += 1
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current: current["completedUnits"] = completed_units
+                    for index, _future in batch:
+                        assignment = plan.assignments[index]
+                        if index in errors:
+                            failed.extend(assignment.slices)
+                            diagnostics.append(f"assignment {index + 1} failed validation or transport")
+                            continue
+                        remaining = max(0, 100-len(candidates))
+                        candidates.extend(results[index]["proposals"][:remaining])
+                        if len(results[index]["proposals"]) > remaining:
+                            failed.extend(assignment.slices)
+                            diagnostics.append("candidate limit reached; remaining source ranges are incomplete")
+                    now = time.monotonic()
+                    if batch_end < len(plan.assignments) and now - last_partial < 0.25:
+                        continue
+                    last_partial = now
+                    remaining_ranges = (*plan.unprocessed, *failed,
+                        *(ref for batch in plan.assignments[batch_end:] for ref in batch.slices))
+                    partial = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                        "profileId": task.profile_id, "status": "in_progress", "proposals": list(candidates),
+                        "unprocessedRanges": [{"artifactId": r.artifact_id, "rangeId": r.range_id,
+                            "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest}
+                            for r in remaining_ranges], "diagnostics": list(diagnostics)}
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current: current.update(data=partial, message="途中候補を確認できます")
+            status = "incomplete_search" if failed or plan.unprocessed else "proposed" if candidates else "needs_input"
+            data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "status": status, "proposals": candidates[:100], "unprocessedRanges": [
+                    {"artifactId": r.artifact_id, "rangeId": r.range_id, "startByte": r.start_byte,
+                     "endByte": r.end_byte, "digest": r.digest} for r in (*plan.unprocessed, *failed)],
+                "diagnostics": diagnostics + ([] if json.loads(task.preamble)["coverageComplete"]
+                    else ["Evenly sampled source windows leave unsearched bytes; absence of a candidate is not evidence of no link."])}
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="completed", message="仕様候補の抽出と根拠検証が完了しました",
+                    data=data, diagnostics=diagnostics, completedUnits=current["totalUnits"])
+        except Exception:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current: current.update(state="failed", message="仕様候補の抽出に失敗しました", diagnostics=["requirement task failed"])
+        finally:
+            self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            self.task_slots.release()
+
+    def save_requirement_candidate(self, body):
+        if (not isinstance(body, dict) or set(body) != {"taskId", "snapshotId", "requirementId", "reason"}
+                or any(not isinstance(body.get(k), str) for k in ("taskId", "snapshotId", "requirementId", "reason"))
+                or not body["reason"].strip()):
+            raise ValueError("save requires taskId, snapshotId, requirementId and review reason")
+        with self.task_lock:
+            job = next((j for j in reversed(self.task_jobs.values()) if j["taskId"] == body["taskId"]
+                and j["snapshotId"] == body["snapshotId"] and j.get("taskKind") == "extract_requirement"), None)
+            if not job or job["state"] != "completed" or not job.get("data"):
+                raise Changed("requirement candidate job is unavailable or incomplete")
+            candidate = next((item for item in job["data"].get("proposals", [])
+                if item["record"].get("id") == body["requirementId"]), None)
+            if not candidate: raise ValueError("candidate does not belong to this completed task")
+        with self.lock:
+            model = model_loader.load(self.project, self.profile, previous=self.versions[0] if self.versions else None, verify=True)
+            if model.snapshot_id != body["snapshotId"]: raise Changed("snapshot changed; reload and review the candidate")
+            record_id = reviews.write(self.project, model, "/api/v1/requirement-proposals", {
+                "expectedSnapshotId": body["snapshotId"], "profileId": model.profile,
+                "record": candidate["record"], "anchors": [candidate["anchor"]], "reason": body["reason"]})
+            updated = self.publish(model_loader.load(self.project, self.profile, previous=model))
+        return {"snapshotId": updated.snapshot_id, "profileId": updated.profile,
+            "data": {"recordId": record_id, "newSnapshotId": updated.snapshot_id}}
+
+    def execute_rtl_task(self, body):
+        if not isinstance(body, dict) or set(body) != {"taskId", "snapshotId"}:
+            raise ValueError("execute requires taskId and snapshotId")
+        task_id, snapshot_id = body["taskId"], body["snapshotId"]
+        if (not isinstance(task_id, str) or not task_router.ID.fullmatch(task_id)
+                or not isinstance(snapshot_id, str)):
+            raise ValueError("invalid task identity")
+        with self.task_lock:
+            entry = self._current_task_plan_locked(task_id, snapshot_id)
+            model, task, plan = entry[:3]
+            if task.kind != "propose_rtl_links":
+                raise ValueError("task plan is not for RTL link proposals")
+            if not plan.assignments:
+                raise ValueError("route plan has no executable assignments")
+            missing = sorted({item.provider_id for item in plan.assignments} - set(self.task_adapters))
+            if missing:
+                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not item.is_local for item in plan.assignments) and not (
+                    self.external_send_enabled and task.external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False):
+                raise RuntimeError("task execution capacity is full")
+            job_id = "TASKJOB-" + uuid.uuid4().hex.upper()
+            job = {"jobId": job_id, "taskId": task_id, "snapshotId": snapshot_id,
+                   "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
+                   "totalUnits": len(plan.assignments), "message": "キューに登録しました",
+                   "data": None, "diagnostics": [], "created": time.monotonic(),
+                   "_task": task, "_plan": plan, "_model": model,
+                   "_finishedAssignments": set(), "_cancelRequested": False}
+            self.task_jobs[job_id] = job
+            try:
+                self._persist_rtl_job_locked(job)
+            except Exception:
+                self.task_jobs.pop(job_id, None)
+                self.task_slots.release()
+                raise
+            self.task_plans.pop(task_id, None)
+            while len(self.task_jobs) > 32:
+                removable = next((key for key, value in self.task_jobs.items()
+                                  if value["state"] not in {"queued", "running"}), None)
+                if removable is None:
+                    break
+                self.task_jobs.pop(removable)
+        worker = threading.Thread(target=self._run_rtl_task, args=(job_id,), daemon=True)
+        try:
+            worker.start()
+        except RuntimeError:
+            with self.task_lock:
+                self.task_jobs.pop(job_id, None)
+                self.task_slots.release()
+            raise
+        return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
+                                          "state", "completedUnits", "totalUnits", "message")}
+
+    def execute_pattern_task(self, body):
+        if not isinstance(body, dict) or set(body) != {"taskId", "snapshotId"}:
+            raise ValueError("execute requires taskId and snapshotId")
+        task_id, snapshot_id = body["taskId"], body["snapshotId"]
+        if not isinstance(task_id, str) or not task_router.ID.fullmatch(task_id) or not isinstance(snapshot_id, str):
+            raise ValueError("invalid task identity")
+        with self.task_lock:
+            entry = self._current_task_plan_locked(task_id, snapshot_id)
+            model, task, plan, context_ranges = entry
+            if task.kind != "propose_pattern":
+                raise ValueError("task plan is not for verification-pattern proposals")
+            if not plan.assignments:
+                raise ValueError("route plan has no executable assignments")
+            missing = sorted({item.provider_id for item in plan.assignments} - set(self.task_adapters))
+            if missing:
+                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not item.is_local for item in plan.assignments) and not (
+                    self.external_send_enabled and task.external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False):
+                raise RuntimeError("task execution capacity is full")
+            job_id = "TASKJOB-" + uuid.uuid4().hex.upper()
+            job = {"jobId": job_id, "taskId": task_id, "snapshotId": snapshot_id,
+                   "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
+                   "totalUnits": len(plan.assignments), "message": "キューに登録しました",
+                   "data": None, "diagnostics": [], "created": time.monotonic()}
+            self.task_jobs[job_id] = job
+            self.task_plans.pop(task_id, None)
+            while len(self.task_jobs) > 32:
+                removable = next((key for key, value in self.task_jobs.items()
+                                  if value["state"] not in {"queued", "running"}), None)
+                if removable is None:
+                    break
+                self.task_jobs.pop(removable)
+        worker = threading.Thread(target=self._run_pattern_task,
+                                  args=(job_id, model, task, plan, context_ranges), daemon=True)
+        try:
+            worker.start()
+        except RuntimeError:
+            with self.task_lock:
+                self.task_jobs.pop(job_id, None)
+                self.task_slots.release()
+            raise
+        return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
+                                          "state", "completedUnits", "totalUnits", "message")}
+
+    def _run_pattern_task(self, job_id, model, task, plan, context_ranges):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job:
+                self.task_slots.release()
+                return
+            job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
+        candidates, unresolved, searched, failed = [], {}, set(), []
+        truncated = False
+        diagnostics = list(plan.diagnostics)
+        try:
+            def execute_one(assignment):
+                def read_range(ref):
+                    payload = context_ranges.get(ref.range_id)
+                    if payload is None or len(payload) != ref.size_bytes:
+                        raise Changed("task context is unavailable")
+                    if hashlib.sha256(payload).hexdigest() != ref.digest:
+                        raise Changed("task context digest changed")
+                    return payload
+                adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
+                with self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                    self._require_current_task_snapshot(task.snapshot_id)
+                    return task_router.execute_pattern_assignment(model, task, plan, assignment,
+                        read_range, adapter, external_send_enabled=self.external_send_enabled)
+
+            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+                                    thread_name_prefix="sael-pattern") as pool:
+                for end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                    for index, future in batch:
+                        try:
+                            result = future.result()
+                            available = 100 - len(candidates)
+                            truncated |= len(result["proposals"]) > available
+                            candidates.extend(result["proposals"][:available])
+                            unresolved.update({item["requirementId"]: item for item in result["unresolved"]})
+                            searched.update(result["searchedArtifactIds"])
+                        except Exception:
+                            failed.extend(plan.assignments[index].slices)
+                            diagnostics.append(f"assignment {index + 1} failed validation or transport")
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current:
+                            current["completedUnits"] = end
+            coverage = task_router.pattern_obligation_coverage(context_ranges, candidates)
+            metadata = json.loads(task.preamble)
+            coverage["unplannedRequirementIds"] = metadata.get("unplannedRequirementIds", [])
+            coverage.update({key: metadata[key] for key in ("batchStart", "totalBatches", "nextBatchStart")
+                             if key in metadata})
+            if truncated:
+                diagnostics.append("candidate limit reached; additional candidates were not retained")
+            status = ("incomplete_search" if failed or plan.unprocessed or truncated or coverage["uncoveredObligationIds"]
+                      or coverage["unplannedRequirementIds"] or coverage.get("nextBatchStart") is not None
+                      else "proposed" if candidates else "needs_input")
+            data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                    "profileId": task.profile_id, "status": status,
+                    "proposals": candidates[:100], "unresolved": list(unresolved.values())[:500],
+                    "obligationCoverage": coverage,
+                    "searchedArtifactIds": sorted(searched),
+                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+                        for ref in (*plan.unprocessed, *failed)], "diagnostics": diagnostics}
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current:
+                    current.update(state="completed", message="パタン候補の確認が完了しました", data=data,
+                                   diagnostics=diagnostics, completedUnits=current["totalUnits"])
+        except Exception:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current:
+                    current.update(state="failed", message="候補生成に失敗しました",
+                                   diagnostics=["pattern task failed"])
+        finally:
+            self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            self.task_slots.release()
+
+    def save_pattern_candidate(self, body):
+        if (not isinstance(body, dict) or set(body) != {"taskId", "snapshotId", "patternId", "reason"}
+                or any(not isinstance(body.get(key), str) for key in
+                       ("taskId", "snapshotId", "patternId", "reason"))):
+            raise ValueError("save requires taskId, snapshotId, patternId and review reason")
+        if (not task_router.ID.fullmatch(body["taskId"])
+                or not task_router.ID.fullmatch(body["patternId"])
+                or not body["reason"].strip()):
+            raise ValueError("invalid pattern candidate identity or review reason")
+        with self.task_lock:
+            job = next((item for item in reversed(self.task_jobs.values())
+                        if item["taskId"] == body["taskId"]
+                        and item["snapshotId"] == body["snapshotId"]), None)
+            if not job or job["state"] != "completed" or not job.get("data"):
+                raise Changed("pattern candidate job is unavailable or stale")
+            candidate = next((item for item in job["data"].get("proposals", [])
+                              if item.get("id") == body["patternId"]), None)
+            if not candidate:
+                raise ValueError("candidate does not belong to this completed task")
+        with self.lock:
+            model = model_loader.load(self.project, self.profile, previous=self.versions[0] if self.versions else None, verify=True)
+            if model.snapshot_id != body["snapshotId"]:
+                raise Changed("snapshot changed; reload and review the current candidate")
+            record_id = reviews.write(self.project, model, "/api/v1/pattern-proposals", {
+                "expectedSnapshotId": body["snapshotId"], "profileId": model.profile,
+                "record": candidate, "reason": body["reason"]})
+            updated = self.publish(model_loader.load(self.project, self.profile, previous=model))
+        return {"snapshotId": updated.snapshot_id, "profileId": updated.profile,
+                "data": {"recordId": record_id, "newSnapshotId": updated.snapshot_id}}
+
+    def cancel_rtl_job(self, job_id, snapshot_id):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job or job["snapshotId"] != snapshot_id:
+                raise Changed("task job is unavailable for this snapshot")
+            if job["state"] not in {"queued", "running"}:
+                return self._public_task_job(job)
+            job["_cancelRequested"] = True
+            job["message"] = "現在の割当を終えてキャンセルします"
+            self._persist_rtl_job_locked(job)
+            return self._public_task_job(job)
+
+    def resume_rtl_job(self, job_id, snapshot_id):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job or job["snapshotId"] != snapshot_id:
+                raise Changed("task job is unavailable for this snapshot")
+            if job["state"] != "canceled":
+                raise ValueError("only a canceled RTL job can be resumed")
+            if not self.versions or self.versions[0].snapshot_id != snapshot_id:
+                job["state"] = "stale"
+                self._persist_rtl_job_locked(job)
+                raise Changed("snapshot changed; plan a new task for the current snapshot")
+            if job.get("_model") is None:
+                raise Changed("snapshot model has not been loaded yet")
+            missing = sorted({item.provider_id for item in job["_plan"].assignments} - set(self.task_adapters))
+            if missing:
+                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not item.is_local for item in job["_plan"].assignments) and not (
+                    self.external_send_enabled and job["_task"].external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False):
+                raise RuntimeError("task execution capacity is full")
+            job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)
+            try:
+                self._persist_rtl_job_locked(job)
+            except Exception:
+                job.update(state="canceled", message="checkpointを書き込めず再開できません")
+                self.task_slots.release()
+                raise
+        worker = threading.Thread(target=self._run_rtl_task, args=(job_id,), daemon=True)
+        try:
+            worker.start()
+        except RuntimeError:
+            with self.task_lock:
+                job.update(state="canceled", message="再開に失敗しました")
+                self.task_slots.release()
+            raise
+        return self.task_job(job_id, snapshot_id)
+
+    @staticmethod
+    def _public_task_job(job, compact=False):
+        result = {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
+            "state", "completedUnits", "totalUnits", "message", "data", "diagnostics")}
+        data = result["data"]
+        if not data:
+            return result
+        data = dict(data)
+        if data.get("status") == "in_progress" and "_plan" in job and "unprocessedRanges" not in data:
+            plan, finished = job["_plan"], job["_finishedAssignments"]
+            if compact:
+                data["remainingAssignmentCount"] = len(plan.assignments) - len(finished)
+                data["unassignedRangeCount"] = len(plan.unprocessed)
+            else:
+                refs = list(plan.unprocessed)
+                refs.extend(ref for i, a in enumerate(plan.assignments) if i not in finished for ref in a.slices)
+                data["unprocessedRanges"] = [{"artifactId": r.artifact_id, "rangeId": r.range_id,
+                    "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest} for r in refs]
+        if compact and "unprocessedRanges" in data:
+            data["unprocessedRangeCount"] = len(data.pop("unprocessedRanges"))
+        result["data"] = data
+        return result
+
+    def _run_rtl_task(self, job_id):
+        try:
+            with self.task_lock:
+                job = self.task_jobs.get(job_id)
+                if not job:
+                    self.task_slots.release()
+                    return
+                model, task, plan = job["_model"], job["_task"], job["_plan"]
+                job["state"], job["message"] = "running", "割当範囲を処理しています"
+                previous = job.get("data") or {}
+                proposals = list(previous.get("proposals", []))
+                unresolved = {item["requirementId"]: item for item in previous.get("unresolved", [])}
+                searched = set(previous.get("searchedArtifactIds", []))
+                finished = set(job["_finishedAssignments"])
+                self._persist_rtl_job_locked(job)
+        except Exception:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current:
+                    current.update(state="failed", message="checkpointを更新できず実行を停止しました",
+                                   diagnostics=["task checkpoint write failed"])
+            self.task_slots.release()
+            return
+        failed = []
+        output_truncated = False
+        diagnostics = list(plan.diagnostics)
+        checkpoint_completed = 0
+        checkpoint_time = time.monotonic()
+
+        def cancelled():
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                return current is None or current["_cancelRequested"]
+
+        def execute_one(index, assignment):
+            with source_range_reader(model.sources) as read_range:
+                adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
+                with self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                    self._require_current_task_snapshot(task.snapshot_id)
+                    return task_router.execute_assignment(
+                        model, task, plan, assignment, read_range, adapter,
+                        external_send_enabled=self.external_send_enabled, cancelled=cancelled)
+
+        try:
+            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+                                    thread_name_prefix="sael-provider") as pool:
+                pending = [index for index in range(len(plan.assignments)) if index not in finished]
+                # Keep workers busy across uneven provider latencies, but bound
+                # buffered replies behind a slow earlier range to one extra wave.
+                limit = MAX_PARALLEL_ASSIGNMENTS_PER_JOB
+                offset = submitted = 0
+                futures, ready = {}, {}
+                while offset < len(pending):
+                    at_limit = len(proposals) >= 500 or len(unresolved) >= 500
+                    with self.task_lock:
+                        if not at_limit and not self.task_jobs[job_id]["_cancelRequested"]:
+                            while len(futures) < limit and submitted < min(len(pending), offset + 2 * limit):
+                                index = pending[submitted]
+                                futures[pool.submit(execute_one, index, plan.assignments[index])] = index
+                                submitted += 1
+                    if not futures:
+                        if at_limit:
+                            failed.extend(ref for index in pending[offset:] for ref in plan.assignments[index].slices)
+                            diagnostics.append("candidate limit reached; remaining ranges were not processed")
+                        break
+                    done, _ = wait(futures, return_when=FIRST_COMPLETED)
+                    for future in done:
+                        index = futures.pop(future)
+                        try:
+                            ready[index] = future.result()
+                        except source_index.IndexCancelled:
+                            ready[index] = False
+                        except Exception:
+                            # Never include provider credentials or prompts in diagnostics.
+                            ready[index] = None
+                    if pending[offset] not in ready:
+                        continue
+
+                    completed = []
+                    while offset < len(pending) and pending[offset] in ready and not output_truncated:
+                        index = pending[offset]
+                        offset += 1
+                        assignment = plan.assignments[index]
+                        result = ready.pop(index)
+                        if result is False:
+                            failed.extend(assignment.slices)
+                            continue
+                        if result is None:
+                            failed.extend(assignment.slices)
+                            diagnostics.append(f"assignment {index + 1} failed validation or transport")
+                            continue
+                        available = 500 - len(proposals)
+                        proposals.extend(result["proposals"][:available])
+                        if len(result["proposals"]) > available:
+                            output_truncated = True
+                            failed.extend(assignment.slices)
+                            diagnostics.append("validated proposal limit reached; remaining ranges are incomplete")
+                        for item in result["unresolved"]:
+                            key = item["requirementId"]
+                            if key in unresolved:
+                                continue
+                            if len(unresolved) >= 500:
+                                output_truncated = True
+                                failed.extend(assignment.slices)
+                                diagnostics.append("unresolved result limit reached; remaining ranges are incomplete")
+                                break
+                            unresolved[key] = item
+                        searched.update(result["searchedArtifactIds"])
+                        if not output_truncated:
+                            completed.append(index)
+                    partial_data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                        "profileId": task.profile_id, "status": "in_progress",
+                        "proposals": list(proposals), "unresolved": list(unresolved.values()),
+                        "searchedArtifactIds": sorted(searched), "diagnostics": list(diagnostics)}
+                    with self.task_lock:
+                        current = self.task_jobs.get(job_id)
+                        if current:
+                            current["_finishedAssignments"].update(completed)
+                            current["completedUnits"] += len(completed)
+                            current.update(data=partial_data, message="途中候補を確認できます")
+                            checkpoint_completed += len(completed)
+                            now = time.monotonic()
+                            if rtl_checkpoint_due(checkpoint_completed, now - checkpoint_time):
+                                self._persist_rtl_job_locked(current)
+                                checkpoint_completed = 0
+                                checkpoint_time = now
+                    if output_truncated:
+                        failed.extend(ref for index in pending[offset:]
+                                      for ref in plan.assignments[index].slices)
+                        break
+            # Provider batches may contain non-contiguous source ranges.
+            # Restore task order for the final candidate list without building
+            # an index for every range in a large task.
+            order_rtl_proposals(proposals, task.slices)
+            with self.task_lock:
+                canceled = self.task_jobs[job_id]["_cancelRequested"]
+                stale = self.task_jobs[job_id].get("_staleRequested", False)
+            if canceled:
+                # Failed assignments are already represented by failed, including
+                # truncated ranges. Only append the untouched suffix once.
+                remaining = [*plan.unprocessed, *failed]
+                remaining.extend(ref for index in pending[offset:] for ref in plan.assignments[index].slices)
+                remaining = list(dict.fromkeys(remaining))
+                data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                    "profileId": task.profile_id, "status": "canceled", "proposals": proposals,
+                    "unresolved": list(unresolved.values()), "searchedArtifactIds": sorted(searched),
+                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+                        for ref in remaining], "diagnostics": diagnostics}
+                with self.task_lock:
+                    self.task_jobs[job_id].update(state="stale" if stale else "canceled",
+                        message="snapshotが変わりました。最新版で新しいタスクを作成してください" if stale else
+                            "キャンセルしました。途中候補を確認して再開できます。",
+                        data=data, diagnostics=diagnostics)
+                    self._persist_rtl_job_locked(self.task_jobs[job_id])
+                return
+            status = ("incomplete_search" if failed or output_truncated or plan.status == "incomplete_search" else
+                      "needs_input" if plan.status == "needs_input" or not proposals else "proposed")
+            data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                    "profileId": task.profile_id, "status": status,
+                    "proposals": proposals[:500], "unresolved": list(unresolved.values())[:500],
+                    "searchedArtifactIds": sorted(searched),
+                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+                        for ref in (*plan.unprocessed, *failed)],
+                    "diagnostics": diagnostics}
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current:
+                    current.update(state="completed", message="処理結果を確認できます",
+                                   data=data, diagnostics=diagnostics)
+                    self._persist_rtl_job_locked(current)
+        except Exception:
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current:
+                    current.update(state="failed", message="task execution failed; inspect diagnostics",
+                                   data=None, diagnostics=["task execution failed before result validation"])
+                    self._persist_rtl_job_locked(current)
+        finally:
+            self.task_slots.release()
+
+    def task_job(self, job_id, snapshot_id, compact=False):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job or job["snapshotId"] != snapshot_id:
+                raise Changed("task job is unavailable for this snapshot")
+            if self.versions and self.versions[0].snapshot_id != snapshot_id:
+                if job["state"] in {"queued", "running"}:
+                    job["_cancelRequested"] = True
+                    job["_staleRequested"] = True
+                if job["state"] != "stale":
+                    job["state"] = "stale"
+                    job["message"] = "snapshotが変わりました。最新版で新しいタスクを作成してください"
+                    if "_task" in job:
+                        job["_staleRequested"] = True
+                        self._persist_rtl_job_locked(job)
+                if job["state"] == "stale":
+                    result = self._public_task_job(job, compact)
+                    result.update(state="stale", message="snapshotが変わりました。最新版で新しいタスクを作成してください")
+                    return result
+            return self._public_task_job(job, compact)
+
+    @staticmethod
+    def _task_wire_version(job):
+        previous = job.get("_wireObjects")
+        if previous is None or previous[0] is not job.get("data") or previous[1] is not job.get("diagnostics"):
+            job["_wireObjects"] = (job.get("data"), job.get("diagnostics"))
+            job["_wireVersion"] = job.get("_wireVersion", 0) + 1
+        return job["_wireVersion"]
+
+    def rtl_job_progress(self, job_id, snapshot_id):
+        with self.task_lock:
+            result = self.task_job(job_id, snapshot_id, compact=True)
+            job = self.task_jobs[job_id]
+            return {**{k: result[k] for k in ("jobId", "taskId", "snapshotId", "profileId", "state",
+                "message", "completedUnits", "totalUnits")}, "version": self._task_wire_version(job)}
+
+    def compact_rtl_job_wire(self, job_id, snapshot_id):
+        with self.task_lock:
+            result = self.task_job(job_id, snapshot_id, compact=True)
+            job = self.task_jobs[job_id]
+            key = (job_id, snapshot_id, result["state"], result["message"],
+                   result["completedUnits"], result["totalUnits"],
+                   self._task_wire_version(job))
+        return self.task_wire_cache.get(key, lambda: encode(dict(
+            snapshotId=result["snapshotId"], profileId=result["profileId"],
+            data=result, diagnostics=[], nextCursor=None)))
+
+
+def encode(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        # Status polling is continuous. Avoid unbounded routine logs and never
+        # include query strings, which can contain search text or source paths.
+        if str(code).isdigit() and int(code) < 400:
+            return
+        self.log_message("HTTP %s %s", getattr(self, "command", "?"), code)
+
+    def authorize(self, write=False):
+        host = self.headers.get("Host")
+        origin = self.headers.get("Origin")
+        if (host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
+                or ((write or origin) and origin != "http://" + host)
+                or self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin","none")):
+            self.error(403, "Local origin required")
+            return False
+        with INIT:
+            if not hasattr(self.server, "state"):
+                self.server.state = State(self.server)
+        self.state = self.server.state
+        if self.path.startswith("/api/v1/") and not secrets.compare_digest(
+                self.headers.get("X-SAEL-Session", "").encode(), self.state.token.encode()):
+            self.error(401, "Invalid session")
+            return False
+        return True
+
+    def error(self, status, message):
+        self.send(encode(dict(code=str(status),message=message,diagnosticId=secrets.token_hex(8),
+                              retryable=status == 409,details={})),status)
+
+    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None):
+        accepts_gzip = False
+        for part in self.headers.get("Accept-Encoding", "").split(","):
+            fields = part.strip().split(";")
+            if fields[0].strip().lower() != "gzip":
+                continue
+            quality = 1.0
+            for field in fields[1:]:
+                name, separator, value = field.strip().partition("=")
+                if separator and name.strip().lower() == "q":
+                    try:
+                        quality = float(value.strip())
+                    except ValueError:
+                        quality = 0.0
+            accepts_gzip = quality > 0
+            break
+        compressed = accepts_gzip and len(data) >= 16 * 1024
+        if compressed:
+            data = (compressed_data if compressed_data is not None else
+                    asset.compressed if asset and asset.compressed else gzip.compress(data, compresslevel=1, mtime=0))
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache" if asset else "no-store")
+        if asset:
+            self.send_header("ETag", asset.etag)
+        self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        try:
+            if self.authorize():
+                self.respond()
+        except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+            return
+        except (Changed, OSError):
+            self.error(409,"Source changed or unavailable")
+        except ValueError as exc:
+            self.error(422,str(exc))
+
+    def respond(self):
+        static_path = urlsplit(self.path).path
+        plan_job = re.fullmatch(r"/api/v1/tasks/rtl/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
+        if plan_job:
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
+            if len(pairs) != 1 or pairs[0][0] != "snapshot" or not pairs[0][1]:
+                return self.error(400, "snapshot is required")
+            return self.send(encode(dict(data=self.state.rtl_plan_job(plan_job[1], pairs[0][1]))))
+        if static_path in STATIC:
+            from static_assets import assets, matches_etag
+            name = static_path[1:] or "index.html"
+            mime = {".html":"text/html",".css":"text/css",".js":"text/javascript",".mjs":"text/javascript"}[Path(name).suffix]
+            asset = assets.get(ROOT / "viewer" / name)
+            if matches_etag(self.headers.get("If-None-Match", ""), asset.etag):
+                self.send_response(304)
+                self.send_header("ETag", asset.etag)
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Vary", "Accept-Encoding")
+                self.end_headers()
+                return
+            return self.send(asset.body, mime=mime, asset=asset)
+        if self.path == "/api/snapshot":
+            if not self.state.versions:
+                job_id = self.state.start_initial_index()
+                if self.state.versions:
+                    model = self.state.versions[0]
+                    return self.send(model.payload, compressed_data=model.payload_gzip)
+                return self.send(encode({"jobId": job_id, "state": self.state.index_state,
+                    "session": self.state.token}), 202)
+            self.state.poll()
+            model = self.state.versions[0]
+            return self.send(model.payload, compressed_data=model.payload_gzip)
+        if self.path == "/api/status":
+            self.state.poll()
+            latest = self.state.versions
+            return self.send(encode(dict(snapshotId=latest[0].snapshot_id if latest else None,
+                indexing=self.state.busy, problem=self.state.problem,
+                indexJobId=self.state.index_job_id, indexState=self.state.index_state,
+                indexProgress=(self.state.index_jobs.get(self.state.index_job_id) or {}).get("progress"))))
+        preview_url = urlsplit(self.path)
+        if preview_url.path in {"/api/preview/specs", "/api/preview/spec"}:
+            import source_preview
+            if preview_url.path == "/api/preview/specs" and not preview_url.query:
+                return self.send(encode(source_preview.spec_paths(self.state.project, self.state.profile)))
+            if preview_url.path == "/api/preview/spec":
+                pairs = parse_qsl(preview_url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(pairs) != len(params) or not {"path", "offset"} <= set(params)
+                        or set(params) - {"path", "offset", "version"}
+                        or ("version" in params and not re.fullmatch(r"[a-f0-9]{64}", params["version"]))
+                        or not params["offset"].isdecimal() or len(params["offset"]) > 15):
+                    return self.error(400, "Invalid preview parameters")
+                return self.send(encode(source_preview.read_spec(
+                    self.state.project, self.state.profile, params["path"], int(params["offset"]),
+                    params.get("version"))))
+            return self.error(400, "Invalid preview parameters")
+        versions = self.state.versions
+        request_url = urlsplit(self.path)
+        sva = re.fullmatch(r"/api/v1/sva/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if sva:
+            import sva_adapter
+            model = next((m for m in versions if m.snapshot_id == sva[1]), None)
+            source = model.sources.get(sva[2]) if model else None
+            if not source or source.path.suffix.lower() not in {".sv", ".svh"}:
+                return self.error(404, "Registered SystemVerilog source not found")
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"offset", "search"}
+                        or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))
+                        or len(params.get("search", "")) > 256):
+                    raise ValueError()
+                entry = sva_adapter.jobs.start(source)
+                if entry["state"] != "ready":
+                    return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
+                                     202 if entry["state"] in ("running", "busy") else 200)
+                return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
+                    **sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", "")))))
+            except ValueError:
+                return self.error(400, "Invalid SVA page")
+        uvm = re.fullmatch(r"/api/v1/uvm/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if uvm:
+            import uvm_adapter
+            model = next((m for m in versions if m.snapshot_id == uvm[1]), None)
+            source = model.sources.get(uvm[2]) if model else None
+            if (not source or source.path.suffix.lower() not in {".sv", ".svh"}
+                    or model.records[uvm[2]]["artifactKind"] not in {"uvm", "test"}):
+                return self.error(404, "Registered verification source not found")
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search"}
+                        or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))):
+                    raise ValueError()
+                offset = int(params.get("offset", "0"))
+                kind, search = params.get("kind") or None, params.get("search", "")
+                if kind and kind not in {*uvm_adapter.KINDS.values(), "macro"} or len(search) > 256:
+                    raise ValueError()
+                entry = uvm_adapter.jobs.start(source)
+                if entry["state"] != "ready":
+                    return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
+                                     202 if entry["state"] in ("running", "busy") else 200)
+                return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
+                    **uvm_adapter.page(entry["result"], offset, kind, search))))
+            except ValueError:
+                return self.error(400, "Invalid UVM page")
+        diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
+        if diag:
+            import eda_report
+            model = next((m for m in versions if m.snapshot_id == diag[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"offset", "category"}
+                        or not re.fullmatch(r"[0-9]{1,7}", params.get("offset", "0"))):
+                    raise ValueError()
+                return self.send(encode(eda_report.diagnostic_page(model, params.get("category"),
+                                                                   int(params.get("offset", "0")))))
+            except ValueError:
+                return self.error(400, "Invalid diagnostic page")
+        sdc = re.fullmatch(r"/api/v1/sdc/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if sdc:
+            import sdc_inspect
+            model = next((m for m in versions if m.snapshot_id == sdc[1]), None)
+            source = model.sources.get(sdc[2]) if model else None
+            if not source or source.path.suffix.lower() != ".sdc":
+                return self.error(404, "Registered SDC not found")
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"offset", "retry"}
+                        or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))):
+                    raise ValueError()
+                entry = sdc_inspect.jobs.start(source, retry=params.get("retry") == "1")
+                if entry["state"] != "ready":
+                    return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
+                                     202 if entry["state"] in ("running", "busy") else 200)
+                return self.send(encode(dict(state="ready", stale=sdc[2] in model.stale,
+                    **sdc_inspect.page(entry["items"], int(params.get("offset", "0"))))))
+            except ValueError:
+                return self.error(400, "Invalid SDC page")
+        eda = re.fullmatch(r"/api/v1/eda/([a-f0-9]{64})", request_url.path)
+        if eda:
+            import eda_report
+            model = next((m for m in versions if m.snapshot_id == eda[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                req = params.get("requirement")
+                offset = params.get("offset", "0")
+                if (len(params) != len(pairs) or set(params) - {"requirement", "offset"}
+                        or req is not None and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", req)
+                        or not re.fullmatch(r"[0-9]{1,7}", offset)):
+                    raise ValueError()
+                return self.send(encode(eda_report.page(model, req, int(offset))))
+            except ValueError:
+                return self.error(400, "Invalid EDA page")
+        drawing = re.fullmatch(r"/api/v1/diagram/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if drawing:
+            import diagram
+            import xml.etree.ElementTree as ET
+            model = next((m for m in versions if m.snapshot_id == drawing[1]), None)
+            record = model.records.get(drawing[2], {}) if model else {}
+            source = model.sources.get(drawing[2]) if model else None
+            if not source or record.get("artifactKind") != "diagram" or source.path.suffix.lower() != ".svg":
+                return self.error(404, "Registered SVG diagram not found")
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                if len(pairs) > 1 or (pairs and (pairs[0][0] not in ("element", "requirement")
+                        or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,255}", pairs[0][1]))):
+                    raise ValueError()
+                view = record.get("diagramView", {})
+                stale = drawing[2] in model.stale
+                if pairs:
+                    mode, value = pairs[0]
+                    if stale:
+                        return self.send(encode(dict(stale=True, items=[])))
+                    if mode == "element":
+                        items = diagram.links(model, drawing[2], value) if view else []
+                    else:
+                        reverse = getattr(model, "diagram_reverse", None)
+                        if reverse is None:
+                            reverse = model.diagram_reverse = {}
+                        if drawing[2] not in reverse:
+                            index = {}
+                            for item in view.get("elements", []):
+                                for rid in item["requirementIds"]:
+                                    index.setdefault(rid, []).append(item["elementId"])
+                            reverse[drawing[2]] = index
+                        items = reverse[drawing[2]].get(value, [])
+                    return self.send(encode(dict(stale=False, items=items)))
+                cache = getattr(model, "diagram_svg_cache", None)
+                if cache is None:
+                    cache = model.diagram_svg_cache = OrderedDict()
+                rendered = cache.get(drawing[2])
+                if rendered is None:
+                    rendered = diagram.read(source)
+                    cache[drawing[2]] = rendered
+                    while len(cache) > 4:
+                        cache.popitem(last=False)
+                svg, ids = rendered
+                mapped = [item["elementId"] for item in view.get("elements", [])]
+                if len(set(mapped)) != len(mapped) or set(mapped) - ids:
+                    raise ValueError()
+                return self.send(encode(dict(svg=svg, mapped=mapped if not stale else [], stale=stale,
+                    viewId=view.get("viewId"), revision=record["revision"], hash=source.hash)))
+            except (ValueError, ET.ParseError):
+                return self.error(422, "Unsupported or invalid SVG diagram")
+        wave = re.fullmatch(r"/api/v1/waveform/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if wave:
+            import waveform
+            model = next((m for m in versions if m.snapshot_id == wave[1]), None)
+            source = model.sources.get(wave[2]) if model else None
+            if not source or source.path.suffix.lower() != ".vcd":
+                return self.error(404, "Registered VCD not found")
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"search", "offset", "signals", "start", "end", "retry"}:
+                    raise ValueError()
+                def integer(value):
+                    if not re.fullmatch(r"[0-9]{1,19}", value):
+                        raise ValueError()
+                    return int(value)
+                signals = [integer(v) for v in params["signals"].split(",")] if params.get("signals") else []
+                status, path = waveform.jobs.start(source, source_index.cache_dir(model.root),
+                                                   retry=params.get("retry") == "1")
+                if status != "ready":
+                    return self.send(encode(dict(state=status)), 202 if status in ("running", "busy") else 200)
+                result = waveform.query(path, search=params.get("search", ""),
+                    offset=integer(params.get("offset", "0")), signals=signals,
+                    start=integer(params.get("start", "0")), end=integer(params.get("end", "0")))
+                if signals:
+                    result["start"], result["end"] = str(result["start"]), str(result["end"])
+                    for row in result["signals"]:
+                        row["changes"] = [(str(t), v) for t, v in row["changes"]]
+                if not hasattr(model, "wave_runs"):
+                    runs = {}
+                    for run in model.by_kind["EvidenceRun"]:
+                        for aid in run.get("artifacts", []):
+                            runs.setdefault(aid, []).append(dict(id=run["id"], runId=run["runId"],
+                                profileId=run["profileId"], freshness=getattr(model, "runs", {}).get(run["id"], "unknown")))
+                    model.wave_runs = runs
+                return self.send(encode(dict(state="ready", runs=model.wave_runs.get(wave[2], [])[:20], **result)))
+            except (ValueError, sqlite3.Error):
+                return self.error(400, "Invalid waveform window or index")
+        elaborated = re.fullmatch(r"/api/elaboration/([a-f0-9]{64})", request_url.path)
+        if elaborated:
+            import elaboration
+            import subprocess
+            model = next((m for m in versions if m.snapshot_id == elaborated[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+            except ValueError:
+                return self.error(400, "Invalid offset")
+            if pairs and (pairs[0][0] != "offset" or not re.fullmatch(r"[0-9]{1,5}", pairs[0][1])):
+                return self.error(400, "Invalid offset")
+            offset = int(pairs[0][1]) if pairs else 0
+            result = getattr(model, "elaboration_result", None)
+            if result is None:
+                if not ELABORATION_SLOT.acquire(blocking=False):
+                    return self.error(503, "Elaboration is busy")
+                try:
+                    result = getattr(model, "elaboration_result", None)
+                    if result is None:
+                        result = elaboration.run(model)
+                        model.elaboration_result = result
+                except (ValueError, subprocess.TimeoutExpired):
+                    return self.error(422, "Profile exceeds elaboration limits or has unsupported inputs")
+                finally:
+                    ELABORATION_SLOT.release()
+            items = result["items"]
+            return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"],
+                diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
+                total=len(items), offset=offset, items=items[offset:offset+50])))
+        document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if document:
+            from bisect import bisect_right
+            model = next((m for m in versions if m.snapshot_id == document[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+            if len(pairs) != 1 or pairs[0][0] != "line" or not re.fullmatch(r"[1-9][0-9]{0,9}", pairs[0][1]):
+                return self.error(400, "Invalid line")
+            record = model.records.get(document[2], {})
+            provenance = record.get("documentSource")
+            if not provenance or document[2] not in model.sources:
+                return self.error(404, "Document not found")
+            line = int(pairs[0][1])
+            locations = provenance["locations"]
+            index = bisect_right(locations, line, key=lambda loc: loc["firstLine"]) - 1
+            location = locations[index] if index >= 0 and line <= locations[index]["lastLine"] else None
+            return self.send(encode(dict(path=provenance["path"], format=provenance["format"],
+                                         location=location, stale=document[2] in model.stale)))
+        checkpoint = re.fullmatch(r"/api/browse/([a-f0-9]{64})/checkpoint-evidence/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if checkpoint:
+            from checkpoint_evidence import CheckpointEvidence
+            model = next((m for m in versions if m.snapshot_id == checkpoint[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"checkpoint", "start", "size"}
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params.get("checkpoint", ""))
+                        or any(not params[k].isdecimal() or len(params[k]) > 10 for k in ("start", "size") if k in params)):
+                    raise ValueError
+                pattern = model.records.get(checkpoint[2], {})
+                if (pattern.get("kind") != "VerificationPattern" or model.profile not in pattern.get("profiles", [])
+                        or not any(cp["id"] == params["checkpoint"] for cp in pattern["expected"])):
+                    return self.error(404, "Unknown checkpoint")
+                with model.checkpoint_evidence_lock:
+                    if model.checkpoint_evidence_index is None:
+                        model.checkpoint_evidence_index = CheckpointEvidence(model)
+                    index = model.checkpoint_evidence_index
+                return self.send(encode(index.page(checkpoint[2], params["checkpoint"],
+                    int(params.get("start", "0")), int(params.get("size", "20")))))
+            except ValueError:
+                return self.error(400, "Invalid evidence page")
+        measured = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage", request_url.path)
+        if measured:
+            from coverage_report import measurements
+            model = next((m for m in versions if m.snapshot_id == measured[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) - {"start", "size"} or
+                    any(not v.isdecimal() or len(v) > 8 for v in params.values())):
+                return self.error(400, "Invalid coverage page")
+            start, size = int(params.get("start", "0")), int(params.get("size", "100"))
+            if not 1 <= size <= 100:
+                return self.error(400, "Invalid coverage page")
+            with model.matrix_coverage_lock:
+                if model.functional_coverage_rows is None:
+                    model.functional_coverage_rows = list(measurements(model))
+                rows = model.functional_coverage_rows
+                return self.send(encode(dict(snapshotId=model.snapshot_id, total=len(rows), start=start,
+                                             items=rows[start:start + size])))
+        coverage = re.fullmatch(r"/api/browse/([a-f0-9]{64})/matrix-coverage", request_url.path)
+        if coverage:
+            if request_url.query:
+                return self.error(400, "Invalid coverage arguments")
+            revision = coverage[1]
+            model = next((m for m in versions if m.snapshot_id == revision), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            with model.matrix_coverage_lock:
+                if model.matrix_coverage_summary is None:
+                    from coverage_report import summary
+                    model.matrix_coverage_summary = summary(model)
+            return self.send(encode(dict(snapshotId=revision, profileId=model.profile,
+                                         summary=model.matrix_coverage_summary)))
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        if route:
+            revision, action, key = route.groups()
+            model = next((m for m in versions if m.snapshot_id == revision), None)
+            if not model or not model.browse:
+                return self.error(409,"Reload the snapshot")
+            index = model.browse
+            if action == "pattern-owners" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                    if pairs and (pairs[0][0] != "start" or not pairs[0][1].isdecimal() or len(pairs[0][1]) > 10):
+                        raise ValueError()
+                    page = index.pattern_owner_page(key, int(pairs[0][1]) if pairs else 0)
+                except KeyError:
+                    return self.error(404, "Unknown pattern")
+                except ValueError:
+                    return self.error(400, "Invalid pattern owner page")
+                return self.send(encode(page))
+            if action == "verified-traces" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                    if pairs and (pairs[0][0] != "start" or not pairs[0][1].isdecimal() or len(pairs[0][1]) > 10):
+                        raise ValueError()
+                    page = index.verified_trace_page(key, int(pairs[0][1]) if pairs else 0)
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid verified trace page")
+                return self.send(encode(page))
+            if action == "trace-preview" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                except ValueError:
+                    return self.error(400, "Invalid trace preview")
+                if pairs and (pairs[0][0] != "start" or not pairs[0][1].isdecimal() or len(pairs[0][1]) > 10):
+                    return self.error(400, "Invalid trace preview")
+                try:
+                    page = index.trace_preview_page(key, int(pairs[0][1]) if pairs else 0)
+                except KeyError:
+                    return self.error(404, "Unknown trace")
+                except ValueError:
+                    return self.error(400, "Invalid trace preview")
+                row = model.records[key]
+                def build_preview():
+                    def build_metadata():
+                        trace = {k: v for k, v in row.items() if k != "anchors"}
+                        return encode(dict(trace, **reviews.describe(model, row)))
+                    metadata, _ = index.wire_cache.get(("trace-review-metadata", key), build_metadata)
+                    return encode(dict(trace=json.loads(metadata), preview=page))
+                raw, zipped = index.wire_cache.get(("trace-preview", key, page["start"]), build_preview)
+                return self.send(raw, compressed_data=zipped)
+            if action == "impact-reasons" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                except ValueError:
+                    return self.error(400, "Invalid reason page")
+                params = dict(pairs)
+                anchor, start = params.get("anchor", ""), params.get("start", "0")
+                if (len(params) != len(pairs) or set(params) - {"anchor", "start"}
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", anchor)
+                        or not start.isdecimal() or len(start) > 10):
+                    return self.error(400, "Invalid reason page")
+                try:
+                    return self.send(encode(index.impact_reason_page(key, anchor, int(start))))
+                except KeyError:
+                    return self.error(404, "Unknown requirement or anchor")
+                except ValueError:
+                    return self.error(400, "Invalid reason page")
+            if action == "pattern-field" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                except ValueError:
+                    return self.error(400, "Invalid pattern field page")
+                params = dict(pairs)
+                kind, field, start = params.get("kind"), params.get("field", ""), params.get("start", "0")
+                if (len(params) != len(pairs) or set(params) - {"kind", "field", "start"}
+                        or kind not in {"observed", "stimulus"}
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", field)
+                        or not start.isdecimal() or len(start) > 10):
+                    return self.error(400, "Invalid pattern field page")
+                try:
+                    return self.send(encode(index.pattern_field_page(key, kind, field, int(start))))
+                except KeyError:
+                    return self.error(404, "Unknown pattern")
+                except ValueError:
+                    return self.error(400, "Invalid pattern field page")
+            if action == "pattern-page" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                except ValueError:
+                    return self.error(400, "Invalid pattern page")
+                params = dict(pairs)
+                start = params.get("start", "0")
+                pattern = params.get("pattern")
+                if (len(params) != len(pairs) or set(params) - {"start", "pattern", "compact"}
+                        or params.get("compact", "0") not in {"0", "1"}
+                        or not start.isdecimal() or len(start) > 10
+                        or pattern is not None and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", pattern)):
+                    return self.error(400, "Invalid pattern page")
+                try:
+                    if params.get("compact") == "1":
+                        raw, zipped = index.wire_cache.get(("patterns", key, int(start), pattern),
+                            lambda: encode(index.pattern_page(key, int(start), pattern)))
+                        return self.send(raw, compressed_data=zipped)
+                    page = index.pattern_page(key, int(start), pattern)
+                    return self.send(encode(review_wire_page(model, page)))
+                except KeyError:
+                    return self.error(404, "Unknown requirement or pattern")
+                except ValueError:
+                    return self.error(400, "Invalid pattern page")
+            if action == "impact-anchor" and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                anchor = dict(pairs).get("anchorId", "")
+                if not re.fullmatch(r"[A-Z][A-Z0-9_-]*", anchor):
+                    return self.error(400, "Invalid anchor")
+                try:
+                    return self.send(encode(index.impact_has_anchor(key, anchor)))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+            if action == "anchor" and key:
+                if key not in index.anchors:
+                    return self.error(404, "Unknown anchor")
+                return self.send(encode(index.anchors[key]))
+            if action == "selection-page" and key is None:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=7)
+                params = dict(pairs)
+                required = {"artifact", "first", "column", "last", "endColumn"}
+                if (len(params) != len(pairs) or not required <= set(params)
+                        or set(params) - required - {"start", "size"}
+                        or model.records.get(params["artifact"], {}).get("kind") != "Artifact"
+                        or any(not params[k].isdecimal() or len(params[k]) > 10 for k in set(params) - {"artifact"})):
+                    return self.error(400, "Invalid source selection")
+                try:
+                    coords = tuple(int(params[k]) for k in ("first", "column", "last", "endColumn"))
+                    start, size = int(params.get("start", 0)), int(params.get("size", 20))
+                    if (min(coords) < 1 or coords[:2] >= coords[2:] or start > 10**9 or not 1 <= size <= 64):
+                        raise ValueError("Invalid selection")
+                    state = index.warm_selection(params["artifact"])
+                    if state != "ready":
+                        return self.send(encode(dict(state=state)), status=202 if state == "building" else 429)
+                    page = index.selection_page(params["artifact"], *coords, start, size)
+                    return self.send(encode(page))
+                except SelectionBuildError as exc:
+                    return self.error(503, str(exc))
+                except ValueError:
+                    return self.error(400, "Invalid source selection")
+            if action in {"source-map", "anchor-page"} and key is None:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=6)
+                params = dict(pairs)
+                expected = {"artifact", "first", "last"} if action == "source-map" else {"artifact", "line", "start"}
+                if (len(params) != len(pairs) or set(params) != expected
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
+                        or any(not params[n].isdecimal() or len(params[n]) > 10 for n in expected - {"artifact"})):
+                    return self.error(400, "Invalid source map")
+                try:
+                    if action == "source-map":
+                        data = index.mapped_lines(params["artifact"], int(params["first"]), int(params["last"]))
+                    else:
+                        data = index.anchor_page(params["artifact"], int(params["line"]), int(params["start"]))
+                    return self.send(encode(data))
+                except ValueError:
+                    return self.error(400, "Invalid source window")
+            if action == "window" and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"compact"} or params.get("compact", "0") not in {"0", "1"}:
+                    return self.error(400, "Invalid window arguments")
+                try:
+                    if params.get("compact") == "1":
+                        raw, zipped = index.wire_cache.get(("window", key), lambda: encode(index.window(key)))
+                        return self.send(raw, compressed_data=zipped)
+                    window = index.window(key)
+                except KeyError:
+                    pass
+                else:
+                    return self.send(encode(review_wire_page(model, window)))
+            if action == "impact" and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                start = params.get("start", "0")
+                if len(params) != len(pairs) or set(params) - {"start"} or not start.isdecimal() or len(start) > 10:
+                    return self.error(400, "Invalid impact page")
+                try:
+                    return self.send(encode(index.impact_page(key, int(start), include_ranges=False)))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid impact page")
+            if action == "verification-step" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                    params = dict(pairs)
+                    if (len(params) != len(pairs) or set(params) - {"kind", "anchor", "direction"}
+                            or params.get("kind") not in {"sva", "test", "uvm"}
+                            or params.get("direction") not in {"1", "-1"}
+                            or ("anchor" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["anchor"]))):
+                        return self.error(400, "Invalid verification navigation")
+                    return self.send(encode(index.verification_step(key, params["kind"],
+                        params.get("anchor"), int(params["direction"]))))
+                except KeyError:
+                    return self.error(404, "Unknown requirement or anchor")
+                except ValueError:
+                    return self.error(400, "Invalid verification navigation")
+            if action == "verification" and key:
+                try:
+                    params = dict(parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1))
+                    if set(params) - {"kind"} or params.get("kind") not in {None, "sva"}:
+                        return self.error(400, "Invalid verification kind")
+                    return self.send(encode(index.verification_page(key, params.get("kind"))))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+            if action in {"impact-ranges", "verification-ranges"} and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"artifact", "first", "last", "columns", "columnFirst", "columnLast", "format", "kind", "approved"}
+                        or not {"artifact", "first", "last"} <= set(params)
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
+                        or ("kind" in params and (action != "verification-ranges" or params["kind"] != "sva"))
+                        or ("approved" in params and params["approved"] != "1")
+                        or params.get("format", "full") not in {"full", "span4", "f64le"}
+                        or any(not params[n].isdecimal() or len(params[n]) > 10 for n in set(params) - {"artifact", "format", "kind", "approved"})):
+                    return self.error(400, "Invalid source range")
+                try:
+                    fmt = params.get("format", "full")
+                    def build_ranges():
+                        ranges = index.impact_ranges(key, params["artifact"],
+                            int(params["first"]), int(params["last"]),
+                            int(params["columns"]) if "columns" in params else None,
+                            int(params["columnFirst"]) if "columnFirst" in params else None,
+                            int(params["columnLast"]) if "columnLast" in params else None,
+                            verification=action == "verification-ranges", artifact_kind=params.get("kind"),
+                            approved_only=params.get("approved") == "1")
+                        if fmt == "f64le":
+                            from browse import pack_display_spans_binary
+                            return pack_display_spans_binary(ranges)
+                        if fmt == "span4":
+                            from browse import pack_display_spans
+                            ranges = pack_display_spans(ranges)
+                        return encode(ranges)
+                    # The index belongs to one immutable snapshot. Share the
+                    # encoded window across overlapping requests and warm scrolls.
+                    cache_key = (action, key, tuple(sorted(params.items())))
+                    raw, zipped = index.wire_cache.get(cache_key, build_ranges)
+                    return self.send(raw, mime="application/octet-stream" if fmt == "f64le" else "application/json",
+                                     compressed_data=zipped)
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid source range")
+            if action == "matrix" and key is None:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"term", "flag", "start", "size", "ticket", "searchId"}:
+                    return self.error(400, "Invalid matrix arguments")
+                if "searchId" in params and not re.fullmatch(r"[a-f0-9]{32}", params["searchId"]):
+                    return self.error(400, "Invalid search ID")
+                if len(params.get("term", "")) > 512 or len(params.get("flag", "")) > 64:
+                    return self.error(400, "Matrix filter is too long")
+                for name, default in (("start", "0"), ("size", "100"), ("ticket", "0")):
+                    value = params.get(name, default)
+                    if not value.isdecimal() or len(value) > 10:
+                        return self.error(400, "Invalid matrix page")
+                    params[name] = int(value)
+                if params["size"] > 100:
+                    return self.error(400, "Invalid matrix page")
+                try:
+                    return self.send(encode(index.matrix_page(model.profile, **params)))
+                except MatrixBusy:
+                    return self.error(429, "Matrix search is busy")
+                except MatrixCancelled:
+                    return self.error(409, "Matrix search canceled")
+            if action == "pattern" and key in index.patterns:
+                return self.send(encode(review_wire_records(model, [index.patterns[key]])[0]))
+            if action == "reverse" and key:
+                return self.send(encode(index.reverse(key)))
+            if action == "review-traces" and key is None:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                    params = dict(pairs)
+                    if len(params) != len(pairs) or set(params) - {"q", "state", "start", "size"}:
+                        raise ValueError()
+                    values = [params.get("start", "0"), params.get("size", "20")]
+                    if any(not value.isdecimal() or len(value) > 10 for value in values):
+                        raise ValueError()
+                    page = index.review_trace_page(params.get("q", ""), params.get("state", "proposed"), *map(int, values))
+                except ValueError:
+                    return self.error(400, "Invalid review trace page")
+                return self.send(encode(page))
+            if action == "anchor-traces" and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"start", "size"}:
+                    return self.error(400, "Invalid anchor trace arguments")
+                values = [params.get("start", "0"), params.get("size", "20")]
+                if any(not value.isdecimal() or len(value) > 10 for value in values):
+                    return self.error(400, "Invalid anchor trace page")
+                try:
+                    page = index.anchor_trace_page(key, *map(int, values))
+                except ValueError:
+                    return self.error(400, "Invalid anchor trace page")
+                return self.send(encode(page))
+            if action == "reverse-batch" and key is None:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"ids", "start", "size"}:
+                    return self.error(400, "Invalid reverse arguments")
+                packed = params.get("ids", "")
+                ids = packed.split(",") if packed else []
+                if (len(packed) > 8192 or not 1 <= len(ids) <= 64
+                        or any(not re.fullmatch(r"[A-Z][A-Z0-9_-]*", anchor) for anchor in ids)):
+                    return self.error(400, "Invalid anchor batch")
+                if len(set(ids)) != len(ids):
+                    return self.error(400, "Duplicate anchor")
+                for name, default in (("start", "0"), ("size", "100")):
+                    value = params.get(name, default)
+                    if not value.isdecimal() or len(value) > 10:
+                        return self.error(400, "Invalid reverse page")
+                    params[name] = int(value)
+                if params["size"] > 100:
+                    return self.error(400, "Invalid reverse page")
+                return self.send(encode(index.reverse_many(ids, start=params["start"], size=params["size"])))
+            if action == "trace" and key in model.records and model.records[key]["kind"]=="Trace":
+                row = model.records[key]
+                return self.send(encode(dict(row, **reviews.describe(model,row))))
+            return self.error(404,"Unknown entity")
+        match = re.fullmatch(r"/api/range/([A-Za-z0-9_-]+)/([a-f0-9]{64})/([0-9]{1,12})/([0-9]{1,12})/([0-9]{1,12})/([0-9]{1,12})", self.path)
+        if match:
+            key, expected, *coordinates = match.groups()
+            src = self.state.source_for(key, expected)
+            if src:
+                try:
+                    return self.send(encode(dict(text=src.range_text(*map(int, coordinates)))))
+                except (ValueError, UnicodeError):
+                    return self.error(400, "Invalid or oversized source range")
+            return self.error(409, "Snapshot changed")
+        match = re.fullmatch(r"/api/lines/([A-Za-z0-9_-]+)/([a-f0-9]{64})/([0-9]{1,12})", self.path)
+        if match:
+            key, expected, first = match.groups()
+            src = self.state.source_for(key, expected)
+            if src:
+                raw, zipped = self.state.source_lines(src, int(first))
+                return self.send(raw, compressed_data=zipped)
+            return self.error(409,"Snapshot changed")
+        if self.path.startswith("/api/v1/"):
+            from api_read import View
+            url = urlsplit(self.path)
+            index_job_route = re.fullmatch(r"/api/v1/index/jobs/([A-Z][A-Z0-9_-]*)", url.path)
+            if index_job_route:
+                if url.query:
+                    return self.error(400, "Index job lookup does not accept a query")
+                result = self.state.index_job(index_job_route.group(1))
+                return self.send(encode(dict(data=result)))
+            task_job_route = re.fullmatch(r"/api/v1/tasks/(?:rtl|patterns|requirements|reviews|checkpoints|impacts)/jobs/([A-Z][A-Z0-9_-]*)", url.path)
+            if task_job_route:
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or "snapshot" not in params
+                        or set(params) - {"snapshot", "compact", "progress"}
+                        or params.get("compact", "0") not in {"0", "1"}
+                        or params.get("progress", "0") not in {"0", "1"}):
+                    return self.error(400, "snapshot is required")
+                if params.get("progress") == "1":
+                    if not url.path.startswith("/api/v1/tasks/rtl/") or "compact" in params:
+                        return self.error(400, "Invalid progress request")
+                    return self.send(encode(dict(data=self.state.rtl_job_progress(task_job_route.group(1), params["snapshot"]))))
+                if url.path.startswith("/api/v1/tasks/rtl/") and params.get("compact") == "1":
+                    raw, zipped = self.state.compact_rtl_job_wire(task_job_route.group(1), params["snapshot"])
+                    return self.send(raw, compressed_data=zipped)
+                result = self.state.task_job(task_job_route.group(1), params["snapshot"], params.get("compact") == "1")
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)))
+            plan_route = re.fullmatch(r"/api/v1/tasks/rtl/plans/([A-Z][A-Z0-9_-]*)", url.path)
+            if plan_route:
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=5)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"snapshot", "start", "size", "assignment", "unprocessed"}
+                        or params.get("unprocessed", "0") not in {"0", "1"}
+                        or not params.get("snapshot") or any(
+                            not re.fullmatch(r"[0-9]{1,10}", params[k])
+                            for k in ("start", "size", "assignment") if k in params)):
+                    return self.error(400, "Invalid plan page")
+                with self.state.task_lock:
+                    entry = self.state.task_plans.get(plan_route[1])
+                    if not entry or entry[1].snapshot_id != params["snapshot"] or entry[1].kind != "propose_rtl_links":
+                        return self.error(409, "Plan is unavailable")
+                    page = _rtl_plan_page(entry[2], self.state.task_adapters, int(params.get("start", 0)),
+                        int(params.get("size", 50)), int(params["assignment"]) if "assignment" in params else None,
+                        params.get("unprocessed") == "1")
+                return self.send(encode(dict(data=page)))
+            pairs = parse_qsl(url.query,keep_blank_values=True,max_num_fields=24)
+            params = dict(pairs)
+            if len(params) != len(pairs):
+                return self.error(400,"Duplicate argument")
+            if not versions:
+                return self.error(409,"Load snapshot first")
+            if url.path == "/api/v1/sv-outline":
+                if (set(params) != {"artifact", "hash", "start", "size"}
+                        or any(not params[k].isdecimal() or len(params[k]) > 10 for k in ("start", "size"))):
+                    return self.error(400, "Invalid outline arguments")
+                start, size = int(params["start"]), int(params["size"])
+                if start > 10**9 or not 1 <= size <= 100:
+                    return self.error(400, "Invalid outline page")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                model = next((m for m in versions if m.sources.get(params["artifact"]) is src), None)
+                artifact = model.records.get(params["artifact"]) if model else None
+                if src is None or not artifact or artifact.get("artifactKind") != "rtl":
+                    return self.error(409, "RTL snapshot unavailable")
+                if not self.state.definition_slots.acquire(blocking=False):
+                    return self.error(429, "Outline lookup is busy")
+                try:
+                    result = model.sv_outline_page(params["artifact"], start, size)
+                except (ValueError, source_index.Changed):
+                    return self.error(409, "RTL outline unavailable")
+                finally:
+                    self.state.definition_slots.release()
+                return self.send(encode(result))
+            if url.path == "/api/v1/sv-definition":
+                if set(params) != {"artifact", "hash", "line", "column"} or any(
+                        not params[k].isdecimal() or len(params[k]) > 12 for k in ("line", "column")):
+                    return self.error(400, "Invalid definition coordinates")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                model = next((m for m in versions if m.sources.get(params["artifact"]) is src), None)
+                artifact = model.records.get(params["artifact"]) if model else None
+                if src is None or not artifact or artifact.get("artifactKind") != "rtl":
+                    return self.error(409, "RTL snapshot unavailable")
+                if not self.state.definition_slots.acquire(blocking=False):
+                    return self.error(429, "Definition lookup is busy")
+                try:
+                    from sv_adapter import definition_at
+                    result = definition_at(src, int(params["line"]), int(params["column"]))
+                finally:
+                    self.state.definition_slots.release()
+                return self.send(encode(result))
+            if url.path == "/api/v1/global-source-search":
+                required = {"snapshot", "term", "index", "line", "column", "searchId"}
+                if (set(params) != required or not re.fullmatch(r"[a-f0-9]{32}", params["searchId"])
+                        or any(not params[k].isdecimal() or len(params[k]) > 12 for k in ("index", "line", "column"))):
+                    return self.error(400, "Invalid global search arguments")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                if not self.state.search_slots.acquire(blocking=False):
+                    return self.error(429, "Source search is busy")
+                cancel = None
+                try:
+                    cancel = self.state.source_searches.begin(params["searchId"])
+                    catalog = self.state.global_source_catalog(model)
+                    result = source_index.global_source_page(catalog, model.sources, params["term"],
+                        int(params["index"]), int(params["line"]), int(params["column"]), cancel)
+                except (MatrixCancelled, source_index.IndexCancelled):
+                    return self.error(409, "Source search canceled")
+                except MatrixBusy:
+                    return self.error(429, "Source search is busy")
+                finally:
+                    if cancel is not None:
+                        self.state.source_searches.finish(params["searchId"])
+                    self.state.search_slots.release()
+                return self.send(encode(result))
+            if url.path == "/api/v1/source-search":
+                if set(params) - {"artifact", "hash", "term", "line", "column", "searchId"} or not all(
+                        params.get(k) for k in ("artifact", "hash", "term")):
+                    return self.error(400, "Invalid search arguments")
+                search_id = params.get("searchId")
+                if search_id is not None and not re.fullmatch(r"[a-f0-9]{32}", search_id):
+                    return self.error(400, "Invalid search ID")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                if src is None:
+                    return self.error(409, "Snapshot changed")
+                line, column = params.get("line", "1"), params.get("column", "1")
+                if any(not n.isdecimal() or len(n) > 12 for n in (line, column)):
+                    return self.error(400, "Invalid search cursor")
+                if not self.state.search_slots.acquire(blocking=False):
+                    return self.error(429, "Source search is busy")
+                cancel = None
+                try:
+                    if search_id:
+                        cancel = self.state.source_searches.begin(search_id)
+                    result = src.search_page(params["term"], int(line), int(column), cancel=cancel)
+                except (MatrixCancelled, source_index.IndexCancelled):
+                    return self.error(409, "Source search canceled")
+                except MatrixBusy:
+                    return self.error(429, "Source search is busy")
+                finally:
+                    if cancel is not None:
+                        self.state.source_searches.finish(search_id)
+                    self.state.search_slots.release()
+                return self.send(encode(result))
+            if url.path in {"/api/v1/source-preview", "/api/v1/source-columns", "/api/v1/markdown-context"}:
+                allowed = {"artifact", "hash", "first"} if url.path.endswith(("preview", "context")) else {
+                    "artifact", "hash", "line", "column"}
+                if set(params) - allowed or not params.get("artifact") or not params.get("hash"):
+                    return self.error(400, "Invalid source window")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                if src is None:
+                    return self.error(409, "Snapshot changed")
+                numbers = {name: params.get(name, "1") for name in allowed - {"artifact", "hash"}}
+                if any(not value.isdecimal() or len(value) > 12 for value in numbers.values()):
+                    return self.error(400, "Invalid source coordinates")
+                if url.path.endswith("context"):
+                    result = src.markdown_fence(int(numbers["first"]))
+                elif url.path.endswith("preview"):
+                    result = src.preview(int(numbers["first"]), PAGE)
+                else:
+                    result = src.columns(int(numbers["line"]), int(numbers["column"]))
+                return self.send(encode(result))
+            if url.path == "/api/v1/source-diff":
+                import source_diff
+                if set(params) - {"snapshot", "artifact", "revision", "first"} or not all(
+                        params.get(key) for key in ("snapshot", "artifact", "revision")):
+                    return self.error(400, "snapshot, artifact and revision are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                first = params.get("first", "1")
+                if not first.isdecimal() or len(first) > 10:
+                    return self.error(400, "Invalid source window")
+                result = source_diff.compare(model, self.state.project, params["artifact"],
+                                             params["revision"], int(first))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path == "/api/v1/pattern-diff":
+                import pattern_diff
+                if set(params) - {"snapshot", "pattern", "revision", "start"} or not all(
+                        params.get(key) for key in ("snapshot", "pattern", "revision")):
+                    return self.error(400, "Snapshot, pattern and revision are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                start = params.get("start", "0")
+                if not start.isdecimal() or len(start) > 5:
+                    return self.error(400, "Invalid pattern diff page")
+                result = pattern_diff.compare(model, self.state.project, params["pattern"],
+                                              params["revision"], int(start))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path == "/api/v1/rtl-structure-diff":
+                import rtl_diff
+                if set(params) - {"snapshot", "artifact", "revision", "start"} or not all(
+                        params.get(key) for key in ("snapshot", "artifact", "revision")):
+                    return self.error(400, "Snapshot, artifact and revision are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                start = params.get("start", "0")
+                if not start.isdecimal() or len(start) > 6:
+                    return self.error(400, "Invalid RTL diff page")
+                result = rtl_diff.compare(model, self.state.project, params["artifact"],
+                                          params["revision"], int(start))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path == "/api/v1/spec-section-diff":
+                import spec_diff
+                if set(params) - {"snapshot", "artifact", "revision", "start"} or not all(
+                        params.get(key) for key in ("snapshot", "artifact", "revision")):
+                    return self.error(400, "Snapshot, artifact and revision are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                start = params.get("start", "0")
+                if not start.isdecimal() or len(start) > 6:
+                    return self.error(400, "Invalid specification diff page")
+                result = spec_diff.compare(model, self.state.project, params["artifact"],
+                                           params["revision"], int(start))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net"}:
+                import hierarchy
+                allowed = {"snapshot", "module", "start", "size"}
+                if url.path.endswith("/net"):
+                    allowed.add("signal")
+                    if not params.get("signal"):
+                        return self.error(400, "signal is required")
+                if set(params) - allowed or not params.get("snapshot"):
+                    return self.error(400, "snapshot and module are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                module = params.get("module", "")
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", module):
+                    return self.error(400, "Invalid module name")
+                start, size = params.get("start", "0"), params.get("size", "50")
+                if not start.isdecimal() or not size.isdecimal() or len(start) > 7 or len(size) > 3:
+                    return self.error(400, "Invalid hierarchy page")
+                result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
+            with self.state.view_lock if not hasattr(model,"view") else nullcontext():
+                if not hasattr(model,"view"):
+                    model.view = View(model)
+            status, result = model.view.get(url.path,params)
+            return self.send(encode(result),status)
+        self.error(404,"Unknown route")
+
+    def do_POST(self):
+        if not self.authorize(write=True):
+            return
+        if self.path not in ("/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+                             "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
+                             "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
+                             "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
+                             "/api/v1/tasks/checkpoints/plan", "/api/v1/tasks/checkpoints/execute",
+                             "/api/v1/tasks/checkpoints/save",
+                             "/api/v1/tasks/impacts/plan", "/api/v1/tasks/impacts/execute",
+                             "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/execute",
+                             "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
+                             "/api/v1/tasks/reviews/execute") and not re.fullmatch(
+                                 r"/api/v1/tasks/rtl/(?:jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
+            return self.error(404,"Unknown route")
+        if self.headers.get("X-SAEL-Confirm") != "yes":
+            return self.error(403,"Explicit confirmation required")
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if self.headers.get_content_type() != "application/json" or not 0 < size <= 2**20:
+                return self.error(400,"Expected bounded JSON")
+            body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
+            if not isinstance(body,dict):
+                return self.error(400,"Expected object")
+            if self.path == "/api/v1/tasks/rtl/plan-jobs":
+                return self.send(encode(dict(data=self.state.start_rtl_plan(body))), 202)
+            plan_cancel = re.fullmatch(r"/api/v1/tasks/rtl/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
+            if plan_cancel:
+                if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
+                    raise ValueError("snapshotId is required")
+                return self.send(encode(dict(data=self.state.rtl_plan_job(plan_cancel[1], body["snapshotId"], cancel=True))))
+            if self.path == "/api/v1/waveform/cancel":
+                import waveform
+                if set(body) != {"snapshotId", "artifactId"} or not all(isinstance(v, str) for v in body.values()):
+                    return self.error(400, "Invalid waveform cancellation")
+                model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                source = model.sources.get(body["artifactId"]) if model else None
+                if not source or source.path.suffix.lower() != ".vcd":
+                    return self.error(404, "Registered VCD not found")
+                waveform.jobs.cancel(source, source_index.cache_dir(model.root))
+                return self.send(encode(dict(canceling=True)))
+            if self.path == "/api/v1/review-export":
+                import review_export
+                if (set(body) not in ({"snapshotId", "requirements", "kind"},
+                                      {"snapshotId", "requirements", "kind", "runId"})
+                        or not isinstance(body["snapshotId"], str)
+                        or not isinstance(body["requirements"], list)
+                        or not 1 <= len(body["requirements"]) <= 100
+                        or any(not isinstance(r, str) for r in body["requirements"])
+                        or body["kind"] not in ("json", "csv", "markdown", "html")
+                        or ("runId" in body and not isinstance(body["runId"], str))):
+                    return self.error(400, "Invalid review export")
+                model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                if not model:
+                    return self.error(409, "Reload the snapshot")
+                data = review_export.pack(model, body["requirements"], body.get("runId"))
+                return self.send(encode(dict(data=dict(text=review_export.render(data, body["kind"]),
+                                                       snapshotId=model.snapshot_id))))
+            if self.path == "/api/v1/spec-import":
+                import spec_import
+                if (set(body) not in ({"snapshotId", "files"}, {"snapshotId", "files", "planDigest"})
+                        or not isinstance(body["snapshotId"], str)
+                        or not isinstance(body["files"], list) or not 1 <= len(body["files"]) <= 32
+                        or any(not isinstance(p, str) or not 1 <= len(p) <= 512 for p in body["files"])
+                        or ("planDigest" in body and not isinstance(body["planDigest"], str))):
+                    return self.error(400, "Invalid specification import")
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or model.snapshot_id != body["snapshotId"]:
+                        return self.error(409, "Reload the snapshot")
+                    if "planDigest" in body:
+                        model = model_loader.load(self.state.project, self.state.profile, previous=model, verify=True)
+                        result = spec_import.apply(model, body["files"], body["snapshotId"], body["planDigest"])
+                        updated = self.state.publish(model_loader.load(self.state.project, self.state.profile, previous=model))
+                    else:
+                        result, _ = spec_import.plan(model, body["files"])
+                        updated = model
+                return self.send(encode(dict(snapshotId=updated.snapshot_id, data=result)))
+            if self.path == "/api/v1/source-search/cancel":
+                if (set(body) != {"searchId"} or not isinstance(body["searchId"], str)
+                        or not re.fullmatch(r"[a-f0-9]{32}", body["searchId"])):
+                    return self.error(400, "Invalid source search cancellation")
+                self.state.source_searches.cancel(body["searchId"])
+                return self.send(encode(dict(data=dict(canceled=True))))
+            if self.path == "/api/v1/matrix/cancel":
+                if (set(body) != {"snapshotId", "searchId"} or
+                        not isinstance(body["snapshotId"], str) or
+                        not isinstance(body["searchId"], str) or
+                        not re.fullmatch(r"[a-f0-9]{32}", body["searchId"])):
+                    return self.error(400, "Invalid search cancellation")
+                model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                if not model or not model.browse:
+                    return self.error(409, "Reload the snapshot")
+                model.browse.matrix_searches.cancel(body["searchId"])
+                return self.send(encode(dict(data=dict(canceled=True))))
+            if self.path == "/api/v1/source-pin":
+                if set(body) != {"snapshotId", "artifactId", "hash"} or not all(
+                        isinstance(value, str) for value in body.values()):
+                    return self.error(400, "Snapshot, artifact and hash are required")
+                model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                src = model.sources.get(body["artifactId"]) if model else None
+                if not src or src.hash != body["hash"]:
+                    return self.error(409, "Snapshot changed")
+                self.state.archive.pin(body["artifactId"], src)
+                return self.send(encode(dict(data=dict(archived=True))))
+            if self.path == "/api/v1/manual-requirements":
+                with self.state.lock:
+                    model = model_loader.load(self.state.project,self.state.profile,previous=self.state.versions[0] if self.state.versions else None,verify=True)
+                    key = reviews.write_manual_requirement(model, body)
+                    updated = self.state.publish(model_loader.load(self.state.project,self.state.profile,previous=model))
+                return self.send(encode(dict(snapshotId=updated.snapshot_id,profileId=updated.profile,
+                    data=dict(recordId=key,newSnapshotId=updated.snapshot_id),diagnostics=[],nextCursor=None)))
+            if self.path == "/api/v1/index/cancel":
+                if set(body) != {"jobId"} or not isinstance(body["jobId"], str):
+                    raise ValueError("index cancellation requires jobId")
+                result = self.state.cancel_index_job(body["jobId"])
+                return self.send(encode(dict(data=result)), 202)
+            job_action = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/(cancel|resume)", self.path)
+            if job_action:
+                if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
+                    raise ValueError("job action requires snapshotId")
+                action = self.state.cancel_rtl_job if job_action.group(2) == "cancel" else self.state.resume_rtl_job
+                result = action(job_action.group(1), body["snapshotId"])
+                status = 202 if job_action.group(2) == "resume" else 200
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)), status)
+            if self.path == "/api/v1/tasks/rtl/plan":
+                result = self.state.plan_rtl_task(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result,
+                    diagnostics=[{"ruleId": "AI-ROUTE-" + result["status"].upper(),
+                                  "severity": "warning", "blocking": result["status"] != "queued",
+                                  "profileId": result["profileId"], "message": message}
+                                 for message in result["diagnostics"]], nextCursor=None)))
+            if self.path == "/api/v1/tasks/rtl/execute":
+                result = self.state.execute_rtl_task(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)), 202)
+            if self.path == "/api/v1/tasks/patterns/plan":
+                result = self.state.plan_pattern_task(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result,
+                    diagnostics=[{"ruleId": "AI-ROUTE-" + result["status"].upper(),
+                                  "severity": "warning", "blocking": result["status"] != "queued",
+                                  "profileId": result["profileId"], "message": message}
+                                 for message in result["diagnostics"]], nextCursor=None)))
+            if self.path == "/api/v1/tasks/patterns/execute":
+                result = self.state.execute_pattern_task(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)), 202)
+            if self.path == "/api/v1/tasks/patterns/save":
+                result = self.state.save_pattern_candidate(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"],
+                    profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)))
+            if self.path == "/api/v1/tasks/checkpoints/plan":
+                result = self.state.plan_checkpoint_links(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[{"ruleId": "AI-ROUTE-" + result["status"].upper(), "severity": "warning",
+                        "blocking": result["status"] != "queued", "profileId": result["profileId"], "message": message}
+                        for message in result["diagnostics"]], nextCursor=None)))
+            if self.path == "/api/v1/tasks/checkpoints/execute":
+                result = self.state.execute_checkpoint_links(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[], nextCursor=None)), 202)
+            if self.path == "/api/v1/tasks/checkpoints/save":
+                result = self.state.save_checkpoint_link_candidate(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[], nextCursor=None)))
+            if self.path == "/api/v1/tasks/impacts/plan":
+                result = self.state.plan_change_impact(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[{"ruleId": "AI-ROUTE-" + result["status"].upper(), "severity": "warning",
+                        "blocking": result["status"] != "queued", "profileId": result["profileId"], "message": message}
+                        for message in result["diagnostics"]], nextCursor=None)))
+            if self.path == "/api/v1/tasks/impacts/execute":
+                result = self.state.execute_change_impact(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[], nextCursor=None)), 202)
+            if self.path == "/api/v1/tasks/requirements/plan":
+                result = self.state.plan_requirement_task(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[{"ruleId": "AI-ROUTE-" + result["status"].upper(), "severity": "warning",
+                        "blocking": result["status"] != "queued", "profileId": result["profileId"], "message": message}
+                        for message in result["diagnostics"]], nextCursor=None)))
+            if self.path == "/api/v1/tasks/requirements/execute":
+                result = self.state.execute_requirement_task(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"],
+                    data=result, diagnostics=[], nextCursor=None)), 202)
+            if self.path == "/api/v1/tasks/requirements/save":
+                result = self.state.save_requirement_candidate(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"],
+                    data=result, diagnostics=[], nextCursor=None)))
+            if self.path == "/api/v1/tasks/reviews/plan":
+                result = self.state.plan_conflict_review(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"], data=result,
+                    diagnostics=[{"ruleId": "AI-ROUTE-" + result["status"].upper(), "severity": "warning",
+                        "blocking": result["status"] != "queued", "profileId": result["profileId"], "message": message}
+                        for message in result["diagnostics"]], nextCursor=None)))
+            if self.path == "/api/v1/tasks/reviews/execute":
+                result = self.state.execute_conflict_review(body)
+                return self.send(encode(dict(snapshotId=result["snapshotId"], profileId=result["profileId"],
+                    data=result, diagnostics=[], nextCursor=None)), 202)
+            with self.state.lock:
+                model = model_loader.load(self.state.project,self.state.profile,previous=self.state.versions[0] if self.state.versions else None,verify=True)
+                if model.fatal:
+                    return self.error(422,"Invalid project")
+                if body.get("expectedSnapshotId") != model.snapshot_id:
+                    self.state.publish(model)
+                    return self.error(409,"Conflict. Reload and verify the latest version.")
+                key = (reviews.write_proposal_batch(self.state.project,model,body)
+                       if self.path == "/api/v1/proposal-batch"
+                       else reviews.write(self.state.project,model,self.path,body))
+                updated = self.state.publish(model_loader.load(self.state.project,self.state.profile,previous=model))
+            self.send(encode(dict(snapshotId=updated.snapshot_id,profileId=updated.profile,
+                                  data=(dict(recordIds=key,newSnapshotId=updated.snapshot_id) if isinstance(key,list)
+                                        else dict(recordId=key,newSnapshotId=updated.snapshot_id)),
+                                  diagnostics=[],nextCursor=None)))
+        except PermissionError as exc:
+            self.error(403,str(exc))
+        except sqlite3.Error:
+            self.error(503,"Task checkpoint storage is unavailable")
+        except (Changed, reviews.Conflict, OSError):
+            self.error(409,"Conflict. Reload and verify the latest version.")
+        except RuntimeError as exc:
+            self.error(429,str(exc))
+        except (ValueError, TypeError, KeyError) as exc:
+            self.error(422,str(exc))
+
+
+def open_workbench_browser(url):
+    """Best-effort browser launch; the printed URL remains available on failure."""
+    import webbrowser
+    try:
+        if not webbrowser.open(url, new=2):
+            print("Browser could not be opened. Open the printed URL manually.", file=sys.stderr, flush=True)
+    except (OSError, webbrowser.Error):
+        print("Browser could not be opened. Open the printed URL manually.", file=sys.stderr, flush=True)
+
+
+def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
+        external_send_enabled=False,provider_config=None,open_browser=False):
+    if provider_config is not None:
+        import providers
+        configured_specs, configured_adapters = providers.load_provider_config(provider_config)
+        task_providers = (*configured_specs, *task_providers)
+        task_adapters = {**configured_adapters, **dict(task_adapters or {})}
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        server.project, server.profile = Path(project).resolve(), profile
+        server.task_providers = tuple(task_providers)
+        server.task_adapters = dict(task_adapters or {})
+        server.external_send_enabled = bool(external_send_enabled)
+        server.state = State(server)
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"{url}  {server.project}  profile={profile or 'default'}  index={server.state.index_state}", flush=True)
+        server.state.poll()
+        if open_browser:
+            threading.Thread(target=open_workbench_browser, args=(url,), daemon=True).start()
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    run()

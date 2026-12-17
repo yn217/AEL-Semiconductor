@@ -1,0 +1,19 @@
+{
+  "measuredAtUtc": "2026-12-17T08:21:51.455954+00:00",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "linesPerFile": 10000,
+  "firstWindow": {
+    "samples": 30,
+    "p50Ms": 10.167600004933774,
+    "p95Ms": 31.883599993307143,
+    "maxMs": 32.98640000866726
+  },
+  "cachedWindow": {
+    "samples": 30,
+    "p50Ms": 7.029699976556003,
+    "p95Ms": 21.187799982726574,
+    "maxMs": 25.60530003393069
+  },
+  "scope": "Local HTTP and JSON decode; indexing, browser and OS cold-cache guarantees excluded"
+}

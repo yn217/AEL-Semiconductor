@@ -1,0 +1,42 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from source_preview import read_spec, spec_paths, WINDOW
+from source_index import Changed
+from project_init import initialize
+from types import SimpleNamespace
+
+
+class PreviewTest(unittest.TestCase):
+    def test_bounded_utf8_and_path_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "spec.md").write_text("甲😀" * 20000, encoding="utf8")
+            (root / "gate.sv").write_text("module gate; endmodule\n", encoding="utf8")
+            initialize(SimpleNamespace(project=None, root=root, profile=None, spec="spec.md",
+                rtl="gate.sv", top=None, requirement=[], link=[], no_requirements=True, dry_run=False))
+            self.assertEqual(spec_paths(root)["items"], ["spec.md"])
+            offset, parts, token = 0, [], None
+            while offset is not None:
+                part = read_spec(root, None, "spec.md", offset, token)
+                self.assertLessEqual(len(part["text"].encode("utf8")), WINDOW)
+                parts.append(part["text"])
+                token = part["version"]
+                offset = part["next"]
+            self.assertEqual("".join(parts), "甲😀" * 20000)
+            for path in ("../spec.md", "gate.sv", "sael.project.yaml", "C:/outside.md"):
+                with self.assertRaises(ValueError):
+                    read_spec(root, None, path, 0)
+            with self.assertRaises(ValueError):
+                read_spec(root, None, "spec.md", 1, token)
+            (root / "spec.md").write_text("changed", encoding="utf8")
+            with self.assertRaises(Changed):
+                read_spec(root, None, "spec.md", 0, token)
+
+
+if __name__ == "__main__":
+    unittest.main()

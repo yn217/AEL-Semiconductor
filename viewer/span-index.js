@@ -1,0 +1,221 @@
+// File-local interval indexes for precise source highlighting.
+// Memory is O(anchor count), independent of file length and span width.
+// Packed paint indexes cross the worker boundary as a transferable buffer.
+export function buildPackedHighlight(artifact,coordinates) {
+  if(coordinates.length%4)throw Error('Invalid coordinates')
+  const count=coordinates.length/4
+  // The Core normally sends disjoint intervals in source order. Reuse the
+  // transferred buffer when it already satisfies the merged-index contract.
+  let ordered=true
+  for(let i=4;i<coordinates.length;i+=4){
+    if(coordinates[i]<coordinates[i-2]||
+      (coordinates[i]===coordinates[i-2]&&coordinates[i+1]<=coordinates[i-1])){
+      ordered=false
+      break
+    }
+  }
+  if(ordered)return {artifact,packed:coordinates}
+  const order=new Uint32Array(count)
+  for(let i=0;i<count;i++)order[i]=i*4
+  order.sort((a,b)=>coordinates[a]-coordinates[b]||coordinates[a+1]-coordinates[b+1]||
+    coordinates[a+2]-coordinates[b+2]||coordinates[a+3]-coordinates[b+3])
+  const out=new Float64Array(coordinates.length)
+  let used=0
+  for(const i of order) {
+    const last=used-4
+    if(used&&(coordinates[i]<out[last+2]||
+      (coordinates[i]===out[last+2]&&coordinates[i+1]<=out[last+3]))) {
+      if(coordinates[i+2]>out[last+2]||
+        (coordinates[i+2]===out[last+2]&&coordinates[i+3]>out[last+3])) {
+        out[last+2]=coordinates[i+2];out[last+3]=coordinates[i+3]
+      }
+    } else {
+      for(let j=0;j<4;j++)out[used++]=coordinates[i+j]
+    }
+  }
+  return {artifact,packed:used===out.length?out:out.slice(0,used)}
+}
+
+// Packed spans are merged and sorted by position. Seek by the end position
+// as well as the line so a narrow viewport in a dense line stays bounded.
+function packedColumns(index,line,first,last) {
+  const p=index.packed, count=p.length/4
+  let lo=0,hi=count
+  while(lo<hi){
+    const mid=(lo+hi)>>>1, i=mid*4
+    if(p[i+2]<line||(p[i+2]===line&&p[i+3]<=first))lo=mid+1
+    else hi=mid
+  }
+  const result=[]
+  for(let i=lo*4;i<p.length;i+=4){
+    if(p[i]>line||(p[i]===line&&p[i+1]>=last))break
+    result.push({kind:'Anchor',valid:true,artifact:index.artifact,snapshot:{span:{
+      startLine:p[i],startColumn:p[i+1],endLine:p[i+2],endColumn:p[i+3]}}})
+  }
+  return result
+}
+
+export function buildSpanIndexes(records){
+  const grouped=new Map()
+  for(const anchor of records){
+    if(anchor.kind!=='Anchor'||!anchor.valid)continue
+    if(!grouped.has(anchor.artifact))grouped.set(anchor.artifact,[])
+    grouped.get(anchor.artifact).push(anchor)
+  }
+  const indexes=new Map()
+  for(const [artifact,items] of grouped){
+    items.sort((a,b)=>a.snapshot.span.startLine-b.snapshot.span.startLine||
+      a.snapshot.span.endLine-b.snapshot.span.endLine)
+    let base=1
+    while(base<items.length)base*=2
+    const maxEnd=new Int32Array(base*2)
+    const minEnd=new Int32Array(base*2)
+    minEnd.fill(2147483647)
+    const ends=new Int32Array(items.length)
+    for(let i=0;i<items.length;i++)ends[i]=minEnd[base+i]=maxEnd[base+i]=items[i].snapshot.span.endLine
+    ends.sort()
+    for(let i=base-1;i;i--){
+      maxEnd[i]=Math.max(maxEnd[i*2],maxEnd[i*2+1])
+      minEnd[i]=Math.min(minEnd[i*2],minEnd[i*2+1])
+    }
+    indexes.set(artifact,{items,base,maxEnd,minEnd,ends})
+  }
+  return indexes
+}
+
+export function anchorsAt(index,line){
+  return anchorsPageAt(index,line,0,Infinity).items
+}
+
+// Highlighting needs the union of spans, whereas link navigation needs every
+// anchor. Keep those indexes separate so dense overlaps cost one paint range.
+export function buildHighlightIndex(artifact,anchors){
+  const spans=anchors.map(a=>a.snapshot.span).sort((a,b)=>
+    a.startLine-b.startLine||a.startColumn-b.startColumn||a.endLine-b.endLine||a.endColumn-b.endColumn)
+  const merged=[]
+  for(const span of spans){
+    const last=merged[merged.length-1]
+    if(last&&(span.startLine<last.endLine||
+      (span.startLine===last.endLine&&span.startColumn<=last.endColumn))){
+      if(span.endLine>last.endLine||(span.endLine===last.endLine&&span.endColumn>last.endColumn)){
+        last.endLine=span.endLine;last.endColumn=span.endColumn
+      }
+    }else merged.push({...span})
+  }
+  const items=merged.map(span=>({kind:'Anchor',valid:true,artifact,snapshot:{span}}))
+  const index=buildSpanIndexes(items).get(artifact)
+  if(index){
+    const single=new Map(), multi=[]
+    for(const item of items){
+      const span=item.snapshot.span
+      if(span.startLine!==span.endLine){multi.push(item);continue}
+      if(!single.has(span.startLine))single.set(span.startLine,[])
+      single.get(span.startLine).push(item)
+    }
+    index.visibleSingle=single
+    index.visibleMulti=buildSpanIndexes(multi).get(artifact)
+  }
+  return index
+}
+
+export function visibleHighlights(index,line,columns){
+  if(!index)return []
+  if(index.packed)return packedColumns(index,line,0,columns+1)
+  if(!index.visibleSingle)return anchorsAt(index,line)
+  const items=anchorsAt(index.visibleMulti,line)
+  const single=index.visibleSingle.get(line)||[]
+  for(const item of single){
+    if(item.snapshot.span.startColumn>columns)break
+    items.push(item)
+  }
+  return items
+}
+
+export function columnHighlights(index,line,first,last){
+  if(!index)return []
+  if(index.packed)return packedColumns(index,line,first,last)
+  if(!index.visibleSingle)return anchorsAt(index,line).filter(a=>{
+    const s=a.snapshot.span
+    return (s.startLine<line||s.startColumn<last)&&(s.endLine>line||s.endColumn>first)
+  })
+  const items=anchorsAt(index.visibleMulti,line).filter(a=>{
+    const s=a.snapshot.span
+    return (s.startLine<line||s.startColumn<last)&&(s.endLine>line||s.endColumn>first)
+  })
+  const single=index.visibleSingle.get(line)||[]
+  let lo=0,hi=single.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(single[mid].snapshot.span.endColumn<=first)lo=mid+1
+    else hi=mid
+  }
+  for(let i=lo;i<single.length&&single[i].snapshot.span.startColumn<last;i++)items.push(single[i])
+  return items
+}
+
+export function hasAnchorAt(index,line){
+  if(!index)return false
+  let lo=0,hi=index.items.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(index.items[mid].snapshot.span.startLine<=line)lo=mid+1
+    else hi=mid
+  }
+  const visit=(node,left,right)=>{
+    if(left>=lo||index.maxEnd[node]<line)return false
+    if(right-left===1){
+      if(left<index.items.length&&index.items[left].snapshot.span.endLine>=line)
+        return true
+      return false
+    }
+    const mid=(left+right)>>>1
+    return visit(node*2,left,mid)||(mid<lo&&visit(node*2+1,mid,right))
+  }
+  return visit(1,0,index.base)
+}
+
+export function anchorsPageAt(index,line,start=0,size=64){
+  if(!index||!Number.isInteger(start)||start<0||!(size===Infinity||(Number.isInteger(size)&&size>=0)))
+    return {items:[],total:0}
+  let lo=0,hi=index.items.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(index.items[mid].snapshot.span.startLine<=line)lo=mid+1
+    else hi=mid
+  }
+  // All expired intervals necessarily started before this line. Count them
+  // independently so even a one-item page never enumerates every overlap.
+  let expired=0,upper=index.ends.length
+  while(expired<upper){
+    const mid=(expired+upper)>>>1
+    if(index.ends[mid]<line)expired=mid+1
+    else upper=mid
+  }
+  const total=lo-expired, items=[]
+  let skip=start
+  if(skip>=total||size===0)return {items,total}
+  const visit=(node,left,right)=>{
+    if(left>=lo||items.length>=size||index.maxEnd[node]<line)return
+    // Dense subtrees can be skipped in one step during deep pagination.
+    if(index.minEnd[node]>=line){
+      const count=Math.min(right,lo)-left
+      if(skip>=count){skip-=count;return}
+      const from=left+skip, end=Math.min(left+count,from+size-items.length)
+      for(let i=from;i<end;i++)items.push(index.items[i])
+      skip=0
+      return
+    }
+    if(right-left===1){
+      if(left<index.items.length&&index.items[left].snapshot.span.endLine>=line){
+        if(skip)skip--
+        else items.push(index.items[left])
+      }
+      return
+    }
+    const mid=(left+right)>>>1
+    visit(node*2,left,mid)
+    if(mid<lo)visit(node*2+1,mid,right)
+  }
+  visit(1,0,index.base)
+  return {items,total}
+}

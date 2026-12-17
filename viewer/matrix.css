@@ -1,0 +1,53 @@
+#matrix {
+  width: min(96vw, 1780px);
+  max-width: 98vw;
+  height: 92vh;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 16px;
+}
+#matrix[open] { display: flex; flex-direction: column; gap: 10px }
+#matrix::backdrop { background: rgb(2 9 20 / .64) }
+#matrix .mx-bar, #matrix .mx-metrics { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+#matrix .mx-bar strong { font-size: 16px }
+#matrix .mx-bar strong + small, #matrix .mx-bar select { margin-right: auto }
+#matrix .mx-metrics { padding: 9px 0; border-block: 1px solid var(--line); color: var(--a) }
+#matrix .mx-metrics span { padding: 0 12px; border-right: 1px solid var(--line) }
+#matrix .mx-coverage { color: var(--text); border-block-end: 0 }
+#matrix .mx-bar input, #matrix .mx-bar select {
+  margin-left: 0;
+  width: auto;
+  padding: 5px 10px;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 4px;
+  font: inherit;
+}
+#matrix .mx-bar input {
+  appearance: auto;
+  writing-mode: horizontal-tb;
+  width: min(410px, 38vw);
+  height: auto;
+  cursor: text;
+}
+#matrix .mx-scroll { overflow: auto; border: 1px solid var(--line) }
+#matrix table { width: 100%; border-spacing: 0; font-variant-numeric: tabular-nums }
+#matrix th, #matrix td {
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+#matrix th { position: sticky; top: 0; background: var(--bar); z-index: 2 }
+#matrix tr:hover { background: var(--bar) }
+#matrix tr > :first-child { position: sticky; left: 0; background: var(--panel); border-right: 1px solid var(--line) }
+#matrix tr > th:first-child { background: var(--bar); z-index: 3 }
+#matrix td button { padding: 1px 5px; color: var(--a); font: 13px/1.6 Consolas, monospace }
+#matrix summary { color: var(--b); cursor: pointer; padding-block: 3px }
+#matrix details[open] { width: 340px; white-space: normal; overflow-wrap: anywhere }
+#matrix details div { padding-block: 4px; border-top: 1px dashed var(--line); color: var(--dim) }
+#matrix .mx-gaps { min-width: 140px; white-space: normal; color: var(--warn) }

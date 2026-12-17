@@ -83,7 +83,7 @@ status=pass/fail/not_run/inconclusive/blocked。パタン結果は適用必須ch
 同一runId+同一manifest hashは冪等。runId同一でhash相違なら競合。ログ範囲や成果物hashが一致しなければ証跡不明または破損。古い証跡を残し、現行版の判定に混ぜない。
 
 ## 7. Workbench連携
-Verification Plan画面は要求、受入条件、観点、義務、パタン、checkpoint、実装、証跡の階層/表を切替。左に仕様原文、右にパタンを表示できる。条件表を横に並べる。未対応の義務を選ぶと左の仕様箇所を示し、右側に「対応パタンなし」を表示。適用除外は理由が必須。
+Verification Plan画面は要求、受入条件、観点、義務、パタン、checkpoint、実装、証跡を表で確認できる。義務行の「仕様とパタンを比較」から比較ビューへ戻り、左に仕様原文、右に対象パタン/checkpointを表示する。checkpointがない行は右側に「対応パタンなし」と理由を表示する。windowed snapshotでは選択要求と関連Trace・Anchor・パタンを遅延取得してから両ペインを表示する。適用除外は理由が必須。
 計画充足率（義務に対する承認済みパタン）、実装リンク充足率、実行率、結果PASS率、測定coverageは個別列。各数値の分母と除外をドリルダウンできる。
 
 ## 8. 受入基準
@@ -93,3 +93,9 @@ VP-AT-03: test成功かつcheckpoint未評価ならパタン成功にしない�
 VP-AT-04: full時の同時read/writeとreadなしを別パタンにし、occupancy期待を区別。
 VP-AT-05: 一部checkpoint失敗でパタンFAIL、古い結果/DEMOは現行実績から除外。
 VP-AT-06: 証跡再取込が冪等、競合や欠損は検出。
+
+## 実測機能カバレッジ
+
+EvidenceRun の任意フィールド `coverageMeasurements` に、要求 ID、測定名、coverage 成果物 ID、contentHash、covered/total の bin 数を記録できる。成果物は run の artifacts に登録し、測定時の内容ハッシュを照合する。測定値は取り込み元の報告値で、SAEL は EDA の bin 集計を再実行しない。
+
+現行入力に一致する real/imported run のみ表示する。synthetic、stale、無効な測定は集計しない。分母ゼロは N/A。複数 run は合算せず、実行の PASS 判定にも使用しない。Workbench の検証表から測定名と run を確認できる。試験は `python tests/test_evidence.py` と `python tests/viewer_functional_coverage.py`。

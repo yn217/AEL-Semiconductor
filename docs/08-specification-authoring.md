@@ -1,6 +1,17 @@
 # 08 仕様書取り込み・仕様記述・変更管理 v0.2
 
-02のデータモデルを仕様作成と既存IPへの導入に具体化する。MVPはMarkdown+構造化YAML。PDF/DOCXは後続アダプター。既存文書の強制変換は禁止。
+02のデータモデルを仕様作成と既存IPへの導入に具体化する。MVPはMarkdown+構造化YAML。PDF/DOCXは読み取り専用の原文アダプターを使用する。
+
+## PDF・DOCX の取り込み
+
+```powershell
+python document_source.py --project examples/sync_fifo specs/input.pdf specs/input-extracted.md
+python document_source.py --project examples/sync_fifo specs/input.pdf specs/input-extracted.md --apply-plan <planDigest>
+```
+
+最初のコマンドはプレビュー。適用時は返されたダイジェストを指定する。新規MarkdownとArtifact sidecarを作成し、原本のハッシュ、PDFページまたはDOCX本文段落と抽出行の対応を記録する。比較ビューの見出しに原本位置を表示する。原本変更時は関連箇所を要レビューとする。要求IDと受入条件は別途人が登録する。
+
+PDFの表・段組み・図の読み順は抽出結果を確認する。画像のみのPDFはOCR未対応。DOCXのヘッダー、脚注、図形内の文字とページ番号は未対応。原本64 MiB、抽出16 MiBを上限とする。
 
 ## 1. 2つの利用方法
 A: 既存仕様の原文を正本にして取り込み、要求範囲とIDをsidecarへ登録。AI抽出は候補とし原文を変更しない。
@@ -73,3 +84,16 @@ SP-AT-02: 説明文と規範要求、親とleaf、TBDが区別され、分母が
 SP-AT-03: 章の移動でID維持、文言変更で影響候補が出る。分割/統合は無断再承認しない。
 SP-AT-04: Import dry-runで既存ソースのhash不変。重複IDや矛盾を報告。
 SP-AT-05: 原文と構造化要求の不一致を可視化。どちらかを黙って書き換えない。
+
+## 実装済みの Markdown 追加取り込み
+
+Workbench の「プロジェクト」→「仕様書を追加」で、設定済み specs ルート内のファイルを指定する。REQ-ID 見出し直後の段落を読み、ID・原文範囲・新規/一致/変更/競合と追加予定をプレビューする。確認後、草案とアンカーを sidecar にまとめて保存する。既存要求の変更や承認は自動適用しない。分割・統合は人が確認する。
+
+CLI でも同じ操作が可能。
+
+```powershell
+python sael.py --project <project> --format json import-spec --file specs/interface.md
+python sael.py --project <project> import-spec --file specs/interface.md --apply <planDigest>
+```
+
+`--file` は複数指定できる。計画の digest は原文ハッシュとスナップショットを含む。保存前に再照合する。既存の原文は変更しない。見出しのない要求は原文選択から手動登録する。回帰試験は `python tests/test_spec_import.py` と `python tests/viewer_spec_import.py`。

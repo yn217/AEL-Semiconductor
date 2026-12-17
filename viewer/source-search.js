@@ -1,0 +1,184 @@
+import {request as fetch} from './connection.mjs'
+import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
+
+export function setupSourceSearch(getFile,getFiles=()=>[]){
+  const dialog=document.createElement('dialog')
+  dialog.id='source-search'
+  dialog.setAttribute('aria-label','原文を検索')
+  dialog.innerHTML='<header><strong>原文を検索</strong><button data-close>閉じる</button></header>'+
+    '<form><label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
+    '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button></nav>'
+  document.body.append(dialog)
+  const input=dialog.querySelector('input'), status=dialog.querySelector('[role=status]')
+  const results=dialog.querySelector('[data-results]'), next=dialog.querySelector('[data-next]')
+  const prev=dialog.querySelector('[data-prev]')
+  let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
+  async function requestPage(params,signal,endpoint='/api/v1/source-search'){
+    const searchId=crypto.randomUUID().replaceAll('-','')
+    params.set('searchId',searchId)
+    const session=dialog.dataset.session||''
+    const cancel=()=>{
+      fetch('/api/v1/source-search/cancel',{method:'POST',keepalive:true,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({searchId})}).catch(()=>{})
+    }
+    signal.addEventListener('abort',cancel,{once:true})
+    try{
+      if(signal.aborted){cancel();throw new DOMException('Aborted','AbortError')}
+      const response=await fetch(endpoint+'?'+params,{signal,headers:{'X-SAEL-Session':session}})
+      return {status:response.status,ok:response.ok,data:response.ok?await response.json():null}
+    }finally{signal.removeEventListener('abort',cancel)}
+  }
+  function open(target){
+    globalFiles=null
+    dialog.querySelector('header strong').textContent='原文を検索'
+    dialog.setAttribute('aria-label','原文を検索')
+    pane=target||'spec'
+    file=getFile(pane)
+    controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
+    status.textContent=file?.path||'検索できる原文がありません。'
+    dialog.querySelector('form').hidden=!file
+    dialog.showModal()
+    if(file){input.focus();input.select()}
+  }
+  function openGlobal(){
+    controller?.abort();globalFiles=getFiles();file=null;cursor=null;history=[]
+    dialog.querySelector('header strong').textContent='全体原文検索'
+    dialog.setAttribute('aria-label','全体原文検索')
+    results.replaceChildren();next.disabled=prev.disabled=true
+    status.textContent=globalFiles.length+' ファイルを検索できます。'
+    dialog.querySelector('form').hidden=false
+    dialog.showModal();input.focus();input.select()
+  }
+  async function scanGlobal(start={index:0,position:{line:1,column:1}}){
+    controller?.abort()
+    const current=controller=new AbortController()
+    pageStart=start;cursor=null;results.replaceChildren();next.disabled=prev.disabled=true
+    status.textContent='全体を検索中…'
+    try{
+      const page=await nextBatchedGlobalSourcePage(start,async(cursor,signal)=>{
+        const params=new URLSearchParams({snapshot:dialog.dataset.snapshot,term,index:String(cursor.index),
+          line:String(cursor.position.line),column:String(cursor.position.column)})
+        for(let attempt=0;attempt<5;attempt++){
+          const response=await requestPage(params,signal,'/api/v1/global-source-search')
+          if(response.ok)return response.data
+          if(response.status!==429)throw Error('全体原文を検索できません。版を確認してください。')
+          await new Promise((resolve,reject)=>{
+            const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+            const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},150*2**attempt)
+            if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true})
+          })
+        }
+        throw Error('検索枠が混み合っています。')
+      },current.signal,(index,total)=>{status.textContent=`全体を検索中… ${index} / ${total} files`})
+      if(current.signal.aborted)return
+      cursor=page.next
+      for(const item of page.items){
+        const button=document.createElement('button');button.type='button'
+        button.textContent=page.file.path+' · L'+item.line+':'+item.column+'  '+item.preview
+        button.onclick=()=>{
+          dialog.close()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:page.file.id,
+            hash:page.file.hash,search:true,span:{startLine:item.line,endLine:item.line,
+              startColumn:item.column,endColumn:item.column+Array.from(term).length}}}))
+        }
+        results.append(button)
+      }
+      status.textContent=(page.file?`${page.file.path} · ${page.items.length} 件`:'一致なし')+(cursor?' · 続きあり':' · 終了')
+      next.disabled=!cursor;prev.disabled=!history.length
+    }catch(error){if(!current.signal.aborted)status.textContent=error.message}
+  }
+  async function scan(start={line:1,column:1}){
+    controller?.abort()
+    const current=new AbortController()
+    controller=current;next.disabled=true
+    results.replaceChildren();prev.disabled=true
+    status.textContent='検索中…'
+    try{
+      let position=start
+      pageStart=start
+      let page
+      do{
+        const params=new URLSearchParams({artifact:file.id,hash:file.hash,term,
+          line:String(position.line),column:String(position.column)})
+        let response
+        for(let attempt=0;attempt<5;attempt++){
+          response=await requestPage(params,current.signal)
+          if(response.status!==429)break
+          if(attempt===4)throw Error('検索が混み合っています。再度検索してください。')
+          status.textContent='検索枠の空きを待っています…'
+          await new Promise((resolve,reject)=>{
+            const signal=current.signal
+            const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+            const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},150*2**attempt)
+            if(signal.aborted)abort()
+            else signal.addEventListener('abort',abort,{once:true})
+          })
+        }
+        if(!response.ok)throw Error('原文を検索できません。')
+        page=response.data
+        if(current.signal.aborted)return
+        position=page.next
+        if(!page.items.length&&position){
+          status.textContent=file.path+' · L'+position.line+' を検索中…'
+        }
+      }while(!page.items.length&&position)
+      cursor=page.next
+      for(const item of page.items){
+        const button=document.createElement('button')
+        button.type='button'
+        button.textContent='L'+item.line+':'+item.column+'  '+item.preview
+        button.onclick=()=>{
+          dialog.close()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+            artifact:file.id,hash:file.hash,pane,search:true,span:{startLine:item.line,endLine:item.line,
+              startColumn:item.column,endColumn:item.column+Array.from(term).length}}}))
+        }
+        results.append(button)
+      }
+      status.textContent=file.path+' · '+page.items.length+' 件'+(cursor?' · 続きあり':' · 終了')
+      next.disabled=!cursor
+      prev.disabled=!history.length
+    }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError')status.textContent=error.message}
+  }
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>controller?.abort()
+  input.addEventListener('input',()=>{
+    controller?.abort()
+    controller=null;cursor=null;history=[]
+    results.replaceChildren()
+    next.disabled=prev.disabled=true
+    status.textContent=globalFiles?'全体検索':file?.path||'検索できる原文がありません。'
+  })
+  dialog.querySelector('form').onsubmit=e=>{
+    e.preventDefault();term=input.value;cursor=null;history=[]
+    if(term&&globalFiles)scanGlobal()
+    else if(term&&file)scan()
+  }
+  next.onclick=()=>{if(cursor){history.push(pageStart);(globalFiles?scanGlobal:scan)(cursor)}}
+  prev.onclick=()=>{if(history.length)(globalFiles?scanGlobal:scan)(history.pop())}
+  document.addEventListener('keydown',e=>{
+    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')){
+      e.preventDefault();openGlobal();return
+    }
+    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='f'&&!dialog.open){
+      const target=e.target.closest('#spec,#rtl,#verification')?.id||pane
+      if(getFile(target)){e.preventDefault();open(target)}
+    }
+  })
+  document.addEventListener('pointerdown',e=>{
+    const target=e.target.closest('#spec,#rtl,#verification')?.id
+    if(target)pane=target
+  })
+  for(const button of document.querySelectorAll('[data-search-pane]')){
+    button.onclick=()=>{
+      const kind=document.getElementById('right-kind').value
+      open(button.dataset.searchPane==='right'?(kind==='sva'?'verification':'rtl'):'spec')
+    }
+    button.disabled=false
+  }
+  return {setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},open:(target,term='')=>{
+    open(target)
+    if(term&&file){input.value=term;dialog.querySelector('form').requestSubmit()}
+  }}
+}

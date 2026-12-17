@@ -1,0 +1,191 @@
+"""DEV-015 / REVUI-02,04,05. Run with python tests/test_reviews.py."""
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from collections import OrderedDict
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import model_loader
+import reviews
+
+TARGET = "TR-RTL-003-B"
+REVIEW = "/api/v1/reviews"
+PROPOSE = "/api/v1/proposals"
+
+
+class LargeAnchorUpgradeTest(unittest.TestCase):
+    def test_selective_module_parse_and_reuse(self):
+        from sv_adapter import MAX_BYTES
+        source = SimpleNamespace(stamp=(0, 0, MAX_BYTES + 1),
+                                 byte_offset=Mock(side_effect=[10, 20, 10, 20]))
+        model = SimpleNamespace(
+            records={"ART-RTL": {"id": "ART-RTL", "artifactKind": "rtl", "path": "rtl/test.sv"}},
+            sources={"ART-RTL": source},
+            sv_unit_ranges={"ART-RTL": {"fifo": [(0, 30, 1, 1)], "other": [(30, 60, 2, 1)]}},
+            sv_unit_lookup={}, sv_anchor_indexes=OrderedDict())
+        span = dict(startLine=1, startColumn=11, endLine=1, endColumn=21)
+        anchor = dict(id="ANC-ONE", artifact="ART-RTL", anchorKind="range",
+                      locator={"type": "range"}, snapshot={"span": span})
+        index = Mock()
+        index.bind.return_value = {"ANC-ONE": {"type": "sv_ast", "symbol": "fifo"}}
+        index.resolve.return_value = {"ANC-ONE": {"status": "resolved", "span": span}}
+        with (patch("sv_adapter.parse", side_effect=AssertionError("whole-file parse")),
+              patch("sv_adapter.parse_module", return_value=index) as selective):
+            first, second = deepcopy(anchor), deepcopy(anchor)
+            reviews._upgrade_sv_anchor(model, first)
+            reviews._upgrade_sv_anchor(model, second)
+            selective.assert_called_once_with(source, "fifo", unit_ranges=[(0, 30, 1, 1)])
+        self.assertEqual(first["anchorKind"], "sv_ast")
+        self.assertEqual(first, second)
+
+
+class ReviewTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = shutil.copytree(ROOT / "examples/sync_fifo", Path(tmp.name) / "fixture",
+                                       ignore=shutil.ignore_patterns(".sael-cache"))
+        self.sidecar = self.project / ".sael"
+        self.reload()
+
+    def reload(self):
+        self.model = model_loader.load(self.project)
+        self.target = self.model.records[TARGET]
+        self.state = reviews.describe(self.model, self.target)
+        self.request = dict(profileId=self.model.profile, expectedSnapshotId=self.model.snapshot_id)
+        self.body = dict(self.request, targetId=TARGET, targetDigest=self.state["targetDigest"],
+                         decision="approved", reason="Check both guard and pointer update")
+
+    def write(self, body, path=REVIEW):
+        return reviews.write(self.project, self.model, path, body)
+
+    def test_incremental_snapshot_reuses_anchor_spans_with_resolution_state(self):
+        warm = model_loader.load(self.project, previous=self.model)
+        self.assertEqual(warm.resolved, self.model.resolved)
+        self.assertEqual(warm.anchor_spans, self.model.anchor_spans)
+        self.assertIn("TR-RTL-001", warm.valid_traces)
+
+    def test_batch_is_atomic_and_snapshot_bound(self):
+        first = dict(deepcopy(self.target), id="TR-BATCH-ONE", rationale="Check guard")
+        second = dict(deepcopy(self.target), id="TR-BATCH-TWO", rationale="Check pointer")
+        request = dict(self.request, records=[first, second])
+        before = set(self.sidecar.rglob("*.json"))
+        with self.assertRaises(reviews.Conflict):
+            reviews.write_proposal_batch(self.project, self.model, dict(request, expectedSnapshotId="stale"))
+        with self.assertRaises(ValueError):
+            reviews.write_proposal_batch(self.project, self.model, dict(request, records=[first, first]))
+        with self.assertRaises(ValueError):
+            reviews.write_proposal_batch(self.project, self.model, dict(request, records=[first, dict(second, rationale=" ")]))
+        self.assertEqual(before, set(self.sidecar.rglob("*.json")))
+        self.assertEqual(reviews.write_proposal_batch(self.project, self.model, request),
+                         ["TR-BATCH-ONE", "TR-BATCH-TWO"])
+        self.reload()
+        self.assertIn("TR-BATCH-ONE", self.model.records)
+        self.assertIn("TR-BATCH-TWO", self.model.records)
+
+    def test_review_chain_and_conflict(self):
+        self.assertEqual(self.state["reviewState"], "proposed")
+        self.assertFalse(self.model.by_kind["Review"])
+        for key in ("expectedSnapshotId", "profileId", "targetDigest"):
+            with self.assertRaises(reviews.Conflict):
+                self.write(dict(self.body, **{key: "other"}))
+        for change in (dict(decision="proposed"), dict(reason=" "), dict(reviewer="other")):
+            with self.assertRaises(ValueError):
+                self.write(dict(self.body, **change))
+        self.assertFalse((self.sidecar / "reviews").exists())
+        initial = self.body
+        first = self.write(initial)
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "approved")
+        with self.assertRaises(reviews.Conflict):
+            self.write(initial)
+        second = self.write(dict(self.body, decision="rejected"))
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "rejected")
+        self.assertEqual(self.model.records[second]["previousReviewId"], first)
+        self.assertEqual(self.model.records[first]["decision"], "approved")
+        branch = dict(self.model.records[second], id="REV-FORK")
+        (self.sidecar / "reviews/branch.json").write_text(json.dumps(branch), "utf8")
+        self.reload()
+        with self.assertRaises(reviews.Conflict):
+            self.write(self.body)
+
+    def test_stale_anchor_blocks_approval(self):
+        self.write(self.body)
+        with (self.project / "rtl/sync_fifo.sv").open("ab") as stream:
+            stream.write(b"\n// drift")
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "stale")
+        self.assertFalse(self.state["canApprove"])
+        with self.assertRaises(ValueError):
+            self.write(self.body)
+
+    def test_changed_spec_source_invalidates_trace_approval(self):
+        self.write(self.body)
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "approved")
+        spec = self.project / "specs/fifo.md"
+        original = spec.read_bytes()
+        changed = original.replace(b"wr_accept", b"wr_accept_changed")
+        self.assertNotEqual(original, changed)
+        spec.write_bytes(changed)
+        self.reload()
+        self.assertNotIn(TARGET, self.model.reviews)
+        self.assertEqual(self.state["reviewState"], "stale")
+        self.assertFalse(self.state["canApprove"])
+        self.assertTrue(any(d["ruleId"] == "REV-001" and d["entityId"] == TARGET
+                            for d in self.model.diagnostics))
+
+    def test_requirement_review_digest_includes_source_anchor(self):
+        req = self.model.records["REQ-FIFO-003-A"]
+        anchor_id = req["sourceAnchors"][0]
+        before = self.model.target_digest(req["id"])
+        anchor_path = next(p for p in self.sidecar.rglob("*.json")
+                           if json.loads(p.read_text(encoding="utf8")).get("id") == anchor_id)
+        anchor = json.loads(anchor_path.read_text(encoding="utf8"))
+        anchor["title"] += " revised"
+        anchor_path.write_text(json.dumps(anchor), encoding="utf8")
+        self.reload()
+        self.assertNotEqual(before, self.model.target_digest(req["id"]))
+
+    def test_atomic_proposal(self):
+        draft = deepcopy(self.target)
+        draft["id"] = "TR-MULTI"
+        anchors = []
+        for i, ref in enumerate(draft["anchors"]):
+            anchor = dict(self.model.records[ref["anchorId"]], id=f"ANC-NEW-{i}")
+            ref["anchorId"] = anchor["id"]
+            anchors.append(anchor)
+        draft["extensions"] = {"newAnchors": anchors}
+        body = dict(self.request, record=draft)
+        before = set(self.sidecar.rglob("*.json"))
+        bad = deepcopy(body)
+        bad["record"]["extensions"]["newAnchors"][1]["locator"]["textHash"] = "0" * 64
+        with self.assertRaises(ValueError):
+            self.write(bad, PROPOSE)
+        with self.assertRaises(ValueError):
+            self.write(dict(body, record=dict(draft, relation="observed_by")), PROPOSE)
+        with patch.object(Path, "rename", side_effect=OSError("disk failure")):
+            with self.assertRaises(OSError):
+                self.write(body, PROPOSE)
+        self.assertEqual(before, set(self.sidecar.rglob("*.json")))
+        self.assertNotIn("ANC-NEW-0", self.model.records)
+        key = self.write(body, PROPOSE)
+        self.reload()
+        self.assertIn(key, self.model.valid_traces)
+        self.assertEqual(self.model.records[key]["lifecycle"], "draft")
+        self.assertNotIn("extensions", self.model.records[key])
+        self.assertTrue({"ANC-NEW-0", "ANC-NEW-1"} <= self.model.resolved)
+        with self.assertRaises(reviews.Conflict):
+            self.write(dict(self.request, record=draft), PROPOSE)
+
+
+if __name__ == "__main__":
+    unittest.main()

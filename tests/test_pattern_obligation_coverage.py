@@ -1,0 +1,83 @@
+import json
+from pathlib import Path
+import sys
+from threading import BoundedSemaphore, Lock
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from task_router import prepare_pattern_task, pattern_obligation_coverage, TaskRouter, ProviderSpec
+import serve
+
+
+class PatternObligationCoverageTest(unittest.TestCase):
+    def test_parallel_batches_aggregate_all_obligations(self):
+        model = SimpleNamespace(config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default",
+            records={"REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                applicability={"profiles": ["default"]}, acceptance=[{"id": "AC-1"}], sourceAnchors=[])},
+            by_kind={"VerificationObligation": [dict(id=f"OB-{i:03}", requirementId="REQ-ONE",
+                acceptanceId="AC-1", profileId="default", applicability="applicable",
+                viewpoint="FUNCTIONAL", condition="condition") for i in range(75)]})
+        task, ranges = prepare_pattern_task(model, "TASK-ONE", ["REQ-ONE"])
+        provider = ProviderSpec("MODEL-B", "local", frozenset({"propose_pattern"}),
+                                500_000, frozenset({"internal"}), is_local=True)
+        plan = TaskRouter().plan(task, [provider])
+        state = serve.State.__new__(serve.State)
+        state.task_lock, state.task_slots = Lock(), BoundedSemaphore(1)
+        state.task_slots.acquire()
+        state.task_jobs = {"JOB": {"state": "queued", "totalUnits": len(plan.assignments)}}
+        state.task_adapters, state.local_adapter_locks = {"MODEL-B": object()}, {}
+        state.external_send_enabled = False
+        def execute(_model, _task, _plan, assignment, reader, _adapter, **kwargs):
+            context = json.loads(reader(assignment.slices[0]))
+            ids = [ob["obligationId"] for req in context["requirements"] for ob in req["obligations"]]
+            return {"proposals": [{"expected": [{"obligationRefs": ids}]}],
+                    "unresolved": [], "searchedArtifactIds": ["ART-VERIF-CONTEXT"]}
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
+            state._run_pattern_task("JOB", model, task, plan, ranges)
+        job = state.task_jobs["JOB"]
+        self.assertEqual(job["state"], "completed")
+        self.assertEqual(job["completedUnits"], 2)
+        self.assertEqual(job["data"]["obligationCoverage"],
+                         {"total": 75, "covered": 75, "uncoveredObligationIds": [], "unplannedRequirementIds": [],
+                          "batchStart": 0, "totalBatches": 2, "nextBatchStart": None})
+
+    def test_large_obligations_and_unrelated_patterns(self):
+        obligations = [dict(id=f"OB-{i:03}", requirementId="REQ-ONE", acceptanceId="AC-1",
+                            profileId="default", applicability="applicable", viewpoint="FUNCTIONAL",
+                            condition="condition") for i in range(75)]
+        model = SimpleNamespace(config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default",
+            records={"REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                applicability={"profiles": ["default"]}, acceptance=[{"id": "AC-1"}], sourceAnchors=[])},
+            by_kind={"VerificationObligation": obligations,
+                "VerificationPattern": [dict(id=f"VP-{i}", title="Other", profiles=["default"],
+                                              requirements=["REQ-OTHER"]) for i in range(1000)]})
+        task, ranges = prepare_pattern_task(model, "TASK-ONE", ["REQ-ONE"])
+        contexts = [json.loads(payload) for payload in ranges.values()]
+        self.assertEqual([len(c["requirements"][0]["obligations"]) for c in contexts], [50, 25])
+        self.assertTrue(all(c["existingPatterns"] == [] for c in contexts))
+        first_size = len(next(iter(ranges.values())))
+        first, page = prepare_pattern_task(model, "TASK-PAGE", ["REQ-ONE"], max_context_bytes=first_size)
+        self.assertEqual(json.loads(first.preamble)["nextBatchStart"], 1)
+        second, remaining = prepare_pattern_task(model, "TASK-NEXT", ["REQ-ONE"],
+                                                  max_context_bytes=first_size, batch_start=1)
+        self.assertEqual(json.loads(second.preamble)["nextBatchStart"], None)
+        self.assertEqual(list(page) + list(remaining), list(ranges))
+        with self.assertRaises(ValueError):
+            prepare_pattern_task(model, "TASK-BAD", ["REQ-ONE"], batch_start=True)
+        provider = ProviderSpec("MODEL-B", "local", frozenset({"propose_pattern"}), 500_000,
+                                frozenset({"internal"}), is_local=True)
+        plan = TaskRouter().plan(task, [provider])
+        self.assertEqual([len(a.slices) for a in plan.assignments], [1, 1])
+        candidates = [{"expected": [{"obligationRefs": [ob["id"] for ob in obligations[:60]]}]}]
+        coverage = pattern_obligation_coverage(ranges, candidates)
+        self.assertEqual((coverage["total"], coverage["covered"]), (75, 60))
+        self.assertEqual(coverage["uncoveredObligationIds"], [f"OB-{i:03}" for i in range(60, 75)])
+        model.records["REQ-TWO"] = dict(model.records["REQ-ONE"])
+        task, _ = prepare_pattern_task(model, "TASK-TWO", ["REQ-ONE", "REQ-TWO"])
+        self.assertEqual(json.loads(task.preamble)["unplannedRequirementIds"], ["REQ-TWO"])
+
+
+if __name__ == "__main__":
+    unittest.main()

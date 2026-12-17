@@ -1,0 +1,458 @@
+"""Append-only sidecar writes. The HTTP layer confirms the user and holds the write lock."""
+import getpass
+import hashlib
+import json
+import os
+import tempfile
+import uuid
+from copy import copy, deepcopy
+from collections import ChainMap, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+import model_loader as loader
+
+
+class Conflict(ValueError):
+    """The caller must reload and reconfirm the change."""
+
+
+class _TrialResolved:
+    """Read published resolutions without copying them; isolate new resolutions."""
+    def __init__(self, published):
+        self.published = published
+        self.added = set()
+
+    def __contains__(self, key):
+        return key in self.added or key in self.published
+
+    def add(self, key):
+        self.added.add(key)
+
+
+def _validation_trial(model):
+    """Overlay only writes made by proposal validators onto the immutable snapshot."""
+    trial = copy(model)
+    trial.diagnostics = []
+    trial.records = ChainMap({}, model.records)
+    trial.resolved = _TrialResolved(model.resolved)
+    trial.anchor_spans = ChainMap({}, model.anchor_spans)
+    trial.valid_traces = set()
+    return trial
+
+
+def _save(path, record):
+    raw = (json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False) + "\n").encode()
+    if len(raw) > 4 * 1024**2:
+        raise ValueError("Record exceeds 4 MiB")
+    with path.open("xb") as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def _publish(model, record, anchors):
+    """Only the final publication step makes validated records visible to the loader."""
+    sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])
+    if not sidecar.is_dir() or sidecar == model.root or model.ignored(sidecar):
+        raise ValueError("Missing or unsafe sidecar directory")
+    folder_name = {"Review": "reviews", "VerificationPattern": "patterns", "Requirement": "requirements"}.get(record["kind"], "traces")
+    folder = loader.safe_path(sidecar, folder_name)
+    if model.ignored(folder):
+        raise ValueError("Destination is ignored")
+    folder.mkdir(exist_ok=True)
+    destination = loader.safe_path(folder, record["id"] + ("" if anchors else ".json"))
+    if destination.exists():
+        raise Conflict("Record already exists")
+    if model.ignored(destination):
+        raise ValueError("Destination is ignored")
+    # Stage outside the sidecar tree so a simultaneous index build cannot see
+    # individual members of a multi-file proposal before its atomic rename.
+    with tempfile.TemporaryDirectory(dir=sidecar.parent, prefix=".sael-staging-") as tmp:
+        stage = Path(tmp) / "records"
+        try:
+            if anchors:
+                stage.mkdir()
+                for item in [record, *anchors]:
+                    name = item["id"] + ".json"
+                    if model.ignored(loader.safe_path(destination, name)):
+                        raise ValueError("Member of proposal is ignored")
+                    _save(loader.safe_path(stage, name), item)
+                stage.rename(destination)
+            else:
+                _save(stage, record)
+                # Unlike replace(), link() fails if an external writer won the race.
+                os.link(stage, destination)
+        except FileExistsError as exc:
+            raise Conflict("Record already exists") from exc
+
+
+def _require_new(model, item, kind):
+    if not isinstance(item, dict) or item.get("kind") != kind:
+        raise ValueError(f"Expected a {kind}")
+    loader.validate(item)
+    if item["lifecycle"] != "draft" or item["revision"] != 1:
+        raise ValueError("Only new draft records are accepted")
+    if item["id"] in model.records:
+        raise Conflict("ID already exists")
+
+
+def _history(model, target):
+    if not hasattr(model, "_review_index"):
+        grouped = defaultdict(list)
+        for item in model.by_kind.get("Review", []):
+            grouped[item["targetId"]].append(item)
+        model._review_index = grouped
+    records = model._review_index.get(target, [])
+    children = {}
+    for item in records:
+        key = item["previousReviewId"]
+        if key in children:
+            raise Conflict("Branched review chain")
+        children[key] = item
+    head = None
+    while head in children:
+        head = children.pop(head)["id"]
+    if children:
+        raise Conflict("Broken review chain")
+    return head
+
+
+def _eligible(model, trace):
+    if trace["id"] not in model.valid_traces or not trace["rationale"].strip():
+        return False
+    endpoints = [model.records.get(trace[k]["id"]) for k in ("from", "to")]
+    if any(not item or item["lifecycle"] == "deprecated" for item in [trace, *endpoints]):
+        return False
+    ids = [a["anchorId"] for a in trace["anchors"]]
+    for endpoint in endpoints:
+        ids.extend(endpoint.get("sourceAnchors", []))
+    return all(key in model.resolved and model.records[key]["lifecycle"] != "deprecated" for key in ids)
+
+
+def describe(model, trace, *, include_digest=True):
+    key = trace["id"]
+    if trace.get("kind") == "Trace":
+        allowed = _eligible(model, trace)
+    else:
+        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation"}
+                   and model.profile in loader.profiles(trace)
+                   and trace.get("lifecycle") != "deprecated"
+                   and set(trace.get("sourceAnchors", [])) <= model.resolved)
+    allowed = allowed and model.review_sources_resolved(key)
+    state = "proposed"
+    try:
+        previous = _history(model, key)
+    except Conflict:
+        previous, allowed, state = None, False, "stale"
+    if previous:
+        state = model.reviews.get(key, {}).get("decision", "stale")
+        if state == "approved" and not allowed:
+            state = "stale"
+    result = dict(reviewState=state, canApprove=allowed, previousReviewId=previous)
+    if include_digest:
+        result["targetDigest"] = model.target_digest(key)
+    return result
+
+
+def _review(model, body):
+    key = body["targetId"]
+    item = model.records.get(key)
+    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation"}:
+        raise ValueError("Unknown or unsupported review target")
+    if model.profile not in loader.profiles(item) or body["targetDigest"] != model.target_digest(key):
+        raise Conflict("Target digest or profile changed")
+    previous = _history(model, key)
+    if body["decision"] not in {"approved", "rejected"}:
+        raise ValueError("Invalid decision")
+    if body["decision"] == "approved":
+        if item["kind"] == "Trace" and not _eligible(model, item):
+            raise ValueError("Trace is invalid or its anchors are unresolved")
+        if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key):
+            raise ValueError("Inactive or unresolved target")
+    reviewer = getpass.getuser()
+    record = dict(schemaVersion=1, id="REV-" + uuid.uuid4().hex.upper(), title="Review " + key,
+                  kind="Review", revision=1, lifecycle="reviewed", owner=reviewer, reviewer=reviewer,
+                  reviewedAt=datetime.now(timezone.utc).isoformat(), targetId=key,
+                  decision=body["decision"], reason=body["reason"].strip(), previousReviewId=previous,
+                  targetDigest=body["targetDigest"], profileDigest=loader.digest(model.profiles[model.profile]),
+                  extensions={"snapshotId": model.snapshot_id, "profileId": model.profile})
+    loader.validate(record)
+    return record
+
+
+def _upgrade_sv_anchor(model, anchor):
+    """Use an exact AST locator when the selected range uniquely names a node."""
+    if anchor.get("anchorKind") != "range" or anchor.get("locator", {}).get("type") != "range":
+        return
+    artifact = model.records.get(anchor.get("artifact"), {})
+    if (artifact.get("artifactKind") not in {"rtl", "sva", "uvm", "test", "checker"}
+            or not artifact.get("path", "").lower().endswith((".sv", ".svh"))):
+        return
+    try:
+        from sv_adapter import MAX_BYTES, module_units, parse, parse_module
+        art = artifact["id"]
+        source = model.sources[art]
+        if source.stamp[2] > MAX_BYTES:
+            span = anchor["snapshot"]["span"]
+            start = source.byte_offset(span["startLine"], span["startColumn"])
+            end = source.byte_offset(span["endLine"], span["endColumn"])
+            units = model.sv_unit_ranges.get(art)
+            if units is None:
+                units = model.sv_unit_ranges[art] = module_units(source)
+            lookup = model.sv_unit_lookup.get(art)
+            if lookup is None:
+                rows = sorted((a, b, name) for name, ranges in units.items() for a, b, _, _ in ranges)
+                if any(rows[i][0] < rows[i-1][1] for i in range(1, len(rows))):
+                    return
+                lookup = model.sv_unit_lookup[art] = ([row[0] for row in rows], rows)
+            from bisect import bisect_right
+            starts, rows = lookup
+            position = bisect_right(starts, start) - 1
+            if position < 0 or not start < end <= rows[position][1]:
+                return
+            name = rows[position][2]
+            ranges = units[name]
+            if len(ranges) != 1:
+                return
+            key = (art, name)
+            index = model.sv_anchor_indexes.get(key)
+            if index is None:
+                index = parse_module(source, name, unit_ranges=ranges)
+                model.sv_anchor_indexes[key] = index
+                while len(model.sv_anchor_indexes) > 4:
+                    model.sv_anchor_indexes.popitem(last=False)
+            else:
+                model.sv_anchor_indexes.move_to_end(key)
+        else:
+            index = model.sv_indexes.get(art)
+            if index is None:
+                index = model.sv_indexes[art] = parse(source)
+    except (ImportError, KeyError, ValueError):
+        return
+    locator = index.bind([anchor]).get(anchor["id"])
+    if not locator:
+        return
+    candidate = dict(anchor, anchorKind="sv_ast", locator=locator)
+    result = index.resolve([candidate])[anchor["id"]]
+    if result["status"] != "resolved":
+        return
+    anchor.update(anchorKind="sv_ast", locator=locator,
+                  snapshot=dict(anchor["snapshot"], span=result["span"]))
+
+
+def _proposal(model, raw, *, allow_ast_upgrade=None):
+    record = deepcopy(raw)
+    _require_new(model, record, "Trace")
+    if allow_ast_upgrade is None:
+        allow_ast_upgrade = record.get("origin") != "ai"
+    if record["scope"] != [model.profile] or not record["rationale"].strip():
+        raise ValueError("Proposals require the current profile and rationale")
+    anchors = record.get("extensions", {}).pop("newAnchors", [])
+    if not isinstance(anchors, list):
+        raise ValueError("Expected an array of new anchors")
+    if record.get("extensions") == {}:
+        del record["extensions"]
+    # Share source indexes and immutable records. Isolate only the fields that
+    # the model validators mutate so a bad proposal cannot affect browsing.
+    trial = _validation_trial(model)
+    trial.records[record["id"]] = record
+    refs = {link["anchorId"] for link in record["anchors"]}
+    if len(refs) != len(record["anchors"]):
+        raise ValueError("Duplicate anchor reference")
+    for anchor in anchors:
+        _require_new(trial, anchor, "Anchor")
+        if anchor["id"] not in refs:
+            raise ValueError("Unused anchor")
+        if allow_ast_upgrade:
+            _upgrade_sv_anchor(trial, anchor)
+        trial.records[anchor["id"]] = anchor
+        trial.check_anchor(anchor)
+    trial.check_trace(record)
+    if trial.diagnostics:
+        raise ValueError(trial.diagnostics[0]["message"])
+    if not _eligible(trial, record):
+        raise ValueError("Unresolved proposal")
+    return record, anchors
+
+
+def _pattern_proposal(model, raw, reason):
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
+        raise ValueError("Saving a pattern draft requires a review reason")
+    record = deepcopy(raw)
+    _require_new(model, record, "VerificationPattern")
+    if model.profile not in record.get("profiles", []):
+        raise ValueError("Pattern draft is outside the current profile")
+    provenance = record.get("extensions", {}).get("aiProposal")
+    if not isinstance(provenance, dict) or provenance.get("status") != "candidate":
+        raise ValueError("Only a validated AI candidate can be saved through this route")
+    trial = _validation_trial(model)
+    trial.records[record["id"]] = record
+    trial.check_pattern(record)
+    if trial.diagnostics:
+        raise ValueError(trial.diagnostics[0]["message"])
+    record["extensions"]["candidateReview"] = {
+        "reviewer": getpass.getuser(), "reviewedAt": datetime.now(timezone.utc).isoformat(),
+        "reason": reason.strip(), "snapshotId": model.snapshot_id,
+    }
+    loader.validate(record)
+    return record
+
+
+def _requirement_proposal(model, raw, anchors, reason):
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
+        raise ValueError("Saving a requirement draft requires a review reason")
+    record = deepcopy(raw)
+    _require_new(model, record, "Requirement")
+    if model.profile not in record.get("applicability", {}).get("profiles", []):
+        raise ValueError("Requirement draft is outside the current profile")
+    provenance = record.get("extensions", {}).get("aiProposal")
+    if (not isinstance(provenance, dict) or provenance.get("status") != "candidate"
+            or not all(isinstance(provenance.get(key), str) and provenance[key].strip()
+                       for key in ("taskId", "modelId", "templateVersion", "generatedAt", "inputDigest"))
+            or provenance.get("snapshotId", model.snapshot_id) != model.snapshot_id):
+        raise ValueError("Only a validated AI candidate can be saved through this route")
+    if not isinstance(anchors, list) or len(anchors) != 1 or anchors[0].get("id") not in record["sourceAnchors"]:
+        raise ValueError("Requirement candidate must include its exact source anchor")
+    trial = _validation_trial(model); trial.records[record["id"]] = record
+    trial.records[anchors[0]["id"]] = anchors[0]
+    _require_new(model, anchors[0], "Anchor")
+    artifact = model.records.get(anchors[0].get("artifact"), {})
+    if artifact.get("artifactKind") != "spec":
+        raise ValueError("Requirement evidence must point to a registered specification artifact")
+    trial.check_anchor(anchors[0])
+    if trial.diagnostics or anchors[0]["id"] not in trial.resolved:
+        raise ValueError(trial.diagnostics[0]["message"] if trial.diagnostics else "Requirement evidence anchor is unresolved")
+    from task_router import _span_text
+    source = model.sources.get(anchors[0]["artifact"])
+    quote = provenance.get("sourceQuote")
+    if not isinstance(quote, str) or quote != _span_text(source, anchors[0]["snapshot"]["span"]):
+        raise ValueError("Requirement evidence quote does not match the registered source snapshot")
+    record["extensions"]["candidateReview"] = {
+        "reviewer": getpass.getuser(), "reviewedAt": datetime.now(timezone.utc).isoformat(),
+        "reason": reason.strip(), "snapshotId": model.snapshot_id,
+    }
+    loader.validate(record)
+    return record, anchors
+
+
+def write_manual_requirement(model, body):
+    fields = {"expectedSnapshotId", "profileId", "artifactId", "contentHash", "span",
+              "id", "title", "statement", "scope", "parent", "condition", "acceptance", "reason"}
+    if not isinstance(body, dict) or set(body) != fields:
+        raise ValueError("Invalid manual requirement request")
+    if body["expectedSnapshotId"] != model.snapshot_id or body["profileId"] != model.profile:
+        raise Conflict("Snapshot or profile changed")
+    if model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
+        raise ValueError("Resolve invalid sidecars or duplicate IDs before writing")
+    if not isinstance(body["reason"], str) or not body["reason"].strip() or len(body["reason"]) > 2000:
+        raise ValueError("A review reason is required")
+    artifact = model.records.get(body["artifactId"], {})
+    source = model.sources.get(body["artifactId"])
+    if (artifact.get("artifactKind") != "spec" or model.profile not in artifact.get("profiles", [])
+            or not source or source.hash != body["contentHash"]):
+        raise Conflict("Specification source changed")
+    span = body["span"]
+    keys = ("startLine", "startColumn", "endLine", "endColumn")
+    if not isinstance(span, dict) or set(span) != set(keys):
+        raise ValueError("Invalid source span")
+    quote = source.range_text(*(span[k] for k in keys))
+    anchor_id = "ANC-" + uuid.uuid4().hex.upper()
+    anchor = dict(schemaVersion=1, id=anchor_id, title=artifact["path"] + " source",
+        revision=1, lifecycle="draft", owner=getpass.getuser(), kind="Anchor",
+        artifact=artifact["id"], anchorKind="range",
+        locator=dict(type="range", textHash=hashlib.sha256(quote.encode("utf8")).hexdigest()),
+        snapshot=dict(contentHash=source.hash, span=span))
+    parent = body["parent"]
+    if parent is not None and model.records.get(parent, {}).get("kind") != "Requirement":
+        raise ValueError("Parent requirement not found")
+    record = dict(schemaVersion=1, id=body["id"], title=body["title"], revision=1,
+        lifecycle="draft", owner=getpass.getuser(), kind="Requirement", authority="source_document",
+        sourceAnchors=[anchor_id], parent=parent, verificationScope=body["scope"],
+        statement=body["statement"], applicability=dict(profiles=[model.profile], condition=body["condition"]),
+        requiredRelations=["implemented_by", "verified_by"] if body["scope"] == "leaf" else [],
+        acceptance=body["acceptance"], extensions=dict(manualDraft=dict(
+            reason=body["reason"].strip(), snapshotId=model.snapshot_id,
+            createdAt=datetime.now(timezone.utc).isoformat())))
+    _require_new(model, record, "Requirement")
+    _require_new(model, anchor, "Anchor")
+    trial = copy(model)
+    trial.records = dict(model.records, **{record["id"]: record, anchor_id: anchor})
+    trial.resolved = model.resolved.copy()
+    trial.anchor_spans = model.anchor_spans.copy()
+    trial.diagnostics = []
+    trial.check_anchor(anchor)
+    if trial.diagnostics or anchor_id not in trial.resolved:
+        raise ValueError("Source anchor could not be resolved")
+    if len({item["id"] for item in record["acceptance"]}) != len(record["acceptance"]):
+        raise ValueError("Duplicate acceptance IDs")
+    _publish(model, record, [anchor])
+    return record["id"]
+
+
+def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
+    fields = {
+        "/api/v1/reviews": {"targetId", "targetDigest", "decision", "reason"},
+        "/api/v1/proposals": {"record"},
+        "/api/v1/pattern-proposals": {"record", "reason"},
+        "/api/v1/requirement-proposals": {"record", "anchors", "reason"},
+    }
+    if path not in fields or not isinstance(body, dict) or set(body) != fields[path] | {"expectedSnapshotId", "profileId"}:
+        raise ValueError("Invalid write request")
+    if not all(isinstance(v, str) and v.strip() for k, v in body.items() if k not in {"record", "anchors"}):
+        raise ValueError("Expected nonempty strings")
+    if (Path(project).resolve() != model.root or body["profileId"] != model.profile
+            or body["expectedSnapshotId"] != model.snapshot_id):
+        raise Conflict("Project, snapshot or profile changed")
+    if model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
+        raise ValueError("Resolve invalid sidecars or duplicate IDs before writing")
+    if path == "/api/v1/reviews":
+        record, anchors = _review(model, body), []
+    elif path == "/api/v1/pattern-proposals":
+        record, anchors = _pattern_proposal(model, body["record"], body["reason"]), []
+    elif path == "/api/v1/requirement-proposals":
+        record, anchors = _requirement_proposal(model, body["record"], body["anchors"], body["reason"])
+    else:
+        record, anchors = _proposal(model, body["record"])
+    _publish(model, record, anchors)
+    return record["id"]
+
+
+def write_proposal_batch(project, model, body):
+    """Validate independent drafts against one snapshot and publish them atomically."""
+    if not isinstance(body, dict) or set(body) != {"expectedSnapshotId", "profileId", "records"}:
+        raise ValueError("Invalid proposal batch")
+    if (Path(project).resolve() != model.root or body["profileId"] != model.profile
+            or body["expectedSnapshotId"] != model.snapshot_id):
+        raise Conflict("Project, snapshot or profile changed")
+    if model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
+        raise ValueError("Resolve invalid sidecars or duplicate IDs before writing")
+    records = body["records"]
+    if not isinstance(records, list) or not 1 <= len(records) <= 100:
+        raise ValueError("Expected 1–100 proposals")
+    items, ids = [], set()
+    for raw in records:
+        record, anchors = _proposal(model, raw)
+        for item in [record, *anchors]:
+            if item["id"] in ids:
+                raise ValueError("Duplicate ID in proposal batch")
+            ids.add(item["id"])
+            items.append(item)
+    sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])
+    if not sidecar.is_dir() or sidecar == model.root or model.ignored(sidecar):
+        raise ValueError("Missing or unsafe sidecar directory")
+    folder = loader.safe_path(sidecar, "traces")
+    destination = loader.safe_path(folder, "batch-" + uuid.uuid4().hex)
+    if model.ignored(folder) or model.ignored(destination):
+        raise ValueError("Destination is ignored")
+    folder.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=sidecar.parent, prefix=".sael-staging-") as tmp:
+        stage = Path(tmp) / "records"
+        stage.mkdir()
+        for item in items:
+            name = item["id"] + ".json"
+            if model.ignored(loader.safe_path(destination, name)):
+                raise ValueError("Member of proposal is ignored")
+            _save(loader.safe_path(stage, name), item)
+        stage.rename(destination)
+    return [raw["id"] for raw in records]

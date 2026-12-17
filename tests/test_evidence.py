@@ -1,0 +1,127 @@
+"""DEV-016 / VP-AT-03,05,06. No EDA execution. All writes in a temporary copy."""
+import json
+import hashlib
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import evidence
+import coverage_report
+import model_loader
+import sael
+
+
+class EvidenceTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = shutil.copytree(ROOT / "examples/sync_fifo", Path(temp.name) / "project")
+        self.path = Path(temp.name) / "manifest.json"
+        content = b"CP-01: test fixture only\n"
+        (self.root / "verif/result.log").write_bytes(content)
+        log = dict(schemaVersion=1, kind="Artifact", id="ART-LOG", title="Fixture log", revision=1,
+                   lifecycle="draft", owner="fixture", artifactKind="log", path="verif/result.log",
+                   contentHash=hashlib.sha256(content).hexdigest(), profiles=["default"])
+        (self.root / ".sael/artifacts/ART-LOG.json").write_text(json.dumps(log), "utf8")
+        self.m = model_loader.load(self.root)
+        self.result = dict(patternId="VP-FIFO-003-01", checkpointId="CP-01",
+                           artifactId="ART-LOG", reason="Temporary fixture", status="fail")
+        self.run = dict(kind="EvidenceRun", schemaVersion=1, id="EV-01", revision=1,
+                        runId="run-001", title="Test", owner="fixture", lifecycle="draft",
+                        profileId="default", tool=dict(name="fixture", version="1.0"),
+                        seed=1, startedAt="2026-01-01T00:00:00Z", endedAt="2026-01-01T00:01:00Z",
+                        provenance="synthetic", artifacts=["ART-LOG"], results=[self.result],
+                        inputs=dict(evidence.input_digests(self.m), commandDigest="0"*64))
+
+    def test_publish(self):
+        self.path.write_text(json.dumps(self.run), "utf8")
+        args = sael.parse(["--project", str(self.root), "evidence", "import", str(self.path), "--dry-run"])
+        reply, code = sael.execute(args)
+        self.assertEqual(code, 0)
+        self.assertFalse(reply["written"])
+        self.assertFalse((self.root / ".sael/evidence").exists())
+        result = evidence.import_manifest(self.m, self.path, False)
+        self.assertTrue(result["written"])
+        current = model_loader.load(self.root)
+        self.assertEqual(current.runs["EV-01"], "demo")
+        self.assertEqual(current.execution["REQ-FIFO-003-A"], "not_run")
+        self.assertTrue(evidence.import_manifest(current, self.path, False)["existing"])
+        self.path.write_text(json.dumps(dict(self.run, seed=2)), "utf8")
+        with self.assertRaisesRegex(ValueError, "EV-003"):
+            evidence.import_manifest(current, self.path, False)
+
+    def test_checkpoint_states(self):
+        self.run["provenance"] = "imported"
+        self.m.by_kind["EvidenceRun"].append(self.run)
+
+        def state():
+            evidence.evaluate(self.m)
+            return self.m.execution["REQ-FIFO-003-A"]
+
+        self.assertEqual(state(), "fail")
+        self.result["status"] = "pass"
+        self.assertEqual(state(), "incomplete")
+        self.run["inputs"]["rtlDigest"] = "1"*64
+        self.assertEqual(state(), "stale")
+        self.run["results"] = []
+        self.assertEqual(state(), "not_run")
+        self.run["results"] = [self.result, self.result]
+        self.assertNotEqual(state(), "pass")
+        self.assertEqual(self.m.runs["EV-01"], "blocked")
+
+    def test_invalid(self):
+        for change in (dict(results=[dict(self.result, artifactId=None)]),
+                       dict(results=[self.result, self.result]), dict(endedAt="invalid"),
+                       dict(endedAt="2025-12-31T23:59:59Z"), dict(artifacts=["ART-MISSING"])):
+            self.path.write_text(json.dumps(dict(self.run, **change)), "utf8")
+            with self.assertRaises(ValueError):
+                evidence.import_manifest(self.m, self.path, False)
+
+    def test_functional_measurements_are_separate_and_current(self):
+        content = b"bins covered=3 total=4\n"
+        (self.root / "verif/coverage.txt").write_bytes(content)
+        artifact = dict(schemaVersion=1, kind="Artifact", id="ART-COV", title="Coverage", revision=1,
+                        lifecycle="draft", owner="fixture", artifactKind="coverage",
+                        path="verif/coverage.txt", contentHash=hashlib.sha256(content).hexdigest(),
+                        profiles=["default"])
+        (self.root / ".sael/artifacts/ART-COV.json").write_text(json.dumps(artifact), "utf8")
+        model = model_loader.load(self.root)
+        run = dict(self.run, provenance="imported", artifacts=["ART-LOG", "ART-COV"],
+                   inputs=dict(evidence.input_digests(model), commandDigest="0"*64),
+                   coverageMeasurements=[dict(id="COV-01", requirementId="REQ-FIFO-003-A",
+                       artifactId="ART-COV", contentHash=artifact["contentHash"],
+                       metric="fifo_cg", covered=3, total=4)])
+        model_loader.validate(run)
+        model.by_kind["EvidenceRun"].append(run)
+        evidence.evaluate(model)
+        measured = list(coverage_report.measurements(model))
+        self.assertEqual(measured[0]["percent"], 75)
+        self.assertEqual(model.execution["REQ-FIFO-003-A"], "fail")
+        run["coverageMeasurements"][0]["contentHash"] = "f" * 64
+        evidence.evaluate(model)
+        self.assertEqual(model.runs[run["id"]], "blocked")
+        run["coverageMeasurements"][0]["contentHash"] = artifact["contentHash"]
+        run["coverageMeasurements"][0]["covered"] = 5
+        evidence.evaluate(model)
+        self.assertEqual(model.runs[run["id"]], "blocked")
+        self.assertEqual(list(coverage_report.measurements(model)), [])
+        run["coverageMeasurements"][0].update(covered=0, total=0)
+        evidence.evaluate(model)
+        self.assertIsNone(list(coverage_report.measurements(model))[0]["percent"])
+        run["provenance"] = "synthetic"
+        evidence.evaluate(model)
+        self.assertEqual(list(coverage_report.measurements(model)), [])
+        run["provenance"] = "imported"
+        run["lifecycle"] = "deprecated"
+        evidence.evaluate(model)
+        self.assertEqual(model.runs[run["id"]], "deprecated")
+        self.assertNotEqual(model.execution.get("REQ-FIFO-003-A"), "fail")
+        self.assertEqual(list(coverage_report.measurements(model)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,40 @@
+import random
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browse import BrowseIndex
+
+
+class LazyAnchorTest(unittest.TestCase):
+    def test_small_catalog_keeps_anchor_locations(self):
+        anchor = dict(id="ANC-ONE", kind="Anchor", valid=True, artifact="ART-ONE",
+                      snapshot=dict(span=dict(startLine=2, startColumn=1, endLine=3, endColumn=4)))
+        with patch("browse.LAZY_ANCHOR_LIMIT", 1):
+            index = BrowseIndex([anchor])
+        self.assertFalse(index.lazy_anchors)
+        self.assertEqual(index.catalog, [anchor])
+
+    def test_mapped_lines_and_pages_match_intervals(self):
+        rng = random.Random(8)
+        anchors = []
+        for i in range(500):
+            start = rng.randrange(1, 100)
+            anchors.append(dict(id=f"ANC-{i:04}", kind="Anchor", valid=True, artifact="ART-ONE",
+                snapshot=dict(span=dict(startLine=start, endLine=start + rng.randrange(30),
+                                        startColumn=1, endColumn=3))))
+        with patch("browse.LAZY_ANCHOR_LIMIT", 5):
+            index = BrowseIndex(anchors)
+        self.assertTrue(index.lazy_anchors)
+        self.assertFalse(index.catalog)
+        for line in range(1, 135):
+            expected = sorted((a for a in anchors if a["snapshot"]["span"]["startLine"] <= line <=
+                               a["snapshot"]["span"]["endLine"]),
+                              key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                             a["snapshot"]["span"]["endLine"], a["id"]))
+            page = index.anchor_page("ART-ONE", line, 13, 20)
+            self.assertEqual(page["total"], len(expected))
+            self.assertEqual(page["items"], [a["id"] for a in expected[13:33]])
+            self.assertEqual(index.mapped_lines("ART-ONE", line, line), [line] if expected else [])

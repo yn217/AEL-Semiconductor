@@ -1,0 +1,4 @@
+jsonschema==4.26.0
+PyYAML==6.0.3
+pyslang==11.0.0
+pypdf==6.9.2

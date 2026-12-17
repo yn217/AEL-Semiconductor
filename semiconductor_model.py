@@ -1,0 +1,297 @@
+"""Small, deterministic semiconductor-domain type checker for Component extensions.
+
+This evaluates only the documented width-expression subset. It never executes
+Python expressions or SystemVerilog, and leaves other extension namespaces alone.
+"""
+import ast
+from fractions import Fraction
+import re
+
+
+INTEGER_TEXT = re.compile(r"[+-]?(?:0|[1-9][0-9]*)\Z")
+SIMPLE_ID = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+FREQUENCY_SCALE = {"Hz": 1, "kHz": 1_000, "MHz": 1_000_000, "GHz": 1_000_000_000}
+
+
+class ExpressionError(ValueError):
+    def __init__(self, rule, message):
+        super().__init__(message)
+        self.rule = rule
+
+
+def _parameter_value(spec, raw):
+    kind = spec["type"]
+    if kind in {"UInt", "Int"}:
+        if type(raw) is int:
+            value = raw
+        elif isinstance(raw, str) and INTEGER_TEXT.fullmatch(raw):
+            value = int(raw, 10)
+        else:
+            raise ValueError("expected a decimal integer override")
+        if kind == "UInt" and value < 0:
+            raise ValueError("UInt cannot be negative")
+        if "minimum" in spec and value < spec["minimum"]:
+            raise ValueError("value is below minimum")
+        if "maximum" in spec and value > spec["maximum"]:
+            raise ValueError("value is above maximum")
+        return value
+    if kind == "Bool":
+        if type(raw) is bool:
+            return raw
+        if raw in ("true", "1"):
+            return True
+        if raw in ("false", "0"):
+            return False
+        raise ValueError("expected true, false, 1, or 0")
+    if not isinstance(raw, str) or raw not in spec["values"]:
+        raise ValueError("value is outside the declared Enum")
+    return raw
+
+
+def evaluate_width(expression, parameters):
+    if type(expression) is int:
+        result = expression
+    elif not isinstance(expression, str) or len(expression) > 256:
+        raise ExpressionError("LNG-008", "width expression must be an integer or at most 256 characters")
+    else:
+        try:
+            root = ast.parse(expression, mode="eval").body
+        except (SyntaxError, ValueError, RecursionError) as error:
+            raise ExpressionError("LNG-008", "invalid width expression") from error
+        visited = 0
+
+        def visit(node, depth=0):
+            nonlocal visited
+            visited += 1
+            if visited > 128 or depth > 24:
+                raise ExpressionError("LNG-008", "width expression exceeds the complexity limit")
+            if isinstance(node, ast.Constant) and type(node.value) is int:
+                return node.value
+            if isinstance(node, ast.Name):
+                if node.id not in parameters:
+                    raise ExpressionError("LNG-004", "unknown parameter: " + node.id)
+                value = parameters[node.id]
+                if type(value) is not int:
+                    raise ExpressionError("LNG-001", "width parameter is not an integer: " + node.id)
+                return value
+            if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.UAdd, ast.USub)):
+                value = visit(node.operand, depth + 1)
+                return value if isinstance(node.op, ast.UAdd) else -value
+            if isinstance(node, ast.BinOp):
+                left, right = visit(node.left, depth + 1), visit(node.right, depth + 1)
+                if isinstance(node.op, ast.Add):
+                    return left + right
+                if isinstance(node.op, ast.Sub):
+                    return left - right
+                if isinstance(node.op, ast.Mult):
+                    return left * right
+                if isinstance(node.op, (ast.Div, ast.FloorDiv, ast.Mod)):
+                    if right == 0:
+                        raise ExpressionError("LNG-005", "division by zero")
+                    quotient = abs(left) // abs(right)
+                    if (left < 0) != (right < 0):
+                        quotient = -quotient
+                    if isinstance(node.op, ast.Mod):
+                        return left - quotient * right
+                    return quotient
+                raise ExpressionError("LNG-008", "operator is not supported in a width expression")
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+                args = [visit(arg, depth + 1) for arg in node.args]
+                if node.func.id == "clog2" and len(args) == 1:
+                    if args[0] <= 0:
+                        raise ExpressionError("LNG-005", "clog2 requires a positive integer")
+                    return (args[0] - 1).bit_length()
+                if node.func.id == "ceil_div" and len(args) == 2:
+                    if args[0] < 0 or args[1] <= 0:
+                        raise ExpressionError("LNG-005", "ceil_div requires a nonnegative numerator and positive divisor")
+                    return (args[0] + args[1] - 1) // args[1]
+                if node.func.id in {"min", "max"} and args:
+                    return min(args) if node.func.id == "min" else max(args)
+                raise ExpressionError("LNG-008", "function or arity is not supported: " + node.func.id)
+            raise ExpressionError("LNG-008", "expression contains an unsupported syntax node")
+
+        try:
+            result = visit(root)
+        except RecursionError as error:
+            raise ExpressionError("LNG-008", "width expression nesting is too deep") from error
+    if type(result) is not int or result <= 0:
+        raise ExpressionError("LNG-002", "evaluated bit width must be a positive integer")
+    return result
+
+
+def check_component(component, profile):
+    """Return (compiled extension, diagnostics); extension shape is schema checked."""
+    ext = component.get("extensions", {}).get("semiconductor")
+    if ext is None:
+        return None, []
+    diagnostics = []
+
+    def emit(rule, message, warning=False):
+        diagnostics.append((rule, message, warning))
+
+    parameters = {}
+    declarations = {}
+    for item in ext["parameters"]:
+        name = item["id"]
+        if name in declarations:
+            emit("ID-001", "Duplicate semiconductor parameter: " + name)
+            continue
+        declarations[name] = item
+        kind = item["type"]
+        if kind in {"UInt", "Int"}:
+            if type(item["default"]) is not int:
+                emit("LNG-001", "Integer parameter needs an integer default: " + name)
+                continue
+            if kind == "UInt" and item["default"] < 0:
+                emit("LNG-002", "UInt parameter default is negative: " + name)
+                continue
+            if "minimum" in item and "maximum" in item and item["minimum"] > item["maximum"]:
+                emit("LNG-002", "Parameter minimum exceeds maximum: " + name)
+                continue
+        elif kind == "Bool":
+            if type(item["default"]) is not bool:
+                emit("LNG-001", "Bool parameter needs a boolean default: " + name)
+                continue
+            if "minimum" in item or "maximum" in item:
+                emit("LNG-001", "Bool parameter cannot declare numeric bounds: " + name)
+                continue
+        elif kind == "Enum":
+            if (not isinstance(item["default"], str) or item["default"] not in item.get("values", [])
+                    or "minimum" in item or "maximum" in item):
+                emit("LNG-001", "Enum default or domain is invalid: " + name)
+                continue
+        try:
+            parameters[name] = _parameter_value(item, item["default"])
+        except ValueError as error:
+            emit("LNG-002", "Invalid parameter default " + name + ": " + str(error))
+
+    overrides = profile.get("parameterOverrides", {})
+    for name, raw in overrides.items():
+        declaration = declarations.get(name)
+        if declaration is None:
+            emit("LNG-004", "Profile override is not declared: " + name,
+                 warning=not ext["parametersComplete"])
+            continue
+        try:
+            parameters[name] = _parameter_value(declaration, raw)
+        except ValueError as error:
+            emit("LNG-002", "Invalid profile override " + name + ": " + str(error))
+
+    clocks = {item["id"]: item for item in ext["clockDomains"]}
+    resets = {item["id"]: item for item in ext["resetDomains"]}
+    ports = {item["id"]: item for item in ext["ports"]}
+    for label, items in (("clock domain", ext["clockDomains"]), ("reset domain", ext["resetDomains"]),
+                         ("port", ext["ports"])):
+        ids = [item["id"] for item in items]
+        if len(ids) != len(set(ids)):
+            emit("ID-001", "Duplicate semiconductor " + label + " id")
+    if set(clocks).intersection(resets):
+        emit("ID-001", "Clock and reset domain ids must be distinct")
+    for name, clock in clocks.items():
+        value = Fraction(str(clock["frequency"]["value"])) * FREQUENCY_SCALE[clock["frequency"]["unit"]]
+        if value <= 0:
+            emit("LNG-003", "Clock frequency must be positive: " + name)
+    for name, reset in resets.items():
+        if reset["clockDomainId"] not in clocks:
+            emit("LNG-004", "Unknown reset clock domain: " + reset["clockDomainId"])
+        signal = ports.get(reset["signalPortId"])
+        if signal is None or signal["direction"] not in {"input", "inout"}:
+            emit("LNG-004", "Reset signal must refer to an input port: " + reset["signalPortId"])
+
+    widths = {}
+    for name, port in ports.items():
+        if name != port["id"]:
+            continue
+        data_type = port["dataType"]
+        try:
+            widths[name] = evaluate_width(data_type["widthExpr"], parameters)
+        except ExpressionError as error:
+            emit(error.rule, "Port " + name + ": " + str(error))
+        clock_id = port.get("clockDomainId")
+        reset_id = port.get("resetDomainId")
+        if clock_id and clock_id not in clocks:
+            emit("LNG-004", "Unknown port clock domain: " + clock_id)
+        if reset_id and reset_id not in resets:
+            emit("LNG-004", "Unknown port reset domain: " + reset_id)
+        elif reset_id and clock_id and resets[reset_id]["clockDomainId"] != clock_id:
+            emit("LNG-006", "Port clock and reset domains do not match: " + name)
+
+    compiled = {"parameters": parameters, "portWidths": widths,
+                "clockDomains": {name: {"frequencyHz": str(Fraction(str(value["frequency"]["value"])) *
+                    FREQUENCY_SCALE[value["frequency"]["unit"]]), "edge": value["edge"]}
+                    for name, value in clocks.items()}}
+    return compiled, diagnostics
+
+
+def compare_rtl_ports(component, compiled, rtl_ports=None, error=None):
+    """Compare a declared Component interface with one bounded L1 module index."""
+    ext = component.get("extensions", {}).get("semiconductor", {})
+    declared = {p["id"]: p for p in ext.get("ports", [])}
+    diagnostics = []
+    rows = {}
+    if error:
+        diagnostics.append(("LNG-008", "RTL port comparison unavailable: " + error, False))
+        compiled["rtlCheck"] = {"status": "unsupported", "module": ext.get("rtlModule"),
+                                "artifactId": ext.get("rtlArtifactId"), "ports": rows}
+        return diagnostics
+
+    actual_names = set(rtl_ports)
+    declared_names = set(declared)
+    for name in sorted(declared_names | actual_names):
+        spec, rtl = declared.get(name), rtl_ports.get(name)
+        row = {"status": "matched"}
+        if spec is None:
+            row.update(status="rtl_only", rtlDirection=rtl["direction"], rtlWidth=rtl["width"])
+            diagnostics.append(("LNG-004", "RTL port is not declared by Component: " + name, False))
+        elif rtl is None:
+            row.update(status="component_only", direction=spec["direction"],
+                       width=compiled.get("portWidths", {}).get(name))
+            diagnostics.append(("LNG-004", "Component port is missing from RTL: " + name, False))
+        else:
+            expected_width = compiled.get("portWidths", {}).get(name)
+            row.update(direction=spec["direction"], rtlDirection=rtl["direction"],
+                       width=expected_width, rtlWidth=rtl["width"])
+            if spec["direction"] != rtl["direction"]:
+                row["status"] = "direction_mismatch"
+                diagnostics.append(("LNG-001", "Port direction differs from RTL: " + name, False))
+            elif rtl["width"] is None:
+                row["status"] = "unsupported_width"
+                diagnostics.append(("LNG-005", "RTL port width is not statically resolved: " + name, False))
+            elif expected_width is not None and expected_width != rtl["width"]:
+                row["status"] = "width_mismatch"
+                diagnostics.append(("LNG-002", "Port width differs from RTL: " + name, False))
+            elif expected_width is None:
+                row["status"] = "component_width_unresolved"
+                diagnostics.append(("LNG-005", "Component port width is unresolved: " + name, False))
+        rows[name] = row
+    compiled["rtlCheck"] = {"status": "matched" if not diagnostics else "mismatch",
+                            "module": ext.get("rtlModule"), "artifactId": ext.get("rtlArtifactId"),
+                            "ports": rows}
+    return diagnostics
+
+
+def compare_rtl_instance(component, compiled, instance=None, error=None):
+    """Attach explicit path binding checks without implying signal-width elaboration."""
+    ext = component.get("extensions", {}).get("semiconductor", {})
+    diagnostics = []
+    if error:
+        if any(word in error for word in ("missing:", "ambiguous:", "not declared:", "expected")):
+            rule = "LNG-004"
+        else:
+            rule = "LNG-008"
+        diagnostics.append((rule, "RTL instance path unavailable: " + error))
+        compiled["instanceCheck"] = {"status": "unsupported", "topModule": ext.get("rtlTopModule"),
+                                     "path": ext.get("rtlInstancePath", []), "ports": {}}
+        return diagnostics
+
+    compiled["instanceCheck"] = instance
+    if instance["parameterMismatch"]:
+        diagnostics.append(("LNG-002", "Instance parameter values differ from Component profile values"))
+    if instance["status"] == "mismatch":
+        if instance["missingPorts"] or instance["extraPorts"]:
+            diagnostics.append(("LNG-004", "Instance named port set differs: " +
+                                ", ".join(instance["missingPorts"] + instance["extraPorts"])))
+        if instance["unconnectedPorts"]:
+            diagnostics.append(("LNG-005", "Instance ports are explicitly unconnected: " +
+                                ", ".join(instance["unconnectedPorts"])))
+    return diagnostics

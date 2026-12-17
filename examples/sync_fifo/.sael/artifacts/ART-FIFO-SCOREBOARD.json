@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "Artifact",
+  "id": "ART-FIFO-SCOREBOARD",
+  "title": "verif/fifo_verilator.cpp",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "artifactKind": "test",
+  "path": "verif/fifo_verilator.cpp",
+  "contentHash": "1018eddc7e648a91ef6244022180c8db6c73542b9e98e2d67e62f1de5378c9dd",
+  "profiles": [
+    "default"
+  ]
+}

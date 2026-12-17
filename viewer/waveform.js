@@ -1,0 +1,187 @@
+import {request as fetch} from './connection.mjs'
+import {valueAt} from './waveform-values.mjs'
+
+export function setupWaveform(files,snapshot,{requirement,searchRtl}){
+  const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
+  const button=document.createElement('button')
+  button.textContent='波形 VCD'
+  document.querySelector('header').append(button)
+  const panel=document.createElement('dialog')
+  panel.className='wave-panel'
+  panel.setAttribute('aria-label','VCD 波形')
+  panel.innerHTML='<header><strong>VCD 波形</strong><span data-context></span><button data-close>閉じる</button></header>'+
+    '<p>記録波形。仕様の期待値との一致は自動判定しません。</p>'+
+    '<div class="wave-controls"><label>ファイル <select data-file></select></label>'+
+    '<button data-cancel hidden>索引を停止</button><button data-retry hidden>再試行</button></div>'+
+    '<div class="wave-layout"><aside><label>信号検索 <input data-search type="search" maxlength="256"></label>'+
+    '<div data-chosen></div><div data-signals></div><button data-more hidden>次の信号</button></aside>'+
+    '<main><form data-window><label>開始 tick <input data-start value="0" inputmode="numeric"></label>'+
+    '<label>終了 tick <input data-end value="0" inputmode="numeric"></label><button>表示</button>'+
+    '<button type="button" data-zoom>中央を拡大</button></form>'+
+    '<p data-status role="status"></p><div class="wave-canvas"><canvas></canvas></div>'+
+    '<p data-cursor>カーソル未選択</p><div data-links></div></main></div>'
+  document.body.append(panel)
+  const $=s=>panel.querySelector('[data-'+s+']')
+  const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
+  const waveformBase=document.createElement('canvas')
+  let cursorGeometry=null
+  const select=$('file'), chosen=new Map()
+  const headers={'X-SAEL-Session':snapshot.session||''}
+  let generation=0, timer=null, current=null, wave=null, offset=0, search='', cursor=null
+  function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+  for(const file of artifacts){const option=node('option',file.path);option.value=file.id;select.append(option)}
+  function stopPolling(){generation++;clearTimeout(timer);timer=null}
+  function url(params){return '/api/v1/waveform/'+snapshot.snapshotId+'/'+select.value+'?'+new URLSearchParams(params)}
+  async function request(params,kind){
+    if(!select.value)return
+    const ticket=++generation
+    try{
+      const response=await fetch(url(params),{headers})
+      if(!response.ok)throw Error('波形を取得できません。')
+      const data=await response.json()
+      if(ticket!==generation||!panel.open)return
+      if(data.state!=='ready'){
+        $('status').textContent=({running:'VCDを索引中…',busy:'別の波形を索引中…',failed:'索引に失敗しました。',canceled:'索引を停止しました。'}[data.state]||data.state)
+        $('cancel').hidden=data.state!=='running';$('retry').hidden=!['failed','canceled'].includes(data.state)
+        if(['running','busy'].includes(data.state))timer=setTimeout(()=>request(params,kind),1000)
+        return
+      }
+      $('cancel').hidden=true;$('retry').hidden=true;current=data.meta
+      if(kind==='signals'){
+        if(!$('end').dataset.edited)$('end').value=current.end
+        const box=$('signals');box.replaceChildren()
+        for(const signal of data.signals){
+          const label=node('label'), check=node('input');check.type='checkbox';check.checked=chosen.has(signal.id)
+          check.onchange=()=>{
+            if(check.checked){
+              if(chosen.size>=32){check.checked=false;return}
+              chosen.set(signal.id,signal)
+            }else chosen.delete(signal.id)
+            loadWave()
+          }
+          label.append(check,node('span',signal.name+' ['+signal.width+']'));box.append(label)
+        }
+        $('more').hidden=data.nextOffset===null
+        $('more').onclick=()=>{offset=data.nextOffset;request({search,offset},'signals')}
+        const runs=data.runs?.map(r=>r.runId+' · '+r.profileId+' · '+r.freshness).join(', ')
+        $('status').textContent='時刻単位 '+current.scale+' · 最大 tick '+current.end+
+          (runs?' · 登録実行 '+runs:' · 実行証跡の関連なし')+
+          (Number(current.skipped)?' · 非対応値 '+current.skipped:'')
+      }else{
+        wave=data;draw()
+        $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
+      }
+    }catch(error){if(ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
+  }
+  function loadWave(){
+    stopPolling();wave=null;cursor=null
+    const chips=$('chosen');chips.replaceChildren()
+    for(const [id,signal] of chosen){
+      const remove=node('button',signal.name+' ×')
+      remove.onclick=()=>{chosen.delete(id);loadWave();request({search,offset},'signals')}
+      chips.append(remove)
+    }
+    if(!chosen.size){draw();$('links').replaceChildren();return}
+    const start=$('start').value,end=$('end').value
+    if(!/^\d{1,19}$/.test(start)||!/^\d{1,19}$/.test(end)||BigInt(start)>BigInt(end)){
+      $('status').textContent='有効な tick 区間を指定してください。';return
+    }
+    request({signals:[...chosen.keys()].join(','),start,end},'wave')
+  }
+  function reset(){
+    stopPolling();chosen.clear();wave=null;current=null;cursor=null;offset=0;search=''
+    $('search').value='';$('start').value='0';$('end').value='0';delete $('end').dataset.edited
+    $('links').replaceChildren();$('chosen').replaceChildren();draw()
+    if(select.value)request({},'signals')
+    else $('status').textContent='プロファイルに登録済みの VCD がありません。'
+  }
+  function draw(){
+    canvas.onclick=null
+    cursorGeometry=null
+    const width=Math.max(480,canvas.parentElement.clientWidth||700), lane=42, label=180
+    const height=Math.max(70,32+(wave?.signals.length||0)*lane), dpr=window.devicePixelRatio||1
+    canvas.style.width=width+'px';canvas.style.height=height+'px'
+    canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
+    ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
+    if(!wave)return
+    const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
+    const px=t=>label+Number((BigInt(t)-start)*1000000n/span)/1000000*(width-label-12)
+    ctx.font='12px monospace'
+    for(let i=0;i<=5;i++){
+      const t=start+span*BigInt(i)/5n,x=px(t)
+      ctx.strokeStyle='#344653';ctx.beginPath();ctx.moveTo(x,22);ctx.lineTo(x,height);ctx.stroke()
+      ctx.fillStyle='#b6c8d4';ctx.fillText(String(t),Math.min(x,width-65),15)
+    }
+    wave.signals.forEach((signal,i)=>{
+      const y=26+i*lane
+      ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
+      const events=[[wave.start,signal.initial],...signal.changes,[wave.end,null]]
+      for(let j=0;j<events.length-1;j++){
+        const [t,value]=events[j], x=px(t), right=px(events[j+1][0])
+        if(right<=x)continue
+        ctx.strokeStyle=value===null?'#83929c':/[xz]/i.test(value)?'#efae58':'#58d9aa'
+        ctx.beginPath()
+        if(value==='0'||value==='1'){
+          const level=y+(value==='1'?5:29)
+          ctx.moveTo(x,y+5);ctx.lineTo(x,y+29);ctx.moveTo(x,level);ctx.lineTo(right,level)
+        }else{
+          ctx.rect(x,y+7,right-x,21)
+          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(value??'未観測',x+3,y+22,Math.max(1,right-x-6))}
+        }
+        ctx.stroke()
+      }
+    })
+    waveformBase.width=canvas.width;waveformBase.height=canvas.height
+    waveformBase.getContext('2d').drawImage(canvas,0,0)
+    cursorGeometry={px,width,height}
+    paintCursor()
+    canvas.onclick=e=>{
+      const x=e.clientX-canvas.getBoundingClientRect().left
+      if(x<label)return
+      const fraction=Math.max(0,Math.min(1000000,Math.round((x-label)/(width-label-12)*1000000)))
+      cursor=start+span*BigInt(fraction)/1000000n
+      $('cursor').textContent='tick '+cursor+' · '+wave.signals.map(s=>
+        s.name+'='+String(valueAt(s,cursor)??'未観測')).join(' · ')
+      paintCursor()
+    }
+    const links=$('links');links.replaceChildren()
+    for(const signal of wave.signals){
+      const name=signal.name.split('.').pop().replace(/\[.*$/, '')
+      if(!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name))continue
+      const link=node('button',signal.name+' → RTL検索')
+      link.onclick=()=>searchRtl(name);links.append(link)
+    }
+  }
+  function paintCursor(){
+    if(!cursorGeometry)return
+    const {px,width,height}=cursorGeometry
+    ctx.drawImage(waveformBase,0,0,width,height)
+    if(cursor!==null){
+      const x=px(cursor)
+      ctx.strokeStyle='#ffdb77';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
+    }
+  }
+  button.onclick=()=>{panel.show();$('context').textContent=requirement()||'';reset()}
+  $('close').onclick=()=>panel.close()
+  panel.onclose=stopPolling
+  select.onchange=reset
+  let debounce
+  $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{
+    offset=0;search=$('search').value;stopPolling();request({search},'signals')
+  },200)}
+  $('end').oninput=()=>{$('end').dataset.edited='yes'}
+  $('window').onsubmit=e=>{e.preventDefault();loadWave()}
+  $('zoom').onclick=()=>{
+    try{
+      const a=BigInt($('start').value),b=BigInt($('end').value),q=(b-a)/4n
+      if(q<1n)return
+      $('start').value=String(a+q);$('end').value=String(b-q);$('end').dataset.edited='yes';loadWave()
+    }catch{}
+  }
+  $('cancel').onclick=async()=>{
+    await fetch('/api/v1/waveform/cancel',{method:'POST',headers:{...headers,'Content-Type':'application/json',
+      'X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshotId:snapshot.snapshotId,artifactId:select.value})})
+  }
+  $('retry').onclick=()=>request({retry:'1'},'signals')
+  new ResizeObserver(()=>{if(panel.open)draw()}).observe(panel)
+}

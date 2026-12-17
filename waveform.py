@@ -1,0 +1,242 @@
+"""Streaming VCD index and bounded signal-window queries."""
+from contextlib import closing
+from collections import OrderedDict
+import os
+from pathlib import Path
+import re
+import sqlite3
+import tempfile
+import threading
+
+MAX_TOKEN_LINE = 1024**2
+MAX_SIGNALS = 100000
+MAX_EVENTS = 5000
+MAX_WINDOW_BYTES = 2 * 1024**2
+MAX_TIME = 2**63 - 1
+
+
+class Canceled(Exception):
+    pass
+
+
+def tokens(stream, cancel):
+    while True:
+        if cancel and cancel.is_set():
+            raise Canceled()
+        line = stream.readline(MAX_TOKEN_LINE + 1)
+        if not line:
+            return
+        if len(line) > MAX_TOKEN_LINE:
+            raise ValueError("VCD line exceeds 1 MiB")
+        yield from line.decode("ascii").split()
+
+
+def directive(iterator):
+    words = []
+    for word in iterator:
+        if word == "$end":
+            return words
+        words.append(word)
+        if len(words) > 65536:
+            raise ValueError("VCD directive too large")
+    raise ValueError("Unterminated VCD directive")
+
+
+def build(source, destination, cancel=None):
+    """Publish a complete index atomically. Source identity is checked twice."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=destination.parent, suffix=".sqlite")
+    os.close(fd)
+    try:
+        with closing(sqlite3.connect(tmp)) as db, source.path.open("rb") as stream:
+            source.check(stream)
+            db.executescript("""
+                CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+                CREATE TABLE signals(id INTEGER PRIMARY KEY, code TEXT, name TEXT, width INTEGER, type TEXT);
+                CREATE TABLE changes(code TEXT, t INTEGER, value TEXT);
+            """)
+            it = iter(tokens(stream, cancel))
+            scope, codes, count, scale = [], set(), 0, "unknown"
+            for token in it:
+                if token == "$scope":
+                    parts = directive(it)
+                    if len(parts) != 2:
+                        raise ValueError("Invalid VCD scope")
+                    if len(parts[1]) > 256:
+                        raise ValueError("VCD scope name exceeds limit")
+                    scope.append(parts[1])
+                    if len(scope) > 128:
+                        raise ValueError("VCD scope depth exceeded")
+                elif token == "$upscope":
+                    directive(it)
+                    if not scope:
+                        raise ValueError("Invalid VCD scope")
+                    scope.pop()
+                elif token == "$var":
+                    parts = directive(it)
+                    if len(parts) < 4 or not parts[1].isdigit():
+                        raise ValueError("Invalid VCD variable")
+                    kind, width, code, name = parts[:4]
+                    if len(code) > 128 or len(name) > 1024:
+                        raise ValueError("VCD identifier exceeds limit")
+                    width = int(width)
+                    if not 1 <= width <= 65536:
+                        raise ValueError("VCD width exceeds limit")
+                    count += 1
+                    if count > MAX_SIGNALS:
+                        raise ValueError("VCD signal count exceeds limit")
+                    codes.add(code)
+                    db.execute("INSERT INTO signals VALUES(?,?,?,?,?)",
+                               (count, code, ".".join([*scope, name]), width, kind))
+                elif token == "$timescale":
+                    scale = "".join(directive(it))
+                elif token == "$enddefinitions":
+                    directive(it)
+                    break
+                elif token.startswith("$"):
+                    directive(it)
+                else:
+                    raise ValueError("Invalid VCD header")
+            else:
+                raise ValueError("Missing VCD enddefinitions")
+            time, batch, skipped = 0, [], 0
+            for token in it:
+                if token.startswith("#"):
+                    if not re.fullmatch(r"#[0-9]{1,19}", token):
+                        raise ValueError("Invalid VCD time")
+                    new_time = int(token[1:])
+                    if not time <= new_time <= MAX_TIME:
+                        raise ValueError("VCD time out of range or unordered")
+                    time = new_time
+                elif token in ("$dumpvars", "$dumpall", "$dumpon", "$dumpoff", "$end"):
+                    continue
+                elif token.startswith("$"):
+                    directive(it)
+                else:
+                    if token[0] in "01xXzZ":
+                        value, code = token[0].lower(), token[1:]
+                    elif token[0] in "bB":
+                        value, code = token[1:].lower(), next(it, "")
+                        if not re.fullmatch("[01xz]+", value):
+                            raise ValueError("Invalid VCD vector")
+                    elif token[0] in "rRsS":
+                        next(it, "")
+                        skipped += 1
+                        continue
+                    else:
+                        raise ValueError("Unsupported VCD value")
+                    if code not in codes:
+                        raise ValueError("Unknown VCD identifier")
+                    if len(value) > 65536:
+                        raise ValueError("VCD value exceeds limit")
+                    batch.append((code, time, value))
+                    if len(batch) >= 8192:
+                        db.executemany("INSERT INTO changes VALUES(?,?,?)", batch)
+                        batch.clear()
+            db.executemany("INSERT INTO changes VALUES(?,?,?)", batch)
+            db.execute("CREATE INDEX change_lookup ON changes(code,t)")
+            db.execute("CREATE INDEX signal_name ON signals(name)")
+            db.executemany("INSERT INTO meta VALUES(?,?)",
+                           [("hash", source.hash), ("scale", scale), ("end", str(time)), ("skipped", str(skipped))])
+            source.check(stream)
+            if cancel and cancel.is_set():
+                raise Canceled()
+            db.commit()
+        os.replace(tmp, destination)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
+def query(path, *, search="", offset=0, signals=(), start=0, end=0):
+    if (not 0 <= offset <= MAX_SIGNALS or len(search) > 256 or len(signals) > 32
+            or len(set(signals)) != len(signals) or any(not 1 <= s <= MAX_SIGNALS for s in signals)
+            or not 0 <= start <= end <= MAX_TIME):
+        raise ValueError("Invalid waveform window")
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        meta = dict(db.execute("SELECT key,value FROM meta"))
+        if not signals:
+            # Escape LIKE metacharacters in user input.
+            pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            rows = db.execute("SELECT id,name,width,type FROM signals WHERE name LIKE ? ESCAPE '\\' ORDER BY id LIMIT 101 OFFSET ?",
+                              (pattern, offset)).fetchall()
+            return dict(meta=meta, signals=[dict(id=r[0], name=r[1], width=r[2], type=r[3]) for r in rows[:100]],
+                        nextOffset=offset + 100 if len(rows) > 100 else None)
+        result, remaining, budget, truncated = [], MAX_EVENTS, MAX_WINDOW_BYTES, False
+        for sid in signals:
+            row = db.execute("SELECT code,name,width FROM signals WHERE id=?", (sid,)).fetchone()
+            if row is None:
+                raise ValueError("Unknown signal")
+            code, name, width = row
+            prior = db.execute("SELECT value FROM changes WHERE code=? AND t<? ORDER BY t DESC,rowid DESC LIMIT 1",
+                               (code, start)).fetchone()
+            initial = prior[0] if prior else None
+            if initial:
+                if len(initial) > budget:
+                    initial, truncated = None, True
+                else:
+                    budget -= len(initial)
+            changes = []
+            for time, value in db.execute(
+                    "SELECT t,value FROM changes WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid LIMIT ?",
+                    (code, start, end, remaining + 1)):
+                if len(changes) >= remaining or len(value) > budget:
+                    truncated = True
+                    break
+                changes.append((time, value))
+                budget -= len(value)
+            remaining -= len(changes)
+            result.append(dict(id=sid, name=name, width=width, initial=initial, changes=changes))
+        return dict(meta=meta, signals=result, start=start, end=end, truncated=truncated)
+
+
+class Jobs:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.jobs = OrderedDict()
+
+    def start(self, source, folder, retry=False):
+        key = str(Path(folder) / ("wave-" + source.hash + ".sqlite"))
+        with self.lock:
+            if Path(key).is_file():
+                return "ready", Path(key)
+            job = self.jobs.get(key)
+            if job and job["state"] == "running":
+                return "running", None
+            if job and job["state"] in ("failed", "canceled") and not retry:
+                return job["state"], None
+            if any(j["state"] == "running" for j in self.jobs.values()):
+                return "busy", None
+            job = {"state": "running", "cancel": threading.Event()}
+            self.jobs[key] = job
+            self.jobs.move_to_end(key)
+            while len(self.jobs) > 8:
+                self.jobs.popitem(last=False)
+            def worker():
+                try:
+                    build(source, key, job["cancel"])
+                    state = "ready"
+                except Canceled:
+                    state = "canceled"
+                except Exception:
+                    state = "failed"
+                with self.lock:
+                    job["state"] = state
+            threading.Thread(target=worker, daemon=True, name="sael-vcd-index").start()
+            return "running", None
+
+    def status(self, source, folder):
+        key = str(Path(folder) / ("wave-" + source.hash + ".sqlite"))
+        with self.lock:
+            return self.jobs.get(key, {}).get("state", "missing")
+
+    def cancel(self, source, folder):
+        key = str(Path(folder) / ("wave-" + source.hash + ".sqlite"))
+        with self.lock:
+            job = self.jobs.get(key)
+            if not job or job["state"] != "running":
+                raise ValueError("Waveform index is not running")
+            job["cancel"].set()
+
+
+jobs = Jobs()

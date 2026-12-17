@@ -12,5 +12,37 @@
   "parent": null,
   "sourceAnchors": [
     "ANC-SPEC-007"
-  ]
+  ],
+  "extensions": {
+    "semiconductor": {
+      "schemaVersion": 1,
+      "rtlArtifactId": "ART-RTL",
+      "rtlModule": "sync_fifo",
+      "parametersComplete": true,
+      "parameters": [
+        {"id": "WIDTH", "type": "UInt", "default": 32, "minimum": 1, "maximum": 4096},
+        {"id": "DEPTH", "type": "UInt", "default": 8, "minimum": 1, "maximum": 65536}
+      ],
+      "clockDomains": [
+        {"id": "CLK-FIFO", "frequency": {"value": 100, "unit": "MHz"}, "edge": "rising"}
+      ],
+      "resetDomains": [
+        {"id": "RST-FIFO", "clockDomainId": "CLK-FIFO", "signalPortId": "rst_n",
+         "polarity": "active_low", "assertion": "synchronous", "deassertion": "synchronous"}
+      ],
+      "ports": [
+        {"id": "clk", "direction": "input", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO"},
+        {"id": "rst_n", "direction": "input", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "wr_en", "direction": "input", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "wr_data", "direction": "input", "dataType": {"kind": "Bits", "widthExpr": "WIDTH", "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "rd_en", "direction": "input", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "full", "direction": "output", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "empty", "direction": "output", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "wr_accept", "direction": "output", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "rd_accept", "direction": "output", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "rd_valid", "direction": "output", "dataType": {"kind": "Bits", "widthExpr": 1, "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"},
+        {"id": "rd_data", "direction": "output", "dataType": {"kind": "Bits", "widthExpr": "WIDTH", "signed": false, "state": "4"}, "clockDomainId": "CLK-FIFO", "resetDomainId": "RST-FIFO"}
+      ]
+    }
+  }
 }

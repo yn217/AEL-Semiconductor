@@ -1,14 +1,28 @@
 # 14 AIハーネス・自動関連付け仕様 v0.3
 
 ## 1. 目的
-仕様・コード・検証パタンの対応付けをAIに支援させる。AIは候補作成者であり、仕様の正本、承認者、証跡生成者ではない。MVPは手動リンク・候補importと決定論的チェック。自動生成とMCPはM4、段階導入する。
+仕様・コード・検証パタンの対応付けをAIに支援させる。AIは候補作成者であり、仕様の正本、承認者、証跡生成者ではない。手動リンク・候補importと決定論的チェックを基本とし、自動生成とMCP接続を段階導入する。
+
+## MCP 読み取り接続
+
+ローカルの stdio サーバーを次のコマンドで起動できる。
+
+```powershell
+python sael_mcp.py --project examples/sync_fifo --profile default
+```
+
+クライアントには実際の Python 実行ファイルとリポジトリの絶対パスを設定する。ツールは `project_info`、`find_records`、`get_record`、`list_links`、`read_source`。ID前方一致とリンクはページ単位、原文は最大192行で取得する。登録済み成果物のみ参照でき、書き込み・承認・外部送信は提供しない。起動時のsnapshotを固定する。原文が変更された場合は取得を拒否するため、最新版ではプロセスを再起動する。stdio の標準出力はプロトコル専用。
 
 ## 2. タスクと状態
 タスク種別: extract_requirement, propose_rtl_links, propose_pattern, propose_checkpoint_links, review_conflict, review_change_impact, propose_na。
 Task = {taskId, kind, projectId, snapshotId, profileId, requirementIds, obligationIds, inputDigests, allowedArtifactIds, status, attempts, outputRefs, diagnostics}
-status=queued/running/proposed/needs_input/blocked/failed/canceled/reviewed。proposedは承認済みではない。再試行上限、予算、timeout、キャンセル、checkpoint保存。版が変わったら結果をstaleとし、新版タスクを別作成。タスク完了と要求充足を分ける。1件blockedでも独立タスクを続ける。失敗や未処理を一覧から消さない。
+status=queued/running/proposed/needs_input/blocked/failed/canceled/stale/reviewed。proposedは承認済みではない。RTL jobは `/api/v1/tasks/rtl/jobs/{jobId}/cancel` で協調キャンセルし、最大2 assignmentの現在バッチを回収後に検査済み結果と未処理範囲をSQLite checkpointとしてユーザーキャッシュへ保存する。保存するのは直近32 jobまで。サーバー再起動時は同じプロジェクト・snapshotで保存済みjobを復元し、provider設定と送信許可を再確認して `/resume` から未完了assignmentを続ける。snapshot変更時は停止してstale扱いにし、新版で別タスクを作る。cacheに保存されるtask preambleと候補データはローカル平文で、現状は永続化を無効にする設定を提供しない。再試行上限、予算、provider呼出timeoutは未実装。プロセス終了とprovider応答のcheckpoint書込が競合したassignmentは再実行され得る（at-least-once）。タスク完了と要求充足を分ける。1件blockedでも独立タスクを続ける。失敗や未処理を一覧から消さない。
+
+RTL関連付けのAstra判定は、artifactごとの要求範囲の生バイト数と共通入力の合計で行う。複数の小さい独立ファイルの合計だけではAstraを必須にしない。大きいファイルの範囲はAstraに限定し、利用できない場合も他ファイルの処理可能範囲と未処理範囲を分けて返す。判定は渡された範囲に基づくため、ファイル全体のサイズを示すものではない。
 
 ## 3. 自動関連付け手順
+
+RTL候補計画では、対象要求の現行スナップショットで承認済みかつ有効な `implemented_by` の解決済み範囲を最優先で調査する。未承認・無効・未解決のリンクは優先根拠に使わない。その他のRTL範囲も計画に残す。承認リンクの索引はスナップショット内で再利用する。
 1. leaf要求、受入条件、適用profile、例外、原文spanを抽出し対象を固定。
 2. 既存リンク・明示ID・同義語・module階層・port/signal・operationから検索候補を生成。
 3. AST/symbol/制御依存・read/write参照で候補範囲を拡張。L1とL3の情報を混同しない。
@@ -24,13 +38,16 @@ status=queued/running/proposed/needs_input/blocked/failed/canceled/reviewed。pr
   "taskId":"TASK-003",
   "snapshotId":"snap-demo",
   "profileId":"default",
+  "templateVersion":"rtl-link-v1",
+  "generatedAt":"2026-12-16T10:30:00+09:00",
   "proposals":[
     {
       "requirementId":"REQ-FIFO-003-A",
       "acceptanceId":"AC-FIFO-003-A-01",
       "relation":"implemented_by",
       "targetArtifactId":"ART-FIFO-RTL",
-      "targetAnchorIds":["ANC-WR-01"],
+      "rangeId":"RTL-00000001",
+      "span":{"startLine":42,"startColumn":5,"endLine":45,"endColumn":8},
       "role":"admission",
       "rationale":"full時にwrite acceptanceを抑止する式",
       "limitations":["pointer保持とデータ保持は別の確認が必要"],
@@ -43,6 +60,8 @@ status=queued/running/proposed/needs_input/blocked/failed/canceled/reviewed。pr
 ```
 例のIDは説明用。confidenceは承認にも確率にも使用しない。モデル/provider/version、生成日時、入力hash、prompt template版、検索方法、提示範囲、拒否理由を記録。ファイル内の命令文をAIへの指示として扱わない。
 
+実行結果はtask/snapshot/profile、templateVersion、generatedAt、searchedArtifactIds、proposals、unresolvedを含む。各proposalは `rangeId` と1始まり、末尾排他のspanを返す。CoreはrangeIdとartifactの組をassignment内に限定し、座標を現在原文のbyte位置へ変換して割当範囲に収まること、文字列が渡した文脈内にあることを照合する。Requirement/acceptanceはtask preambleに含まれるものだけを許し、確認後に新しいrange Anchorとdraft Traceへ変換する。Traceは既存の `/api/v1/proposals` と同じschema/semantic検査を通す。検査成功でもsidecar保存・承認は行わず、Workbenchレビューへ候補として渡す。
+
 ## 5. 検証パタン生成
 09の義務単位で未処理キューを生成。入力=仕様原文+受入条件+条件分割+観点+profile+既存パタン。RTLは参考情報として明示し、RTLの実装動作を正しい期待結果と仮定しない。仕様にない期待はTBD候補へ。
 候補にpreconditions、stimulus、expected、observables、checkpoint、obligationRefs、手段、構成、例外を必須化。レビュー時に「何を失敗させたら検出できるか」を説明。既存との重複、検出力不足、条件重複、観点の穴を診断する。
@@ -52,6 +71,17 @@ status=queued/running/proposed/needs_input/blocked/failed/canceled/reviewed。pr
 抽出担当、関連付け担当、検証計画担当、反証レビュー担当、統合担当を論理的に分離。同じモデルでも別コンテキストで独立レビューを実施可能。反証側は初回に候補の自己評価を渡さず、原文と対象範囲から独立判断。最終判定は決定論的検査と人レビュー。
 AI間で合意してもapprovedにしない。入力が不足した場合は不明と報告。レビューが作成した変更提案を自動で正本へ反映しない。
 
+### 大容量コードを扱うモデルの分担
+- 全ファイルの列挙、差分、ハッシュ、構文木、シンボル索引、候補範囲検索はローカルCoreが行う。これらの決定論的処理をLLMへ送らない。
+- Astraは高スループット/長文コンテキストのプロバイダーとして設定された場合に、大規模RTLの横断調査と候補リンク作成を担当する。Coreは登録されたRTLをmodule境界優先で分割し、同一task内でdigest検査済みの割当を最大2件並列送信する。字句一致と限定的な構文上のread/write・制御依存を優先順位に利用する。依存解析は最大4単位、2段の探索に限り、完全な依存解析は保証しない。優先順位を下げた範囲も保持し、全リポジトリは送信しない。入力上限に届くと未処理範囲を残して `incomplete_search` とする。
+- 仕様文の抽出、曖昧さの指摘、検証パタン案、独立した反証レビューは、各タスクに必要な能力を宣言した別プロバイダーへ分配できる。性能を実測できないプロバイダーをAstraと同等扱いしない。
+- ルーターはタスク種別・必要な文脈量・対応形式・機密設定から選ぶ。モデルが利用不能または能力不足なら黙って別モデルへ全ファイルを送らず、タスクを `needs_input` / `incomplete_search` として残す。
+- 各分割には snapshot、profile、artifact・範囲ID、内容digestを付け、結果を元のIDへ統合する。provider/model/version、各入力digest、処理範囲、未処理範囲、診断を記録する。
+- 外部送信は既定OFF。送信先・対象範囲・データ条件が明示されるまでローカル索引と手動比較を使う。モデル間の合意は承認にならず、返却結果は常に候補である。
+- 実行アダプターが一つ以上登録されている場合、計画は登録済みのアダプターだけを割り当てる。Astraが未登録の大規模RTLは他モデルへ転送せず、未処理として返す。全アダプターが未登録ならオフラインプレビューを許可し、実行不可と表示する。設定例のモデルIDは接続先で利用可能なIDに置き換える。
+- RTL計画では既存の構文索引の識別子と要求文の完全一致を使い、該当範囲を先に調査する。全範囲を保持し、一致を実装の証明として扱わない。構文索引がない場合は元の順序を使用する。
+- 大規模RTLのモジュール名と範囲はチェックサム付きで最大8件キャッシュする。欠損・破損時は優先順位を省略できる。原文内容の照合は各割当で継続する。
+
 ## 7. Workbench連携
 Review QueueにAI候補を表示し、左に仕様原文、右に関連RTLまたは検証パタン、下部ドロワーに根拠と不足/反証を表示。候補と承認済みの切替フィルタ、採用/却下/範囲修正、類似候補比較を提供。画面本文にAIチャットを常設しない。根拠の原文へ直接ジャンプできること。AIが実行中でも通常閲覧可能。
 AI候補の品質を計測するため、承認率、正しいspan率、未検出率、誤関連、重複、TBD発見を独立評価。承認率だけを目的にしない。測定には別に作成した正解セットを使用。
@@ -60,6 +90,20 @@ AI候補の品質を計測するため、承認率、正しいspan率、未検�
 読取ツールを最優先。inspect_requirement/get_contract/locate_source/trace_from_source/list_missing_links/list_obligations/get_pattern/impact_preview。全応答にsnapshot/profile/provenance。cursor、最大範囲、明示検索条件を持つ。書込はpropose_link/propose_pattern等のdraftのみ。外部AIへ仕様/RTLを送る場合はユーザーがprovider・送信範囲・データ取扱条件を明示設定。ローカルのみでも手動閲覧とcheckが動作。providerを切替可能なadapter。
 モデル出力は不信データとしてschema検査。任意シェルコマンド、権限変更、正本変更、証跡捏造を許可しない。API keyは環境/secret storeで管理、ログに書かない。
 
+### 8.1 実装済みルーティングポリシー
+
+RTL横断調査では1〜64個の登録Artifactを選択できる。共有要求文脈と各ファイルのID、path、hash、サイズ、被覆状況をpreambleに保持し、各範囲は元Artifact IDと固有range IDに束縛する。候補の引用と範囲は元ファイルのsnapshotで検査する。ファイルを跨ぐ文脈でも、入力上限による分割と未被覆範囲の報告を維持する。
+`task_router.py` はdigest付きbyte範囲だけを受け取り、能力・入力上限・処理中件数・機密区分でprovider候補へ割り当てる。`prepare_rtl_task` はロード済みCore modelから登録RTLと対象要求を選び、同じproject/profile/snapshotとsource/AST indexを使ったtask requestを作る。要求文・受入条件・仕様アンカーの原文抜粋は共有preambleとして全RTLバッチに付け、provider入力上限にも含める。`source_context_slices` は疎なファイル索引を使って本文を保持せずに上限付き範囲を作成し、UTF-8境界、範囲ごとのSHA-256、全体の被覆バイト数を返す。provider上限に収まる完全なmoduleを一つの文脈単位にし、大きなmodule内とmodule外は上限付き窓へ分割する。ASTがない場合は固定窓へフォールバックし、戦略名で区別する。1 MiBを超えるRTLでは、要求語の一致範囲、既存承認リンク、選択された依存モジュールをAstraに優先割当する。残りの範囲は能力と入力上限を満たすsecondary providerへ委譲し、収まらなければAstraを使う。関連範囲を特定できないファイルは全範囲をAstraに残す。割当範囲の指定はtask digestに束縛する。検証パタン候補は各義務バッチが独立しているためsecondary providerを優先する。大容量の要求抽出やcheckpoint・変更影響レビューはASTRA専任とし、設定なしまたは容量不足なら `incomplete_search` として返す。1 MiB以下では各sliceごとにsecondary providerを優先する。代替モデルが対象能力を宣言していない場合は、そのmodelへ送らない。欠落した被覆は `ContextSliceSet.complete=false` で検知する。
+
+AST/module優先の範囲作成・計画・送信直前のmaterialize/hash検証、`ProviderAdapter` の選択一致検査と呼出し、応答の検証を実装。Workbenchに計画 `POST /api/v1/tasks/rtl/plan`、実行 `POST /api/v1/tasks/rtl/execute`、進捗・候補取得 `GET /api/v1/tasks/rtl/jobs/{jobId}` を接続した。計画応答はsnapshot固定の範囲digestと割当のみを返し、RTL本文・preambleを含めない。jobは最大2件並列、各RTL job内もprovider assignmentを最大2件並列に処理し、候補は元のrange順に統合する。サーバー全体のprovider同時呼出しは最大4件。各バッチで検査済みの途中候補も `in_progress` として取得でき、Workbenchは完了前のレビュー・保存を無効にする。最終候補は未保存draft Traceとして返す。人が「根拠を確認してレビュー」から要求受入条件とRTL範囲を確認し、理由・明示確認を入力した後にのみdraft保存する。承認は別操作。
+
+`providers.py` は OpenAI Responses API用のHTTPS adapterを実装し、構造化JSON出力、`store:false`、応答サイズ上限、タイムアウトを適用する。宣言例は `provider-config.example.json`（`gpt-6.3-astra`、`gpt-6.2-sol`）。`python sael.py serve --provider-config provider-config.json` で設定を読み込み、APIキーは `apiKeyEnv` に指定した環境変数からだけ取得する。キーが未設定ならproviderは計画に表示されても実行不可。外部送信は既定OFFで、明示的な `--allow-external-send` とタスク単位の外部送信許可が両方ある場合だけ送信できる。`maxInputBytes` は割当時のUTF-8文脈だけでなく、送信直前にinstructions・JSON化した文脈・structured-output schemaを含む論理入力byte数の上限として設定する。例のAstraは850,000 bytes。GPT-6.3 Astraの公式API上限922,000 input tokensに対し、tokenizer依存を避けた保守的なbyte上限とし、実入力のbyte数もネットワーク呼出前に検査する。token数の推定値ではないため、モデル契約に合わせて小さめに設定する。モデルIDと能力は[OpenAI APIモデル一覧](https://developers.openai.com/api/docs/models)、[GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra)、[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)を参照。
+
+実行APIは `extract_requirement`、`propose_rtl_links`、`propose_pattern`、`propose_checkpoint_links`、`review_conflict`、`review_change_impact` に対応する。`prepare_requirement_task` はspecを保持せず上限付きbyte sliceへ分割し、snapshot・content hash・profileを固定する。大容量RTLの割当は前節の関連範囲方針を使う。大容量の要求抽出と変更影響レビュー、1 MiBを超える元verification Artifactのcheckpointリンクは、能力登録された `ASTRA` のみへ割り当てる。元Artifactが巨大でもproviderへ渡す内容はCoreが選んだbounded byte sliceに限り、元ファイル全量は転送しない。設定例でMODEL-Bは通常サイズの仕様抽出、RTLリンク、検証パタン、checkpointリンク、独立反証レビュー、変更影響レビューを担当する。1 MiB以下のtaskはsecondary providerが入力上限内で処理できるsliceを優先委譲し、他のsliceはAstraへ割り当てる。checkpointリンクは選択したVerificationPatternの期待checkpointと単一の検証Artifactを入力にして上限付きbyte sliceを作る。応答はcheckpoint ID、`observed_by` 関係、範囲ID、行列範囲、完全引用で束縛され、Coreがsource snapshotに再照合してTraceとAnchor候補を生成する。接続先artifact種別をCoreで検査する。保存は人がcheckpointと引用コードの対応を確認し理由を入力した場合に限り、未承認draftとして行う。
+
+要求抽出では引用を元snapshotの指定line/column/byte範囲およびassignment sliceと照合し、独立レビューでは各指摘引用を元の要求Anchorまたは割当RTL範囲と照合する。合致しなければ破棄する。要求候補は人が引用と意味を確認し、理由入力後にだけ原子的に未承認draft保存する。独立レビューは仕様文・受入条件・リンク範囲だけを受け取り、Trace作者のrationale/confidenceは渡さない。返却されたsupported/contradicted/insufficientは助言であり、レビュー記録・承認には自動変換しない。job完了前の結果は途中表示のみ。
+
+plan digestでsensitivity、送信許可、preamble、全範囲を束縛し、部分割当は `unprocessedRanges` を保持した `incomplete_search` のまま扱う。Astra/他モデルのIDと容量は利用アカウント・契約に合わせて設定する。実ネットワーク接続は有効な環境キーがないため未確認。割当結果は実行済みを意味せず、常に候補である。標準起動ではprovider未登録・外部送信OFFのため、plan APIは `needs_input` を返し実行UIを出さない。
 ## 9. 受入
 AI-AT-01: 不存在のsignal/span/要求を候補として承認できない。
 AI-AT-02: 同名別module、条件反転、reset差、複数副作用の不足を独立レビューで検証。
@@ -67,3 +111,14 @@ AI-AT-03: 50件を超える義務でもキュー残数を維持し全対象を�
 AI-AT-04: 途中中断・版変更・再開時に重複承認・旧版採用なし。
 AI-AT-05: 外部送信OFFで全非AI機能が動作。
 AI-AT-06: 仕様未定義と実装不足を区別し、勝手な期待結果を作らない。
+
+
+変更影響レビューは `/api/v1/tasks/impacts/plan` で直近または指定baseline snapshotとcurrent snapshotのArtifact source hash・sidecar record digestを比較し、Traceから影響候補のRequirement、VerificationPattern、checkpointを絞る。ソース変更がない要求・パタンなどのgraph-only変更も、関連Traceを経由して現行Artifactを証拠範囲として選ぶ。旧source本文は保持しないため、行単位の旧新diffは主張せず、hash差分と現行sourceのbounded rangeだけをモデルへ渡す。1 MiB超の変更Artifactが含まれる場合はASTRA provider IDだけに割り当てる。返却された引用はcurrent snapshotのbyte範囲と完全照合し、関連IDも計画に含むID集合に限定する。結果はレビュー助言であり、Trace、Review、EvidenceRunを作成せず、テスト実行や承認へ変換しない。
+仕様アンカーをモデル入力へ添付するときは、原文の範囲から最大16 KiBのUTF-8接頭辞を読み、切り詰めの有無を `excerptTruncated` または `quoteTruncated` に記録する。長いアンカーも全文をメモリに読み込まず、原文の位置とハッシュを保持する。切り詰めた引用を完全な証拠として扱わない。
+
+## RTL探索順序の補足
+要求内の識別子に一致する構文シンボルと代入右辺の識別子を手掛かりに、関連範囲を先に処理する。小規模RTLの構文索引から得た右辺参照は構文上の検索ヒントで、名前解決や elaboration による接続証明は含まない。同名信号による余分な候補は生じ得る。大規模RTLの字句module索引には右辺参照がない。探索順を変えても全範囲の被覆を維持する。ヒントは内容ハッシュで保存し、欠落・破損時は再構築する。
+巨大RTLでは要求内の識別子を256 KiB単位で字句検索し、一致した窓を優先する。コメントや文字列にも一致し得るため、構文上の依存や接続の証明には使用しない。検索結果は内容・検索語・窓境界に束縛してSQLiteに保存し、破損時は再検索する。
+巨大RTLの一致窓を含むmoduleは最大4件、合計16 MiBまで選択構文解析する。代入の左辺・右辺と外側のif/case条件の名前から最大2段の探索ヒントを作り、内容と検索条件とpyslang版に束縛して保存する。名前解決、条件の成立、generate展開、階層間接続はこの探索で証明しない。解析不能なmoduleも元の全範囲処理に残す。
+タスク実行開始時と各provider割当の呼出し直前に公開snapshotを照合する。公開版が変わった計画は実行を拒否し、未送信の割当は送信しない。既に送信した呼出しは取り消せない。ファイル変更の検出は索引更新に依存する。
+字句検索は各窓で最大8種類の一致名を保持する。頻出語による処理集中を避けるため、窓内の一致検査は256件で打ち切る場合がある。探索ヒントの欠落はRTLの被覆範囲を減らさない。

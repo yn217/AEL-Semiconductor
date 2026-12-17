@@ -1,0 +1,778 @@
+"""Sparse line and byte checkpoints for UTF-8 LF/CRLF sources, 1-based coordinates."""
+import codecs
+import hashlib
+import os
+import re
+import sys
+import threading
+from array import array
+from bisect import bisect_left, bisect_right
+from collections import OrderedDict
+from functools import lru_cache
+from operator import itemgetter
+
+STRIDE = 256
+PAGE = 192
+LIMIT = 2**20
+OFFSET_CACHE_LIMIT = 8192
+INVALID_COLUMN = (1 << 64) - 1
+
+
+class Changed(Exception):
+    pass
+
+
+class IndexCancelled(Exception):
+    """Raised when cooperative indexing cancellation is requested."""
+
+
+class ValidationReader:
+    """Scoped reader for validating many anchors against one source version."""
+    def __init__(self, source):
+        self.source = source
+        self.stream = None
+        self.blocks = OrderedDict()
+        self.cached_bytes = 0
+
+    def __enter__(self):
+        self.stream = self.source.path.open("rb")
+        try:
+            self.source.check(self.stream)
+        except BaseException:
+            self.stream.close()
+            raise
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        try:
+            if exc_type is None:
+                self.source.check(self.stream)
+        finally:
+            self.stream.close()
+            self.blocks.clear()
+
+    def __getattr__(self, name):
+        return getattr(self.source, name)
+
+    def _line_block(self, line):
+        if not isinstance(line, int) or isinstance(line, bool) or not 1 <= line <= self.source.lines:
+            raise ValueError("Invalid source coordinate")
+        block, row = divmod(line - 1, STRIDE)
+        start = self.source.offsets[block]
+        if block not in self.blocks:
+            end = (self.source.offsets[block + 1] if block + 1 < len(self.source.offsets)
+                   else self.source.stamp[2])
+            if end - start > LIMIT:
+                return None
+            self.stream.seek(start)
+            raw = self.stream.read(end - start)
+            self.blocks[block] = (raw.split(b"\n"), len(raw))
+            self.cached_bytes += len(raw)
+            while self.cached_bytes > 8 * LIMIT and len(self.blocks) > 1:
+                _, (_, size) = self.blocks.popitem(last=False)
+                self.cached_bytes -= size
+        self.blocks.move_to_end(block)
+        lines, _ = self.blocks[block]
+        if row >= len(lines):
+            raise ValueError("Invalid source coordinate")
+        return lines, row, start
+
+    def byte_offset(self, line, column=1):
+        if not isinstance(column, int) or isinstance(column, bool) or column < 1:
+            raise ValueError("Invalid source coordinate")
+        block = self._line_block(line)
+        if block is None:
+            return self.source.byte_offset(line, column)
+        lines, row, start = block
+        text = lines[row].removesuffix(b"\r").decode("utf8")
+        if column > len(text) + 1:
+            raise ValueError("Column out of range")
+        return start + sum(len(part) + 1 for part in lines[:row]) + len(text[:column - 1].encode("utf8"))
+
+    def range_text(self, first, column, last, end_column, max_bytes=65536):
+        # Multi-line and unusually large blocks use the normal bounded reader.
+        if first != last or not 1 <= first <= self.source.lines:
+            return self.source.range_text(first, column, last, end_column, max_bytes)
+        block = self._line_block(first)
+        if block is None:
+            return self.source.range_text(first, column, last, end_column, max_bytes)
+        lines, row, _ = block
+        text = lines[row].removesuffix(b"\r").decode("utf8")
+        if not 1 <= column < end_column <= len(text) + 1:
+            raise ValueError("Invalid source range")
+        selected = text[column - 1:end_column - 1]
+        if len(selected.encode("utf8")) > max_bytes:
+            raise ValueError("Source range exceeds preview limit")
+        return selected
+
+
+def version(st):
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+
+@lru_cache(maxsize=STRIDE)
+def line_block(n):
+    # Anchored match only. Never retry a failed match at every byte of a long line.
+    return re.compile(rb"(?:[^\n]*\n){%d}" % n)
+
+
+def index_size(lines, size):
+    # One uint64 per line block and (line, Unicode column, byte) per interior MiB.
+    return 8 * (1 + (lines - 1) // STRIDE + 3 * (max(0, size - 1) // LIMIT))
+
+
+class Source:
+    def _init_caches(self):
+        self._cache_lock = threading.Lock()
+        self._column_offsets = OrderedDict()
+        self._byte_offset_cache = OrderedDict()
+        self._search_pages = OrderedDict()
+        self._fence_states = {1: None}
+
+    def __init__(self, path, stamp, cancel_event=None):
+        self.path, self.stamp = path, stamp
+        self._init_caches()
+        self.offsets = array("Q", [0])
+        checkpoints = []
+        column, incomplete = 1, b""
+        sha = None
+        raw_sha = hashlib.sha256()
+        with path.open("rb") as stream:
+            count = offset = 0
+            pending = b""
+            while chunk := stream.read(LIMIT):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise IndexCancelled("source indexing canceled")
+                # LF-only sources share the raw digest. Start a separate
+                # normalized digest at the first CR, cloning the common prefix.
+                if sha is None and b"\r" in chunk:
+                    sha = raw_sha.copy()
+                raw_sha.update(chunk)
+                chunk = pending + chunk
+                pending = b"\r" if chunk.endswith(b"\r") else b""
+                if pending:
+                    chunk = chunk[:-1]
+                if sha is not None:
+                    sha.update(chunk.replace(b"\r\n", b"\n"))
+                start = 0
+                need = STRIDE - count % STRIDE
+                while match := line_block(need).match(chunk, start):
+                    count += need
+                    start = match.end()
+                    self.offsets.append(offset + start)
+                    need = STRIDE
+                count += chunk.count(b"\n", start)
+                offset += len(chunk)
+                if offset + len(pending) < stamp[2]:
+                    # Count just the unfinished line. Keep a split UTF-8 character
+                    # with the next chunk, as for the pending CR of a CRLF pair.
+                    last_lf = chunk.rfind(b"\n")
+                    if last_lf >= 0:
+                        column, incomplete = 1, b""
+                    tail = incomplete + chunk[last_lf + 1:]
+                    if column != INVALID_COLUMN:
+                        try:
+                            text, used = codecs.utf_8_decode(tail, "strict", False)
+                            column += len(text)
+                            incomplete = tail[used:]
+                        except UnicodeDecodeError:
+                            # Still allow byte-based line seeking past malformed input.
+                            column, incomplete = INVALID_COLUMN, b""
+                    checkpoints.append((count + 1, column, offset - len(incomplete)))
+            if sha is not None:
+                sha.update(pending)
+            self.check(stream)
+        self.lines = count + 1
+        self._checkpoints = tuple(checkpoints)
+        self.hash = raw_sha.hexdigest()
+        self.lf_hash = (sha or raw_sha).hexdigest()
+
+    def pack_index(self):
+        values = self.offsets[:]
+        for checkpoint in self._checkpoints:
+            values.extend(checkpoint)
+        if sys.byteorder != "little":
+            values.byteswap()
+        return values.tobytes()
+
+    def unpack_index(self, data):
+        values = array("Q", data)
+        if sys.byteorder != "little":
+            values.byteswap()
+        count = 1 + (self.lines - 1) // STRIDE
+        self.offsets = values[:count]
+        extra = iter(values[count:])
+        self._checkpoints = tuple(zip(extra, extra, extra, strict=True))
+
+    def check(self, stream):
+        if version(os.fstat(stream.fileno())) != self.stamp or version(self.path.stat()) != self.stamp:
+            raise Changed
+
+    def coordinate_at_byte(self, offset):
+        """Translate a UTF-8 byte boundary to its 1-based line and Unicode column."""
+        if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= self.stamp[2]:
+            raise ValueError("source byte offset is out of range")
+        block = bisect_right(self.offsets, offset) - 1
+        line, column, start = block * STRIDE + 1, 1, self.offsets[block]
+        index = bisect_right(self._checkpoints, offset, key=itemgetter(2))
+        if index and self._checkpoints[index - 1][2] > start:
+            line, column, start = self._checkpoints[index - 1]
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            stream.seek(start)
+            prefix = stream.read(offset - start)
+            self.check(stream)
+        newlines = prefix.count(b"\n")
+        if newlines:
+            column = 1
+            prefix = prefix[prefix.rfind(b"\n") + 1:]
+        if column == INVALID_COLUMN:
+            raise ValueError("Invalid source encoding")
+        return line + newlines, column + len(prefix.removesuffix(b"\r").decode("utf8"))
+
+    def byte_offset(self, line, column=1):
+        """Translate a 1-based Unicode column to a raw byte offset without loading the file."""
+        if (not isinstance(line, int) or isinstance(line, bool) or not 1 <= line <= self.lines
+                or not isinstance(column, int) or isinstance(column, bool) or column < 1):
+            raise ValueError("Invalid source coordinate")
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            cache = self._byte_offset_cache
+            key = (line, column)
+            with self._cache_lock:
+                if key in cache:
+                    cache.move_to_end(key)
+                    return cache[key]
+            prior = self._prior_column(line, column)
+            if prior:
+                base_column, start = prior
+                stream.seek(start)
+            else:
+                base_column = 1
+                self._seek_line(stream, line)
+                start = stream.tell()
+            remaining, offset, pending = column - base_column, start, b""
+            while True:
+                chunk = stream.readline(64 * 1024)
+                data = pending + chunk
+                final = not chunk or chunk.endswith(b"\n")
+                text, consumed = codecs.utf_8_decode(data, "strict", final)
+                if not final and text.endswith("\r"):
+                    text = text[:-1]
+                    consumed -= 1
+                if final:
+                    text = text.removesuffix("\n").removesuffix("\r")
+                if remaining <= len(text):
+                    offset += len(text[:remaining].encode("utf8"))
+                    break
+                if final:
+                    raise ValueError("Column out of range")
+                remaining -= len(text)
+                offset += consumed
+                pending = data[consumed:]
+            self.check(stream)
+            if prior or not final or offset - start >= 64 * 1024:
+                self._remember_column(self._column_offsets, line, column, offset)
+            with self._cache_lock:
+                cache[key] = offset
+                cache.move_to_end(key)
+                while len(cache) > OFFSET_CACHE_LIMIT:
+                    cache.popitem(last=False)
+            return offset
+
+    def _prior_column(self, line, column):
+        index = bisect_left(self._checkpoints, (line, column + 1))
+        prior = None
+        if index:
+            ln, col, pos = self._checkpoints[index - 1]
+            if ln == line and col != INVALID_COLUMN:
+                prior = col, pos
+        with self._cache_lock:
+            for (ln, col), pos in self._column_offsets.items():
+                if ln == line and col <= column and (prior is None or col > prior[0]):
+                    prior = col, pos
+        return prior
+
+    def range_text(self, first, column, last, end_column, max_bytes=65536):
+        """Read an exclusive Unicode span with a bounded response size."""
+        if not 0 <= last - first < PAGE or (first == last and column >= end_column):
+            raise ValueError("Invalid source range")
+        start = self.byte_offset(first, column)
+        end = self.byte_offset(last, end_column)
+        if not 0 < end - start <= max_bytes:
+            raise ValueError("Source range exceeds preview limit")
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            stream.seek(start)
+            data = stream.read(end - start)
+            self.check(stream)
+        return data.decode("utf8").replace("\r\n", "\n").replace("\r", "\n")
+
+    def read(self, first, size):
+        if not 1 <= first <= self.lines or not 1 <= size <= PAGE:
+            raise ValueError("Invalid line window")
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            self._seek_line(stream, first)
+            result = []
+            remaining = LIMIT
+            for _ in range(min(size, self.lines - first + 1)):
+                raw = stream.readline(remaining + 1)
+                remaining -= len(raw)
+                if remaining < 0:
+                    raise ValueError("Line window exceeds 1 MiB")
+                result.append(raw.removesuffix(b"\n").removesuffix(b"\r").decode("utf8"))
+            self.check(stream)
+            return result
+
+    def _seek_line(self, stream, first):
+        block, skip = divmod(first - 1, STRIDE)
+        start = self.offsets[block]
+        # Only column 1 is usable in the target line. Otherwise start in
+        # the preceding line or earlier and consume its remaining LF.
+        index = bisect_left(self._checkpoints, (first, 2))
+        if index:
+            line, _, pos = self._checkpoints[index - 1]
+            if pos > start:
+                start, skip = pos, first - line
+        stream.seek(start)
+        for _ in range(skip):
+            while raw := stream.readline(64 * 1024):
+                if raw.endswith(b"\n"):
+                    break
+
+    def _skip_line_tail(self, stream, line):
+        index = bisect_left(self._checkpoints, (line + 1,))
+        if index and self._checkpoints[index - 1][2] > stream.tell():
+            stream.seek(self._checkpoints[index - 1][2])
+        while raw := stream.readline(64 * 1024):
+            if raw.endswith(b"\n"):
+                break
+
+    def preview(self, first, size):
+        """Read bounded line prefixes, consuming long lines in chunks."""
+        if not 1 <= first <= self.lines or not 1 <= size <= PAGE:
+            raise ValueError("Invalid line window")
+        rows, truncated = [], []
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            self._seek_line(stream, first)
+            for line in range(first, min(self.lines + 1, first + size)):
+                raw = stream.readline(4097)
+                long_line = len(raw) > 4096 and not raw.endswith(b"\n")
+                if long_line:
+                    truncated.append(line)
+                    prefix = raw[:4096].decode("utf8", errors="ignore")
+                    if line < min(self.lines, first + size - 1):
+                        self._skip_line_tail(stream, line)
+                    rows.append(prefix)
+                else:
+                    rows.append(raw.removesuffix(b"\n").removesuffix(b"\r").decode("utf8"))
+            self.check(stream)
+        return dict(rows=rows, truncated=truncated)
+
+    def columns(self, line, column=1, size=4096):
+        """Read Unicode columns from one line in bounded chunks."""
+        import io
+        if not 1 <= line <= self.lines or column < 1 or not 1 <= size <= 8192:
+            raise ValueError("Invalid column window")
+        with self.path.open("rb") as raw:
+            self.check(raw)
+            offsets = self._column_offsets
+            prior = self._prior_column(line, column)
+            if prior:
+                base_column, offset = prior
+                raw.seek(offset)
+            else:
+                self._seek_line(raw, line)
+                base_column, offset = 1, raw.tell()
+            stream = io.TextIOWrapper(raw, encoding="utf8", newline=None)
+            remaining = column - base_column
+            while remaining:
+                part = stream.readline(min(8192, remaining))
+                if not part or part.endswith("\n"):
+                    raise ValueError("Column out of range")
+                remaining -= len(part)
+                offset += len(part.encode("utf8"))
+            part = stream.readline(size + 1)
+            more = len(part) > size and not (len(part) == size + 1 and part.endswith("\n"))
+            text = part[:size].removesuffix("\n")
+            self.check(raw)
+            stream.detach()
+            if more:
+                self._remember_column(offsets, line, column + len(text),
+                                      offset + len(text.encode("utf8")))
+            return dict(text=text, next=column + len(text) if more else None)
+
+    def markdown_fence(self, first):
+        """Return the fenced-code state immediately before a source line."""
+        if not 1 <= first <= self.lines:
+            raise ValueError("Invalid Markdown line")
+        states = self._fence_states
+        with self._cache_lock:
+            checkpoint = max(n for n in states if n <= first)
+            state = states[checkpoint]
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            self._seek_line(stream, checkpoint)
+            for line in range(checkpoint, first):
+                prefix = stream.readline(64 * 1024)
+                match = re.match(rb"^ {0,3}(`{3,}|~{3,})([^\r\n]*)", prefix)
+                if match:
+                    marker, tail = match.groups()
+                    char, count = chr(marker[0]), len(marker)
+                    if state is None:
+                        state = [char, count]
+                    elif char == state[0] and count >= state[1] and not tail.strip():
+                        state = None
+                if prefix and not prefix.endswith(b"\n"):
+                    self._skip_line_tail(stream, line)
+                if line % STRIDE == 0:
+                    with self._cache_lock:
+                        states[line + 1] = state
+            self.check(stream)
+        return state
+
+    def search_page(self, term, line=1, column=1, cancel=None):
+        """Reuse bounded search pages for this immutable source version."""
+        if not isinstance(term, str) or not isinstance(line, int) or not isinstance(column, int):
+            raise ValueError("Invalid search arguments")
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled("source search canceled")
+        key = term, line, column
+        with self._cache_lock:
+            entry = self._search_pages.get(key)
+            if entry is not None:
+                self._search_pages.move_to_end(key)
+        if entry is not None:
+            # A cached result must never mask a changed or replaced source.
+            with self.path.open("rb") as stream:
+                self.check(stream)
+            items, next_position, checkpoint = entry
+            if checkpoint is not None:
+                self._remember_column(self._column_offsets, *checkpoint)
+            return {"items": [dict(item) for item in items],
+                    "next": dict(next_position) if next_position else None}
+        page = self._search_page(term, line, column, cancel)
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled("source search canceled")
+        next_position = page["next"]
+        with self._cache_lock:
+            next_key = (next_position["line"], next_position["column"]) if next_position else None
+            offset = self._column_offsets.get(next_key) if next_key else None
+            checkpoint = (*next_key, offset) if offset is not None else None
+            self._search_pages[key] = (tuple(dict(item) for item in page["items"]),
+                                       dict(next_position) if next_position else None, checkpoint)
+            self._search_pages.move_to_end(key)
+            while len(self._search_pages) > 32:
+                self._search_pages.popitem(last=False)
+        return page
+
+    def _search_page(self, term, line=1, column=1, cancel=None):
+        """Case-sensitive literal search with bounded work and a resumable cursor."""
+        import io
+        if not isinstance(term, str) or not 1 <= len(term) <= 128 or "\n" in term or "\r" in term:
+            raise ValueError("Invalid search text")
+        if not 1 <= line <= self.lines or column < 1:
+            raise ValueError("Invalid search cursor")
+        absent = self._search_absent_page(term, line, column, cancel)
+        if absent is not None:
+            return absent
+        with self.path.open("rb") as raw:
+            self.check(raw)
+            offsets = self._column_offsets
+            prior = self._prior_column(line, column)
+            if prior:
+                base_column, byte_pos = prior
+                raw.seek(byte_pos)
+            else:
+                self._seek_line(raw, line)
+                base_column, byte_pos = 1, raw.tell()
+            stream = io.TextIOWrapper(raw, encoding="utf8", newline=None)
+            remaining = column - base_column
+            while remaining:
+                if cancel is not None and cancel.is_set():
+                    raise IndexCancelled("source search canceled")
+                part = stream.readline(min(8192, remaining))
+                if not part or part.endswith("\n"):
+                    raise ValueError("Invalid search cursor")
+                remaining -= len(part)
+                byte_pos += len(part.encode("utf8"))
+            items, carry, budget = [], "", 1024 * 1024
+            while budget > 0:
+                if cancel is not None and cancel.is_set():
+                    raise IndexCancelled("source search canceled")
+                part = stream.readline(min(65536, budget))
+                if not part:
+                    break
+                budget -= len(part)
+                # Universal newline decoding hides CRLF byte lengths. Recover the
+                # raw start of a continued line before recording search cursors.
+                if byte_pos is None and not part.endswith("\n"):
+                    byte_pos = self.byte_offset(line, column)
+                segment = carry + part
+                base = column - len(carry)
+                segment_byte = byte_pos - len(carry.encode("utf8")) if byte_pos is not None else None
+                pos = 0
+                while (at := segment.find(term, pos)) >= 0:
+                    items.append(dict(line=line, column=base + at,
+                                      preview=segment[max(0, at - 60):at + len(term) + 100].rstrip("\n")))
+                    if len(items) == 50:
+                        cursor = dict(line=line, column=base + at + 1)
+                        if segment_byte is not None:
+                            self._remember_column(offsets, line, cursor["column"],
+                                segment_byte + len(segment[:at + 1].encode("utf8")))
+                        else:
+                            self._remember_column(offsets, line, cursor["column"],
+                                self.byte_offset(line, cursor["column"]))
+                        self.check(raw)
+                        stream.detach()
+                        return dict(items=items, next=cursor)
+                    pos = at + 1
+                if part.endswith("\n"):
+                    line += 1
+                    column, carry = 1, ""
+                    byte_pos = None
+                else:
+                    column += len(part)
+                    carry = segment[-(len(term) - 1):] if len(term) > 1 else ""
+                    if byte_pos is not None:
+                        byte_pos += len(part.encode("utf8"))
+                if line > self.lines:
+                    break
+            self.check(raw)
+            stream.detach()
+            if budget <= 0 and byte_pos is not None:
+                self._remember_column(offsets, line, column - len(carry),
+                                      byte_pos - len(carry.encode("utf8")))
+            return dict(items=items, next=dict(line=line, column=column - len(carry))
+                        if budget <= 0 and line <= self.lines else None)
+
+    def _search_absent_page(self, term, line, column, cancel):
+        """Skip a bounded ASCII window only when the literal is definitely absent.
+
+        A hit falls back to the normal preview and overlap handling. Keep a
+        possible partial character and a CRLF boundary for the next page.
+        """
+        if self.stamp[2] < 64 * 1024:
+            return None
+        needle = term.encode("utf8")
+        offset = self.byte_offset(line, column)
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            stream.seek(offset)
+            chunks, carry, length = [], b"", 0
+            while length < LIMIT:
+                if cancel is not None and cancel.is_set():
+                    raise IndexCancelled("source search canceled")
+                chunk = stream.read(min(64 * 1024, LIMIT - length))
+                if not chunk:
+                    break
+                # Preserve the Unicode character budget and decoding behavior
+                # of the normal reader for mixed-encoding windows.
+                if not chunk.isascii():
+                    return None
+                if needle in carry + chunk:
+                    return None
+                chunks.append(chunk)
+                length += len(chunk)
+                carry = (carry + chunk)[-(len(needle) - 1):] if len(needle) > 1 else b""
+            raw = b"".join(chunks)
+            at_end = offset + length >= self.stamp[2]
+            # Retain possible starts of a match crossing the page boundary.
+            limit = len(raw) if at_end else max(0, len(raw) - len(needle) + 1)
+            text, used = codecs.utf_8_decode(raw[:limit], "strict", at_end)
+            if text.endswith("\r") and not at_end:
+                text, used = text[:-1], used - 1
+            # Bare CR has different universal-newline semantics. Use the
+            # existing text reader for such files.
+            if "\r" in text.replace("\r\n", ""):
+                return None
+            text = text.replace("\r\n", "\n")
+            self.check(stream)
+        if at_end:
+            return dict(items=[], next=None)
+        if not used:
+            return None
+        newlines = text.count("\n")
+        next_line = line + newlines
+        next_column = len(text.rsplit("\n", 1)[-1]) + (1 if newlines else column)
+        self._remember_column(self._column_offsets, next_line, next_column, offset + used)
+        return dict(items=[], next=dict(line=next_line, column=next_column))
+
+    def _remember_column(self, offsets, line, column, offset):
+        with self._cache_lock:
+            offsets[line, column] = offset
+            offsets.move_to_end((line, column))
+            while len(offsets) > 128:
+                offsets.popitem(last=False)
+
+
+def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
+    """Search up to 32 catalog entries per request, preserving source cursors."""
+    if (not isinstance(term, str) or not 1 <= len(term) <= 128 or "\n" in term or "\r" in term
+            or not 0 <= index <= len(catalog) or min(line, column) < 1):
+        raise ValueError("Invalid global source search")
+    for _ in range(32):
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled("source search canceled")
+        if index == len(catalog):
+            return dict(file=None, items=[], next=None, index=index, total=len(catalog))
+        file = catalog[index]
+        page = sources[file["id"]].search_page(term, line, column, cancel=cancel)
+        if page["next"]:
+            cursor = dict(index=index, position=page["next"])
+        else:
+            cursor = dict(index=index + 1, position=dict(line=1, column=1)) if index + 1 < len(catalog) else None
+        if page["items"]:
+            return dict(file=file, items=page["items"], next=cursor, index=index, total=len(catalog))
+        if page["next"]:
+            return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
+        index += 1
+        line, column = 1, 1
+    cursor = dict(index=index, position=dict(line=line, column=column)) if index < len(catalog) else None
+    return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
+
+
+@lru_cache(maxsize=32)
+def indexed(path, stamp):
+    return Source(path, stamp)
+
+
+def open_source(path):
+    return indexed(path, version(path.stat()))
+
+
+def cache_dir(project):
+    """Use a private per-project cache outside untrusted worktrees."""
+    from pathlib import Path
+    base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache"))
+    key = hashlib.sha256(os.fsencode(project.resolve())).hexdigest()
+    directory = base / "sael" / "indices" / key
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return directory
+
+
+def _verified_source(path, stamp, previous, cancel_event):
+    """Verify raw bytes before reusing an immutable sparse line index."""
+    if previous is not None and previous.path == path and previous.stamp == stamp:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            previous.check(stream)
+            while chunk := stream.read(LIMIT):
+                if cancel_event.is_set():
+                    raise IndexCancelled("source indexing canceled")
+                digest.update(chunk)
+            previous.check(stream)
+        if digest.hexdigest() == previous.hash:
+            return previous
+    return Source(path, stamp, cancel_event)
+
+
+def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_event=None,
+                previous=None, verify=False, progress=None):
+    """Reuse unchanged offsets with bounded parse concurrency and atomic batch writes."""
+    import sqlite3
+    from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+    from contextlib import closing
+
+    cancel_event = cancel_event or threading.Event()
+
+    def check_cancelled():
+        if cancel_event.is_set():
+            raise IndexCancelled("source indexing canceled")
+
+    directory = cache or cache_dir(project)
+    database = directory / "offsets-v1.sqlite"
+    with closing(sqlite3.connect(database, timeout=15)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("""CREATE TABLE IF NOT EXISTS offsets(
+            path TEXT PRIMARY KEY, stamp TEXT, digest TEXT, lines INTEGER,
+            data BLOB, checksum TEXT)""")
+        result, missing = {}, {}
+        owners, aliases, cached = {}, {}, {}
+        for position, (key, path) in enumerate(paths.items()):
+            if progress and position % 128 == 0:
+                progress("sources", len(result), len(paths))
+            check_cancelled()
+            stamp = version(path.stat())
+            identity = (path, stamp)
+            if identity in owners:
+                aliases[key] = owners[identity]
+                continue
+            owners[identity] = key
+            row = None if full or (verify and previous and key in previous) else db.execute(
+                "SELECT digest,lines,data,checksum FROM offsets WHERE path=? AND stamp=?",
+                (str(path), repr(stamp))).fetchone()
+            if row:
+                digest, lines, data, checksum = row
+                if (len(digest) == 128 and len(data) == index_size(lines, stamp[2])
+                        and hashlib.sha256(digest.encode() + str(lines).encode() + data).hexdigest() == checksum):
+                    src = Source.__new__(Source)
+                    src._init_caches()
+                    src.path, src.stamp, src.lines = path, stamp, lines
+                    src.hash, src.lf_hash = digest[:64], digest[64:]
+                    src.unpack_index(data)
+                    if verify:
+                        # Validate raw bytes in the bounded worker pool before
+                        # trusting a persisted index with a matching stat stamp.
+                        cached[key] = src
+                        missing[key] = path, stamp
+                    else:
+                        result[key] = src
+                    continue
+            missing[key] = path, stamp
+        if progress:
+            progress("sources", len(result), len(paths))
+        worker_count = max(1, min(workers, 8))
+        with ThreadPoolExecutor(max_workers=worker_count) as pool:
+            pending, work = {}, iter(missing.items())
+            exhausted = False
+            try:
+                while pending or not exhausted:
+                    check_cancelled()
+                    while len(pending) < worker_count * 2 and not exhausted:
+                        check_cancelled()
+                        try:
+                            key, args = next(work)
+                        except StopIteration:
+                            exhausted = True
+                        else:
+                            if verify:
+                                prior = cached.get(key) or (previous.get(key) if previous else None)
+                                future = pool.submit(_verified_source, *args, prior, cancel_event)
+                            else:
+                                future = pool.submit(Source, *args, cancel_event)
+                            pending[future] = key
+                    if not pending:
+                        break
+                    done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                    for task in done:
+                        check_cancelled()
+                        result[pending.pop(task)] = task.result()
+                    if progress:
+                        progress("sources", len(result), len(paths))
+            except KeyboardInterrupt:
+                cancel_event.set()
+                for task in pending:
+                    task.cancel()
+                raise
+        check_cancelled()
+        for key, owner in aliases.items():
+            result[key] = result[owner]
+        with db:
+            written = set()
+            for key, src in result.items():
+                check_cancelled()
+                if version(src.path.stat()) != src.stamp:
+                    raise Changed
+                if src.path in written:
+                    continue
+                written.add(src.path)
+                if key in missing and not (verify and previous and src is previous.get(key)):
+                    data = src.pack_index()
+                    digest = src.hash + src.lf_hash
+                    checksum = hashlib.sha256(digest.encode() + str(src.lines).encode() + data).hexdigest()
+                    db.execute("INSERT OR REPLACE INTO offsets VALUES(?,?,?,?,?,?)",
+                               (str(src.path), repr(src.stamp), digest, src.lines, data, checksum))
+        return {key: result[key] for key in paths}

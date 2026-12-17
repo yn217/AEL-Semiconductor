@@ -1,0 +1,380 @@
+import sys
+import tempfile
+import unittest
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import Event
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from source_index import Changed, open_source
+import task_router
+from task_router import prepare_rtl_task, TaskRouter, ProviderSpec
+from task_router import ContextSlice, TaskRequest
+from serve import State
+
+
+class LargeRtlRoutingTest(unittest.TestCase):
+    def test_medium_source_uses_streamed_planning_without_full_ast(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'medium.sv'
+            path.write_bytes(b'module first;\n' + b'assign a = b;\n' * 30 +
+                             b'endmodule\nmodule second; endmodule\n')
+            source = open_source(path)
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl'),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior',
+                                applicability=dict(profiles=['default']))},
+                sources={'ART-RTL': source}, sv_indexes={}, sv_unit_ranges={},
+                config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default')
+            with patch.object(task_router, 'RTL_STREAM_PLAN_BYTES', 128), \
+                 patch('sv_adapter.parse', side_effect=AssertionError('full AST must not run')):
+                task, context = prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'], max_slice_bytes=64)
+            self.assertTrue(context.complete)
+            self.assertEqual(context.strategy, 'lexical_module_packed')
+            self.assertEqual(task.slices[0].start_byte, 0)
+            self.assertEqual(task.slices[-1].end_byte, source.stamp[2])
+
+    def test_approved_links_prioritize_without_excluding_unlinked_ranges(self):
+        span = dict(startLine=1, startColumn=21, endLine=1, endColumn=25)
+        traces = [dict(id=t, relation="implemented_by", **{"from": {"id": "REQ"},
+                  "to": {"id": "RTL"}}, anchors=[{"anchorId": "A"}]) for t in ("OK", "DRAFT", "STALE")]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(b"x" * 40)
+            model = SimpleNamespace(by_kind={"Trace": traces}, valid_traces={"OK", "DRAFT"},
+                reviews={"OK": {"decision": "approved"}, "STALE": {"decision": "approved"}},
+                records={"A": {"artifact": "RTL"}}, resolved={"A"}, anchor_spans={"A": span},
+                sources={"RTL": open_source(path)})
+            known = task_router.approved_rtl_spans(model, ["REQ"], ["RTL"])
+        self.assertEqual(known, {"RTL": [(20, 24)]})
+        refs = tuple(ContextSlice("RTL", f"R-{i}", i * 10, (i + 1) * 10, "a" * 64) for i in range(4))
+        ordered = task_router.prioritize_rtl_slices(model, refs, [], known_spans=known)
+        self.assertEqual(ordered, (refs[2], refs[0], refs[1], refs[3]))
+
+    def test_dependency_budget_prefers_distinct_requirement_terms(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            raw = b""
+            modules, lexical = [], []
+            for i in range(6):
+                start = len(raw)
+                raw += f"module m{i}; // signal_a signal_b\nendmodule\n".encode()
+                modules.append((f"m{i}", start, len(raw)))
+                a = raw.index(b"signal_a", start)
+                lexical.append(("signal_a", a, a + 8))
+                if i == 5:
+                    b = raw.index(b"signal_b", start)
+                    lexical.append(("signal_b", b, b + 8))
+            path.write_bytes(raw)
+            source = open_source(path)
+            with patch("sv_adapter.parse_module", return_value=SimpleNamespace(parseLevel="L1-partial")) as parse:
+                task_router.selected_module_dependency_hints(None, source, modules, lexical,
+                                                             {"signal_a", "signal_b"})
+            self.assertEqual(parse.call_count, 4)
+            self.assertEqual(parse.call_args_list[0].args[1], "m5")
+
+    def test_selected_module_dependency_hints_are_scoped_and_cached(self):
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "rtl.sv"
+            raw = (b"module fifo; assign wr_accept = valid & ready; "
+                   b"assign count_next = wr_accept ? count + 1 : count; "
+                   b"always_ff @(posedge clk) count_reg <= count_next; "
+                   b"always_ff @(posedge clk) if (full) guarded <= data; endmodule\n"
+                   b"module other; assign unrelated = wr_accept; endmodule\n")
+            path.write_bytes(raw)
+            source = open_source(path)
+            end = raw.index(b"\n")
+            pos = raw.index(b"wr_accept")
+            modules = [("fifo", 0, end), ("other", end + 1, len(raw))]
+            lexical = [("wr_accept", pos, pos + len(b"wr_accept"))]
+            with patch.object(task_router.source_index, "cache_dir", return_value=root):
+                hints = task_router.selected_module_dependency_hints(
+                    root, source, modules, lexical, {"wr_accept"})
+                self.assertTrue(any(b"count_reg" in raw[a:b] for _, a, b in hints), hints)
+                self.assertTrue(all(b <= end for _, _, b in hints))
+                with patch("sv_adapter.parse_module", side_effect=AssertionError("cache missed")):
+                    cached = task_router.selected_module_dependency_hints(
+                        root, source, modules, lexical, {"wr_accept"})
+                self.assertEqual(cached, [list(x) for x in hints])
+                with closing(sqlite3.connect(root / "rtl-partitions-v1.sqlite")) as db, db:
+                    db.execute("UPDATE dependency_hints_v1 SET data=?", (b"broken",))
+                self.assertEqual(task_router.selected_module_dependency_hints(
+                    root, source, modules, lexical, {"wr_accept"}), hints)
+                full = raw.index(b"full")
+                control = task_router.selected_module_dependency_hints(
+                    root, source, modules, [("full", full, full + 4)], {"full"})
+                self.assertTrue(any(raw[a:b] == b"guarded <= data" for _, a, b in control))
+
+    def test_large_lexical_hints_cross_blocks_and_recover_cache(self):
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "large.sv"
+            raw = b" " * (256 * 1024 - 4) + b"wr_accept wr_accept_extra " + b" " * 100 + b"ready"
+            path.write_bytes(raw)
+            source = open_source(path)
+            split = 256 * 1024 - 20
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, split, "a" * 64),
+                    ContextSlice("ART-RTL", "R-TWO", split, len(raw), "b" * 64))
+            with patch.object(task_router.source_index, "cache_dir", return_value=root):
+                hints = task_router.large_rtl_search_hints(root, source, refs, {"wr_accept", "ready"})
+                self.assertEqual([n for n, _, _ in hints], ["wr_accept", "ready"])
+                self.assertEqual(raw[hints[0][1]:hints[0][2]], b"wr_accept")
+                self.assertEqual(task_router.large_rtl_search_hints(root, source, refs, {"wr_accept", "ready"}),
+                                 [list(x) for x in hints])
+                with closing(sqlite3.connect(root / "rtl-partitions-v1.sqlite")) as db, db:
+                    db.execute("UPDATE lexical_hints_v1 SET data=?", (b"broken",))
+                self.assertEqual(task_router.large_rtl_search_hints(root, source, refs, {"wr_accept", "ready"}), hints)
+                canceled = Event()
+                canceled.set()
+                with self.assertRaises(task_router.source_index.IndexCancelled):
+                    task_router.large_rtl_search_hints(root, source, refs, {"ready"}, canceled)
+
+    def test_cached_and_fresh_plan_have_same_priority(self):
+        import model_loader
+        with tempfile.TemporaryDirectory() as tmp:
+            import shutil
+            project = shutil.copytree(ROOT / "examples/sync_fifo", Path(tmp) / "project",
+                                      ignore=shutil.ignore_patterns(".sael-cache"))
+            first_model = model_loader.load(project)
+            first, _ = prepare_rtl_task(first_model, "ART-RTL", "TASK-ONE", ["REQ-FIFO-003-A"], max_slice_bytes=128)
+            self.assertTrue(task_router.rtl_symbol_hints(project, first_model.sources["ART-RTL"]))
+            hints = task_router.rtl_symbol_hints(project, first_model.sources["ART-RTL"])
+            context = __import__("json").loads(first.preamble)["requirements"]
+            self.assertEqual(first.slices, task_router.prioritize_rtl_slices(SimpleNamespace(),
+                tuple(sorted(first.slices, key=lambda r: r.start_byte)), context, hints={"ART-RTL": hints}))
+            second_model = model_loader.load(project)
+            second, _ = prepare_rtl_task(second_model, "ART-RTL", "TASK-ONE", ["REQ-FIFO-003-A"], max_slice_bytes=128)
+            self.assertEqual(first.slices, second.slices)
+            self.assertEqual(first.digest, second.digest)
+            # Partition and hint caches can be evicted independently.
+            import sqlite3
+            from contextlib import closing
+            database = task_router.source_index.cache_dir(project) / "rtl-partitions-v1.sqlite"
+            with closing(sqlite3.connect(database)) as db, db:
+                db.execute("DELETE FROM symbol_hints_v3")
+            third, _ = prepare_rtl_task(model_loader.load(project), "ART-RTL", "TASK-ONE",
+                                        ["REQ-FIFO-003-A"], max_slice_bytes=128)
+            self.assertEqual(first.slices, third.slices)
+
+    def test_symbol_hints_survive_restart_and_reject_corruption(self):
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module top; endmodule\n")
+            source = open_source(path)
+            units = {"top": [(0, 21, 1, 1)]}
+            with patch.object(task_router.source_index, "cache_dir", return_value=root):
+                saved = task_router.rtl_symbol_hints(root, source, units)
+                self.assertEqual(task_router.rtl_symbol_hints(root, source), [list(x) for x in saved])
+                with closing(sqlite3.connect(root / "rtl-partitions-v1.sqlite")) as db, db:
+                    db.execute("UPDATE symbol_hints_v3 SET data=?", (b"broken",))
+                self.assertFalse(task_router.rtl_symbol_hints(root, source))
+
+    def test_symbol_hint_budget_preserves_cached_prefix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module top; endmodule\n")
+            source = open_source(path)
+            units = {"first": [(0, 2, 0, 0), (2, 4, 0, 0)], "later": [(4, 6, 0, 0)]}
+            with patch.object(task_router.source_index, "cache_dir", return_value=root), \
+                 patch.object(task_router, "_RTL_HINT_COUNT", 2):
+                saved = task_router.rtl_symbol_hints(root, source, units)
+                self.assertEqual(len(saved), 2)
+                self.assertEqual(task_router.rtl_symbol_hints(root, source), [list(x) for x in saved])
+
+    def test_symbol_priority_preserves_every_range_and_stable_order(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i * 10, (i + 1) * 10, "a" * 64)
+                     for i in range(4))
+        model = SimpleNamespace(sv_indexes={"ART-RTL": SimpleNamespace(nodes=[
+            {"locator": {"symbol": "fifo.wr_accept"}, "startByte": 21, "endByte": 25}])},
+            sv_unit_ranges={"ART-RTL": {"special_unit": [(31, 38, 1, 1)]}})
+        ordered = task_router.prioritize_rtl_slices(model, refs,
+            [{"title": "wr_accept", "statement": "special_unit handles writes"}])
+        self.assertEqual(ordered, (refs[2], refs[3], refs[0], refs[1]))
+        self.assertEqual(set(ordered), set(refs))
+        restored_order = task_router.prioritize_rtl_slices(SimpleNamespace(), refs,
+            [{"title": "special_unit"}], hints={"ART-RTL": [("special_unit", 31, 38)]})
+        self.assertEqual(restored_order, (refs[3], refs[0], refs[1], refs[2]))
+        self.assertEqual(set(restored_order), set(refs))
+        prose_order = task_router.prioritize_rtl_slices(SimpleNamespace(), refs,
+            [{"statement": "the signal must be stable"}], hints={"ART-RTL": [("the", 31, 38)]})
+        self.assertEqual(prose_order, refs)
+        canceled = Event(); canceled.set()
+        with self.assertRaises(task_router.source_index.IndexCancelled):
+            task_router.prioritize_rtl_slices(model, refs, [], canceled)
+
+    def test_live_routes_exclude_missing_adapters(self):
+        caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
+        astra = ProviderSpec("ASTRA", "astra", caps, 850000, sensitivity)
+        other = ProviderSpec("MODEL-B", "other", caps, 524288, sensitivity)
+        state = SimpleNamespace(task_providers=(astra, other), task_adapters={"MODEL-B": object()})
+        router = TaskRouter()
+        def task(size):
+            return TaskRequest("TASK-ONE", "propose_rtl_links", "IP-ONE", "snap", "default",
+                (ContextSlice("ART-RTL", "RANGE-ONE", 0, size, "a" * 64),), external_allowed=True)
+        providers = State.routing_providers(state)
+        self.assertEqual(providers, (other,))
+        self.assertEqual(router.plan(task(1000), providers, external_send_enabled=True).assignments[0].provider_id,
+                         "MODEL-B")
+        large = router.plan(task(1_100_000), providers, external_send_enabled=True)
+        self.assertEqual(large.status, "incomplete_search")
+        self.assertFalse(large.assignments)
+        state.task_adapters = {"ASTRA": object()}
+        self.assertEqual(State.routing_providers(state), (astra,))
+        state.task_adapters = {}
+        self.assertEqual(State.routing_providers(state), (astra, other))  # offline preview
+
+    def test_partitions_survive_new_source_instance_and_rebuild_if_corrupt(self):
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module top; assign x = y; endmodule\n")
+            cache = root / "cache"
+            cache.mkdir()
+            def model():
+                return SimpleNamespace(root=root, records={
+                    "ART-RTL": dict(id="ART-RTL", kind="Artifact", artifactKind="rtl"),
+                    "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                    applicability=dict(profiles=["default"]))},
+                    sources={"ART-RTL": task_router.source_index.Source(path, task_router.source_index.version(path.stat()))},
+                    sv_indexes={"ART-RTL": SimpleNamespace(parseLevel="L1", nodes=[])},
+                    sv_unit_ranges={}, config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            with patch.object(task_router.source_index, "cache_dir", return_value=cache), patch.object(
+                    task_router, "rtl_context_slices", wraps=task_router.rtl_context_slices) as partition:
+                first, _ = prepare_rtl_task(model(), "ART-RTL", "TASK-ONE", ["REQ-ONE"], max_slice_bytes=16)
+                second, _ = prepare_rtl_task(model(), "ART-RTL", "TASK-TWO", ["REQ-ONE"], max_slice_bytes=16)
+                self.assertEqual(partition.call_count, 1)
+                self.assertEqual(first.slices, second.slices)
+                with closing(sqlite3.connect(cache / "rtl-partitions-v1.sqlite")) as db:
+                    with db:
+                        db.execute("UPDATE partitions SET data=?", (b"corrupt",))
+                third, _ = prepare_rtl_task(model(), "ART-RTL", "TASK-THREE", ["REQ-ONE"], max_slice_bytes=16)
+                self.assertEqual(partition.call_count, 2)
+                self.assertEqual(first.slices, third.slices)
+                wider, _ = prepare_rtl_task(model(), "ART-RTL", "TASK-FOUR", ["REQ-ONE"], max_slice_bytes=32)
+                self.assertEqual(partition.call_count, 3)
+                self.assertNotEqual(first.slices, wider.slices)
+                path.write_bytes(b"module top; assign x = z; endmodule\n")
+                changed, _ = prepare_rtl_task(model(), "ART-RTL", "TASK-FIVE", ["REQ-ONE"], max_slice_bytes=16)
+                self.assertEqual(partition.call_count, 4)
+                self.assertNotEqual(first.slices, changed.slices)
+
+    def test_reordered_sources_reuse_partitions_with_task_local_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = {}
+            for artifact in ("ART-A", "ART-B"):
+                path = Path(tmp) / (artifact + ".sv")
+                path.write_bytes(b"module top; endmodule\n")
+                sources[artifact] = open_source(path)
+            model = SimpleNamespace(
+                records={**{key: dict(id=key, kind="Artifact", artifactKind="rtl") for key in sources},
+                         "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                         applicability=dict(profiles=["default"]))},
+                sources=sources, sv_indexes={key: SimpleNamespace(parseLevel="L1", nodes=[]) for key in sources},
+                sv_unit_ranges={}, config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            with patch.object(task_router, "rtl_context_slices", wraps=task_router.rtl_context_slices) as partition:
+                first, _ = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE", ["REQ-ONE"], max_slice_bytes=16)
+                second, _ = prepare_rtl_task(model, ["ART-B", "ART-A"], "TASK-TWO", ["REQ-ONE"], max_slice_bytes=16)
+            self.assertEqual(partition.call_count, 2)
+            for request, order in ((first, ("ART-A", "ART-B")), (second, ("ART-B", "ART-A"))):
+                for index, artifact in enumerate(order, 1):
+                    refs = [r for r in request.slices if r.artifact_id == artifact]
+                    self.assertTrue(refs)
+                    self.assertTrue(all(r.range_id.startswith(f"RTL-{index}-") for r in refs))
+            self.assertEqual([r.digest for r in first.slices if r.artifact_id == "ART-A"],
+                             [r.digest for r in second.slices if r.artifact_id == "ART-A"])
+
+    def test_concurrent_partition_is_shared_and_failure_can_retry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(b"module top; endmodule\n")
+            source = open_source(path)
+            entered, waiting, release = Event(), Event(), Event()
+            calls = []
+
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+
+            def build():
+                calls.append(1)
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError()
+                raise ValueError("partition failed")
+
+            with patch.object(task_router, "Future", ObservedFuture):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(task_router._cached_rtl_context, source, "ART-RTL", 100, "RTL", build)
+                    self.assertTrue(entered.wait(3))
+                    second = pool.submit(task_router._cached_rtl_context, source, "ART-RTL", 100, "RTL", build)
+                    try:
+                        self.assertTrue(waiting.wait(3))
+                    finally:
+                        release.set()
+                    for result in (first, second):
+                        with self.assertRaisesRegex(ValueError, "partition failed"):
+                            result.result(timeout=3)
+            self.assertEqual(len(calls), 1)
+            value = task_router.ContextSliceSet((), 0, 0, True)
+            self.assertIs(task_router._cached_rtl_context(source, "ART-RTL", 100, "RTL", lambda: value), value)
+
+    def test_large_file_routes_without_full_ast(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "large.sv"
+            path.write_bytes((b"//" + b"x" * 1021 + b"\n") * 8193 +
+                b"".join(f"module m{i}; endmodule\n".encode() for i in range(1000)))
+            source = open_source(path)
+            model = SimpleNamespace(
+                records={"ART-RTL": dict(id="ART-RTL", kind="Artifact", artifactKind="rtl"),
+                         "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                         applicability=dict(profiles=["default"], condition="all"))},
+                sources={"ART-RTL": source}, sv_indexes={}, sv_unit_ranges={},
+                config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            with (patch("sv_adapter.parse", side_effect=AssertionError("full AST must not run")),
+                  patch.object(task_router, "rtl_unit_context_slices",
+                               wraps=task_router.rtl_unit_context_slices) as partition):
+                request, context = prepare_rtl_task(model, "ART-RTL", "TASK-ONE", ["REQ-ONE"],
+                                                    max_slice_bytes=65536)
+                _, again = prepare_rtl_task(model, "ART-RTL", "TASK-TWO", ["REQ-ONE"],
+                                            max_slice_bytes=65536)
+                self.assertEqual(partition.call_count, 1)
+            self.assertTrue(context.complete)
+            self.assertEqual(context.strategy, "lexical_module_packed")
+            self.assertEqual(context.slices[-1].end_byte, source.stamp[2])
+            self.assertLess(len(context.slices), 200)
+            self.assertEqual(context.slices[0].start_byte, 0)
+            self.assertTrue(all(a.end_byte == b.start_byte
+                                for a, b in zip(context.slices, context.slices[1:])))
+            self.assertEqual(context.slices, again.slices)
+            astra = ProviderSpec("ASTRA", "Astra", frozenset({"propose_rtl_links"}),
+                                 2 * 1024**2, frozenset({"internal"}), is_local=True)
+            other = ProviderSpec("OTHER", "Other", frozenset({"propose_rtl_links"}),
+                                 2 * 1024**2, frozenset({"internal"}), is_local=True)
+            plan = TaskRouter().plan(request, [astra, other])
+            self.assertEqual(plan.status, "queued")
+            self.assertEqual({a.provider_id for a in plan.assignments}, {"ASTRA"})
+            self.assertEqual(TaskRouter().plan(request, [other]).status, "incomplete_search")
+            with path.open("ab") as stream:
+                stream.write(b"// changed\n")
+            with self.assertRaises(Changed):
+                prepare_rtl_task(model, "ART-RTL", "TASK-THREE", ["REQ-ONE"],
+                                 max_slice_bytes=65536)
+
+
+if __name__ == "__main__":
+    unittest.main()

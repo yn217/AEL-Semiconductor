@@ -12,6 +12,26 @@ sael --project "D:\chip\my_soc" serve
 ```
 既存projectを初期化する場合は差分プレビュー。RTLや既存仕様書にタグを強制追加しない。
 
+### オフライン配布物の作成
+
+対象OS・CPU・Python版と同じ環境で以下を実行する。依存取得時のみネットワークを使用する。
+
+```powershell
+python -m pip download --only-binary=:all: --dest wheelhouse -r requirements.txt
+python release_bundle.py build wheelhouse sael-offline
+python release_bundle.py verify sael-offline
+& ./sael-offline/install.ps1
+& ./.venv-sael/Scripts/python.exe -B ./sael-offline/sael.py --project ./sael-offline/examples/sync_fifo check
+```
+
+Linuxでは同じ手順で配布物を作成し、`sh sael-offline/install.sh` を実行する。CLIは `.venv-sael/bin/python -B sael-offline/sael.py` で起動する。インストーラーは配布物の隣に仮想環境を作る。既存環境がある場合は上書きしない。
+
+ビルド時にwheelの依存解決と実行環境との互換性をオフラインで検査する。配布物にはハッシュ付きlock、ファイル一覧、依存メタデータのSBOMを含む。SHA-256一覧は改変検出用で、配布元の認証には別途信頼できる経路または署名が必要。依存ライセンスの最終確認は配布前に行う。実行時は `-B` で配布物内へのbytecode書き込みを防ぐ。
+
+Windows 10 / Python 3.10.9 と WSL Ubuntu / Python 3.10.22 で、配布物の作成、依存のオフライン導入、WorkbenchのHTTP応答とsnapshot取得を確認した。導入後の起動確認は `python tests/bundle_smoke.py <配布物> <仮想環境のpython>` を開発リポジトリから実行する。
+
+アンインストール時は停止後、配布物と対応する仮想環境を削除する。プロジェクトの正本とユーザー索引キャッシュは別管理とする。
+
 ## 2. 起動と停止
 1. CLIが設定/許可root/profile/依存を検査。
 2. 既存索引が一致すれば再利用、未作成なら初回索引（進捗表示）。

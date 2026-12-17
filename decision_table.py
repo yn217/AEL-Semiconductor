@@ -1,0 +1,110 @@
+"""Bounded decision-table preview for the proposed combination contract.
+
+This evaluator does not establish review authority, reachability or execution
+evidence. The caller must supply independently verified rule IDs.
+"""
+from hashlib import sha256
+from math import prod
+import json
+
+
+def _unique(rows, label):
+    result = {}
+    for row in rows:
+        key = row["id"]
+        if key in result:
+            raise ValueError(f"Duplicate {label}: {key}")
+        result[key] = row
+    return result
+
+
+def case_id(table_id, profile_id, selections):
+    pairs = sorted(selections.items())
+    raw = json.dumps([table_id, profile_id, pairs], ensure_ascii=True, separators=(",", ":")).encode()
+    return "DC-" + sha256(raw).hexdigest().upper()
+
+
+def _value(expectation):
+    kind = expectation["kind"]
+    if kind == "literal":
+        value = expectation["value"]
+        return kind, value["type"], value["value"]
+    if kind == "expression":
+        return kind, expectation["text"]
+    return kind,
+
+
+def _resolve(candidates):
+    if not candidates:
+        return "unknown", []
+    rules = [rule for rule, _ in candidates]
+    values = [value for _, value in candidates]
+    if len({_value(value) for value in values}) > 1:
+        if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
+            highest = max(rule["priority"] for rule in rules)
+            winners = [value for rule, value in candidates if rule["priority"] == highest]
+            if len(winners) == 1:
+                values = winners
+        if len({_value(value) for value in values}) > 1:
+            kinds = {value["kind"] for value in values}
+            return ("conflict" if kinds == {"literal"} else "needs_review"), values
+    kind = values[0]["kind"]
+    merged = dict(values[0])
+    merged["sourceAnchorRefs"] = sorted({anchor for value in values for anchor in value["sourceAnchorRefs"]})
+    return ("undefined" if kind == "undefined" else "unknown" if kind == "unknown" else "defined"), [merged]
+
+
+class DecisionTablePreview:
+    """Enumerate a finite table by ordinal without materializing its product."""
+    def __init__(self, table, *, verified_rule_ids=()):
+        self.table = table
+        self.axes = _unique(table["axes"], "axis")
+        self.outputs = _unique(table["outputs"], "output")
+        self.rules = _unique(table["rules"], "rule")
+        if not self.axes or not self.outputs:
+            raise ValueError("Axes and outputs must be nonempty")
+        self.partitions = {key: _unique(axis["partitions"], "partition") for key, axis in self.axes.items()}
+        if any(not values for values in self.partitions.values()):
+            raise ValueError("Empty partition set")
+        self.ordered = [(key, sorted(values)) for key, values in sorted(self.partitions.items())]
+        self.total = prod(len(values) for _, values in self.ordered)
+        self.verified = frozenset(verified_rule_ids)
+        if not self.verified <= self.rules.keys():
+            raise ValueError("Unknown verified rule")
+        for rule in self.rules.values():
+            for axis, values in rule["selector"].items():
+                if axis not in self.partitions or not values or not set(values) <= self.partitions[axis].keys():
+                    raise ValueError("Invalid rule selector")
+            if not rule["expectations"].keys() <= self.outputs.keys():
+                raise ValueError("Unknown output")
+
+    def page(self, start=0, size=50):
+        if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+            raise ValueError("Invalid decision page")
+        rows = []
+        for ordinal in range(start, min(start + size, self.total)):
+            index, selection = ordinal, {}
+            for axis, values in reversed(self.ordered):
+                index, digit = divmod(index, len(values))
+                selection[axis] = values[digit]
+            selection = dict(sorted(selection.items()))
+            matches = [rule for rule in self.rules.values()
+                       if all(selection[axis] in values for axis, values in rule["selector"].items())]
+            cells = []
+            for output in self.outputs:
+                candidates = [(rule, rule["expectations"][output]) for rule in matches
+                              if output in rule["expectations"]]
+                approved = [(rule, value) for rule, value in candidates if rule["id"] in self.verified]
+                state, values = _resolve(approved)
+                if not approved and candidates:
+                    state, values = "needs_review", [value for _, value in candidates]
+                cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
+                                  specificationState=state, expectationCandidates=values,
+                                  unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
+                                  obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+            rows.append(dict(id=case_id(self.table["id"], self.table["profileId"], selection),
+                             selections=selection, applicability="unknown", reachability="unknown",
+                             stimulusLegality="unknown", cells=cells))
+        return dict(total=str(self.total), start=str(start), rows=rows,
+                    next=str(start + size) if start + size < self.total else None,
+                    status="preview", constraintsEvaluated=False)

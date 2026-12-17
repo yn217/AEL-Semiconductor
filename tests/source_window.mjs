@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
+import {buildHighlightIndex,visibleHighlights} from '../viewer/span-index.js'
+
+const approved={id:'approved'}, candidate={id:'candidate'}
+assert.equal(candidatePreviewOwner('rtl','REQ-B','REQ-A'),candidatePreviewOwner('rtl','REQ-A',null))
+assert.notEqual(candidatePreviewOwner('rtl','REQ-B',null),candidatePreviewOwner('rtl','REQ-A',null))
+assert.notEqual(candidatePreviewOwner('sva','REQ-A',null,'VP-A','CP-1'),
+  candidatePreviewOwner('sva','REQ-A',null,'VP-A','CP-2'))
+const mode=(impact,options={})=>rtlPreviewMode(impact,{follow:true,enabled:true,kind:'rtl',...options})
+assert.deepEqual(mode({previewAnchor:candidate}),{hasCandidate:true,anchor:candidate,candidateShown:true})
+assert.deepEqual(mode({followAnchor:approved,previewAnchor:candidate}),
+  {hasCandidate:false,anchor:approved,candidateShown:false})
+for(const options of [{enabled:false},{explicit:true},{kind:'sva'}])
+  assert.equal(mode({previewAnchor:candidate},options).anchor,null)
+assert.equal(mode({previewAnchor:candidate},{follow:false}).anchor,candidate)
+assert.equal(mode({followAnchor:approved},{follow:false}).anchor,null)
+const verification=(a,c,options={})=>verificationPreviewMode(a,c,{follow:true,enabled:true,...options})
+assert.deepEqual(verification(null,candidate),{anchor:candidate,candidateShown:true,hasCandidate:true})
+assert.deepEqual(verification(approved,candidate),{anchor:approved,candidateShown:false,hasCandidate:false})
+assert.deepEqual(verification(null,candidate,{enabled:false}),{anchor:null,candidateShown:false,hasCandidate:true})
+assert.equal(verification(null,candidate,{explicit:true}).anchor,null)
+assert.equal(verification(null,candidate,{follow:false}).anchor,candidate)
+assert.equal(verification(approved,candidate,{follow:false}).anchor,null)
+
+const anchor=(line,start,end)=>({snapshot:{span:{startLine:line,startColumn:start,endLine:line,endColumn:end}}})
+const before=buildHighlightIndex('A',[anchor(10,1,5),anchor(10,2,4),anchor(12,2,4)])
+const after=buildHighlightIndex('A',[anchor(10,1,5),anchor(11,2,4),anchor(1000,1,3)])
+assert.deepEqual([...changedHighlightRows(before,after,10,['abcdef','abcdef','abcdef'],null,visibleHighlights)],[11,12])
+const far=buildHighlightIndex('A',[anchor(10,5000,5010)])
+assert.deepEqual([...changedHighlightRows(undefined,far,10,['abc'],new Set([10]),visibleHighlights)],[10])
+
+const jumpParams=new URLSearchParams({rev:'snap',file:'ART-RTL',sl:'3',sc:'2',el:'4',ec:'7'})
+const lookup=id=>id==='ART-RTL'?{id,kind:'Artifact',artifactKind:'rtl',lines:10}:null
+assert.deepEqual(restoreSourceJump(jumpParams,'snap',lookup).snapshot.span,
+  {startLine:3,startColumn:2,endLine:4,endColumn:7})
+assert.equal(restoreSourceJump(jumpParams,'older',lookup),null)
+for(const [key,value] of [['file','../private'],['el','11'],['sc','0'],['sl','5'],['ec','NaN']]){
+  const invalid=new URLSearchParams(jumpParams);invalid.set(key,value)
+  assert.equal(restoreSourceJump(invalid,'snap',lookup),null)
+}
+
+assert.deepEqual(dirtyRowRuns([15,11,12,12,9,16,14,NaN],10,6),[[11,13],[14,16]])
+assert.deepEqual(dirtyRowRuns([],10,6),[])
+
+assert.equal(sourceColumnLength('甲😀乙 target位置'),12)
+assert.equal(sourceColumnLength('abc'),3)
+assert.equal(sourceColumnOffsets('甲乙abc'),null)
+const offsets=sourceColumnOffsets('甲😀乙')
+assert.deepEqual(offsets,[0,1,3,4])
+assert.equal('甲😀乙'.slice(offsets[1],offsets[2]),'😀')
+assert.deepEqual(sourceColumnOffsets('\ud800x'),[0,1,2])
+const span={startLine:9,startColumn:5002,endLine:9,endColumn:5004}
+assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9),['甲','😀乙','丙'])
+assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9,2),['甲','😀',''])
+// A long source line must not be traversed beyond the requested excerpt.
+const boundedText={*[Symbol.iterator](){yield '甲';yield '😀';yield '乙';throw Error('unbounded traversal')}}
+assert.deepEqual(linkedColumnExcerpt(boundedText,5001,span,9,2),['甲','😀',''])
+
+const bottoms=[12,24,76,88,112,400]
+for(let top=-1;top<=401;top++) {
+  const expected=bottoms.findIndex(bottom=>bottom>top)
+  assert.equal(firstRowAfter(bottoms.length,i=>bottoms[i],top),expected)
+}
+let probes=0
+assert.equal(firstRowAfter(1000000,i=>{probes++;return (i+1)*10},9999990),999999)
+assert.ok(probes<=20)
+assert.equal(firstRowAfter(0,()=>{throw Error()},0),-1)
+assert.equal(reusableWindowRow(10,['a','b','c'],11,['b','c','d'],0),1)
+assert.equal(reusableWindowRow(10,['a','b','c'],11,['b','c','d'],2),-1)
+assert.equal(reusableWindowRow(10,['a','b','c'],9,['x','a','changed'],2),-1)
+console.log('Source window: PASS')

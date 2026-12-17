@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict'
+import {splitGeometry,pointerRatio,setupSplitLayout,compareInline,setupCompareLayout} from '../viewer/split-layout.mjs'
+
+const geometry=splitGeometry(1920,14,14,28,45)
+assert.equal(compareInline(619),false)
+assert.equal(compareInline(620),true)
+assert.equal(geometry.available,1864)
+assert.ok(Math.abs(geometry.pixels-838.8)<1e-9)
+assert.equal(splitGeometry(950,14,14,28,1).pixels,360)
+assert.equal(splitGeometry(950,14,14,28,99).pixels,534)
+assert.equal(splitGeometry(375,6,6,28,45).pixels,null)
+const rect={left:20,right:980,width:960}
+assert.equal(pointerRatio(rect,14,14,28,500,false),50)
+assert.equal(pointerRatio(rect,14,14,28,500,true),50)
+assert.equal(pointerRatio(rect,14,14,28,274,false),25)
+assert.equal(pointerRatio(rect,14,14,28,726,true),25)
+const storage=new Map(), handlers=new Map(), properties=new Map()
+let swapped=false, captured=null, width=1920, resize
+globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}
+globalThis.getComputedStyle=()=>({paddingLeft:'14px',paddingRight:'14px'})
+globalThis.ResizeObserver=class{constructor(callback){resize=callback}observe(){}}
+const comparePane={dataset:{}}
+setupCompareLayout(comparePane)
+resize([{contentRect:{width:700}}])
+assert.equal(comparePane.dataset.compareInline,'true')
+resize([{contentRect:{width:500}}])
+assert.equal(comparePane.dataset.compareInline,'false')
+const workspace={
+  classList:{contains:()=>swapped},
+  style:{setProperty:(key,value)=>properties.set(key,value)},
+  getBoundingClientRect:()=>({left:0,right:width,width})
+}
+const splitter={
+  value:'45',getBoundingClientRect:()=>({width:28}),
+  setAttribute(){},addEventListener:(name,fn)=>handlers.set(name,fn),
+  setPointerCapture:id=>captured=id,hasPointerCapture:id=>captured===id
+}
+const fire=(name,event={})=>handlers.get(name)({preventDefault(){},...event})
+setupSplitLayout(workspace,splitter,'test')
+assert.equal(properties.get('--left'),'838.8px')
+fire('dblclick')
+assert.equal(storage.get('test'),'50')
+swapped=true
+fire('pointerdown',{pointerId:1})
+fire('pointermove',{pointerId:1,clientX:1426})
+fire('pointerup')
+assert.ok(Math.abs(Number(storage.get('test'))-25)<1e-9)
+fire('keydown',{key:'ArrowRight'})
+assert.ok(Math.abs(Number(storage.get('test'))-24)<1e-9)
+width=950;resize()
+assert.ok(parseFloat(properties.get('--left'))>=360)
+width=375;resize()
+width=1920;resize()
+assert.ok(parseFloat(properties.get('--left'))>=360)
+console.log('Split layout geometry: PASS')

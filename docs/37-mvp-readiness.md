@@ -1,0 +1,29 @@
+# MVP 必須要件の確認表
+
+対象は [製品要求](01-product-requirements.md) の MUST と [受入基準](05-acceptance.md) の M0〜M2。実装箇所と確認用の試験を示す。試験名の記載は合格や独立承認を意味しない。
+
+| 要件 | 実装の確認箇所 | 確認方法 |
+|---|---|---|
+| PRD-001 | `source_index.py`、`viewer/markdown-line.js` | `test_source_range.py`、`viewer_markdown.py` |
+| PRD-002 | `schemas/record.schema.json`、`model_loader.py` | `test_model_cli.py`、`viewer_manual_requirement.py` |
+| PRD-003 | `browse.py`、`resolver.py` | `test_resolver.py`、`viewer_impact.py` |
+| PRD-004 | `viewer/app.js`、`viewer/link-overlay.js` | `viewer_smoke.py`、`viewer_link_overlay.py` |
+| PRD-005 | `browse.py`、`viewer/artifact-tabs.js` | `test_compact_impact.py`、`viewer_artifact_tabs.py` |
+| PRD-006 | `viewer/review.js`、`viewer/app.js` | `viewer_link_overlay.py` |
+| PRD-007 | `sv_adapter.py`、`resolver.py` | `test_sv_adapter.py`、`test_resolver.py` |
+| PRD-008 | `model_loader.py`、`reviews.py` | `test_reviews.py`、`viewer_review.py` |
+| PRD-009 | `coverage_report.py`、`evidence.py`、`viewer/matrix.js` | `test_evidence.py`、`viewer_functional_coverage.py` |
+| PRD-010 | `evidence.py`、EvidenceRun スキーマ | `test_evidence.py` |
+| PRD-011 | `browse.py`、`source_diff.py`、`model_loader.py` | `test_change_impact.py`、`test_verified_load.py` |
+| PRD-012 | `sael.py`、`model_loader.py` | `test_model_cli.py` |
+| PRD-013 | `coverage_report.py`、`viewer/matrix.js` | `test_matrix_index.py`、`viewer_matrix_coverage.py` |
+| PRD-014 | `reviews.py`、`viewer/source-diff.js` | `test_reviews.py`、`viewer_pattern_diff.py` |
+| PRD-015 | `serve.py`、`providers.py` | `test_browse_http.py`、`test_providers.py` |
+| PRD-024 | `project_init.py`、`spec_import.py` | `test_init.py`、`test_spec_import.py` |
+
+## 判定に残る事項
+
+* 全受入 ID の試験参照は `python acceptance_audit.py` で確認する。個別実行は `--run AT-XXX` を指定する。
+* 受入条件全体の実機操作、実ブラウザのズーム、独立レビューと PR 添付は未承認。自動試験の成功だけでは受入済みにしない。
+* 大規模性能の測定条件と制限は [実行時設計](34-workbench-runtime.md) を参照する。実 SoC と実 EDA の性能は未検証。
+* M3 以降の項目は段階ごとに確認する。未実装範囲を MVP の合格に算入しない。

@@ -1,0 +1,161 @@
+// A source-preserving renderer for headings, pipe tables and inline emphasis.
+// Coordinates are Unicode code points, as in the anchor contract.
+const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+
+export function markdownFenceRows(rows,first,initial=null){
+  let state=initial
+  const fenced=new Set()
+  for(let i=0;i<rows.length;i++){
+    const match=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(rows[i])
+    if(state){
+      fenced.add(first+i)
+      if(match&&match[1][0]===state[0]&&match[1].length>=state[1]&&!match[2].trim())state=null
+    }else if(match){
+      fenced.add(first+i);state=[match[1][0],match[1].length]
+    }
+  }
+  return fenced
+}
+
+// Resolve only registered project diagrams. Paths never become browser URLs.
+export function diagramReference(specPath,target,files){
+  if(!specPath||!target||/[\\\\?#:%\u0000-\u001f]/.test(target)||target.startsWith('/'))return null
+  const parts=String(specPath).split('/').slice(0,-1)
+  for(const part of target.split('/')){
+    if(!part||part==='.')continue
+    if(part==='..'){if(!parts.length)return null;parts.pop()}
+    else parts.push(part)
+  }
+  const path=parts.join('/')
+  const file=files instanceof Map?files.get(path):files.find(f=>f.path===path&&f.artifactKind==='diagram')
+  return file?.artifactKind==='diagram'&&/\.svg$/i.test(path)&&/^[A-Z][A-Z0-9_-]*$/.test(file.id)?file.id:null
+}
+
+function tableCells(text){
+  if(!text?.includes('|'))return []
+  const chars=Array.from(text), pipes=[]
+  let escaped=false,code=false
+  for(let i=0;i<chars.length;i++){
+    const ch=chars[i]
+    if(escaped){escaped=false;continue}
+    if(ch==='\\'){escaped=true;continue}
+    if(ch==='`')code=!code
+    if(ch==='|'&&!code)pipes.push(i)
+  }
+  if(!pipes.length)return []
+  const start=chars.slice(0,pipes[0]).every(c=>/\s/.test(c))?pipes[0]:-1
+  const end=chars.slice(pipes.at(-1)+1).every(c=>/\s/.test(c))?pipes.at(-1):chars.length
+  const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
+  return bounds.length<1||bounds.length>129?[]:
+    bounds.slice(0,-1).map((start,i)=>[start+1,bounds[i+1]])
+}
+
+// Identify tables from their delimiter row, including GFM tables without outer pipes.
+export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()){
+  const result=new Set()
+  let active=previous.has(first-1)||previous.has(first)
+  for(let i=0;i<rows.length;i++){
+    const n=first+i, cells=tableCells(rows[i])
+    if(fenced.has(n)||!cells.length){active=false;continue}
+    const next=i+1<rows.length&&!fenced.has(n+1)?tableCells(rows[i+1]):[]
+    const chars=Array.from(rows[i+1]||'')
+    if(next.length===cells.length&&next.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join(''))))active=true
+    if(active)result.add(n)
+  }
+  return result
+}
+
+export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false){
+  const chars=Array.from(text), length=chars.length
+  // Many trace anchors can overlap the same line. Paint their union once.
+  const sorted=intervals.map(([a,b])=>[Math.max(0,a),Math.min(length,b)])
+    .filter(([a,b])=>a<b).sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+  const marks=[]
+  for(const [a,b] of sorted){
+    const last=marks.at(-1)
+    if(last&&a<=last[1])last[1]=Math.max(last[1],b)
+    else marks.push([a,b])
+  }
+  function firstMark(start){
+    let lo=0,hi=marks.length
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(marks[mid][1]<=start)lo=mid+1
+      else hi=mid
+    }
+    return lo
+  }
+  function piece(start,end){
+    let result='',pos=start
+    function segment(a,b,paint){
+      if(a>=b)return
+      const content=escape(chars.slice(a,b).join(''))
+      const painted=paint?'<mark>'+content+'</mark>':content
+      result+='<span data-source-start="'+a+'">'+painted+'</span>'
+    }
+    for(let i=firstMark(start);i<marks.length&&marks[i][0]<end;i++){
+      const [a,b]=marks[i],lo=Math.max(start,a),hi=Math.min(end,b)
+      segment(pos,lo,false);segment(lo,hi,true);pos=hi
+    }
+    segment(pos,end,false)
+    return result
+  }
+  function inline(start,end){
+    let result='',plain=start
+    for(let i=start;i<end;i++){
+      const token=chars[i]==='`'?'`':chars[i]==='*'&&chars[i+1]==='*'?'**':null
+      if(!token)continue
+      let close=i+token.length
+      while(close+token.length<=end&&chars.slice(close,close+token.length).join('')!==token)close++
+      if(close+token.length>end)continue
+      const tag=token==='`'?'code':'strong'
+      result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,i+token.length)+
+        '</span><'+tag+'>'+piece(i+token.length,close)+'</'+tag+'><span class="md-syntax" aria-hidden="true">'+
+        piece(close,close+token.length)+'</span>'
+      i=close+token.length-1;plain=i+1
+    }
+    return result+piece(plain,end)
+  }
+  if(fenced||/^ {0,3}(?:```|~~~)/.test(text))return {className:'md-fence',html:piece(0,length)}
+  const image=/^ {0,3}!\[([^\]\r\n]*)\]\(([^()\s]+)\)\s*$/.exec(text)
+  const diagram=image&&resolveDiagram?.(image[2])
+  if(diagram&&/^[A-Z][A-Z0-9_-]*$/.test(diagram))return {
+    className:'md-diagram',html:piece(0,length)+' <button type="button" class="md-diagram-open" data-diagram-open="'+
+      diagram+'">図を開く · '+escape(image[1]||diagram)+'</button>'}
+  const heading=/^(#{1,6})\s+/.exec(text)
+  if(heading){
+    const n=heading[0].length
+    return {className:'md-heading md-h'+heading[1].length,
+      html:'<span class="md-syntax" aria-hidden="true">'+piece(0,n)+'</span><span>'+inline(n,length)+'</span>'}
+  }
+  if(table||(/^\s*\|/.test(text)&&/\|\s*$/.test(text))){
+    if(table){
+      const cells=tableCells(text)
+      if(cells.length){
+        const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
+        return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
+          html:'<span class="md-grid">'+cells.map(([a,b])=>
+            '<span class="md-cell">'+inline(a,b)+'</span>').join('')+'</span>'}
+      }
+    }
+    const pipes=[]
+    let escaped=false,code=false
+    for(let i=0;i<length;i++){
+      const ch=chars[i]
+      if(escaped){escaped=false;continue}
+      if(ch==='\\'){escaped=true;continue}
+      if(ch==='`')code=!code
+      if(ch==='|'&&!code)pipes.push(i)
+    }
+    if(pipes.length>=2&&pipes.length<=129){
+      const count=pipes.length-1
+      const separator=chars.slice(pipes[0],pipes.at(-1)+1).join('').split('|')
+        .filter(x=>x.trim()).every(x=>/^:?-{3,}:?$/.test(x.trim()))
+      const cells=[]
+      for(let i=0;i<count;i++)cells.push('<span class="md-cell">'+inline(pipes[i]+1,pipes[i+1])+'</span>')
+      return {className:'md-table'+(separator?' md-divider':''),columns:count,
+        html:'<span class="md-grid">'+cells.join('')+'</span>'}
+    }
+  }
+  return {className:/^\s*```/.test(text)?'md-fence':'',html:inline(0,length)}
+}

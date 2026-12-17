@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 270">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#67d7e7"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="760" height="270" fill="#15212d"/>
+  <g font-family="monospace" font-size="14" fill="#e0edf5">
+    <text x="24" y="30">Synchronous FIFO · functional view</text>
+    <g id="write_gate">
+      <rect x="48" y="88" width="170" height="70" rx="8" fill="#25394a" stroke="#67d7e7" stroke-width="2"/>
+      <text x="70" y="116">Write accept</text>
+      <text x="70" y="140" fill="#a8bdcc">wr_en &amp;&amp; !full</text>
+    </g>
+    <g id="storage">
+      <rect x="295" y="68" width="170" height="110" rx="8" fill="#25394a" stroke="#8eaaf9" stroke-width="2"/>
+      <text x="325" y="118">FIFO memory</text>
+      <text x="325" y="142" fill="#a8bdcc">DEPTH × WIDTH</text>
+    </g>
+    <g id="read_gate">
+      <rect x="542" y="88" width="170" height="70" rx="8" fill="#25394a" stroke="#67d7e7" stroke-width="2"/>
+      <text x="564" y="116">Read accept</text>
+      <text x="564" y="140" fill="#a8bdcc">rd_en &amp;&amp; !empty</text>
+    </g>
+    <g fill="none" stroke="#67d7e7" stroke-width="2" marker-end="url(#arrow)">
+      <path d="M218 123 H292"/>
+      <path d="M465 123 H539"/>
+    </g>
+    <g id="occupancy">
+      <rect x="295" y="210" width="170" height="38" rx="6" fill="#25394a" stroke="#d2a1ff"/>
+      <text x="315" y="234">Occupancy</text>
+    </g>
+    <path d="M380 178 V210" fill="none" stroke="#d2a1ff" stroke-width="2"/>
+  </g>
+</svg>

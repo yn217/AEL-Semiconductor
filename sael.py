@@ -1,0 +1,294 @@
+"""Command-line access to the same local SAEL model as the Workbench."""
+import argparse
+from collections import deque
+import json
+import re
+import sqlite3
+import sys
+from pathlib import Path
+
+import model_loader as loader
+from source_index import Changed
+
+
+def parse(argv):
+    parser = argparse.ArgumentParser(prog="sael")
+    parser.add_argument("--project", type=Path)
+    parser.add_argument("--profile")
+    parser.add_argument("--format", choices=["text", "json"], default="text")
+    commands = parser.add_subparsers(dest="command", required=True)
+    init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
+    init.add_argument("--root", type=Path)
+    init.add_argument("--dry-run", action="store_true")
+    init.add_argument("--spec", help="Markdown path relative to the project root")
+    init.add_argument("--rtl", help="SystemVerilog path relative to the project root")
+    init.add_argument("--top", help="top module (default: RTL filename stem)")
+    init.add_argument("--no-requirements", action="store_true",
+                      help="register sources only; create requirements in the Workbench")
+    init.add_argument("--requirement", action="append", default=[], metavar="REQ-ID:FIRST[:LAST]",
+                      help="select a specification range, inclusive; repeat for more requirements")
+    init.add_argument("--link", action="append", default=[], metavar="REQ-ID:FIRST[:LAST]",
+                      help="propose a corresponding RTL range; repeat for disjoint ranges")
+    spec_import = commands.add_parser("import-spec", help="preview or import Markdown requirement drafts")
+    spec_import.add_argument("--file", action="append", required=True, help="path under a configured specs root")
+    spec_import.add_argument("--apply", metavar="PLAN-DIGEST", help="publish the previously previewed plan")
+    index = commands.add_parser("index")
+    index.add_argument("--full", action="store_true")
+    index.add_argument("--dry-run", action="store_true")
+    check = commands.add_parser("check")
+    check.add_argument("--strict", action="store_true")
+    check.add_argument("--rule", action="append")
+    check.add_argument("--baseline", type=Path, help="one validated Waiver record")
+    inspect = commands.add_parser("inspect")
+    inspect.add_argument("entity")
+    inspect.add_argument("--field")
+    inspect.add_argument("--depth", type=int, default=1)
+    inspect.add_argument("--limit", type=int, default=100)
+    trace = commands.add_parser("trace")
+    trace.add_argument("location", metavar="PATH:LINE[:COLUMN]")
+    contract = commands.add_parser("contract")
+    contract.add_argument("path")
+    contract.add_argument("--line", type=int)
+    coverage = commands.add_parser("coverage", help="report verification completeness by profile")
+    coverage.add_argument("--by", choices=["requirement", "obligation", "pattern"], default="requirement")
+    coverage.add_argument("--run", help="select one current evidence run ID")
+    export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
+    export.add_argument("--requirement", action="append", required=True)
+    export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
+    export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--run")
+    evidence = commands.add_parser("evidence").add_subparsers(dest="action", required=True)
+    evidence.add_parser("inputs", help="show reproducible model input digests")
+    manifest = evidence.add_parser("import")
+    manifest.add_argument("manifest", type=Path)
+    manifest.add_argument("--dry-run", action="store_true")
+    serve = commands.add_parser("serve")
+    serve.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--no-open", action="store_true", help="do not open the workbench in a browser")
+    serve.add_argument("--provider-config", type=Path, help="JSON provider declarations; credentials come from environment variables")
+    serve.add_argument("--allow-external-send", action="store_true", help="allow eligible tasks to send bounded context to remote providers")
+    return parser.parse_args(argv)
+
+
+def project_dir(path):
+    if path:
+        root = path.parent if path.name == "sael.project.yaml" else path
+        choices = [root]
+    else:
+        cwd = Path.cwd()
+        choices = [cwd, *cwd.parents]
+    for root in choices:
+        if (root / "sael.project.yaml").is_file():
+            return root.resolve()
+    raise ValueError("sael.project.yaml not found")
+
+
+def location(value):
+    # The final one or two numbers are coordinates; retain the drive colon.
+    match = re.fullmatch(r"(.+?):([0-9]+)(?::([0-9]+))?", value)
+    if not match:
+        raise ValueError("expected PATH:LINE[:COLUMN]")
+    return match[1], int(match[2]), int(match[3]) if match[3] else None
+
+
+def report(m, rules=None):
+    ds = m.diagnostics
+    if rules:
+        allowed = {"SCH-001", "ID-001", "REF-001", "TRC-001", "TRC-002", "ANC-001", "ANC-002", "ANC-003",
+                   "REV-001", "REV-002", "VP-001", "VP-002", "COV-001", "EV-001", "EV-002", "EV-003",
+                   "HIER-001", "SEC-001"}
+        if set(rules) - allowed:
+            raise ValueError("unknown rule ID")
+        ds = [d for d in ds if d["ruleId"] in rules or d["ruleId"] in {"SEC-001", "SCH-001"}]
+    summary = dict(blocking=sum(d["blocking"] for d in ds),
+                   errors=sum(d["severity"] == "error" for d in ds),
+                   warnings=sum(d["severity"] == "warning" for d in ds),
+                   waived=sum("waiverId" in d for d in ds))
+    return dict(schemaVersion=1, profileId=m.profile, snapshotId=m.snapshot_id,
+                complete=m.complete, diagnostics=ds, summary=summary)
+
+
+def at_source(m, path, line, column=None):
+    target = Path(path.replace("\\", "/"))
+    if not target.is_absolute():
+        target = m.root / target
+    ids = [aid for aid, p in m.paths.items() if p == target]
+    if len(ids) != 1:
+        raise ValueError("source path is unregistered, ambiguous or unavailable in this profile")
+    aid = ids[0]
+    if line is not None:
+        text = m.sources[aid].read(line, 1)[0]
+        if column is not None and not 1 <= column <= len(text) + 1:
+            raise ValueError("column out of range")
+    found, missing = set(), set()
+    for r in m.by_kind["Anchor"]:
+        if r["artifact"] != aid:
+            continue
+        if r["id"] not in m.resolved:
+            missing.add(r["id"])
+            continue
+        sp = m.anchor_spans[r["id"]]
+        start = sp["startLine"], sp["startColumn"]
+        end = sp["endLine"], sp["endColumn"]
+        if line is None or (column is None and start < (line+1, 1) and end > (line, 1)) or (
+                column is not None and start <= (line, column) < end):
+            found.add(r["id"])
+    entities = {r["id"] for r in m.records.values() if found.intersection(r.get("sourceAnchors", []))}
+    matches = []
+    for r in m.by_kind["Trace"]:
+        if m.profile not in r["scope"]:
+            continue
+        if found.intersection(a["anchorId"] for a in r["anchors"]):
+            matches.append(r["id"])
+            entities.add(r["from"]["id"])
+    return dict(artifactId=aid, entityIds=sorted(entities), traceIds=sorted(matches),
+                anchorIds=sorted(found), unresolvedAnchorIds=sorted(missing),
+                status="matched" if found else "unresolved" if missing else "empty")
+
+
+def contract(m, selection):
+    ids = set(selection["entityIds"])
+    requirements = {k for k in ids if m.records.get(k, {}).get("kind") == "Requirement"}
+    patterns = {k for k in ids if m.records.get(k, {}).get("kind") == "VerificationPattern"}
+    for pid in patterns:
+        requirements.update(m.records[pid]["requirements"])
+    for t in m.by_kind["Trace"]:
+        if m.profile in t["scope"] and t["relation"] == "verified_by" and t["from"]["id"] in requirements:
+            patterns.add(t["to"]["id"])
+    selection["requirements"] = [m.records[k] for k in sorted(requirements) if k in m.records]
+    selection["patterns"] = [m.records[k] for k in sorted(patterns)
+                             if m.records.get(k, {}).get("kind") == "VerificationPattern"]
+    selection["constraintCandidates"] = [
+        dict(requirementId=r["id"], acceptance=ac) for r in selection["requirements"]
+        for ac in r.get("acceptance", [])
+    ]
+    return selection
+
+
+def inspect(m, entity, field, depth, limit):
+    from api_read import View
+    if not (0 <= depth <= 32 and 1 <= limit <= 500):
+        raise ValueError("expected depth 0..32, limit 1..500")
+    view = View(m)
+    try:
+        record = view.records.get(entity)
+        if not record or (field and field not in loader.fields(record)):
+            raise ValueError("unknown entity or field")
+        queue = deque([(entity, field, [])])
+        seen, links, truncated = set(), [], False
+        while queue:
+            rid, slot, path = queue.popleft()
+            if len(path) == depth:
+                continue
+            for side, index in (("from", view.outgoing), ("to", view.incoming)):
+                for t in index.get(rid, []):
+                    if t["id"] in seen or (slot and t[side].get("fieldId") != slot):
+                        continue
+                    if len(links) == limit:
+                        truncated = True
+                        break
+                    seen.add(t["id"])
+                    link = view._link(t, side == "to", path)
+                    links.append(link)
+                    if not link.get("targetArtifactId"):
+                        queue.append((link["targetId"], link.get("targetFieldId"), link["path"]))
+                if truncated:
+                    break
+            if truncated:
+                break
+        status = "empty" if not links else "matched"
+        if any(link["resolutionState"] != "resolved" for link in links):
+            status = "unresolved"
+        result = dict(record=record, fieldId=field, links=links, status=status,
+                      truncated=truncated)
+        typed_component = m.typed_components.get(entity)
+        if typed_component is not None:
+            result["typedComponent"] = typed_component
+        return result
+    finally:
+        view.db.close()
+
+
+def execute(args):
+    if args.command == "init":
+        from project_init import initialize
+        return initialize(args), 0
+    project = project_dir(args.project)
+    if args.command == "serve":
+        import serve
+        if not 1 <= args.port <= 65535:
+            raise ValueError("invalid port")
+        serve.run(project, args.port, args.profile, provider_config=args.provider_config,
+                  external_send_enabled=args.allow_external_send, open_browser=not args.no_open)
+        return {}, 0
+    dry = args.command == "index" and args.dry_run
+    m = loader.load(project, args.profile, getattr(args, "strict", False), dry_run=dry,
+                    full=getattr(args, "full", False), baseline=getattr(args, "baseline", None), verify=True)
+    if dry:
+        return dict(dryRun=True, profileId=m.profile, records=len(m.records), full=args.full,
+                    inputs=sorted(m.paths), diagnostics=m.diagnostics), 2 if m.fatal else 0
+    result = report(m, getattr(args, "rule", None))
+    if m.fatal:
+        return result, 2
+    if args.command == "import-spec":
+        import spec_import
+        data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
+                else spec_import.plan(m, args.file)[0])
+        return data, 1 if data["problems"] else 0
+    if args.command == "index":
+        result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),
+                      links=len(m.valid_traces))
+    elif args.command == "check":
+        return result, int(result["summary"]["blocking"] > 0 or (args.strict and not m.complete))
+    elif args.command == "inspect":
+        result["data"] = inspect(m, args.entity, args.field, args.depth, args.limit)
+    elif args.command == "trace":
+        result["data"] = at_source(m, *location(args.location))
+    elif args.command == "contract":
+        result["data"] = contract(m, at_source(m, args.path, args.line))
+    elif args.command == "coverage":
+        from coverage_report import report as coverage_report
+        result["data"] = coverage_report(m, args.by, args.run)
+    elif args.command == "export-review":
+        import review_export
+        sidecar = loader.safe_path(m.root, m.config["roots"]["sidecar"])
+        if args.output.resolve().is_relative_to(sidecar):
+            raise ValueError("Review exports must be outside the sidecar")
+        data = review_export.pack(m, args.requirement, args.run)
+        review_export.write(args.output, data, args.kind)
+        return dict(output=str(args.output), snapshotId=m.snapshot_id, requirements=len(data["requirements"])), 0
+    elif args.command == "evidence":
+        import evidence
+        if args.action == "inputs":
+            return dict(inputs=evidence.input_digests(m), requiredFromRunner=["commandDigest"]), 0
+        return evidence.import_manifest(m, args.manifest, args.dry_run), 0
+    return result, 0
+
+
+def main(argv=None):
+    args = parse(argv)
+    try:
+        result, code = execute(args)
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, OSError, TypeError, RecursionError, ImportError, Changed, sqlite3.Error) as exc:
+        msg = str(exc) or "source changed during indexing"
+        print(msg, file=sys.stderr)
+        result, code = {"error": msg, "complete": False}, 2
+    if args.format == "json":
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    else:
+        for key, value in result.items():
+            if key == "diagnostics":
+                for d in value:
+                    print(f"{d['severity']} {d['ruleId']} {d['entityId']}: {d['message']}")
+            else:
+                print(key, json.dumps(value, ensure_ascii=False, indent=2))
+    return code
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf8")
+    sys.stderr.reconfigure(encoding="utf8")
+    sys.exit(main())

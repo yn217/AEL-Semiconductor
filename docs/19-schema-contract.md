@@ -1,7 +1,7 @@
 # 19 MVP機械可読スキーマ・データ検査契約 v0.4
 
 ## 1. 適用範囲と優先順位
-MVP (M0–M2) の実装契約を schemas/project.schema.json と schemas/record.schema.json に定義する。JSON Schema Draft 2020-12。YAML入力は安全なJSON互換サブセットを読み込んだ後に検証。JSONでも入力可能。02/08/09/10の例は説明用であり、フィールド名、列挙値、必須項目が異なる場合は本書とschemaを優先する。12の型付き式言語や後続型はMVPスキーマ外。実装は未検証。
+MVP (M0–M2) の実装契約を schemas/project.schema.json と schemas/record.schema.json に定義する。JSON Schema Draft 2020-12。YAML入力は安全なJSON互換サブセットを読み込んだ後に検証。JSONでも入力可能。02/08/09/10の例は説明用であり、フィールド名、列挙値、必須項目が異なる場合は本書とschemaを優先する。Componentの `extensions.semiconductor` v1 はparameters、profile override、clock/reset domain、Bits幅式の限定サブセットを含み、型検査器がオフラインcheck時に導出する。`rtlArtifactId`/`rtlModule`の組は選択profileの完全L1 ANSI module interfaceとport方向・幅を照合する。`rtlTopModule`/`rtlInstancePath`の組はorderedSourcesを検査して明示instance経路のnamed port集合とparameter override値を検査する。接続expressionの実signal解決や幅伝播を含むelaboration、12の完全な式言語、Operation/Invariant評価は未実装。
 
 ## 2. ファイル配置
 sael.project.yaml はproject schema。各 .sael 以下のYAML/JSONファイルは1 record。ディレクトリ名に意味を依存せず kind で分類。複数record配列は後続。アプリは同じIDの複数正本を拒否。project設定でspec/rtl/verif/sidecar roots、ignore、profilesを明示。正本外の索引とUI状態は.gitignore。

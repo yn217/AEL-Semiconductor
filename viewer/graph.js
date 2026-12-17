@@ -1,0 +1,185 @@
+import {matrixQuery} from './matrix-data.js'
+import {buildSpanIndexes} from './span-index.js'
+import {createRequirementSearcher} from './requirement-search.mjs'
+import {fileCatalog,searchFiles} from './file-search.mjs'
+import {buildNavigatorCatalog,navigatorPage} from './navigator-search.mjs'
+/* Build immutable lookup tables off the UI thread. Keep link edges as IDs,
+   avoiding a Cartesian expansion of shared verification patterns. */
+self.onmessage=async()=>{
+  try{
+    let response=await fetch('/api/snapshot')
+    let snapshot
+    if(response.status===202){
+      const initial=await response.json()
+      self.postMessage({indexing:true,jobId:initial.jobId,session:initial.session})
+      while(true){
+        await new Promise(resolve=>setTimeout(resolve,350))
+        const progress=await fetch(`/api/v1/index/jobs/${encodeURIComponent(initial.jobId)}`,{
+          headers:{'X-SAEL-Session':initial.session||''}})
+        if(!progress.ok)throw Error('index status unavailable')
+        const job=(await progress.json()).data
+        self.postMessage({indexing:true,jobId:initial.jobId,session:initial.session,state:job.state,progress:job.progress})
+        if(job.state==='canceled')throw Error('index_canceled')
+        if(job.state==='failed'){
+          self.postMessage({error:'index_failed',message:job.message})
+          return
+        }
+        if(job.state==='completed')break
+      }
+      response=await fetch('/api/snapshot')
+    }
+    if(!response.ok)throw Error(response.status)
+    snapshot=await response.json()
+    // Navigation is optional. Build its hierarchy when the navigator is first
+    // opened so the comparison pane can become interactive sooner.
+    const navigationRows=snapshot.records.filter(r=>
+      ['Requirement','Component','Artifact','VerificationPattern'].includes(r.kind))
+    let navigation=null
+    let navigationTicket=-1
+    const grouped=new Map()
+    const outgoing=new Map(), incoming=new Map()
+    const observedByCheckpoint=new Map()
+    const approvedVerificationByCheckpoint=new Map()
+    function add(map,key,value){
+      if(!map.has(key))map.set(key,[])
+      map.get(key).push(value)
+    }
+    function addOwner(key,owner){
+      let owners=incoming.get(key)
+      if(!owners){owners=new Set();incoming.set(key,owners)}
+      owners.add(owner)
+    }
+    for(const r of snapshot.windowed?[]:snapshot.records){
+      if(r.kind==='Trace'){
+        add(grouped,r.from.id,r)
+        if(r.reviewState==='rejected'||r.reviewState==='stale')continue
+        if(r.relation==='observed_by'){
+          let fields=observedByCheckpoint.get(r.from.id)
+          if(!fields){fields=new Map();observedByCheckpoint.set(r.from.id,fields)}
+          for(const anchor of r.anchors)add(fields,r.from.fieldId||'',anchor.anchorId)
+        }else add(outgoing,r.from.id+'/'+r.relation,r)
+        if(r.reviewState==='approved'&&['observed_by','realized_by'].includes(r.relation)){
+          let approved=approvedVerificationByCheckpoint.get(r.from.id)
+          if(!approved){approved=new Map();approvedVerificationByCheckpoint.set(r.from.id,approved)}
+          for(const anchor of r.anchors)add(approved,r.from.fieldId||'',anchor.anchorId)
+        }
+        if(r.relation==='verified_by')addOwner(r.to.id,r.from.id)
+        for(const a of r.anchors)addOwner(a.anchorId,r.from.id)
+      }else if(r.kind==='Requirement'){
+        for(const id of r.sourceAnchors||[])addOwner(id,r.id)
+      }
+    }
+    // Index each anchor once, independent of file length and span width.
+    const spans=snapshot.lazyAnchors?new Map():buildSpanIndexes(snapshot.records)
+    const searchRows=snapshot.records.filter(r=>r.kind==='Requirement')
+    const searchRequirements=createRequirementSearcher(searchRows,snapshot.windowed)
+    const files=fileCatalog(snapshot.records), fileTickets=new Map(), fileCaches=new Map()
+    const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
+      .map(r=>({id:r.id,text:(r.id+' '+r.title).toLocaleLowerCase()})).concat(files)
+    let paletteTicket=-1
+    const paletteCache={}
+    let query
+    let matrixController
+    let matrixSearchId
+    function cancelMatrix(){
+      if(matrixSearchId){
+        fetch('/api/v1/matrix/cancel',{method:'POST',keepalive:true,
+          headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+          body:JSON.stringify({snapshotId:snapshot.snapshotId,searchId:matrixSearchId})}).catch(()=>{})
+        matrixSearchId=null
+      }
+      matrixController?.abort()
+    }
+    let latestSearchTicket=-1
+    self.onmessage=async event=>{
+      if(event.data?.type==='navigator-page'){
+        const {ticket,...query}=event.data
+        navigationTicket=ticket
+        navigation??=buildNavigatorCatalog(navigationRows)
+        const page=await navigatorPage(navigation,query,()=>navigationTicket===ticket)
+        if(page&&navigationTicket===ticket)self.postMessage({type:'navigator-page',ticket,...page})
+        return
+      }
+      if(event.data?.type==='palette-search'){
+        const {ticket,term=''}=event.data
+        paletteTicket=ticket
+        const result=await searchFiles(paletteRows,term,()=>paletteTicket===ticket,undefined,paletteCache)
+        if(result&&paletteTicket===ticket)self.postMessage({type:'palette-search',ticket,...result})
+        return
+      }
+      if(event.data?.type==='file-search-cancel'){
+        fileTickets.delete(event.data.side)
+        return
+      }
+      if(event.data?.type==='file-search'){
+        const {side,ticket,term}=event.data
+        if(side!=='left'&&side!=='right')return
+        fileTickets.set(side,ticket)
+        if(!fileCaches.has(side))fileCaches.set(side,{})
+        const result=await searchFiles(files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side))
+        if(result)self.postMessage({type:'file-search',side,ticket,...result})
+        return
+      }
+      if(event.data?.type==='matrix-cancel'){
+        cancelMatrix()
+        return
+      }
+      if(event.data?.type==='search'){
+        const {ticket,term=''}=event.data
+        latestSearchTicket=ticket
+        const items=await searchRequirements(term,()=>ticket===latestSearchTicket)
+        if(items&&ticket===latestSearchTicket)self.postMessage({type:'search',ticket,items})
+        return
+      }
+      if(snapshot.windowed){
+        const {term='',flag='',start=0,size=100,ticket=0}=event.data
+        cancelMatrix()
+        matrixController=new AbortController()
+        const current=matrixController
+        const params=new URLSearchParams({term,flag,start:String(start),size:String(size),ticket:String(ticket)})
+        const searchId=term?crypto.randomUUID().replaceAll('-',''):null
+        matrixSearchId=searchId
+        if(searchId)params.set('searchId',searchId)
+        try{
+          let res
+          for(let attempt=0;attempt<5;attempt++){
+            res=await fetch('/api/browse/'+snapshot.snapshotId+'/matrix?'+params,{signal:current.signal})
+            if(res.status!==429||attempt===4)break
+            await new Promise((resolve,reject)=>{
+              const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+              const timer=setTimeout(()=>{current.signal.removeEventListener('abort',abort);resolve()},150*2**attempt)
+              if(current.signal.aborted)abort()
+              else current.signal.addEventListener('abort',abort,{once:true})
+            })
+          }
+          if(res.status===429){self.postMessage({ticket,error:true,busy:true});return}
+          if(!res.ok)throw Error('snapshot')
+          self.postMessage(await res.json())
+        }catch(error){if(error.name!=='AbortError')self.postMessage({ticket,error:true})}
+        finally{if(matrixController===current)matrixSearchId=null}
+        return
+      }
+      query??=Promise.resolve().then(()=>matrixQuery(snapshot.records,snapshot.profileId||'default'))
+      try{self.postMessage((await query)(event.data))}
+      catch{query=null;self.postMessage({ticket:event.data.ticket,error:true})}
+    }
+    self.postMessage({records:snapshot.records,page:snapshot.page,profileId:snapshot.profileId,
+      projectId:snapshot.projectId,projectTitle:snapshot.projectTitle,profile:snapshot.profile,
+      demo:snapshot.demo,snapshotId:snapshot.snapshotId,session:snapshot.session,
+      windowed:snapshot.windowed,lazyAnchors:snapshot.lazyAnchors,invalidAnchors:snapshot.invalidAnchors,
+      grouped,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans})
+    // Windowed snapshots use server-side matrix pages and only need the
+    // requirement catalog for worker-side search after initial hydration.
+    // Release build-only indexes once the structured clone has been queued;
+    // the main thread owns its independent copy for rendering and navigation.
+    if(snapshot.windowed){
+      snapshot.records=[]
+      grouped.clear()
+      outgoing.clear()
+      incoming.clear()
+      observedByCheckpoint.clear()
+      approvedVerificationByCheckpoint.clear()
+      spans.clear()
+    }
+  }catch(error){self.postMessage({error:error?.message==='index_canceled'?'index_canceled':'worker'})}
+}

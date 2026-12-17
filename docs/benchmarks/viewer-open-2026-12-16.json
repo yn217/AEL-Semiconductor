@@ -1,0 +1,13 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "browser": "159.0.4402.55",
+  "lines": 10000,
+  "samples": 30,
+  "p50Ms": 205.92,
+  "p95Ms": 281.66,
+  "maxMs": 282.26,
+  "targetMs": 500,
+  "cache": "fresh browser context; OS cache may be warm",
+  "passed": true
+}

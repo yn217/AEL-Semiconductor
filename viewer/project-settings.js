@@ -1,0 +1,112 @@
+import {request as fetch} from './connection.mjs'
+// The server is bound to the project selected at launch. Expose its context
+// without accepting arbitrary filesystem paths from the browser.
+export function setupProjectSettings(snapshot){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','プロジェクトと表示設定')
+  dialog.innerHTML=`<header><strong>プロジェクトと表示設定</strong><button data-close>閉じる</button></header>
+    <dl><dt>プロジェクト</dt><dd data-project></dd><dt>プロファイル</dt><dd data-profile></dd>
+    <dt>トップモジュール</dt><dd data-tops></dd><dt>スナップショット</dt><dd data-snapshot></dd>
+    <dt>索引状態</dt><dd data-status role="status"></dd></dl>
+    <fieldset><legend>表示設定</legend><button data-theme>テーマを切り替える</button>
+    <label>仕様ペイン幅 <input data-width type="range" min="0" max="100"></label></fieldset>
+    <button data-import>仕様書を追加</button>
+    <p>別のプロジェクトやプロファイルは起動時に指定できます。詳しくは README の起動手順を参照してください。</p>`
+  document.body.append(dialog)
+  const find=s=>dialog.querySelector(s)
+  find('[data-project]').textContent=(snapshot.projectTitle||snapshot.projectId)+' · '+snapshot.projectId
+  find('[data-profile]').textContent=snapshot.profileId||'default'
+  find('[data-tops]').textContent=(snapshot.profile?.topModules||[]).join(', ')||'未指定'
+  find('[data-snapshot]').textContent=snapshot.snapshotId||'未取得'
+  const splitter=document.querySelector('#workspace > input'), width=find('[data-width]')
+  find('[data-width]').oninput=()=>{
+    splitter.value=width.value
+    splitter.dispatchEvent(new Event('input'))
+    width.value=splitter.value
+  }
+  find('[data-theme]').onclick=()=>document.getElementById('theme').click()
+  find('[data-close]').onclick=()=>dialog.close()
+  find('[data-import]').onclick=()=>{
+    dialog.close()
+    openSpecImport(snapshot)
+  }
+  document.getElementById('project-open').onclick=async()=>{
+    width.value=splitter.value
+    find('[data-status]').textContent='確認中…'
+    dialog.showModal()
+    try{
+      const response=await fetch('/api/status')
+      if(!response.ok)throw Error('status')
+      const state=await response.json()
+      find('[data-status]').textContent=state.problem?'更新失敗 · 現行版を保持':state.indexing?'索引更新中':
+        state.snapshotId===snapshot.snapshotId?'現行版':'新版あり'
+    }catch{find('[data-status]').textContent='接続できません'}
+  }
+}
+
+function openSpecImport(snapshot){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','仕様書の取り込み')
+  dialog.innerHTML=`<form><header><strong>仕様書の取り込み</strong><button type="button" data-close>閉じる</button></header>
+    <p>設定済み仕様ルート内の Markdown を指定します。REQ-ID 見出しと次の段落を草案にします。</p>
+    <label>プロジェクト相対パス（1行に1件）<textarea data-files required rows="4" placeholder="specs/interface.md"></textarea></label>
+    <button data-preview>プレビュー</button><div data-results></div>
+    <label><input type="checkbox" data-confirm disabled> 保存する草案と変更対象を確認した</label>
+    <button type="button" data-save disabled>草案を保存</button><p role="status" data-status></p></form>`
+  document.body.append(dialog)
+  const find=s=>dialog.querySelector(s), files=find('[data-files]'), confirm=find('[data-confirm]')
+  const save=find('[data-save]'), status=find('[data-status]'), results=find('[data-results]')
+  let preview=null, generation=0
+  function invalidate(){
+    generation++;preview=null;confirm.checked=false;confirm.disabled=true;save.disabled=true
+    results.replaceChildren()
+  }
+  async function send(body){
+    const response=await fetch('/api/v1/spec-import',{method:'POST',headers:{
+      'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'
+    },body:JSON.stringify(body)})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.message||'取り込めません。')
+    return data.data
+  }
+  files.oninput=invalidate
+  find('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>{generation++;dialog.remove()}
+  find('form').onsubmit=async event=>{
+    event.preventDefault();invalidate()
+    const ticket=generation, paths=files.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
+    status.textContent='確認中…'
+    try{
+      const data=await send({snapshotId:snapshot.snapshotId,files:paths})
+      if(ticket!==generation)return
+      const list=document.createElement('ul')
+      for(const entry of data.entries){
+        const li=document.createElement('li')
+        li.textContent=entry.id+' · '+entry.path+':'+entry.first+' · '+
+          ({new:'新規草案',unchanged:'一致',changed:'変更あり・既存要求を保持',conflict:'競合'}[entry.state]||entry.state)
+        list.append(li)
+      }
+      results.append(list)
+      for(const problem of data.problems){
+        const p=document.createElement('p');p.textContent=problem;results.append(p)
+      }
+      const planned=document.createElement('p')
+      planned.textContent='追加ファイル: '+(data.planned.join(', ')||'なし')
+      results.append(planned)
+      status.textContent=data.problems.length?'競合を解消してください。':'プレビュー完了'
+      if(!data.problems.length&&data.planned.length){
+        preview={paths,digest:data.planDigest};confirm.disabled=false
+      }
+    }catch(error){if(ticket===generation)status.textContent=error.message}
+  }
+  confirm.onchange=()=>save.disabled=!preview||!confirm.checked
+  save.onclick=async()=>{
+    if(!preview||!confirm.checked)return
+    save.disabled=true;status.textContent='保存中…'
+    try{
+      await send({snapshotId:snapshot.snapshotId,files:preview.paths,planDigest:preview.digest})
+      location.reload()
+    }catch(error){invalidate();status.textContent=error.message+' 再度プレビューしてください。'}
+  }
+  dialog.showModal()
+}

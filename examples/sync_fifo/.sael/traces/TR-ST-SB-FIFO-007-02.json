@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "kind": "Trace",
+  "id": "TR-ST-SB-FIFO-007-02",
+  "title": "TR-ST-SB-FIFO-007-02",
+  "from": {
+    "id": "VP-FIFO-007-02",
+    "fieldId": "ST-01"
+  },
+  "relation": "realized_by",
+  "to": {
+    "id": "ART-FIFO-SCOREBOARD"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-SB-ST-FIFO-007-02",
+      "role": "stimulus",
+      "order": 0
+    }
+  ],
+  "role": "stimulus",
+  "rationale": "Scenario sequence; stimulus timing requires review.",
+  "scope": [
+    "default"
+  ],
+  "origin": "imported"
+}

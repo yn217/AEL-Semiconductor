@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-ALLOC-FIFO-003",
+  "title": "FIFO要件からComponentへの割当候補",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {"id": "REQ-FIFO-003"},
+  "relation": "allocated_to",
+  "to": {"id": "CMP-FIFO"},
+  "anchors": [],
+  "role": "component allocation",
+  "rationale": "同期FIFOのfull時書込禁止を同期FIFO Componentへ割り当てる候補。設計者レビュー前で未承認。",
+  "scope": ["default"],
+  "origin": "manual"
+}

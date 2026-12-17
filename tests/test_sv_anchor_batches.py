@@ -1,0 +1,183 @@
+import sys
+import tempfile
+import unittest
+from collections import defaultdict
+from collections import OrderedDict
+from importlib.util import find_spec
+from pathlib import Path
+from threading import Event
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from model_loader import Model
+from source_index import IndexCancelled
+
+
+class SvAnchorBatchTest(unittest.TestCase):
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_unqualified_batch_is_separate_from_same_named_module(self):
+        import sv_adapter
+        from source_index import open_source
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "units.sv"
+            path.write_text("package p; parameter int WIDTH = 8; parameter int DEPTH = 4; endpackage\n"
+                            "module WIDTH; endmodule\n" + "module filler; endmodule\n" * 10,
+                            encoding="utf8")
+            source = open_source(path)
+            nodes = sv_adapter.parse(source).nodes
+            anchors = [dict(id=f"A{i}", artifact="ART", anchorKind="sv_ast", locator=n["locator"],
+                            snapshot=dict(contentHash=source.hash, span=n["span"]))
+                       for i, n in enumerate(nodes)
+                       if n["locator"]["nodeKind"] == "ParameterDeclaration"
+                       or (n["locator"]["nodeKind"] == "ModuleDeclaration" and n["locator"]["symbol"] == "WIDTH")]
+            self.assertEqual(len(anchors), 3)
+            model = Model.__new__(Model)
+            model.by_kind = {"Anchor": anchors}
+            model.records = {"ART": dict(kind="Artifact"), **{a["id"]: a for a in anchors}}
+            model.sources = {"ART": source}
+            model.sv_indexes, model.sv_unit_ranges = {}, {}
+            model.sv_anchor_indexes = OrderedDict()
+            model.resolved, model.sv_checked, model.ambiguous_anchors = set(), set(), set()
+            model.anchor_spans = {}
+            model.report = Mock()
+            with patch("sv_adapter.SELECTIVE_INDEX_BYTES", 128), patch(
+                    "sv_adapter.candidate_named_units_batch", wraps=sv_adapter.candidate_named_units_batch) as scan:
+                model.resolve_sv_batches()
+            self.assertEqual(scan.call_count, 1)
+            self.assertEqual(len(model.resolved), 3)
+            model.report.assert_not_called()
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_range_binding_with_selective_parse(self):
+        from hashlib import sha256
+        from source_index import open_source
+        from sv_adapter import parse_module
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "units.sv"
+            path.write_text("module a; assign x = y; endmodule\n"
+                            "module b; assign p = q; endmodule\n", encoding="utf8")
+            source = open_source(path)
+            index = parse_module(source, "b")
+            node = next(n for n in index.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
+            span = node["span"]
+            def range_anchor(span):
+                text = source.range_text(span["startLine"], span["startColumn"],
+                                         span["endLine"], span["endColumn"])
+                return dict(id="ANC", locator=dict(type="range", textHash=sha256(text.encode()).hexdigest()),
+                            snapshot=dict(contentHash=source.hash, span=span))
+            anchor = range_anchor(span)
+            bound = index.bind([anchor])
+            self.assertEqual(bound["ANC"], node["locator"])
+            anchor["locator"] = bound["ANC"]
+            self.assertEqual(index.resolve([anchor])["ANC"]["status"], "resolved")
+            crossing = range_anchor(dict(startLine=1, startColumn=1, endLine=2, endColumn=32))
+            self.assertEqual(index.bind([crossing]), {})
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_selected_unit_has_separate_byte_budget(self):
+        import sv_adapter
+        from source_index import open_source
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "large.sv"
+            path.write_text("module big;\n" + "".join(
+                f"assign x{i} = y{i};\n" for i in range(30)) + "endmodule\n", encoding="utf8")
+            source = open_source(path)
+            with patch.object(sv_adapter, "MAX_BYTES", 128), patch.object(sv_adapter, "MAX_SELECTED_UNIT_BYTES", 2048):
+                full = sv_adapter.parse(source)
+                selected = sv_adapter.parse_module(source, "big")
+                self.assertTrue(any("byte budget" in d for d in full.diagnostics))
+                self.assertEqual(selected.parseLevel, "L1-selective")
+                self.assertTrue(selected.nodes)
+            with patch.object(sv_adapter, "MAX_SELECTED_UNIT_BYTES", 128):
+                rejected = sv_adapter.parse_module(source, "big")
+                self.assertTrue(any("byte budget" in d for d in rejected.diagnostics))
+                self.assertFalse(rejected.nodes)
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_component_module_indexes_share_unit_scan(self):
+        import sv_adapter
+        import tempfile
+        from module_index_cache import ModuleIndexCache
+        from source_index import open_source
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "units.sv"
+            path.write_text("".join(f"module m{i}; assign x = y; endmodule\n"
+                                    for i in range(8)), encoding="utf8")
+            model = Model.__new__(Model)
+            model.sources = {"ART": open_source(path)}
+            model.sv_unit_ranges = {}
+            model.sv_module_indexes = ModuleIndexCache()
+            with patch("sv_adapter.module_units", wraps=sv_adapter.module_units) as scan:
+                indexes = [model.sv_module_index("ART", f"m{i}") for i in range(8)]
+                self.assertIs(model.sv_module_index("ART", "m0"), indexes[0])
+                self.assertEqual(scan.call_count, 1)
+            self.assertTrue(all(index.parseLevel == "L1-selective" for index in indexes))
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_real_selective_parses_are_reused_for_interleaved_anchors(self):
+        import sv_adapter
+        from source_index import open_source
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "units.sv"
+            path.write_text("".join(f"module m{i}; assign x = y; endmodule\n"
+                                    for i in range(8)), encoding="utf8")
+            source = open_source(path)
+            anchors = []
+            for i in range(8):
+                index = sv_adapter.parse_module(source, f"m{i}")
+                node = next(n for n in index.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
+                anchors.append(dict(id=f"A{i}", artifact="ART", anchorKind="sv_ast",
+                                    locator=node["locator"], snapshot=dict(contentHash=source.hash, span=node["span"])))
+            model = Model.__new__(Model)
+            model.by_kind = {"Anchor": anchors + [dict(a, id=a["id"] + "B") for a in anchors]}
+            model.records = {"ART": dict(kind="Artifact")}
+            model.sources = {"ART": source}
+            model.sv_indexes, model.sv_unit_ranges = {}, {}
+            model.sv_anchor_indexes = OrderedDict()
+            model.resolved, model.sv_checked, model.ambiguous_anchors = set(), set(), set()
+            model.anchor_spans = {}
+            model.report = Mock()
+            with patch("sv_adapter.MAX_BYTES", 128), patch("sv_adapter.parse_module", wraps=sv_adapter.parse_module) as parse:
+                model.resolve_sv_batches()
+            self.assertEqual(parse.call_count, 8)
+            self.assertEqual(len(model.resolved), 16)
+            model.report.assert_not_called()
+
+    def test_interleaved_units_are_resolved_once_and_failures_preserved(self):
+        model = Model.__new__(Model)
+        model.by_kind = defaultdict(list)
+        model.records = {"ART": {"kind": "Artifact"}}
+        model.sources = {"ART": object()}
+        model.resolved, model.sv_checked, model.ambiguous_anchors = set(), set(), set()
+        model.anchor_spans = {}
+        model.report = Mock()
+        span = dict(startLine=1, startColumn=1, endLine=1, endColumn=2)
+        for turn in range(3):
+            for module in range(8):
+                aid = f"A{turn}_{module}"
+                anchor = dict(id=aid, artifact="ART", anchorKind="sv_ast",
+                              locator=dict(type="sv_ast", symbol=f"m{module}.assign"),
+                              snapshot=dict(span=span))
+                model.by_kind["Anchor"].append(anchor)
+                model.records[aid] = anchor
+
+        index = Mock(diagnostics=[])
+        index.resolve.side_effect = lambda rows: {
+            r["id"]: dict(status="ambiguous" if r["id"] == "A1_3" else "resolved", span=span)
+            for r in rows}
+        model.sv_anchor_index = Mock(return_value=index)
+        model.resolve_sv_batches()
+        self.assertEqual(model.sv_anchor_index.call_count, 8)
+        self.assertEqual(len(model.resolved), 23)
+        self.assertEqual(model.ambiguous_anchors, {"A1_3"})
+        self.assertEqual(model.sv_checked, {"A1_3"})
+        model.report.assert_called_once()
+
+        cancel = Event()
+        cancel.set()
+        with self.assertRaises(IndexCancelled):
+            model.resolve_sv_batches(cancel)
+
+
+if __name__ == "__main__":
+    unittest.main()

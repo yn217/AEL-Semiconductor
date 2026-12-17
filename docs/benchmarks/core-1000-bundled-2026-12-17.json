@@ -1,0 +1,49 @@
+{
+  "environment": {
+    "python": "3.10.9",
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "logicalCpus": 20
+  },
+  "snapshotId": "9a07150efb8f54ce4f336a9733b3348e5273a8c75435cd507b70d3c5d14150b9",
+  "seed": 42,
+  "requirements": 1000,
+  "traces": 5000,
+  "rtlLines": 100001,
+  "coldSourceCacheMs": 13954.18990001781,
+  "incrementalMs": 613.0196999874897,
+  "browseIndexMs": 2129.5658000162803,
+  "operations": {
+    "window": {
+      "samples": 30,
+      "p50Ms": 2.103000006172806,
+      "p95Ms": 2.5405000196769834,
+      "maxMs": 2.867999952286482
+    },
+    "impact": {
+      "samples": 30,
+      "p50Ms": 0.3806999884545803,
+      "p95Ms": 0.45759999193251133,
+      "maxMs": 0.47959998482838273
+    },
+    "ranges": {
+      "samples": 30,
+      "p50Ms": 0.03969995304942131,
+      "p95Ms": 0.04899996565654874,
+      "maxMs": 0.052099989261478186
+    },
+    "reverse": {
+      "samples": 30,
+      "p50Ms": 0.09540002793073654,
+      "p95Ms": 0.1249000197276473,
+      "maxMs": 0.16820000018924475
+    },
+    "source": {
+      "samples": 30,
+      "p50Ms": 1.3009000103920698,
+      "p95Ms": 1.8496999982744455,
+      "maxMs": 1.8984999624080956
+    }
+  },
+  "scope": "Core only; browser rendering and HTTP latency excluded"
+}

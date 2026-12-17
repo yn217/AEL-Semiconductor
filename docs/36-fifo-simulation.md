@@ -1,0 +1,41 @@
+# 同期FIFOの実RTLシミュレーション
+
+VerilatorとC++コンパイラ、makeを用意し、リポジトリのPython依存を導入する。
+
+```sh
+python tests/run_fifo_sim.py .sael-cache/fifo-sim-new
+python sael.py --project .sael-cache/fifo-sim-new check
+python sael.py --project .sael-cache/fifo-sim-new serve
+```
+
+出力先は未作成のディレクトリを指定する。元の評価プロジェクトをコピーし、コピー先にscoreboard、ログ、EvidenceRunを登録する。既存プロジェクトは変更しない。失敗時はコピー先の `verif/fifo_simulation_failure.log` を確認する。
+
+`tests/rtl/fifo_verilator.cpp` は独立した論理キューで受付、応答、ポインタ、occupancyを各edgeで検査する。書き込まないセルの物理メモリ保持も検査する。12パタンの刺激・期待値が変わった場合は `fifo_case_digests.json` との不一致で実行を停止し、対応するscoreboardの見直しを要求する。
+
+Windows/Linuxで使うVerilatorの内部信号公開形式は版により異なる。scoreboard単独の検証済み構成はLinuxのVerilator 4.028、既定のWIDTH=32、DEPTH=8。異なる版で内部信号の公開方法が変わった場合はC++アダプターの対応が必要になる。
+
+## SVA実行
+
+```sh
+python tests/run_fifo_sim.py .sael-cache/fifo-sva-new --sva
+```
+
+Verilator 5.052で検証した。元のSVAは保持し、メモリセルの `$stable(mem[i])` をセルごとの前回サンプルレジスタとの比較に変換した互換コピーを生成する。直接の配列サンプルで発生したコンパイルエラーと、単純な別名化で発生した生成コードのサンプル共有を回避する。変換対象の形が変わった場合は停止する。互換コピーも証跡入力に登録する。
+
+`--assert` を有効にしてscoreboardと同じ12パタンを実行する。必要な環境では `--make-arg CXX=g++` 等でmake変数を指定できる。CDC、形式検証はこの結果に含まれない。
+
+## SVA前提条件の到達回数
+
+```sh
+python tests/run_fifo_sim.py .sael-cache/fifo-coverage-new --coverage
+```
+
+`--coverage` はSVA実行を有効にし、各assertionの前提条件に対応するcoverを互換コピーへ追加する。posedgeでの到達回数を `verif/fifo_sva_coverage.json` に保存し、未到達名を `unreached` に列挙する。生のVerilatorカウンターとそのSHA-256も保存する。これは前提条件の到達回数で、全状態の網羅率や形式的な証明を表さない。
+
+集計JSONをcoverage成果物として登録する。Workbench右ペインの「＋ ファイル」から開ける。表示試験は `python tests/viewer_fifo_coverage.py <生成プロジェクト>`。
+
+Verilator 5.052の実行では14種類の前提条件すべてに到達した。メモリ保持の前提条件は各セルで共通のため、セル別到達率はこの値から判定できない。
+
+2026-12-16のWSL Ubuntu実行では12パタン、32 checkpointが成功した。メモリ書き込みをゼロに置換した別コピーではscoreboardが失敗を検出した。誤った `a_full_reject` を注入した別実行ではSVAが停止した。取り込み後のsnapshotで証跡はcurrentとなった。コマンドのハッシュはrunnerが記録し、取り込み側はコマンド実行自体を独立検証しない。
+
+生成したプロジェクトには実スコアボードを test として登録し、各 checkpoint から共有チェック行への imported/draft リンクを作る。観測点とコードの対応を表示できる。タイミングと適用性の独立レビューが必要で、リンク作成は実行結果を意味しない。チェック行や観測点が変更され対応できない場合は生成を停止する。検査は python tests/test_fifo_scoreboard_links.py。

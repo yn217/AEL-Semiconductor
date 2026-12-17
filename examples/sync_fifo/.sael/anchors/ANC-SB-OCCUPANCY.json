@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "kind": "Anchor",
+  "id": "ANC-SB-OCCUPANCY",
+  "title": "ANC-SB-OCCUPANCY",
+  "artifact": "ART-FIFO-SCOREBOARD",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "9047130f23ee7964926d786a0ab00ed0524f2a00667e0a24e3106b1829814341"
+  },
+  "snapshot": {
+    "contentHash": "1018eddc7e648a91ef6244022180c8db6c73542b9e98e2d67e62f1de5378c9dd",
+    "span": {
+      "startLine": 59,
+      "startColumn": 1,
+      "endLine": 59,
+      "endColumn": 69
+    }
+  }
+}

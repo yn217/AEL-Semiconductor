@@ -1,0 +1,14 @@
+{
+  "fixture": "Synthetic SCALE-BENCH, 32 validated synthetic review records",
+  "requirements": 10000,
+  "traces": 50000,
+  "rtlLines": 1000000,
+  "viewport": [1280, 720],
+  "devicePixelRatio": 1,
+  "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+  "firstPaneMs": { "spec": 1721.2, "rtl": 1721.2 },
+  "selectionToSpecMs": { "samples": 30, "p50": 67.8, "p95": 110, "max": 119 },
+  "selectionToApprovedRtlMs": { "samples": 30, "p50": 99.5, "p95": 119, "max": 149.5 },
+  "rtlSourceReadMs": { "samples": 29, "p50": 61.4, "p95": 70.4, "max": 104 },
+  "notes": "Embedded browser, 30 distinct requirements, one validated synthetic approved trace per requirement. Two animation frames included. First pane is a single observation. Synthetic reviews do not represent human approval or verification evidence."
+}

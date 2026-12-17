@@ -1,0 +1,90 @@
+import sys
+import os
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import source_index
+from source_archive import SourceArchive
+
+
+class SourceArchiveTest(unittest.TestCase):
+    def test_concurrent_restore_shares_verification(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module old; endmodule\n")
+            source = source_index.open_source(path)
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                SourceArchive(root).pin("ART-RTL", source)
+                archive = SourceArchive(root)
+                start, entered, release = Barrier(5), Event(), Event()
+                load = archive._load
+                def slow_load(*args):
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError
+                    return load(*args)
+                def restore():
+                    start.wait(timeout=5)
+                    return archive.get("ART-RTL", source.hash)
+                with patch.object(archive, "_load", side_effect=slow_load) as calls:
+                    with ThreadPoolExecutor(max_workers=4) as pool:
+                        results = [pool.submit(restore) for _ in range(4)]
+                        start.wait(timeout=5)
+                        self.assertTrue(entered.wait(5))
+                        release.set()
+                        restored = [future.result(timeout=5) for future in results]
+                    self.assertEqual(calls.call_count, 1)
+                    self.assertTrue(all(item is restored[0] for item in restored))
+
+    def test_restart_rejects_same_stamp_archive_corruption(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module old; endmodule\n")
+            source = source_index.open_source(path)
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                archive = SourceArchive(root)
+                archive.pin("ART-RTL", source)
+                pinned = archive.path("ART-RTL", source.hash)
+                stamp = pinned.stat()
+                pinned.write_bytes(b"module bad; endmodule\n")
+                os.utime(pinned, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                self.assertIsNone(SourceArchive(root).get("ART-RTL", source.hash))
+
+    def test_pinned_bytes_survive_source_change_and_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module old; endmodule\n")
+            source = source_index.open_source(path)
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                archive = SourceArchive(root)
+                archive.pin("ART-RTL", source)
+                path.write_bytes(b"module new; endmodule\n")
+                reopened = SourceArchive(root)
+                with patch.object(source_index.Source, "__init__", side_effect=AssertionError("full scan")):
+                    pinned = reopened.get("ART-RTL", source.hash)
+                self.assertEqual(pinned.read(1, 2)[0], "module old; endmodule")
+                reopened.path("ART-RTL", source.hash).write_bytes(b"corrupt")
+                self.assertIsNone(reopened.get("ART-RTL", source.hash))
+                with self.assertRaises(ValueError):
+                    reopened.get("../outside", source.hash)
+
+    def test_changed_source_is_not_published(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "rtl.sv"
+            path.write_bytes(b"old")
+            source = source_index.open_source(path)
+            path.write_bytes(b"new content")
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                archive = SourceArchive(root)
+                with self.assertRaises(source_index.Changed):
+                    archive.pin("ART-RTL", source)
+                self.assertIsNone(archive.get("ART-RTL", source.hash))

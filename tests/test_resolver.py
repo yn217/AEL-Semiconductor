@@ -1,0 +1,73 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from resolver import resolve, source_map
+from source_index import open_source
+
+FIFO = ROOT / "examples/sync_fifo"
+
+
+def record(path):
+    return json.loads(path.read_text("utf8"))
+
+
+class ResolverTest(unittest.TestCase):
+    def test_snapshot_ranges(self):
+        for path in (FIFO / ".sael/anchors").glob("*.json"):
+            anchor = record(path)
+            artifact = record(FIFO / ".sael/artifacts" / (anchor["artifact"] + ".json"))
+            source = open_source(FIFO / artifact["path"])
+            with self.subTest(path=path.name):
+                self.assertEqual(resolve(source, anchor, search=False)["span"],
+                                 anchor["snapshot"]["span"])
+
+    def test_relocation(self):
+        anchor = record(FIFO / ".sael/anchors/ANC-RTL-WR-ACCEPT.json")
+        original = FIFO / "rtl/sync_fifo.sv"
+        self.assertEqual(resolve(open_source(original), anchor)["status"], "resolved")
+        text = original.read_text("utf8")
+        line = text.splitlines()[25]
+        with tempfile.TemporaryDirectory() as tmp:
+            def edited(name, data):
+                path = Path(tmp) / (name + ".sv")
+                path.write_text(data, encoding="utf8")
+                return open_source(path)
+
+            moved = edited("moved", "// 移動\n" + text)
+            with patch.object(moved, "read", side_effect=AssertionError), \
+                 patch("resolver._windows", side_effect=AssertionError):
+                self.assertEqual(resolve(moved, anchor, search=False)["status"], "changed")
+            self.assertEqual(resolve(moved, anchor)["span"]["startLine"], 27)
+            duplicate = edited("duplicate", text.replace(line, line + "\n  " + line))
+            result = resolve(duplicate, anchor)
+            self.assertEqual(result["status"], "ambiguous")
+            self.assertIsNone(result["span"])
+            self.assertEqual(len(result["candidates"]), 2)
+            missing = edited("missing", text.replace(line + "\n", ""))
+            self.assertEqual(resolve(missing, anchor)["status"], "missing")
+            comments = edited("comment", text.replace(line, "/*\n" + line + "\n*/"))
+            self.assertEqual(resolve(comments, anchor)["status"], "missing")
+            changed = edited("changed", text.replace("&& !full;", "&& full;"))
+            self.assertEqual(resolve(changed, anchor)["status"], "changed")
+
+    def test_maps(self):
+        source = open_source(FIFO / "rtl/sync_fifo.sv")
+        kind, span = next(source_map(source, 26, 1))
+        self.assertEqual(kind, "assign")
+        self.assertEqual((span["startColumn"], span["endColumn"]), (3, 46))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spec.md"
+            path.write_bytes("日本語。次。𠮷。\r\n| 入力 | 出力 |\r\n".encode())
+            spans = list(source_map(open_source(path)))
+            self.assertEqual([s["startColumn"] for _, s in spans], [1, 5, 7, 3, 8])
+            self.assertEqual(spans[-1][0], "cell")
+
+
+if __name__ == "__main__":
+    unittest.main()

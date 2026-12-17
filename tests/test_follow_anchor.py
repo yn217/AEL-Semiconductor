@@ -1,0 +1,83 @@
+import unittest
+
+from browse import BrowseIndex
+
+
+def anchor(key, artifact="ART-RTL", line=1, valid=True):
+    return dict(id=key, kind="Anchor", artifact=artifact, valid=valid,
+                snapshot=dict(span=dict(startLine=line, startColumn=1, endLine=line, endColumn=3)))
+
+
+def trace(key, owner, aid, state="approved"):
+    return dict(id=key, kind="Trace", **{"from": {"id": owner}}, to={"id": "ART-RTL"},
+                relation="implemented_by", reviewState=state,
+                anchors=[dict(anchorId=aid, role="implementation", order=0)])
+
+
+class FollowAnchorTests(unittest.TestCase):
+    def index(self, traces):
+        return BrowseIndex([
+            dict(id="REQ-A", kind="Requirement", sourceAnchors=[]),
+            dict(id="REQ-B", kind="Requirement", parent="REQ-A", sourceAnchors=[]),
+            dict(id="ART-RTL", kind="Artifact", artifactKind="rtl", path="rtl/a.sv"),
+            anchor("ANC-A", line=20), anchor("ANC-B", line=2),
+            anchor("ANC-BAD", valid=False), *traces,
+        ])
+
+    def test_candidates_and_invalid_anchors_do_not_follow(self):
+        page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
+                           trace("TR-B", "REQ-A", "ANC-BAD")]).impact_page("REQ-A")
+        self.assertIsNone(page["followAnchor"])
+        self.assertGreater(page["activeCount"], 0)
+
+    def test_proposed_preview_is_separate_and_deterministic(self):
+        rows = [trace("TR-A", "REQ-A", "ANC-A", "proposed"),
+                trace("TR-B", "REQ-B", "ANC-B", "proposed"),
+                trace("TR-C", "REQ-A", "ANC-BAD", "proposed")]
+        for ordered in (rows, list(reversed(rows))):
+            page = self.index(ordered).impact_page("REQ-A")
+            self.assertIsNone(page["followAnchor"])
+            self.assertEqual(page["previewAnchor"]["id"], "ANC-A")
+        page = self.index(rows + [trace("TR-D", "REQ-B", "ANC-B")]).impact_page("REQ-A")
+        self.assertEqual(page["followAnchor"]["id"], "ANC-B")
+        self.assertEqual(page["previewAnchor"]["id"], "ANC-A")
+
+    def test_direct_approved_precedes_child_and_is_stable(self):
+        rows = [trace("TR-B", "REQ-B", "ANC-B"), trace("TR-A", "REQ-A", "ANC-A")]
+        for ordered in (rows, list(reversed(rows))):
+            self.assertEqual(self.index(ordered).impact_page("REQ-A")["followAnchor"]["id"], "ANC-A")
+
+    def test_approved_child_is_available_without_direct_approval(self):
+        page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
+                           trace("TR-B", "REQ-B", "ANC-B")]).impact_page("REQ-A")
+        self.assertEqual(page["followAnchor"]["id"], "ANC-B")
+
+    def test_rtl_approved_paint_excludes_candidates_but_keeps_shared_anchors(self):
+        index = self.index([trace("TR-A", "REQ-A", "ANC-A"),
+                            trace("TR-B", "REQ-A", "ANC-B", "draft"),
+                            trace("TR-C", "REQ-B", "ANC-A", "draft")])
+        all_ranges = index.impact_ranges("REQ-A", "ART-RTL", 1, 30)
+        approved = index.impact_ranges("REQ-A", "ART-RTL", 1, 30, approved_only=True)
+        self.assertEqual(len(all_ranges), 2)
+        self.assertEqual([a["id"] for a in approved], ["ANC-A"])
+
+    def test_verification_follow_and_ranges_exclude_candidates(self):
+        pattern = dict(id="VP-A", kind="VerificationPattern", title="Pattern",
+                       profiles=["default"], lifecycle="draft", requirements=["REQ-A"])
+        candidate = trace("TR-C", "VP-A", "ANC-C", "draft")
+        approved = trace("TR-D", "VP-A", "ANC-D")
+        candidate["relation"] = approved["relation"] = "observed_by"
+        index = self.index([pattern, candidate, approved,
+                            dict(id="ART-SVA", kind="Artifact", artifactKind="sva", path="a.sv"),
+                            anchor("ANC-C", "ART-SVA", 2), anchor("ANC-D", "ART-SVA", 8)])
+        page = index.verification_page("REQ-A", "sva")
+        self.assertEqual(page["activeCount"], 2)
+        self.assertEqual(page["followCount"], 1)
+        self.assertEqual(page["followActive"][0]["id"], "ANC-D")
+        ranges = index.impact_ranges("REQ-A", "ART-SVA", 1, 10, verification=True,
+                                     artifact_kind="sva", approved_only=True)
+        self.assertEqual([a["id"] for a in ranges], ["ANC-D"])
+
+
+if __name__ == "__main__":
+    unittest.main()

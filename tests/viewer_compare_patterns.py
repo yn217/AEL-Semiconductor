@@ -1,0 +1,57 @@
+from viewer_helpers import enable_follow
+"""Opt-in browser regression for simultaneous specification, RTL and pattern views."""
+from pathlib import Path
+import sys
+from threading import Thread
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+from playwright.sync_api import expect, sync_playwright
+
+
+def main():
+    with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
+        server.project = serve.PROJECT
+        server.state = serve.State(server)
+        server.state.refresh()
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                page = browser.new_page(viewport={"width": 1920, "height": 1080})
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator("#jump").select_option("REQ-FIFO-003-A")
+                enable_follow(page)
+                page.locator("#compare-pattern-toggle").click()
+                panel = page.locator("#compare-patterns")
+                expect(panel).to_be_visible()
+                expect(page.locator("#spec .raw").first).to_be_visible()
+                expect(page.locator("#rtl .row").first).to_be_visible()
+                panel.get_by_label("併記する検証パタン").select_option("VP-FIFO-003-01")
+                checkpoint = panel.locator(".compare-check button").first
+                expect(checkpoint).to_be_visible()
+                checkpoint.click()
+                expect(checkpoint).to_have_attribute("aria-pressed", "true")
+                expect(checkpoint).to_be_focused()
+                expect(panel.locator(".compare-sva-code .row.selected").first).to_be_visible()
+                expect(page.locator("#rtl")).to_be_visible()
+                panel.get_by_text("全パタンを開く").click()
+                expect(page.locator("#right-kind")).to_have_value("pattern")
+                expect(panel).to_be_hidden()
+                page.locator("#right-kind").select_option("rtl")
+                expect(panel).to_be_visible()
+                page.locator("#compare-pattern-toggle").click()
+                expect(panel).to_be_hidden()
+                assert not errors, errors
+            finally:
+                browser.close()
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

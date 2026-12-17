@@ -5,6 +5,7 @@
 ## 1. API
 全閲覧リクエストは snapshot と profile を指定（current取得のみsnapshot不要）。snapshotはprofile固有。別profileの指定は409。一覧は cursor/limit で最大500件、順序はIDを含む安定順。cursorはsnapshot+filter+sortに結び付ける。traceはentity(+fieldId)またはartifact+line+columnのどちらかを指定。複数指定・欠落は400。sourceのstart/end行はinclusive、SourceSpanの末尾exclusiveとは異なる。範囲外、未解決、アクセス禁止を区別。
 文書ブロックはsourceSpanと要求IDを持つ。実際のMarkdown描画は原文と対応し、blocksだけで元文書の全表現を再現したと主張しない。文書原文はsource APIから取得できる。TraceResultには直接/間接、path、role、解決とレビュー状態を含む。空集合は検索成功かつ該当なし。部分索引・不明はdiagnosticsで明示。
+Componentレコードに `extensions.semiconductor` v1 がある場合、entity readはprofile適用後の型付きparameter値、Bits port幅、clock周波数とRTL照合結果を `typedComponent` として返す。RTL照合は宣言されたANSI module interfaceとの名前・方向・幅比較に加え、明示path指定時にorderedSources内のinstance経路、named port集合、parameter override値を検査する。実signal expressionのbindingや伝播幅、機能正当性は保証しない。未対応・partial parseは一致結果を返さずblocking診断となる。
 書込はexpectedSnapshotIdとprofile必須。レビューではtargetDigestも照合。サーバー側で内容検証、明示確認済みの人の操作だけ承認。ローカルのセッショントークンは本人性の証明ではない。共有環境は未対応。
 HTTP 400=構文/引数、401=未認証セッション、403=操作禁止、404=不存在、409=版/構成/競合、422=モデルや関連の検査エラー、500=内部失敗。エラーをHTTP 200+空データで隠さない。
 loopback限定、Host/Origin/CSRF/CSPは04に従う。port 8765は仮の既定値、競合時は明示案内。ジョブAPIは状態取得のみの初期契約。UIからの開始/取消は実装スパイクで契約追加し、取消不可を隠さない。
@@ -41,3 +42,18 @@ DB-AT-01: DDL実行、外部キー、原文範囲逆引き、孤立入力の診�
 DB-AT-02: 索引中の旧版閲覧、失敗時rollback、再構築結果一致。
 CLI-AT-01: JSON出力の決定論性、stdout/stderr分離、exit code、Windowsパス。
 CLI-AT-02: --dry-runでファイルhash不変、破損・期限切れwaiver・DEMO証跡を区別。
+
+RTL 定義検索は `GET /api/v1/sv-definition` を使用する。artifact、hash、1始まりの line、Unicode column を必須とする。同一モジュールの一意な単純識別子に対して name と半開区間 span を返す。非対応・曖昧な場合は null、版が利用できない場合は 409、検索枠が埋まっている場合は 429 とする。セッション認証を必要とする。
+
+Workbench の `GET /api/browse/{snapshot}/verification/{requirement}?kind=sva` は全候補の `active`、`activeCount` と、承認済み追従先の `followActive`、`followCount` を返す。`verification-ranges` の `approved=1` は承認済みトレースの範囲だけを返す。未指定時は従来どおり全候補を取得する。
+
+### 原文検索の中断
+
+`GET /api/v1/source-search` は任意の `searchId` に小文字の16進32桁を受け付ける。同一ローカルセッションから `POST /api/v1/source-search/cancel` に `{"searchId":"…"}` を送ると協調的に中断する。POST には同一 Origin、セッショントークン、`X-SAEL-Confirm: yes` が必要。中断した検索は 409、混雑時は 429 を返す。中断 ID の保持は件数と時間を制限する。
+
+### RTL ジョブ進捗
+
+GET /api/v1/tasks/rtl/jobs/{jobId}?snapshot=...&progress=1 は候補本文を含まない状態と結果バージョンを返す。compact=1 とは併用できない。画面は状態変更時にコンパクトな候補本文を取得する。
+### RTL 設計単位一覧
+
+`GET /api/v1/sv-outline` は `artifact`、`hash`、`start`、`size` を必須とする。設計単位を原文順に最大100件返す。位置は1始まりの行・Unicode列で、同名moduleも別項目として保持する。境界索引は構文・接続の証明を含まない。未対応構文や版不一致は409、取得枠不足は429を返す。

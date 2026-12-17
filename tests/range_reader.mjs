@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict'
+import {createRangeReader,mapConcurrent} from '../viewer/range-reader.mjs'
+let active=0, peak=0
+const calls=[]
+globalThis.fetch=async (url,{signal})=>{
+  calls.push(url)
+  active++
+  peak=Math.max(peak,active)
+  await new Promise(resolve=>setTimeout(resolve,2))
+  active--
+  if(signal.aborted)throw new DOMException('Aborted','AbortError')
+  return {ok:true,json:async()=>({text:url})}
+}
+const controller=new AbortController()
+const read=createRangeReader(controller.signal)
+const file={id:'ART',hash:'abc',lines:100}
+const spans=Array.from({length:30},(_,i)=>({startLine:i+1,startColumn:1,endLine:i+1,endColumn:2}))
+const values=await mapConcurrent([...spans,spans[0]],4,span=>read(file,span,192))
+assert.equal(calls.length,30)
+assert.equal(values[0],values.at(-1))
+assert.ok(peak<=4)
+controller.abort()
+await assert.rejects(read(file,{startLine:99,startColumn:1,endLine:99,endColumn:2},192))
+await assert.rejects(read(file,{startLine:0,startColumn:1,endLine:1,endColumn:2},192))
+console.log('Range reader: PASS')

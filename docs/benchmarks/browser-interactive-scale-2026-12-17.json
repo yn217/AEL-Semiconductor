@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-17",
+  "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+  "fixture": "scale-p0-reviewed",
+  "viewport": [
+    1280,
+    720
+  ],
+  "devicePixelRatio": 1,
+  "environment": "ChatGPT in-app browser, Windows local HTTP",
+  "scope": "30 sequential reloads of published index. Both panes rendered for the same hydrated requirement, after two animation frames. Initial indexing excluded; browser cache may be warm. Samples rounded to 0.1 ms.",
+  "interactive": {
+    "samples": 30,
+    "p50Ms": 953.8,
+    "p95Ms": 1124.7,
+    "maxMs": 1187.5
+  },
+  "samplesMs": [
+    1124.7,
+    1002.9,
+    832.2,
+    988.2,
+    752.4,
+    1032.6,
+    994.1,
+    865.8,
+    1027.9,
+    946.7,
+    1031.1,
+    914,
+    734.6,
+    953.8,
+    803.8,
+    1048.5,
+    1187.5,
+    901.8,
+    678.7,
+    858.2,
+    1074.2,
+    969.9,
+    820.4,
+    721.3,
+    607.8,
+    479.4,
+    1079.4,
+    1000.2,
+    959.7,
+    1007.4
+  ]
+}

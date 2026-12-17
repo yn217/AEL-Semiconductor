@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "kind": "Trace",
+  "id": "TR-SB-FIFO-006-01-CP-01",
+  "title": "TR-SB-FIFO-006-01-CP-01",
+  "from": {
+    "id": "VP-FIFO-006-01",
+    "fieldId": "CP-01"
+  },
+  "relation": "observed_by",
+  "to": {
+    "id": "ART-FIFO-SCOREBOARD"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-SB-POINTER",
+      "role": "check",
+      "order": 0
+    }
+  ],
+  "role": "check",
+  "rationale": "Shared cycle scoreboard check for VP-FIFO-006-01; checkpoint timing and applicability require review.",
+  "scope": [
+    "default"
+  ],
+  "origin": "imported"
+}

@@ -1,0 +1,192 @@
+"""Bounded profile elaboration in a disposable pyslang subprocess."""
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from pathlib import PurePosixPath, PureWindowsPath
+
+MAX_INPUT = 32 * 1024**2
+MAX_NODES = 20000
+
+
+def payload(model):
+    profile = model.profiles[model.profile]
+    by_path = {r["path"].replace("\\", "/"): rid for rid, r in model.records.items()
+               if r["kind"] == "Artifact" and model.profile in r.get("profiles", [])}
+    sources, includes, visited, size, has_includes = [], [], set(), 0, False
+    include_dirs = [model_loader_path(p) for p in profile["includeDirs"]]
+    pending = [(model_loader_path(p), True) for p in profile["orderedSources"]]
+    while pending:
+        path, ordered = pending.pop(0)
+        if path in visited:
+            continue
+        visited.add(path)
+        aid = by_path.get(path)
+        if aid not in model.sources:
+            raise ValueError("Ordered source is not registered: " + path)
+        source = model.sources[aid]
+        with source.path.open("rb") as stream:
+            source.check(stream)
+            raw = stream.read(min(source.stamp[2] + 1, MAX_INPUT + 1 - size))
+            source.check(stream)
+        size += len(raw)
+        if size > MAX_INPUT:
+            raise ValueError("Elaboration input exceeds 32 MiB")
+        text = raw.decode("utf-8-sig")
+        directives = list(re.finditer(r"`\s*include\b([^\r\n]*)", text))
+        has_includes |= bool(directives)
+        for directive in directives:
+            match = re.match(r'\s*"([^"]+)"\s*(?://.*)?$', directive[1])
+            if not match:
+                raise ValueError("Only literal include paths are supported")
+            name = model_loader_path(match[1])
+            candidates = [str(PurePosixPath(base) / name) for base in
+                          [str(PurePosixPath(path).parent), *include_dirs]]
+            import model_loader
+            found = None
+            for candidate in candidates:
+                actual = model_loader.safe_path(model.root, candidate)
+                if actual.is_file():
+                    if candidate not in by_path or by_path[candidate] not in model.sources:
+                        raise ValueError("Include must be registered in the active profile: " + name)
+                    found = candidate
+                    break
+            if found is None:
+                raise ValueError("Include must be registered in the active profile: " + name)
+            pending.append((found, False))
+        (sources if ordered else includes).append(dict(id=aid, path=path, text=text))
+    return dict(sources=sources, tops=profile["topModules"], defines=profile["defines"],
+                parameters=profile["parameterOverrides"], includes=includes, includeDirs=include_dirs,
+                hasIncludes=has_includes)
+
+
+def model_loader_path(value):
+    """Only portable project-relative paths can be staged."""
+    path = PurePosixPath(value.replace("\\", "/"))
+    if (path.is_absolute() or PureWindowsPath(value).anchor or ".." in path.parts
+            or ":" in value or "\0" in value):
+        raise ValueError("Unsafe compilation path")
+    return str(path)
+
+
+def compile_profile(data):
+    if data.get("includes") or data.get("hasIncludes"):
+        with tempfile.TemporaryDirectory(prefix="sael-elab-") as tmp:
+            root = Path(tmp)
+            files = {}
+            for source in data["sources"] + data["includes"]:
+                path = root / model_loader_path(source["path"])
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(source["text"], encoding="utf-8", newline="")
+                files[str(path)] = source["id"]
+            return _compile_profile(data, root, files)
+    return _compile_profile(data)
+
+
+def _compile_profile(data, root_dir=None, file_ids=None):
+    import pyslang as slang
+    manager = slang.SourceManager()
+    opts = slang.ast.CompilationOptions()
+    opts.topModules = set(data["tops"])
+    opts.maxGenerateSteps = 50000
+    opts.maxInstanceArray = MAX_NODES
+    opts.maxInstanceDepth = 32
+    opts.errorLimit = 20
+    if len(data["tops"]) != 1 and data["parameters"]:
+        raise ValueError("Parameter overrides require a single top")
+    opts.paramOverrides = [f'{data["tops"][0]}.{k}={v}' for k, v in data["parameters"].items()]
+    pre = slang.parsing.PreprocessorOptions()
+    pre.predefines = [f"{k}={v}" for k, v in data["defines"].items()]
+    pre.maxIncludeDepth = 32 if root_dir else 0
+    if root_dir:
+        pre.additionalIncludePaths = [str(root_dir / model_loader_path(p)) for p in data["includeDirs"]]
+    bag = slang.Bag()
+    bag.compilationOptions = opts
+    bag.preprocessorOptions = pre
+    compilation = slang.ast.Compilation(bag)
+    if root_dir:
+        paths = [str(root_dir / model_loader_path(s["path"])) for s in data["sources"]]
+        tree = slang.syntax.SyntaxTree.fromFiles(paths, manager, bag)
+    else:
+        buffers = [manager.assignText(s["id"], s["text"]) for s in data["sources"]]
+        tree = slang.syntax.SyntaxTree.fromBuffers(buffers, manager, bag)
+    compilation.addSyntaxTree(tree)
+    root = compilation.getRoot()
+    diagnostics = list(compilation.getAllDiagnostics())
+    errors = [d for d in diagnostics if d.isError()]
+    if errors:
+        return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
+                    items=[], truncated=False)
+    rows, port_count = [], 0
+    scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
+              slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
+    def descendants(scope, depth, parent):
+        return [(child, depth, parent) for child in scope if isinstance(child, scopes)]
+    pending = [(inst, 0, None) for inst in reversed(root.topInstances)]
+    while pending and len(rows) < MAX_NODES:
+        symbol, depth, parent = pending.pop()
+        if depth > 32:
+            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True)
+        if isinstance(symbol, slang.ast.InstanceSymbol):
+            path = symbol.hierarchicalPath
+            definition = symbol.definition
+            loc = definition.location
+            ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
+            port_count += min(len(ports), 100)
+            if port_count > 100000:
+                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True)
+            filename = str(manager.getFileName(loc))
+            artifact = (file_ids or {}).get(str(Path(filename)), filename if not root_dir else None)
+            rows.append(dict(path=path, parent=parent, module=definition.name,
+                artifactId=artifact, line=manager.getLineNumber(loc),
+                parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},
+                ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction))
+                       for p in ports[:100]], portCount=len(ports)))
+            pending.extend(reversed(descendants(symbol.body, depth + 1, path)))
+        elif isinstance(symbol, slang.ast.GenerateBlockArraySymbol):
+            pending.extend((entry, depth + 1, parent) for entry in reversed(list(symbol.entries)))
+        elif isinstance(symbol, slang.ast.GenerateBlockSymbol):
+            if not symbol.isUninstantiated:
+                pending.extend(reversed(descendants(symbol, depth + 1, parent)))
+        elif isinstance(symbol, slang.ast.InstanceArraySymbol):
+            pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
+    return dict(status="elaborated" if not pending else "limit", diagnostics="",
+                items=rows, truncated=bool(pending), warnings=len(diagnostics))
+
+
+def run(model):
+    data = payload(model)
+    process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker"],
+        input=json.dumps(data), capture_output=True, text=True, encoding="utf-8", timeout=20)
+    if process.returncode:
+        raise ValueError("Elaboration worker failed")
+    return json.loads(process.stdout)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--worker", action="store_true")
+    parser.add_argument("--project")
+    parser.add_argument("--profile")
+    args = parser.parse_args()
+    if args.worker:
+        try:
+            result = compile_profile(json.load(sys.stdin))
+        except Exception as exc:
+            result = dict(status="error", diagnostics=str(exc)[:2000], items=[], truncated=False)
+    else:
+        import model_loader
+        if not args.project:
+            parser.error("--project is required")
+        model = model_loader.load(args.project, args.profile)
+        if model.fatal:
+            parser.error("Invalid project")
+        result = run(model)
+    print(json.dumps(result, ensure_ascii=True))
+
+
+if __name__ == "__main__":
+    main()

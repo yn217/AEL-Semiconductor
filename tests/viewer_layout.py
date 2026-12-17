@@ -1,0 +1,76 @@
+"""Focused viewport acceptance for the side-by-side semiconductor workbench."""
+import sys
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+
+
+with sync_playwright() as playwright, serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+    server.project = serve.PROJECT
+    server.state = serve.State(server)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    browser = playwright.chromium.launch(channel="msedge", headless=True)
+    page = browser.new_page(viewport={"width": 1280, "height": 720})
+    page.set_default_timeout(5000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    page.locator("#spec .raw").first.wait_for()
+    page.locator("#rtl .row").first.wait_for()
+    # Whitespace between syntax tokens must occupy space in the rendered line.
+    spaced = page.evaluate("""() => {
+      const rows = [...document.querySelectorAll('#rtl .row')]
+      for (const row of rows) for (const node of row.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !/^ +$/.test(node.textContent)) continue
+        const range = document.createRange()
+        range.selectNodeContents(node)
+        if (range.getBoundingClientRect().width > 0) return true
+      }
+      return false
+    }""")
+    assert spaced, "syntax token whitespace is collapsed"
+
+    # 1536x864 and 1280x720 also model the CSS viewport after 125%/150%
+    # desktop zoom on a 1920x1080 display.
+    for width, height in ((1280, 720), (1536, 864), (1920, 1080), (2560, 1440)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(40)
+        metrics = page.evaluate("""() => ({
+          viewport: innerWidth,
+          document: document.documentElement.scrollWidth,
+          left: document.querySelector('#spec').getBoundingClientRect().width,
+          right: document.querySelector('#rtl').parentElement.getBoundingClientRect().width,
+          height: innerHeight,
+          bottom: document.querySelector('footer').getBoundingClientRect().bottom
+        })""")
+        assert metrics["document"] <= metrics["viewport"], (width, metrics)
+        assert metrics["left"] >= 360 and metrics["right"] >= 360, (width, metrics)
+        assert metrics["bottom"] <= metrics["height"], (width, metrics)
+        controls = page.evaluate("""() => [...document.querySelectorAll('#workspace h2')].flatMap(header => {
+          const box = header.getBoundingClientRect()
+          return [...header.querySelectorAll('button,select')].filter(el => el.getClientRects().length).map(el => {
+            const r = el.getBoundingClientRect()
+            return {text: el.textContent, fits: r.left >= box.left && r.right <= box.right + 1 &&
+              r.top >= box.top && r.bottom <= box.bottom + 1 && r.height <= 40}
+          })
+        })""")
+        assert all(control["fits"] for control in controls), (width, controls)
+
+    spec_scroll = page.locator("#spec").evaluate("element => element.scrollTop = 80")
+    page.locator("#right-kind").select_option("pattern")
+    assert page.locator("#verification .pattern-card").count() > 0
+    assert page.locator("#spec").evaluate("element => element.scrollTop") == spec_scroll
+    page.locator("#right-kind").select_option("sva")
+    assert page.locator("#verification .row").count() > 0
+    page.locator("#right-kind").select_option("rtl")
+    assert not errors, errors
+    print("1280/1536/1920/2560 CSS px: panes >=360px, no horizontal overflow")
+    print("Spec scroll retained across Pattern/SVA/RTL switching")
+    browser.close()
+    server.shutdown()
+    thread.join(timeout=2)

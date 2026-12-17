@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "kind": "Anchor",
+  "id": "ANC-SB-RESPONSE",
+  "title": "ANC-SB-RESPONSE",
+  "artifact": "ART-FIFO-SCOREBOARD",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "20b7b51a7b590067d5a7583fe5f69cb907add32d7a0f1cae7ef9754ef1a36339"
+  },
+  "snapshot": {
+    "contentHash": "1018eddc7e648a91ef6244022180c8db6c73542b9e98e2d67e62f1de5378c9dd",
+    "span": {
+      "startLine": 61,
+      "startColumn": 1,
+      "endLine": 61,
+      "endColumn": 100
+    }
+  }
+}

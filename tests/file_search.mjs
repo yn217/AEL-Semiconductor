@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict'
+import {fileCatalog,searchFiles} from '../viewer/file-search.mjs'
+
+const records=Array.from({length:100000},(_,i)=>({
+  kind:'Artifact',artifactKind:i%2?'rtl':'spec',id:'ART-'+i,path:'src/日本語/'+i+'.sv'
+}))
+records.push({kind:'Artifact',artifactKind:'diagram',id:'DIAGRAM',path:'diagram.svg'})
+const catalog=fileCatalog(records)
+assert.equal(catalog.length,100000)
+const all=await searchFiles(catalog,'')
+assert.equal(all.total,100000)
+assert.equal(all.ids.length,100)
+const match=await searchFiles(catalog,'ART-99999',()=>true,async()=>{})
+assert.deepEqual(match,{ids:['ART-99999'],total:1})
+const many=await searchFiles(catalog,'日本語',()=>true,async()=>{})
+assert.equal(many.total,100000)
+assert.equal(many.ids.length,100)
+let current=true, yields=0
+const canceled=await searchFiles(catalog,'src',()=>current,async()=>{yields++;current=false})
+assert.equal(canceled,null)
+assert.equal(yields,1)
+let reads=0
+const small=['alpha','alphabet','beta'].map((text,i)=>({id:String(i),get text(){reads++;return text}}))
+const cache={}
+await searchFiles(small,'alpha',()=>true,async()=>{},cache)
+reads=0
+assert.deepEqual(await searchFiles(small,'alphabet',()=>true,async()=>{},cache),{ids:['1'],total:1})
+assert.equal(reads,2)
+await searchFiles(small,'beta',()=>true,async()=>{},cache)
+assert.equal(cache.query,'beta')
+console.log('100,000-file search and cancellation: PASS')

@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict'
+import {buildNavigatorCatalog,navigatorPage} from '../viewer/navigator-search.mjs'
+
+const records=[
+  {id:'R-0',kind:'Requirement',title:'FIFO'},
+  {id:'R-1',kind:'Requirement',parent:'R-0',title:'Write'},
+  {id:'R-2',kind:'Requirement',parent:'R-1',title:'Full'},
+  {id:'C-0',kind:'Component',title:'Core'},
+  {id:'A-0',kind:'Artifact',path:'rtl/fifo.sv'},
+  {id:'V-0',kind:'VerificationPattern',title:'Full check'}
+]
+const data=buildNavigatorCatalog(records)
+const page=options=>navigatorPage(data,options)
+assert.deepEqual((await page({tab:'spec',collapsed:['R-0']})).items.map(r=>r.id),['R-0'])
+assert.deepEqual((await page({tab:'spec',term:'full',collapsed:['R-0']})).items.map(r=>r.id),['R-2'])
+const revealed=await page({tab:'spec',collapsed:['R-0','R-1'],reveal:'R-2'})
+assert.deepEqual(revealed.expanded,['R-1','R-0'])
+assert.equal(revealed.total,3)
+assert.equal((await page({tab:'bookmarks',bookmarks:['missing','A-0']})).items[0].id,'A-0')
+assert.equal((await page({tab:'files',term:'fifo.sv'})).total,1)
+assert.equal((await page({tab:'verification'})).total,1)
+const large=buildNavigatorCatalog(Array.from({length:10000},(_,i)=>({
+  id:'R-'+String(i).padStart(5,'0'),kind:'Requirement',title:'Requirement '+i
+})))
+const last=await navigatorPage(large,{tab:'spec',reveal:'R-09999'})
+assert.equal(last.start,9960)
+assert.equal(last.items.at(-1).id,'R-09999')
+assert.equal(await navigatorPage(large,{tab:'spec'},()=>false,async()=>{}),null)
+const cyclic=buildNavigatorCatalog([
+  {id:'A',kind:'Requirement',parent:'B'},
+  {id:'B',kind:'Requirement',parent:'A'}
+])
+assert.equal((await navigatorPage(cyclic,{tab:'spec'})).total,2)
+console.log('navigator search OK')

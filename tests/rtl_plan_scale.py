@@ -1,0 +1,75 @@
+"""Opt-in RTL plan/checkpoint benchmark. No browser or provider calls."""
+import argparse
+import json
+import os
+import platform
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
+
+
+def timed(fn):
+    start = perf_counter()
+    value = fn()
+    return value, (perf_counter() - start) * 1000
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ranges", type=int, default=10000)
+    parser.add_argument("--updates", type=int, default=10)
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    if not 1 <= args.ranges <= 100000 or not 1 <= args.updates <= 1000:
+        parser.error("ranges must be 1..100000 and updates 1..1000")
+    refs = tuple(ContextSlice("ART-RTL", f"RTL-{i}", i * 1024, (i + 1) * 1024, "a" * 64)
+                 for i in range(args.ranges))
+    task = TaskRequest("TASK-BENCH", "propose_rtl_links", "IP-BENCH", "snapshot", "default", refs)
+    provider = ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 16384,
+                            frozenset({"internal"}), is_local=True)
+    plan, plan_ms = timed(lambda: TaskRouter(envelope_reserve=0).plan(task, [provider]))
+    page, page_ms = timed(lambda: serve._rtl_plan_page(plan, {"ASTRA": True}))
+    encoded, encode_ms = timed(lambda: json.dumps(serve._serialize_task_plan(task, plan),
+                                                   separators=(",", ":")))
+    assert len(page["items"]) <= 50 and page["total"] == len(plan.assignments)
+    with TemporaryDirectory() as tmp:
+        server = SimpleNamespace(project=Path(tmp), profile=None, task_cache=Path(tmp) / "jobs.db",
+                                 task_providers=(), task_adapters={}, external_send_enabled=False)
+        state = serve.State(server)
+        job = dict(jobId="JOB-BENCH", taskId=task.task_id, snapshotId=task.snapshot_id,
+            profileId=task.profile_id, state="running", completedUnits=0, totalUnits=len(plan.assignments),
+            message="benchmark", data=None, diagnostics=[], _task=task, _plan=plan, _finishedAssignments=set())
+        _, initial_ms = timed(lambda: state._persist_rtl_job_locked(job))
+        def update():
+            for i in range(args.updates):
+                if i < len(plan.assignments):
+                    job["_finishedAssignments"].add(i)
+                job["completedUnits"] = len(job["_finishedAssignments"])
+                state._persist_rtl_job_locked(job)
+        _, updates_ms = timed(update)
+        restored_state, restore_ms = timed(lambda: serve.State(server))
+        restored, first_load_ms = timed(lambda: restored_state.task_jobs["JOB-BENCH"])
+        assert restored["_task"].digest == task.digest
+        assert restored["_finishedAssignments"] == job["_finishedAssignments"]
+        db_bytes = server.task_cache.stat().st_size
+    report = json.dumps(dict(environment={"python": platform.python_version(), "os": platform.platform(),
+        "machine": platform.machine(), "logicalCpus": os.cpu_count()},
+        scope="Synthetic plan and SQLite checkpoint; excludes browser and provider latency",
+        ranges=args.ranges, assignments=len(plan.assignments), plan_ms=round(plan_ms, 2),
+        page_ms=round(page_ms, 2), plan_encode_ms=round(encode_ms, 2), plan_bytes=len(encoded.encode()),
+        initial_checkpoint_ms=round(initial_ms, 2), updates=args.updates,
+        startup_ms=round(restore_ms, 2), first_job_load_ms=round(first_load_ms, 2),
+        update_mean_ms=round(updates_ms / args.updates, 2), sqlite_bytes=db_bytes), indent=2)
+    if args.report:
+        args.report.write_text(report + "\n", encoding="utf8")
+    print(report)
+
+
+if __name__ == "__main__":
+    main()

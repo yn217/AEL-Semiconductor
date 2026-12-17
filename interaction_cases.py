@@ -1,0 +1,73 @@
+"""Structural checks for the proposed M2 interaction contract.
+
+Checks do not establish behavioral correctness or approve a scenario.
+"""
+from decision_table import _unique
+
+
+def validate_interaction(case, operations):
+    steps = _unique(case["steps"], "step")
+    occurrences = _unique(case["occurrences"], "occurrence")
+    if len(occurrences) < 2:
+        raise ValueError("At least two occurrences required")
+    phases = {key: _unique(op["phases"], "phase") for key, op in operations.items()}
+    edges = set()
+    for step in steps.values():
+        edge = step["edge"]
+        if type(edge) is not int or edge < 0:
+            raise ValueError("Invalid edge")
+        identity = step["domainRef"], edge
+        if identity in edges:
+            raise ValueError("Duplicate domain edge")
+        edges.add(identity)
+    for occurrence in occurrences.values():
+        op, phase, step = occurrence["operationId"], occurrence["phaseId"], occurrence["stepRef"]
+        if op not in phases or phase not in phases[op] or step not in steps:
+            raise ValueError("Unknown occurrence reference")
+        if phases[op][phase]["domainRef"] != steps[step]["domainRef"]:
+            raise ValueError("Phase and step domains differ")
+    for relation in case["relations"]:
+        a, b = relation["from"], relation["to"]
+        if a == b or a not in occurrences or b not in occurrences:
+            raise ValueError("Invalid temporal reference")
+        left, right = (steps[occurrences[key]["stepRef"]] for key in (a, b))
+        if left["domainRef"] != right["domainRef"] or left["domainRef"] != relation["domainRef"]:
+            raise ValueError("Temporal relation requires a shared domain")
+        kind = relation["kind"]
+        delta = right["edge"] - left["edge"]
+        if kind == "same_edge":
+            if delta != 0 or relation["minOffset"] != 0 or relation["maxOffset"] != 0:
+                raise ValueError("Invalid same-edge relation")
+        elif kind == "before":
+            low, high = relation["minOffset"], relation["maxOffset"]
+            if not 1 <= low <= delta <= high:
+                raise ValueError("Invalid before offset")
+        elif kind in ("during", "overlap", "interrupted_by"):
+            for field, begin in (("fromEnd", left), ("toEnd", right)):
+                end = occurrences.get(relation[field])
+                if not end:
+                    raise ValueError("Missing interval end occurrence")
+                end_step = steps[end["stepRef"]]
+                if end_step["domainRef"] != begin["domainRef"] or end_step["edge"] < begin["edge"]:
+                    raise ValueError("Invalid interval end")
+        else:
+            raise ValueError("Unsupported temporal relation")
+    labels = {binding["label"] for binding in case.get("resourceBindings", [])}
+    parent = {label: label for label in labels}
+    def root(label):
+        if label not in parent:
+            raise ValueError("Unknown resource label")
+        while parent[label] != label:
+            label = parent[label]
+        return label
+    for relation in case["resourceRelations"]:
+        a, b = root(relation["leftLabel"]), root(relation["rightLabel"])
+        if relation["kind"] == "same":
+            parent[a] = b
+    for relation in case["resourceRelations"]:
+        if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
+            raise ValueError("Conflicting resource relations")
+    for expectation in case["expectations"]:
+        if expectation["stepRef"] not in steps:
+            raise ValueError("Unknown expectation step")
+    return {"status": "structurally_valid", "behaviorVerified": False}

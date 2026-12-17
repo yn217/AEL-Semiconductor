@@ -1,0 +1,136 @@
+"""Scoped, deterministic review packs. Source file contents are excluded."""
+import csv
+import html
+import io
+import json
+from pathlib import Path
+import re
+
+import coverage_report
+
+
+def pack(model, requirement_ids, run_id=None):
+    ids = sorted(set(requirement_ids))
+    if not ids or len(ids) > 100:
+        raise ValueError("Select 1..100 requirements")
+    for rid in ids:
+        if model.records.get(rid, {}).get("kind") != "Requirement":
+            raise ValueError("Unknown requirement: " + rid)
+    selected = set(ids)
+    rows = coverage_report.report(model, run_id=run_id, requirement_ids=selected)["rows"]
+    patterns = {pid for row in rows for pid in row["patternIds"]}
+    # Include candidate patterns as well as approved ones.
+    for pattern in model.by_kind["VerificationPattern"]:
+        if model.profile in pattern["profiles"] and selected.intersection(pattern["requirements"]):
+            patterns.add(pattern["id"])
+    links = []
+    owners = selected | patterns
+    for trace in model.by_kind["Trace"]:
+        if model.profile not in trace["scope"] or trace["from"]["id"] not in owners:
+            continue
+        review = model.reviews.get(trace["id"], {})
+        anchors = []
+        for ref in trace["anchors"]:
+            anchor = model.records.get(ref["anchorId"], {})
+            artifact = model.records.get(anchor.get("artifact"), {})
+            anchors.append(dict(id=ref["anchorId"], role=ref["role"], path=artifact.get("path"),
+                                span=anchor.get("snapshot", {}).get("span"),
+                                resolved=ref["anchorId"] in model.resolved))
+        links.append(dict(id=trace["id"], source=trace["from"], target=trace["to"],
+                          relation=trace["relation"], rationale=trace["rationale"],
+                          resolved=trace["id"] in model.valid_traces,
+                          review=review.get("decision", "unreviewed"),
+                          reviewReason=review.get("reason"), anchors=anchors))
+    requirements = []
+    for rid in ids:
+        r = model.records[rid]
+        item = {key: r[key] for key in ("id", "title", "revision", "statement", "acceptance")}
+        review = model.reviews.get(rid, {})
+        item["review"] = review.get("decision", "unreviewed")
+        item["reviewReason"] = review.get("reason")
+        requirements.append(item)
+    return dict(schemaVersion=1, snapshotId=model.snapshot_id, profileId=model.profile,
+                runId=run_id, requirements=requirements, links=sorted(links, key=lambda x: x["id"]),
+                verification=rows, functionalCoverage=list(coverage_report.measurements(model, selected, run_id)),
+                sourceContentsIncluded=False)
+
+
+def render(data, kind):
+    raw = json.dumps(data, ensure_ascii=False, sort_keys=True, indent=2)
+    if kind == "json":
+        return raw + "\n"
+    if kind == "html":
+        esc = lambda value: html.escape(str(value))
+        parts = ["<!doctype html><html lang=\"ja\"><meta charset=\"utf-8\"><title>SAEL review</title>",
+                 "<h1>SAEL レビュー</h1>", "<p>Snapshot: " + esc(data["snapshotId"]) +
+                 " · Profile: " + esc(data["profileId"]) + "</p>"]
+        for req in data["requirements"]:
+            parts.append("<h2>" + esc(req["id"] + " · " + req["title"]) + "</h2><p>" +
+                         esc(req["statement"]) + "</p><p>" + esc(req["review"]) + "</p><ul>")
+            for ac in req["acceptance"]:
+                parts.append("<li>" + esc(ac["id"] + " · " + ac["expected"]) + "</li>")
+            parts.append("</ul>")
+        parts.append("<h2>関連リンク</h2><ul>")
+        for link in data["links"]:
+            parts.append("<li>" + esc(" · ".join([link["id"], link["source"]["id"], link["relation"],
+                                                link["target"]["id"], link["review"], link["rationale"]])) + "</li>")
+        parts.append("</ul><h2>検証状態</h2><pre>" + esc(json.dumps(data["verification"], ensure_ascii=False, indent=2)) +
+                     "</pre><h2>実測カバレッジ</h2><pre>" +
+                     esc(json.dumps(data["functionalCoverage"], ensure_ascii=False, indent=2)) +
+                     "</pre><details><summary>詳細データ</summary><pre>" + esc(raw) + "</pre></details></html>\n")
+        return "".join(parts)
+    if kind == "markdown":
+        def md(value):
+            value = html.escape(str(value)).replace("\n", " ")
+            return re.sub(r"([\\`*_{}\[\]()#+.!|>-])", r"\\\1", value)
+        lines = ["# SAEL レビュー", "", "Snapshot: " + data["snapshotId"],
+                 "Profile: " + md(data["profileId"]), ""]
+        for req in data["requirements"]:
+            lines += ["## " + md(req["id"] + " · " + req["title"]), "",
+                      md(req["statement"]), "", "Review: " + md(req["review"]), ""]
+            lines += ["- " + md(ac["id"] + " · " + ac["expected"]) for ac in req["acceptance"]]
+            lines.append("")
+        lines += ["## 関連リンク", ""]
+        for link in data["links"]:
+            lines.append("- " + md(" · ".join([link["id"], link["source"]["id"], link["relation"],
+                                               link["target"]["id"], link["review"], link["rationale"]])))
+        lines += ["", "## 検証状態", ""]
+        for row in data["verification"]:
+            lines.append("- " + md(" · ".join(str(row[key]) for key in
+                ("requirementId", "acceptanceId", "obligationId", "applicability", "passed"))))
+        lines += ["", "## 実測カバレッジ", ""]
+        for row in data["functionalCoverage"]:
+            lines.append("- " + md(" · ".join(str(row[key]) for key in
+                ("requirementId", "metric", "covered", "total", "runId"))))
+        return "\n".join(lines) + "\n"
+    if kind == "csv":
+        out = io.StringIO(newline="")
+        writer = csv.writer(out)
+        writer.writerow(["snapshotId", "profileId", "recordType", "requirementId", "acceptanceId", "obligationId",
+                         "applicability", "plan", "implementation", "evaluated", "passed", "reasons",
+                         "traceId", "sourceId", "targetId", "relation", "review", "rationale",
+                         "runId", "metric", "covered", "total", "coverageArtifactId"])
+        def safe(value):
+            value = str(value if value is not None else "")
+            return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+        for row in data["verification"]:
+            writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "verification", row["requirementId"],
+                row["acceptanceId"], row["obligationId"], row["applicability"], row["plan"],
+                row["implementation"], row["evaluated"], row["passed"], ",".join(row["reasons"])] + [""] * 11))
+        for link in data["links"]:
+            writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "trace"] + [""] * 9 +
+                [link["id"], link["source"]["id"], link["target"]["id"], link["relation"],
+                 link["review"], link["rationale"]] + [""] * 5))
+        for row in data["functionalCoverage"]:
+            writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "coverage",
+                                       row["requirementId"]] + [""] * 14 +
+                                      [row["runId"], row["metric"], row["covered"], row["total"],
+                                       row["artifactId"]]))
+        return out.getvalue()
+    raise ValueError("Unknown export format")
+
+
+def write(path, data, kind):
+    text = render(data, kind)
+    with Path(path).open("x", encoding="utf8", newline="") as stream:
+        stream.write(text)

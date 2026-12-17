@@ -1,0 +1,34 @@
+// Bound concurrent requests while retaining the input order.
+export async function mapConcurrent(items, limit, fn) {
+  const result=new Array(items.length)
+  let next=0
+  async function worker(){
+    while(next<items.length){
+      const index=next++
+      result[index]=await fn(items[index],index)
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(limit,items.length)},worker))
+  return result
+}
+
+export function createRangeReader(signal) {
+  const pending=new Map()
+  return function read(file,span,page){
+    const {startLine:lo,startColumn:a,endLine:hi,endColumn:b}=span
+    if(!file||lo<1||hi<lo||hi>file.lines||hi-lo>=page||a<1||b<1||(lo===hi&&a>=b))
+      return Promise.reject(Error('行・列の範囲を確認してください。'))
+    const key=[file.id,file.hash,lo,a,hi,b].join('/')
+    if(!pending.has(key)){
+      const request=(async()=>{
+        const response=await fetch('/api/range/'+key,{signal})
+        if(!response.ok)throw Error('原文の範囲または版を確認してください。')
+        return (await response.json()).text
+      })()
+      pending.set(key,request)
+      if(pending.size>128)pending.delete(pending.keys().next().value)
+      request.catch(()=>{if(pending.get(key)===request)pending.delete(key)})
+    }
+    return pending.get(key)
+  }
+}

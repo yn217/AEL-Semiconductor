@@ -1,0 +1,36 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browse import BrowseIndex
+
+
+class VerificationKindTest(unittest.TestCase):
+    def test_mixed_test_and_sva_ranges_are_separate(self):
+        rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[]),
+                dict(id='VP-1', kind='VerificationPattern', title='Case', profiles=[],
+                     lifecycle='draft', requirements=['REQ-1'])]
+        for kind in ('sva', 'test'):
+            aid, anchor = 'ART-' + kind.upper(), 'ANC-' + kind.upper()
+            rows.extend([dict(id=aid, kind='Artifact', artifactKind=kind),
+                         dict(id=anchor, kind='Anchor', valid=True, artifact=aid,
+                              snapshot=dict(span=dict(startLine=5, endLine=5, startColumn=1, endColumn=4))),
+                         dict(id='TR-' + kind.upper(), kind='Trace', **{'from': {'id': 'VP-1'}, 'to': {'id': aid}},
+                              relation='observed_by', reviewState='approved', anchors=[dict(anchorId=anchor)])])
+        index = BrowseIndex(rows)
+        self.assertEqual(index.verification_page('REQ-1')['activeCount'], 2)
+        self.assertEqual(index.verification_page('REQ-1', 'sva')['activeCount'], 1)
+        self.assertEqual(index.impact_ranges('REQ-1', 'ART-TEST', 1, 10,
+                                             verification=True, artifact_kind='sva'), [])
+        self.assertEqual(index.impact_ranges('REQ-1', 'ART-SVA', 1, 10,
+                                             verification=True, artifact_kind='sva')[0]['id'], 'ANC-SVA')
+        self.assertEqual(index.verification_step('REQ-1', 'sva')['id'], 'ANC-SVA')
+        self.assertIsNone(index.verification_step('REQ-1', 'sva', 'ANC-SVA', 1))
+        self.assertEqual(index.verification_step('REQ-1', 'test', direction=-1)['id'], 'ANC-TEST')
+        with self.assertRaises(KeyError):
+            index.verification_step('REQ-1', 'sva', 'ANC-TEST')
+
+
+if __name__ == '__main__':
+    unittest.main()

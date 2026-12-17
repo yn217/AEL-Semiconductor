@@ -1,0 +1,56 @@
+{
+  "kind": "Artifact",
+  "id": "ART-FIFO-DIAGRAM",
+  "schemaVersion": 1,
+  "lifecycle": "draft",
+  "owner": "local",
+  "revision": 1,
+  "title": "FIFO functional view",
+  "artifactKind": "diagram",
+  "path": "specs/fifo-diagram.svg",
+  "profiles": [
+    "default"
+  ],
+  "contentHash": "aca915addfbaeca8cd822e476fcb8752fb0ff0f2d669b5ea10a27c9fe43379af",
+  "diagramView": {
+    "viewId": "fifo-functional",
+    "elements": [
+      {
+        "elementId": "write_gate",
+        "anchorIds": [
+          "ANC-RTL-WR-ACCEPT"
+        ],
+        "requirementIds": [
+          "REQ-FIFO-003-A"
+        ]
+      },
+      {
+        "elementId": "storage",
+        "anchorIds": [
+          "ANC-RTL-WR-MEM"
+        ],
+        "requirementIds": [
+          "REQ-FIFO-003-C"
+        ]
+      },
+      {
+        "elementId": "read_gate",
+        "anchorIds": [
+          "ANC-RTL-RD-ACCEPT"
+        ],
+        "requirementIds": [
+          "REQ-FIFO-004"
+        ]
+      },
+      {
+        "elementId": "occupancy",
+        "anchorIds": [
+          "ANC-RTL-OCC"
+        ],
+        "requirementIds": [
+          "REQ-FIFO-003-B"
+        ]
+      }
+    ]
+  }
+}

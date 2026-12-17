@@ -1,8 +1,14 @@
 # 13 SystemVerilog / UVM / SVA 解析アダプター仕様 v0.3
 
 ## 1. 解析段階
-L0: ファイル閲覧（原文のみ）、L1: 構文AST・span、L2: symbol/type/参照解決、L3: profile別elaboration。L0/L1で解析できた場合もL3済みと表示しない。MVPはL1を必須、L2の利用可能範囲を検証。M3でL3とUVM対応を拡大。slangは候補であり技術スパイクを要する。
+L0: ファイル閲覧（原文のみ）、L1: 構文AST・span、L2: symbol/type/参照解決、L3: profile別elaboration。L0/L1で解析できた場合もL3済みと表示しない。MVPはL1を必須、L2の利用可能範囲を検証。M3でL3とUVM対応を拡大。L1候補はpyslang 11.0.0に固定し、Windows/Python 3.10で同期FIFOの構文ノードとASTアンカー再配置を確認した。Linux、マクロ/include、各構文カテゴリ、性能の技術スパイクは未完了。
 アダプターは parse(profile, snapshot) -> ParseResult を返し、ツール版・実行引数digest・解析段階・診断・対象ファイル集合を明示。
+
+## プロファイル展開
+
+`python elaboration.py --project examples/sync_fifo --profile default` で実行する。比較ビューの階層からも展開を要求できる。pyslang の別プロセスで top、define、parameter、generate、instance array を評価し、確定した階層・型・パラメータを原文定義へ対応付ける。構文階層と展開階層は別表示とする。展開結果は snapshot ごとに再利用し、画面へは50件ずつ返す。
+
+登録済みの literal include を一時ディレクトリに配置する。絶対パス、親ディレクトリ参照、マクロによる include は拒否する。条件付き include も事前登録が必要。入力32 MiB、階層20,000件、深さ32、ポート合計100,000件、実行20秒を上限とする。上限到達やコンパイルエラーは状態と診断を表示する。巨大なSoCは対象IPのプロファイルで展開する。
 
 ## 2. コンパイル情報
 profile: id, topModules, compilationUnits, orderedSources, includeDirs, defines, parameterOverrides, libraryMappings, languageMode, toolMode, allowedEnvironment。相対パスはproject root基準、外部ライブラリは明示allowlist。-f/-F等のファイルリスト解釈は選択したEDAモードの仕様に従い、未対応オプションを警告/エラーとする。ファイル単位コンパイルと一括コンパイルのmacro scopeを区別。include循環、環境変数未解決、構成不足、暗号化IPは診断。
@@ -36,8 +42,30 @@ UIは構文のstatement全体、LHS、RHS、条件、個別識別子を区別で
 M3: class継承、uvm_component/uvm_object、test、env、agent、driver、monitor、sequencer、sequence、scoreboard、subscriber、phase、factory registration/override、config_db、analysis port/TLM、covergroup。静的に解決したclass/method/callと実行時factory/virtual dispatch/config overrideを区別。UVMマクロは展開前後のspanを保持。実行時の実class、test選択、sequence順序はrun manifestやログで確認する。
 パタンのstimulusはsequence body/start_item/finish_item/driver等、checkpointはchecker/scoreboard/SVA等にアンカーを分ける。期待値計算と比較処理の両方を追跡できる。テスト名の一致だけでverified_byを承認しない。
 
+### UVM 構文参照
+
+登録済みの `uvm` / `test` のSVファイルは Workbench の「UVM 構造」から参照できる。
+
+```powershell
+python uvm_adapter.py --project <project> --artifact ART-UVM
+```
+
+classとextends、task/function、covergroup/coverpoint、property/sequence、呼出、マクロ位置を索引化する。既知UVM基底への一意なローカル継承はrole候補を表示する。名前とスコープで検索し、原文範囲へ移動できる。
+
+マクロ本体、include、条件付きコンパイル、パッケージ間の継承、factory override、virtual dispatch、config_dbの実行時値は解決しない。構文診断数と条件付きコンパイルの有無を表示する。8 MiB・30,000項目を上限とし、結果は100件ずつ返す。
+
 ## 7. SVA解析
 property/sequence、assert/assume/cover、label、clock event、disable iff、overlapped/nonoverlapped implication、delay/repetition、sampled value functions、bind scopeを識別。式・前件・後件・時点を別spanにする。サポート外の構文はunknown。disable iffの評価と同期resetの設計意図を混同しない。実行結果のattempt、fail、vacuity、formal assumption、proof depthは解析結果と別の外部証跡。
+
+### SVA 構文参照
+
+比較対象を SVA に切り替え、「SVA 構造」からクロック、disable iff、含意の前件・後件、遅延・反復・サンプリング関数の原文範囲を開ける。名前付きpropertyは同一スコープで一意な宣言への参照を表示する。マクロと条件付きコンパイルは未評価。
+
+```powershell
+python sva_adapter.py --project <project> --artifact ART-SVA
+```
+
+8 MiB、10,000項目までを背景索引化し、50件ずつ取得する。ネストした時相式の補助一覧は先頭16件。構文診断がある場合は表示し、実行時のサンプリングや証明結果は EvidenceRun で確認する。
 
 ## 8. 技術スパイク受入
 Windows/Linuxで同じfixtureのspanとsymbolを比較。最低fixture: 通常FIFO、同名信号の別module、複製assign、CRLF/UTF-8、macro/include、parameter 2構成、generate、SVA、意図的構文エラー。L1必須項目が欠ける場合は採用保留。候補パーサの版、ライセンス、配布、未対応、速度を記録し、代替候補を同じfixtureで比較する。
@@ -47,3 +75,6 @@ SV-AT-03: 構文エラーでも旧結果を現行と表示しない。
 SV-AT-04: macroの展開/定義/呼出の原文参照。
 SV-AT-05: UVM factoryの静的候補と実行証跡を区別（M3）。
 SV-AT-06: SVAの前件/後件とサンプリング時点を区別。
+## 設計単位索引の同時取得
+
+同一snapshot・Artifactのmodule境界走査は一つの処理を共有する。待機側は自身のキャンセルで停止できる。走査担当がキャンセルした場合は部分索引を公開せず、待機側は再試行できる。別Artifactの走査は共有ロックを保持せず実行する。対象試験は `tests/test_sv_unit_singleflight.py`。

@@ -11,6 +11,18 @@ Element metadata: elementId, kind(module/instance/port/net/junction/annotation),
 対応リンクのtargetはdiagramId+viewId+elementId+revision。SVG DOMの連番や見かけのラベルだけに依存しない。編集後ID維持、要素削除はmissing、階層移動は候補再解決。
 選択API: revealElements(ids, viewportPolicy), selectElements(ids), getSelection(), getElementMetadata(ids), getCapabilities()。描画形式は既存レンダラーの埋込または読み取り専用静的SVG+element mapping。静的画像のみの場合は矩形アンカー精度と表示制限を明示。連携プロトコルは契約試験後決定。
 
+## SVG 読み取りアダプター
+
+登録済みの `diagram` Artifact に `diagramView` を追加すると、SVG の安定した要素IDを仕様・原文アンカーに紐付けられる。例は `examples/sync_fifo/.sael/ART-FIFO-DIAGRAM.json` と `specs/fifo-diagram.svg`。図面本体は変更しない。
+
+```json
+{"viewId":"fifo-functional","elements":[
+  {"elementId":"write_gate","anchorIds":["ANC-RTL-WR-ACCEPT"],"requirementIds":["REQ-FIFO-003-A"]}
+]}
+```
+
+Workbench の「回路図」で表示し、拡大・移動、要素選択、仕様選択に連動した強調、原文への移動を利用できる。原文ハッシュが変わった図の関連付けは無効にする。SVGは4 MiB、20,000要素まで。外部参照、スクリプト、埋込画像、未対応タグ・属性を含むSVGは拒否する。既存レンダラーの直接埋込と自動配置は未対応。
+
 ## 3. 回路図の比較ビュー
 左=仕様/RTL/検証パタン、右=元回路図。元図は固定、該当するmodule/port/netの色や輪郭を強調。非関連要素は必要に応じて薄く表示し元配置は不変。バス幅、端子向き、階層情報を保持。配線や矢印を追加してフローチャート化しない。
 選択時は該当要素が視界内ならズームを維持、画面外なら必要最小限の移動。複数階層にまたがる場合は階層別件数と関連要素一覧。パンくず、親/子階層、戻る/進む、zoom fit。元図を表示するモードと選択強調モードを切替。選択したnetから関連RTL宣言/接続/ドライバと仕様へ移動。
@@ -21,6 +33,12 @@ Artifact metadata: timingId, sourceRevision, profileId, provenance(specification
 Signal: signalId, displayName, hierarchicalPath?, width, domainId, valueEncoding。
 Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイクル区間はclock domainと結合し、波形時刻と仕様サイクルを根拠なしに同一視しない。4-state、バス、未知/未観測、圧縮範囲を表示。waveform実測のファイルhash/run IDを保持。
 選択API: revealRange(signalIds, interval), selectRange, getSelection, getCapabilities。100信号×500cycleを初期契約fixture候補、長時間の実波形は窓単位で取得。VCD/FST/商用波形への対応は別アダプター検証とする。
+
+## VCD の読み取り専用ビュー
+
+VCD をプロファイル対象の Artifact として登録し、Workbench の「波形 VCD」から開く。原本は変更しない。初回はバックグラウンドで SQLite 索引を作成し、内容ハッシュごとに再利用する。索引は停止できる。信号名検索は100件単位、選択は最大32信号、区間内の変化は最大5,000件。上限時は区間を狭める。
+
+4-state値、ベクタ、別名、時刻単位、カーソル値を表示する。real/string値は未対応として件数を表示する。登録された EvidenceRun がある場合は実行ID・profile・鮮度を表示する。信号から現在のRTL原文検索へ移動できる。tickと仕様上のcycleの対応は推定しない。期待値との一致判定には別途checker証跡を使用する。
 
 ## 5. タイミングの比較ビュー
 左=仕様の動作条件または検証パタンの期待、右=既存タイミングチャート。該当信号と区間だけを強調し、時刻カーソルとサイクル番号を表示。信号名を選ぶとRTL宣言・ドライバ・仕様へ逆引き。仕様の期待タイミングと実測波形を色とヘッダで区別。
@@ -37,6 +55,16 @@ Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイ�
 
 ## 7. レビューパック
 対象要求、比較したsnapshot/profile、選択範囲、関連リンク、変更差分、未決/未実行、レビューコメントをHTML/JSON/CSVへ出力できる。画面の色だけに依存しない。出力範囲と秘密情報を確認、外部リンク/原文全文は明示選択。生成物は閲覧用で正本を更新しない。
+
+現行スナップショットの要求を指定した CLI 出力を利用できる。要求文、受入条件、リンクの範囲・理由・現行レビュー、検証状態を含む。原文ファイル全体や旧版差分は含まない。CSV はリンクと検証状態を行種別で区別する。既存ファイルの上書きと sidecar 内への出力は拒否する。出力には設計情報が含まれるため共有先を確認する。
+
+Workbench の「レビュー出力」から選択中の要求を初期値として、要求 ID と形式を指定してファイルを取得できる。試験は `python tests/viewer_review_export.py`。
+
+```powershell
+python sael.py --project examples/sync_fifo export-review --requirement REQ-FIFO-003-A --kind html --output review.html
+```
+
+`--requirement` は複数指定できる。形式は html、markdown、json、csv。検証 run を指定する場合は `--run` を使用する。
 
 ## 8. 受入
 VIS-AT-01: 仕様クリックで既存図の対象elementだけ強調、元配置/接続/幅は不変。

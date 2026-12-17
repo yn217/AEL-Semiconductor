@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "kind": "Anchor",
+  "id": "ANC-SB-ST-FIFO-003-03",
+  "title": "ANC-SB-ST-FIFO-003-03",
+  "artifact": "ART-FIFO-SCOREBOARD",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "4bbe637cc6b8ffc8273497cf4ee72baf7f86325dc66b06c6dd9cfe87e85dfc07"
+  },
+  "snapshot": {
+    "contentHash": "1018eddc7e648a91ef6244022180c8db6c73542b9e98e2d67e62f1de5378c9dd",
+    "span": {
+      "startLine": 91,
+      "startColumn": 9,
+      "endLine": 91,
+      "endColumn": 89
+    }
+  }
+}

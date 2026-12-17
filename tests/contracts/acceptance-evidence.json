@@ -1,0 +1,309 @@
+{
+  "AT-001": {
+    "tests": [
+      "viewer_smoke.py",
+      "viewer_artifact_tabs.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-002": {
+    "tests": [
+      "viewer_keyboard.py",
+      "test_browse_http.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-003": {
+    "tests": [
+      "viewer_smoke.py",
+      "test_matrix_index.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-004": {
+    "tests": [
+      "viewer_smoke.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-005": {
+    "tests": [
+      "viewer_smoke.py",
+      "test_checkpoint_task.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-006": {
+    "tests": [
+      "viewer_smoke.py",
+      "viewer_selection_burst.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-007": {
+    "tests": [
+      "viewer_selection_burst.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-008": {
+    "tests": [
+      "test_resolver.py",
+      "test_sv_adapter.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-009": {
+    "tests": [
+      "test_sv_adapter.py",
+      "test_reviews.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-010": {
+    "tests": [
+      "test_resolver.py",
+      "test_sv_unit_stream.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-011": {
+    "tests": [
+      "test_model_cli.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-012": {
+    "tests": [
+      "test_reviews.py",
+      "viewer_smoke.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-013": {
+    "tests": [
+      "test_model_cli.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-014": {
+    "tests": [
+      "test_evidence.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-015": {
+    "tests": [
+      "test_evidence.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-016": {
+    "tests": [
+      "test_evidence.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-017": {
+    "tests": [
+      "test_model_cli.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-018": {
+    "tests": [
+      "test_reviews.py",
+      "viewer_review.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-019": {
+    "tests": [
+      "viewer_smoke.py",
+      "viewer_source_search.py"
+    ],
+    "review": "required",
+    "gap": "検索・行列・比較の全遷移と profile 復元の独立確認"
+  },
+  "AT-020": {
+    "tests": [
+      "test_source_preview.py",
+      "test_init.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-021": {
+    "tests": [
+      "test_source_range.py",
+      "test_source_columns.py",
+      "test_source_search.py",
+      "viewer_markdown.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-022": {
+    "tests": [
+      "viewer_layout.py",
+      "viewer_narrow.py",
+      "test_theme_contrast.py"
+    ],
+    "review": "required",
+    "gap": "実ブラウザのズームと両テーマの視認性確認"
+  },
+  "AT-023": {
+    "tests": [
+      "viewer_keyboard.py"
+    ],
+    "review": "required",
+    "gap": "全操作のフォーカス可視性確認"
+  },
+  "AT-024": {
+    "tests": [
+      "test_index_jobs.py",
+      "viewer_index_cancel.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-025": {
+    "tests": [
+      "test_model_cli.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-026": {
+    "tests": [
+      "test_matrix_index.py",
+      "test_evidence.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-027": {
+    "tests": [
+      "test_reviews.py",
+      "test_resolver.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "AT-028": {
+    "tests": [],
+    "review": "missing",
+    "gap": "M4 対象。外部図面・波形エディタの契約試験が必要"
+  },
+  "AT-029": {
+    "tests": [
+      "test_semiconductor_model.py"
+    ],
+    "review": "required",
+    "gap": "M3 対象。複数インスタンス構成の追加確認"
+  },
+  "AT-030": {
+    "tests": [
+      "test_evidence.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-01": {
+    "tests": [
+      "viewer_markdown.py",
+      "viewer_spec_selection.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-02": {
+    "tests": [
+      "viewer_smoke.py",
+      "viewer_keyboard.py"
+    ],
+    "review": "required",
+    "gap": "操作数の実測"
+  },
+  "UIA-03": {
+    "tests": [
+      "viewer_artifact_tabs.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-04": {
+    "tests": [
+      "viewer_impact.py",
+      "viewer_compact_impact.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-05": {
+    "tests": [
+      "viewer_smoke.py"
+    ],
+    "review": "required",
+    "gap": "同時 read/write の意味と表示の独立確認"
+  },
+  "UIA-06": {
+    "tests": [
+      "viewer_layout.py",
+      "test_theme_contrast.py"
+    ],
+    "review": "required",
+    "gap": "実ブラウザのズームと両テーマの視認性確認"
+  },
+  "UIA-07": {
+    "tests": [
+      "test_evidence.py",
+      "viewer_review.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-08": {
+    "tests": [
+      "test_source_columns.py",
+      "test_source_range.py",
+      "viewer_markdown.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-09": {
+    "tests": [
+      "viewer_selection_burst.py",
+      "viewer_index_cancel.py",
+      "test_reviews.py"
+    ],
+    "review": "required",
+    "gap": "受入条件全体への適合は独立確認が必要"
+  },
+  "UIA-10": {
+    "tests": [
+      "capture_workbench_evidence.py"
+    ],
+    "review": "required",
+    "gap": "生成した操作録画とスクリーンショットの対象版照合、独立レビュー、PR 添付が必要"
+  }
+}

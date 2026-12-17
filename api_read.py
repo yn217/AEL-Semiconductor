@@ -1,0 +1,305 @@
+"""Read-only OpenAPI v1 view. Build once per published snapshot."""
+from bisect import bisect_right
+from collections import defaultdict
+from datetime import datetime, timezone
+import hashlib
+import hmac
+import json
+import re
+import secrets
+import sqlite3
+import threading
+
+from model_loader import fields, profiles
+from source_index import Changed, PAGE
+
+
+class RequestError(Exception):
+    pass
+
+
+def require(ok, status=400, message="Invalid query"):
+    if not ok:
+        raise RequestError(status, message)
+
+
+def number(value):
+    require(re.fullmatch("[1-9][0-9]{0,14}", value))
+    return int(value)
+
+
+class View:
+    def __init__(self, model):
+        self.model = model
+        self.typed_components = model.typed_components
+        self.snapshot = model.snapshot_id
+        self.created = datetime.now(timezone.utc).isoformat()
+        self.key = secrets.token_bytes(32)
+        self.records = {}
+        self.outgoing = defaultdict(list)
+        self.incoming = defaultdict(list)
+        self.by_anchor = defaultdict(list)
+        self.intervals = defaultdict(list)
+        self.patterns = defaultdict(list)
+        self.matrix = []
+        self.reviewed = {r["targetId"] for r in model.by_kind.get("Review", [])}
+        self.denied = {d["entityId"] for d in model.diagnostics if d["ruleId"] == "SEC-001"}
+        for rid, r in sorted(model.records.items()):
+            scope = profiles(r)
+            if scope and model.profile not in scope:
+                continue
+            self.records[rid] = r
+            if r["kind"] == "Trace":
+                self.outgoing[r["from"]["id"]].append(r)
+                self.incoming[r["to"]["id"]].append(r)
+                for a in r["anchors"]:
+                    self.by_anchor[a["anchorId"]].append(r)
+            elif r["kind"] == "Requirement":
+                for aid in r["sourceAnchors"]:
+                    self.by_anchor[aid].append(r)
+            elif r["kind"] == "VerificationPattern":
+                for req in [None, *r["requirements"]]:
+                    self.patterns[req].append(r)
+            elif r["kind"] == "Anchor" and rid in model.anchor_spans:
+                s = model.anchor_spans[rid]
+                self.intervals[r["artifact"]].append(
+                    ((s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"]), rid))
+        self.starts, self.ends = {}, {}
+        for art, spans in self.intervals.items():
+            spans.sort()
+            self.starts[art] = [a for a, _, _ in spans]
+            ends = self.ends[art] = []
+            for _, end, _ in spans:
+                ends.append(max(end, ends[-1]) if ends else end)
+        for r in self.records.values():
+            if r["kind"] == "Requirement":
+                self.matrix.append(self._row(r))
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(":memory:", check_same_thread=False)
+        self.db.execute("CREATE VIRTUAL TABLE hits USING fts5(id,kind UNINDEXED,title,body, tokenize='trigram')")
+        with self.db:
+            self.db.executemany("INSERT INTO hits VALUES (?,?,?,?)", self._entries())
+
+    def _entries(self):
+        for rid, r in self.records.items():
+            body = [str(r.get(k, "")) for k in ("statement", "rationale", "condition", "symbol")]
+            for key, field in (("expected", "expected"), ("stimulus", "action"), ("acceptance", "expected")):
+                body.extend(x[field] for x in r.get(key, []))
+            yield rid, r["kind"], r["title"], " ".join(body).casefold()
+        for d in self.model.diagnostics:
+            yield d["entityId"], "Diagnostic", d["ruleId"], d["message"].casefold()
+
+    def _search(self, p, offset, limit):
+        q = p.get("q", "").strip().casefold()
+        require(q and len(q) <= 512)
+        if len(q) < 3:
+            where = "instr(lower(id || ' ' || title || ' ' || body), ?) > 0"
+            args = [q]
+        else:
+            where = "hits MATCH ?"
+            args = ['"' + q.replace('"', '""') + '"']
+        if "kind" in p:
+            where += " AND kind = ?"
+            args.append(p["kind"])
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT id,kind,title,substr(body,1,200) FROM hits WHERE " + where +
+                " ORDER BY lower(id)=? DESC,lower(title)=? DESC,id,rowid LIMIT ? OFFSET ?",
+                [*args, q, q, limit+1, offset]).fetchall()
+        return [dict(entityId=k, kind=t, title=name, excerpt=b) for k,t,name,b in rows]
+
+    def _state(self, t):
+        rid = t["id"]
+        if rid in self.reviewed and (rid not in self.model.reviews or rid not in self.model.valid_traces):
+            return "stale"
+        return self.model.reviews.get(rid, {}).get("decision", "proposed")
+
+    def _row(self, r):
+        cells = []
+        for rel in r["requiredRelations"]:
+            counts = dict(approved=0, proposed=0, stale=0, missing=0)
+            for t in self.outgoing.get(r["id"], []):
+                if t["relation"] != rel:
+                    continue
+                state = self._state(t)
+                if state != "rejected":
+                    counts[state if t["id"] in self.model.valid_traces or state == "stale" else "missing"] += 1
+            if not any(counts.values()):
+                counts["missing"] = 1
+            cells.append(dict(relation=rel, applicability="applicable", **counts))
+        return dict(requirementId=r["id"], title=r["title"], profileId=self.model.profile,
+                    cells=cells, executionState=getattr(self.model, "execution", {}).get(r["id"], "not_run") if cells else "NA")
+
+    def _at(self, art, start, end):
+        if art not in self.intervals:
+            return
+        i = bisect_right(self.ends[art], start)
+        stop = bisect_right(self.starts[art], end)
+        for j in range(i, stop):
+            _, last, aid = self.intervals[art][j]
+            if last > start:
+                yield from self.by_anchor.get(aid, [])
+
+    def _source(self, rid):
+        require(rid not in self.denied, 403, "Source access denied")
+        require(self.records.get(rid, {}).get("kind") == "Artifact", 404, "Unknown artifact")
+        require(rid in self.model.sources, 422, "Unresolved source")
+        return self.model.sources[rid]
+
+    def _trace(self, p):
+        direction = p.get("direction", "both")
+        require(direction in ("both", "in", "out"))
+        entity = p.get("entity")
+        direct = {}
+
+        def add_edges(rid, field=None):
+            for side, index, ignore in (("from",self.outgoing,"in"), ("to",self.incoming,"out")):
+                if direction == ignore:
+                    continue
+                for t in index.get(rid, []):
+                    if not field or t[side].get("fieldId") == field:
+                        direct[t["id"]] = (t, side == "to", [])
+
+        if entity:
+            require(not {"artifact", "line", "column"}.intersection(p))
+            require(entity in self.records, 404, "Unknown entity")
+            require("fieldId" not in p or p["fieldId"] in fields(self.records[entity]), 404, "Unknown field")
+            add_edges(entity, p.get("fieldId"))
+        else:
+            require("entity" not in p and "fieldId" not in p and {"artifact","line","column"} <= p.keys())
+            art = p["artifact"]
+            line, col = number(p["line"]), number(p["column"])
+            source = self._source(art)
+            require(line <= source.lines and col <= len(source.read(line, 1)[0]) + 1)
+            for r in self._at(art, (line,col), (line,col)):
+                if r["kind"] == "Requirement":
+                    add_edges(r["id"])
+                elif direction != "out":
+                    direct[r["id"]] = (r, True, [])
+        links = dict(direct)
+        for t, reverse, _ in direct.values():
+            mid = t["from" if reverse else "to"]["id"]
+            if self.records.get(mid, {}).get("kind") == "VerificationPattern":
+                index = self.incoming if reverse else self.outgoing
+                for u in index.get(mid, []):
+                    links.setdefault(u["id"], (u, reverse, [t["id"]]))
+        return sorted(links.values(), key=lambda v: (bool(v[2]), v[0]["id"]))
+
+    def _link(self, t, reverse, path):
+        target = t["from" if reverse else "to"]
+        spans = []
+        for item in sorted(t["anchors"], key=lambda x:x["order"]):
+            aid = item["anchorId"]
+            a = self.records.get(aid)
+            if not a or a["kind"] != "Anchor":
+                continue
+            ref = dict(anchorId=aid, artifactId=a["artifact"], role=item["role"])
+            if aid in self.model.anchor_spans:
+                ref["span"] = self.model.anchor_spans[aid]
+            spans.append(ref)
+        if t["id"] in self.model.valid_traces:
+            state = "resolved"
+        elif any("span" in ref for ref in spans):
+            state = "partial"
+        elif any(ref["anchorId"] in self.model.ambiguous_anchors for ref in spans):
+            state = "ambiguous"
+        else:
+            state = "missing"
+        link = dict(id=t["id"], relation=t["relation"], direct=not path, reviewState=self._state(t),
+                    resolutionState=state, targetId=target["id"], spans=spans,
+                    path=path + [t["id"]], rationale=t["rationale"])
+        if "fieldId" in target:
+            link["targetFieldId"] = target["fieldId"]
+        if self.records.get(target["id"], {}).get("kind") == "Artifact":
+            link["targetArtifactId"] = target["id"]
+        return link
+
+    def get(self, path, params):
+        try:
+            return self._get(path, params)
+        except RequestError as e:
+            code, message = e.args
+        except (Changed, FileNotFoundError):
+            code, message = 409, "Source changed; refresh snapshot"
+        except PermissionError:
+            code, message = 403, "Access denied"
+        except ValueError:
+            code, message = 422, "Unreadable source window"
+        return code, dict(code=f"HTTP_{code}", message=message, diagnosticId=None, retryable=code==409, details={})
+
+    def _get(self, path, p):
+        m = self.model
+        require(path.startswith("/api/v1/"), 404, "Unknown route")
+        route, _, rid = path[8:].partition("/")
+        current = path == "/api/v1/snapshots/current"
+        require(p.get("profile") and (current or p.get("snapshot")))
+        require(p["profile"] == m.profile and (current or p["snapshot"] == self.snapshot), 409, "Snapshot/profile conflict")
+        require(all(v and "\x00" not in v for v in p.values()))
+        limit = number(p.get("limit", "100"))
+        require(limit <= 500)
+        identity = json.dumps([path, {k:v for k,v in p.items() if k != "cursor"}], sort_keys=True)
+
+        def cursor(n):
+            sig = hmac.new(self.key, (identity+str(n)).encode(), hashlib.sha256).hexdigest()
+            return f"{n}.{sig}"
+
+        offset = 0
+        if "cursor" in p:
+            offset = number(p["cursor"].partition(".")[0])
+            require(p["cursor"].isascii() and hmac.compare_digest(cursor(offset), p["cursor"]))
+        following = None
+
+        def page(items, skip=offset, size=limit):
+            nonlocal following
+            if len(items) > skip + size:
+                following = cursor(offset + size)
+            return items[skip:skip+size]
+
+        if current:
+            data = dict(snapshotId=self.snapshot, profileId=m.profile, revision=self.snapshot,
+                        dirty=bool(m.stale), createdAt=self.created,
+                        indexState="failed" if m.fatal else "ready" if m.complete else "partial")
+        elif route in ("entities","evidence") and rid:
+            data = self.records.get(rid)
+            require(data and (route != "evidence" or data["kind"]=="EvidenceRun"),404,"Unknown record")
+            if data["kind"] == "Component" and rid in self.typed_components:
+                data = dict(data, typedComponent=self.typed_components[rid])
+        elif route in ("source", "documents") and rid:
+            source = self._source(rid)
+            data = dict(artifactId=rid, contentHash=source.hash)
+            if route == "source":
+                first = number(p.get("start", "1"))
+                last = number(p["end"]) if "end" in p else min(source.lines, first + PAGE - 1)
+                require(first <= last <= source.lines and last-first < PAGE)
+                data.update(startLine=first, endLine=last, totalLines=source.lines,
+                            parseLevel="L0", text="\n".join(source.read(first, last-first+1)))
+            else:
+                require(self.records[rid]["artifactKind"] == "spec",422,"Not a specification")
+                blocks = []
+                for n, text in enumerate(source.read(offset+1, min(limit,PAGE)), offset+1):
+                    ids = {r["id"] for r in self._at(rid,(n,1),(n,len(text)+1)) if r["kind"]=="Requirement"}
+                    span = dict(startLine=n, endLine=n, startColumn=1, endColumn=len(text)+1)
+                    blocks.append(dict(blockId=f"{rid}:{n}",kind="line",text=text,
+                                       sourceSpan=span, requirementIds=sorted(ids)))
+                if offset+len(blocks) < source.lines:
+                    following = cursor(offset+len(blocks))
+                data["blocks"] = blocks
+        elif rid:
+            raise RequestError(404, "Unknown resource")
+        elif route == "trace":
+            data = dict(selectedEntityId=p.get("entity"), links=[self._link(*v) for v in page(self._trace(p))])
+        elif route == "search":
+            data = page(self._search(p, offset, limit), skip=0)
+        elif route == "patterns":
+            data = page(self.patterns.get(p.get("requirement"), []))
+        elif route == "matrix":
+            state = p.get("state")
+            data = page([r for r in self.matrix if r["executionState"] == state or
+                         any(c.get(state) for c in r["cells"])] if state else self.matrix)
+        elif route == "diagnostics":
+            data = page([d for d in m.diagnostics if d["severity"] == p["severity"]]
+                        if "severity" in p else m.diagnostics)
+        else:
+            raise RequestError(404, "Unknown route")
+        return 200, dict(snapshotId=self.snapshot, profileId=m.profile, data=data,
+                         diagnostics=m.diagnostics[:20], nextCursor=following)

@@ -1,0 +1,625 @@
+"""HTTP integration for compact catalogs, hydration, reverse links and source pages."""
+import json
+import gzip
+import struct
+from pathlib import Path
+import sys
+from threading import Thread
+import time
+import unittest
+from unittest.mock import patch
+from urllib.request import urlopen
+from urllib.parse import urlencode
+from types import SimpleNamespace
+from http.server import ThreadingHTTPServer
+from urllib.request import Request
+from urllib.error import HTTPError
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import model_loader
+import serve
+import task_router
+from task_router import ProviderSpec
+
+
+class BrowseHTTPTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        base = model_loader.load(ROOT / "examples/sync_fifo")
+        for i in range(520):
+            rid = f"REQ-HTTP-{i:04}"
+            base.records[rid] = {"id": rid, "kind": "Requirement", "lifecycle": "active",
+                                 "title": "Large catalog", "statement": "Hydrated on selection",
+                                 "verificationScope": "leaf", "sourceAnchors": [], "acceptance": [],
+                                 "applicability": {"profiles": [base.profile]}, "requiredRelations": []}
+        local_provider = ProviderSpec("LOCAL-MODEL", "Local", frozenset({"propose_rtl_links"}),
+                                      2 * 1024 * 1024, frozenset({"internal"}), is_local=True)
+        class FakeAdapter:
+            provider_id = "LOCAL-MODEL"
+            model_id = "Local"
+            is_local = True
+
+            def __init__(self, model):
+                self.model = model
+
+            def generate(self, task, assignment):
+                context = json.loads(task.preamble)
+                requirement = context["requirements"][0]
+                artifact_id = assignment.contexts[0][0].artifact_id
+                index = self.model.sv_index(artifact_id)
+                node = next(item for item in index.nodes
+                            if item["locator"]["nodeKind"] == "ModuleDeclaration"
+                            and any(ref.start_byte <= item["startByte"]
+                                    and item["endByte"] <= ref.end_byte
+                                    for ref, _ in assignment.contexts))
+                ref = next(ref for ref, _ in assignment.contexts
+                           if ref.start_byte <= node["startByte"] and node["endByte"] <= ref.end_byte)
+                return {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                    "profileId": task.profile_id, "templateVersion": "http-fixture-v1",
+                    "generatedAt": "2026-12-16T09:00:00+09:00", "unresolved": [],
+                    "searchedArtifactIds": [artifact_id], "proposals": [{
+                        "requirementId": requirement["requirementId"],
+                        "acceptanceId": requirement["acceptance"][0]["id"],
+                        "relation": "implemented_by", "targetArtifactId": artifact_id,
+                        "rangeId": ref.range_id, "span": node["span"],
+                        "role": "module", "rationale": "Validated integration fixture candidate.",
+                        "limitations": ["Requires signal-level human review."],
+                        "confidence": "candidate"}]}
+
+        adapter = FakeAdapter(base)
+        server = SimpleNamespace(project=ROOT / "examples/sync_fifo", profile=None, server_port=8765,
+                                 task_providers=(local_provider,), task_adapters={"LOCAL-MODEL": adapter})
+        cls.state = serve.State(server)
+        cls.model = cls.state.publish(base)
+        cls.revision = cls.model.snapshot_id
+        cls.original_record_count = len(cls.model.records)
+
+    def setUp(self):
+        class Handler(serve.Handler):
+            def log_message(self, *_args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.project = self.state.project
+        self.server.state = self.state
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def get(self, path):
+        with urlopen(self.base_url + path, timeout=5) as response:
+            return json.loads(response.read())
+
+    def test_snapshot_reuses_private_compressed_payload(self):
+        self.assertEqual(gzip.decompress(self.model.payload_gzip), self.model.payload)
+        with patch.object(serve.gzip, "compress", side_effect=AssertionError("unexpected recompression")):
+            for _ in range(2):
+                request = Request(self.base_url + "/api/snapshot", headers={"Accept-Encoding": "gzip"})
+                with urlopen(request, timeout=5) as response:
+                    self.assertEqual(response.headers["Cache-Control"], "no-store")
+                    self.assertEqual(response.headers["Content-Encoding"], "gzip")
+                    self.assertEqual(gzip.decompress(response.read()), self.model.payload)
+            with urlopen(self.base_url + "/api/snapshot", timeout=5) as response:
+                self.assertIsNone(response.headers.get("Content-Encoding"))
+                self.assertEqual(response.read(), self.model.payload)
+
+    def test_compact_windows_defer_review_digests(self):
+        base = "/api/browse/" + self.revision
+        with patch.object(self.model, "target_digest", wraps=self.model.target_digest) as digest:
+            window = self.get(base + "/window/REQ-FIFO-003-A?compact=1")
+            page = self.get(base + "/pattern-page/REQ-FIFO-003-A?compact=1")
+            digest.assert_not_called()
+            trace = next(r for r in window["records"] if r["kind"] == "Trace")
+            pattern = next(r for r in page["records"] if r["kind"] == "VerificationPattern")
+            self.assertNotIn("targetDigest", trace)
+            self.assertNotIn("targetDigest", pattern)
+            full_trace = self.get(base + "/trace/" + trace["id"])
+            full_pattern = self.get(base + "/pattern/" + pattern["id"])
+            self.assertEqual(digest.call_count, 2)
+            self.assertTrue(full_trace["targetDigest"])
+            self.assertTrue(full_pattern["targetDigest"])
+        full_window = self.get(base + "/window/REQ-FIFO-003-A")
+        self.assertTrue(next(r for r in full_window["records"] if r["id"] == trace["id"])["targetDigest"])
+
+    def test_paged_browse_responses_match_openapi(self):
+        from jsonschema import Draft202012Validator
+        api = json.loads((ROOT / 'api/openapi.json').read_text(encoding='utf8'))
+        base = "/api/browse/" + self.revision
+        traces = self.get(base + "/verified-traces/REQ-FIFO-003-A")
+        trace = traces['items'][0]
+        pattern = trace['to']['id']
+        cases = [
+            ('BrowseWindow', self.get(base + '/window/REQ-FIFO-003-A?compact=1')),
+            ('BrowsePatternPage', self.get(base + '/pattern-page/REQ-FIFO-003-A?compact=1')),
+            ('BrowseTracePage', traces),
+            ('BrowseOwnerPage', self.get(base + '/pattern-owners/' + pattern)),
+            ('BrowseTracePreview', self.get(base + '/trace-preview/' + trace['id'])),
+            ('BrowsePatternFieldPage', self.get(base + '/pattern-field/' + pattern + '?kind=observed&field=CP-01')),
+        ]
+        for schema, data in cases:
+            with self.subTest(schema=schema):
+                Draft202012Validator({'$ref': '#/components/schemas/' + schema,
+                                      'components': api['components']}).validate(data)
+        for route in ('trace-preview/' + trace['id'], 'pattern-owners/' + pattern,
+                      'verified-traces/REQ-FIFO-003-A', 'pattern-field/' + pattern,
+                      'pattern-page/REQ-FIFO-003-A'):
+            with self.subTest(route=route), self.assertRaises(HTTPError) as invalid:
+                self.get(base + '/' + route + '?start=0&a=1&b=2&c=3')
+            self.assertEqual(invalid.exception.code, 400)
+
+    def test_pattern_owners_http(self):
+        base = "/api/browse/" + self.revision
+        page = self.get(base + "/pattern-owners/VP-FIFO-003-01?start=0")
+        self.assertIn("REQ-FIFO-003-A", page["items"])
+        self.assertLessEqual(len(page["items"]), 20)
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "/pattern-owners/VP-FIFO-003-01?start=-1")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_verified_trace_pages_http(self):
+        base = "/api/browse/" + self.revision
+        page = self.get(base + "/verified-traces/REQ-FIFO-003-A?start=0")
+        self.assertGreater(page["total"], 0)
+        pattern = page["items"][0]["to"]["id"]
+        related = self.get(base + "/verified-traces/" + pattern + "?start=0")
+        self.assertGreater(related["total"], 0)
+        self.assertLessEqual(len(related["items"]), 20)
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "/verified-traces/REQ-FIFO-003-A?start=-1")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_review_trace_pages_http(self):
+        base = "/api/browse/" + self.revision + "/review-traces"
+        page = self.get(base + "?q=REQ-FIFO-003-A&state=proposed&size=2")
+        self.assertGreater(page["total"], 0)
+        self.assertLessEqual(len(page["items"]), 2)
+        self.assertTrue(all(row["reviewState"] == "proposed" for row in page["items"]))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "?state=invalid")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_review_search_reuses_snapshot_results(self):
+        index = self.model.browse
+        index.review_search_cache.clear()
+        index.review_search_weight = 0
+        with patch.object(index, "_review_text_index", wraps=index._review_text_index) as build:
+            first = index.review_trace_page("REQ-FIFO-003-A", "proposed", 0, 1)
+            second = index.review_trace_page("req-fifo-003-a", "proposed", 1, 1)
+            self.assertEqual(build.call_count, 1)
+        self.assertGreater(first["total"], 1)
+        self.assertEqual(first["total"], second["total"])
+        self.assertNotEqual(first["items"][0]["id"], second["items"][0]["id"])
+
+    def test_anchor_trace_pages_http(self):
+        base = "/api/browse/" + self.revision + "/anchor-traces/ANC-RTL-WR-ACCEPT"
+        first = self.get(base + "?start=0&size=1")
+        second = self.get(base + "?start=1&size=1")
+        self.assertGreater(first["total"], 1)
+        self.assertNotEqual(first["items"][0]["id"], second["items"][0]["id"])
+        self.assertEqual(first["total"], second["total"])
+        self.assertEqual(self.get(base + "?start=999")["items"], [])
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "?size=101")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_trace_preview_http(self):
+        base = "/api/browse/" + self.revision
+        window = self.get(base + "/window/REQ-FIFO-003-A?compact=1")
+        trace = next(r for r in window["records"] if r["kind"] == "Trace")
+        from wire_cache import WireCache
+        with patch.object(self.model.browse, "wire_cache", WireCache()), \
+             patch.object(serve.reviews, "describe", wraps=serve.reviews.describe) as describe:
+            preview = self.get(base + "/trace-preview/" + trace["id"] + "?start=0")
+            self.get(base + "/trace-preview/" + trace["id"] + "?start=20")
+            self.assertEqual(describe.call_count, 1)
+        full = self.get(base + "/trace/" + trace["id"])
+        self.assertEqual(preview["trace"]["targetDigest"], full["targetDigest"])
+        self.assertNotIn("anchors", preview["trace"])
+        self.assertLessEqual(len(preview["preview"]["ids"]), 20)
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "/trace-preview/" + trace["id"] + "?start=-1")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_compact_windows_reuse_encoded_response(self):
+        from wire_cache import WireCache
+        index = self.model.browse
+        base = "/api/browse/" + self.revision
+        with patch.object(index, "wire_cache", WireCache()), \
+             patch.object(index, "window", wraps=index.window) as window, \
+             patch.object(index, "pattern_page", wraps=index.pattern_page) as patterns:
+            for _ in range(2):
+                self.get(base + "/window/REQ-FIFO-003-A?compact=1")
+                self.get(base + "/pattern-page/REQ-FIFO-003-A?compact=1")
+            self.assertEqual(window.call_count, 1)
+            # The window can itself ask for a pattern page when compacted.
+            self.assertGreaterEqual(patterns.call_count, 1)
+            count = patterns.call_count
+            self.get(base + "/pattern-page/REQ-FIFO-003-A?compact=1")
+            self.assertEqual(patterns.call_count, count)
+
+    def test_deferred_pattern_field_http(self):
+        from collections import OrderedDict
+        import browse
+        from wire_cache import WireCache
+        index = self.model.browse
+        base = "/api/browse/" + self.revision
+        with patch.object(browse, "PATTERN_LINK_DEFER", 0), \
+             patch.object(index, "pattern_field_summaries", OrderedDict()), \
+             patch.object(index, "wire_cache", WireCache()):
+            window = self.get(base + "/window/REQ-FIFO-003-A?compact=1")
+            pattern, fields = next(iter(window["deferredPatterns"].items()))
+            field = fields[0]
+            query = urlencode(dict(kind=field["kind"], field=field["field"], start=0))
+            page = self.get(base + "/pattern-field/" + pattern + "?" + query)
+            self.assertEqual(page["total"], field["total"])
+            self.assertTrue(page["items"][0]["anchor"]["valid"])
+            for name, approved in (("candidateFirst", False), ("approvedFirst", True)):
+                for kind, anchor in field[name].items():
+                    self.assertEqual(index.records[anchor["artifact"]]["artifactKind"], kind)
+                    self.assertTrue(any(item["anchor"]["id"] == anchor["id"] and
+                                        item["approved"] == approved for item in page["items"]))
+
+    def test_verification_approved_range_contract(self):
+        base = "/api/browse/" + self.revision
+        page = self.get(base + "/verification/REQ-FIFO-003-A?kind=sva")
+        self.assertIn("followActive", page)
+        self.assertLessEqual(page["followCount"], page["activeCount"])
+        query = urlencode({"artifact": "ART-SVA", "first": 1, "last": 100,
+                           "kind": "sva", "approved": "1"})
+        spans = self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query)
+        if page["followCount"] == 0:
+            self.assertEqual(spans, [])
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query.replace("approved=1", "approved=0"))
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_candidate_preview_is_not_an_approved_follow(self):
+        page = self.model.browse.impact_page("REQ-FIFO-003-A")
+        self.assertIsNone(page["followAnchor"])
+        self.assertEqual(page["previewAnchor"]["id"], "ANC-RTL-WR-ACCEPT")
+        self.assertTrue(page["previewAnchor"]["valid"])
+        path = "/api/browse/" + self.revision + "/impact-ranges/REQ-FIFO-003-A"
+        self.assertEqual(self.get(path + "?artifact=ART-RTL&first=1&last=100&approved=1"), [])
+
+    def test_implementation_approved_range_contract(self):
+        path = ("/api/browse/" + self.revision +
+                "/impact-ranges/REQ-FIFO-003-A?artifact=ART-RTL&first=1&last=100&approved=1")
+        self.assertEqual(self.get(path), [])
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path.replace("approved=1", "approved=0"))
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_rtl_summary_and_authenticated_range_page(self):
+        headers = {"Content-Type": "application/json", "Origin": self.base_url,
+                   "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"}
+        body = {"snapshotId": self.revision, "artifactId": "ART-RTL",
+                "requirementIds": ["REQ-FIFO-003-A"], "summaryOnly": True}
+        request = Request(self.base_url + "/api/v1/tasks/rtl/plan",
+                          data=json.dumps(body).encode(), method="POST", headers=headers)
+        with urlopen(request, timeout=10) as response:
+            plan = json.load(response)["data"]
+        self.assertGreater(plan["assignmentCount"], 0)
+        self.assertNotIn("ranges", plan["assignments"][0])
+        from jsonschema import Draft202012Validator
+        api = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf8"))
+        Draft202012Validator(api["components"]["schemas"]["RtlTaskPlan"]).validate(plan)
+        path = f"/api/v1/tasks/rtl/plans/{plan['taskId']}?" + urlencode(
+            {"snapshot": self.revision, "assignment": 0, "size": 1})
+        with self.assertRaises(HTTPError) as denied:
+            urlopen(self.base_url + path, timeout=5)
+        self.assertEqual(denied.exception.code, 401)
+        with urlopen(Request(self.base_url + path, headers=headers), timeout=5) as response:
+            page = json.load(response)["data"]
+        self.assertEqual(len(page["items"]), 1)
+        self.assertEqual(page["items"][0]["artifactId"], "ART-RTL")
+
+    def test_rtl_unprocessed_range_page(self):
+        from unittest.mock import patch
+        headers = {"Content-Type": "application/json", "Origin": self.base_url,
+                   "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"}
+        body = {"snapshotId": self.revision, "artifactId": "ART-RTL",
+                "requirementIds": ["REQ-FIFO-003-A"], "summaryOnly": True}
+        with patch.object(self.state, "task_providers", ()):
+            request = Request(self.base_url + "/api/v1/tasks/rtl/plan",
+                              data=json.dumps(body).encode(), method="POST", headers=headers)
+            with urlopen(request, timeout=10) as response:
+                plan = json.load(response)["data"]
+        self.assertFalse(plan["canExecute"])
+        self.assertGreater(plan["unprocessedRangeCount"], 0)
+        path = f"/api/v1/tasks/rtl/plans/{plan['taskId']}?" + urlencode(
+            {"snapshot": self.revision, "unprocessed": 1, "size": 1})
+        with urlopen(Request(self.base_url + path, headers=headers), timeout=5) as response:
+            page = json.load(response)["data"]
+        self.assertEqual(page["total"], plan["unprocessedRangeCount"])
+        self.assertEqual(page["items"][0]["artifactId"], "ART-RTL")
+
+    def test_checkpoint_evidence_is_snapshot_bound(self):
+        path = "/api/browse/" + self.revision + "/checkpoint-evidence/VP-FIFO-003-01?"
+        data = self.get(path + urlencode({"checkpoint": "CP-01"}))
+        self.assertEqual(data["state"], "not_run")
+        self.assertEqual(data["currentCount"], 0)
+        with self.assertRaises(HTTPError) as error:
+            self.get(path + urlencode({"checkpoint": "CP-UNKNOWN"}))
+        self.assertEqual(error.exception.code, 404)
+
+    def test_global_source_search_http(self):
+        query = dict(snapshot=self.revision, term="wr_accept", index=0, line=1, column=1,
+                     searchId="0123456789abcdef0123456789abcdef")
+        def read(values):
+            request = Request(self.base_url + "/api/v1/global-source-search?" + urlencode(values),
+                              headers={"X-SAEL-Session": self.state.token})
+            with urlopen(request, timeout=5) as response:
+                return json.loads(response.read())
+        page = read(query)
+        self.assertTrue(page["items"])
+        self.assertTrue(page["file"]["hash"])
+        with self.assertRaises(HTTPError) as error:
+            read(dict(query, snapshot="0" * 64))
+        self.assertEqual(error.exception.code, 409)
+
+    def test_selection_page_http(self):
+        base = "/api/browse/" + self.revision + "/selection-page?"
+        params = dict(artifact="ART-RTL", first=26, column=3, last=26, endColumn=46)
+        deadline = time.monotonic() + 10
+        while True:
+            with urlopen(self.base_url + base + urlencode(params), timeout=5) as response:
+                page = json.loads(response.read())
+                if response.status == 200:
+                    break
+                self.assertEqual(response.status, 202)
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.02)
+        self.assertTrue(any(item["id"] == "ANC-RTL-WR-ACCEPT" for item in page["items"]))
+        with self.assertRaises(HTTPError) as error:
+            self.get(base + urlencode(dict(params, endColumn=3)))
+        self.assertEqual(error.exception.code, 400)
+
+    def test_display_range_windows_reuse_encoded_response(self):
+        base = "/api/browse/" + self.revision + "/impact-ranges/REQ-FIFO-003-A?"
+        params = dict(artifact="ART-RTL", first=2, last=180, columns=4001, format="f64le")
+        index = self.model.browse
+        with patch.object(index, "impact_ranges", wraps=index.impact_ranges) as build:
+            results = []
+            for query in (params, dict(reversed(list(params.items())))):
+                with urlopen(self.base_url + base + urlencode(query), timeout=5) as response:
+                    results.append(response.read())
+            self.assertEqual(results[0], results[1])
+            self.assertEqual(build.call_count, 1)
+
+    def test_compact_display_ranges_match_full_response(self):
+        base = "/api/browse/" + self.revision + "/impact-ranges/REQ-FIFO-003-A?"
+        params = dict(artifact="ART-RTL", first=1, last=192, columns=4096)
+        full = self.get(base + urlencode(params))
+        packed = self.get(base + urlencode(dict(params, format="span4")))
+        self.assertTrue(full)
+        self.assertEqual(packed["format"], "span4")
+        expected = []
+        for anchor in full:
+            span = anchor["snapshot"]["span"]
+            expected.extend(span[key] for key in ("startLine", "startColumn", "endLine", "endColumn"))
+        self.assertEqual(packed["spans"], expected)
+        with urlopen(self.base_url + base + urlencode(dict(params, format="f64le")), timeout=5) as response:
+            self.assertEqual(response.headers.get_content_type(), "application/octet-stream")
+            binary = response.read()
+        self.assertEqual(list(struct.unpack("<" + "d" * len(expected), binary)), expected)
+        with self.assertRaises(HTTPError) as error:
+            self.get(base + urlencode(dict(params, format="unknown")))
+        self.assertEqual(error.exception.code, 400)
+
+    def test_source_search_cancel_before_start(self):
+        artifact, source = next(iter(self.model.sources.items()))
+        headers = {"X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes",
+                   "Origin": self.base_url, "Content-Type": "application/json"}
+        request = Request(self.base_url + "/api/v1/source-search/cancel",
+                          data=json.dumps({"searchId": "a" * 32}).encode(), headers=headers)
+        with urlopen(request, timeout=5) as response:
+            self.assertTrue(json.load(response)["data"]["canceled"])
+        def search(search_id):
+            path = "/api/v1/source-search?" + urlencode(dict(
+                artifact=artifact, hash=source.hash, term="module", searchId=search_id))
+            return urlopen(Request(self.base_url + path, headers=headers), timeout=5)
+        with self.assertRaises(HTTPError) as canceled:
+            search("a" * 32)
+        self.assertEqual(canceled.exception.code, 409)
+        with self.assertRaises(HTTPError) as invalid:
+            search("invalid")
+        self.assertEqual(invalid.exception.code, 400)
+        with search("b" * 32) as response:
+            self.assertIn("items", json.load(response))
+
+    def test_source_search_rejects_saturation_and_recovers(self):
+        artifact, source = next(iter(self.model.sources.items()))
+        path = "/api/v1/source-search?" + urlencode(
+            dict(artifact=artifact, hash=source.hash, term="module"))
+        request = Request(self.base_url + path, headers={"X-SAEL-Session": self.state.token})
+        for _ in range(4):
+            self.assertTrue(self.state.search_slots.acquire(blocking=False))
+        try:
+            with self.assertRaises(HTTPError) as error:
+                urlopen(request, timeout=5)
+            self.assertEqual(error.exception.code, 429)
+        finally:
+            for _ in range(4):
+                self.state.search_slots.release()
+        with urlopen(request, timeout=5) as response:
+            self.assertIn("items", json.load(response))
+
+    def test_snapshot_hydration_reverse_matrix_and_source(self):
+        with urlopen(self.base_url + "/requirement-search.mjs", timeout=5) as response:
+            self.assertEqual(response.headers.get_content_type(), "text/javascript")
+            self.assertIn(b"createRequirementSearch", response.read())
+        snapshot = self.get("/api/snapshot")
+        self.assertTrue(snapshot["windowed"])
+        compact = next(row for row in snapshot["records"] if row["id"] == "REQ-FIFO-003-A")
+        self.assertNotIn("acceptance", compact)
+
+        prefix = "/api/browse/" + self.revision
+        window = self.get(prefix + "/window/REQ-FIFO-003-A")
+        requirement = next(row for row in window["records"] if row["id"] == "REQ-FIFO-003-A")
+        self.assertTrue(requirement["acceptance"])
+        component = next(row for row in window["records"] if row["id"] == "CMP-FIFO")
+        self.assertEqual(component["typedComponent"]["rtlCheck"]["status"], "matched")
+        anchor = requirement["sourceAnchors"][0]
+        reverse = self.get(prefix + "/reverse/" + anchor)
+        self.assertIn("REQ-FIFO-003-A", reverse)
+        batch = self.get(prefix + "/reverse-batch?" + urlencode({"ids": anchor, "size": 1}))
+        expected = self.model.browse.reverse(anchor)
+        self.assertEqual(batch["total"], len(expected))
+        self.assertEqual(batch["items"], expected[:1])
+        if len(expected) > 1:
+            next_page = self.get(prefix + "/reverse-batch?" + urlencode({"ids": anchor, "start": 1, "size": 1}))
+            self.assertEqual(next_page["items"], expected[1:2])
+
+        matrix = self.get(prefix + "/matrix?" + urlencode({"size": 3, "ticket": 17}))
+        self.assertEqual(matrix["ticket"], 17)
+        self.assertEqual(len(matrix["items"]), 3)
+        self.assertNotIn("text", matrix["items"][0])
+
+        artifact, source = next(iter(self.model.sources.items()))
+        lines = self.get(f"/api/lines/{artifact}/{source.hash}/1")
+        self.assertTrue(lines)
+
+    def test_gzip_large_snapshot_payload_is_transparent_and_smaller(self):
+        request = Request(self.base_url + "/api/snapshot", headers={"Accept-Encoding": "gzip"})
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(response.headers.get("Content-Encoding"), "gzip")
+            compressed = response.read()
+        decoded = gzip.decompress(compressed)
+        self.assertLess(len(compressed), len(decoded))
+        self.assertEqual(json.loads(decoded)["snapshotId"], self.revision)
+
+        request = Request(self.base_url + "/api/snapshot", headers={"Accept-Encoding": "gzip;q=0"})
+        with urlopen(request, timeout=5) as response:
+            self.assertIsNone(response.headers.get("Content-Encoding"))
+
+    def test_rtl_task_plan_api_is_snapshot_bound_and_omits_source_text(self):
+        body = json.dumps({"snapshotId": self.revision, "artifactId": "ART-RTL",
+                           "requirementIds": ["REQ-FIFO-003-A"]}).encode()
+        request = Request(self.base_url + "/api/v1/tasks/rtl/plan", data=body, method="POST",
+                          headers={"Content-Type": "application/json", "Origin": self.base_url,
+                                   "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"})
+        with urlopen(request, timeout=10) as response:
+            result = json.loads(response.read())
+        plan = result["data"]
+        self.assertEqual(result["snapshotId"], self.revision)
+        self.assertEqual(plan["status"], "queued")
+        self.assertTrue(plan["complete"])
+        self.assertEqual(plan["assignments"][0]["providerId"], "LOCAL-MODEL")
+        self.assertTrue(plan["assignments"][0]["executionAvailable"])
+        self.assertTrue(plan["assignments"][0]["ranges"])
+        self.assertFalse(plan["externalSendEnabled"])
+        self.assertNotIn("text", result)
+        self.assertNotIn("preamble", plan)
+        execute = Request(self.base_url + "/api/v1/tasks/rtl/execute",
+            data=json.dumps({"taskId": plan["taskId"], "snapshotId": self.revision}).encode(), method="POST",
+            headers={"Content-Type": "application/json", "Origin": self.base_url,
+                     "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"})
+        with urlopen(execute, timeout=5) as response:
+            queued = json.loads(response.read())["data"]
+        self.assertIn(queued["state"], {"queued", "running", "completed"})
+        job = None
+        for _ in range(100):
+            path = f"/api/v1/tasks/rtl/jobs/{queued['jobId']}?" + urlencode({"snapshot": self.revision})
+            poll = Request(self.base_url + path, headers={"X-SAEL-Session": self.state.token})
+            with urlopen(poll, timeout=5) as response:
+                job = json.loads(response.read())["data"]
+            if job["state"] in {"completed", "failed"}:
+                break
+            time.sleep(.02)
+        self.assertEqual(job["state"], "completed", job)
+        self.assertEqual(job["data"]["status"], "proposed")
+        self.assertEqual(len(job["data"]["proposals"]), 1)
+        self.assertEqual(job["data"]["proposals"][0]["lifecycle"], "draft")
+        compact_path = f"/api/v1/tasks/rtl/jobs/{queued['jobId']}?" + urlencode(
+            {"snapshot": self.revision, "compact": 1})
+        with urlopen(Request(self.base_url + compact_path,
+                             headers={"X-SAEL-Session": self.state.token}), timeout=5) as response:
+            compact = json.load(response)["data"]
+        self.assertEqual(compact["data"]["proposals"], job["data"]["proposals"])
+        self.assertNotIn("unprocessedRanges", compact["data"])
+        self.assertEqual(compact["data"]["unprocessedRangeCount"], len(job["data"]["unprocessedRanges"]))
+        progress_path = f"/api/v1/tasks/rtl/jobs/{queued['jobId']}?" + urlencode(
+            {"snapshot": self.revision, "progress": 1})
+        with urlopen(Request(self.base_url + progress_path,
+                             headers={"X-SAEL-Session": self.state.token}), timeout=5) as response:
+            progress = json.load(response)["data"]
+        self.assertEqual(progress["state"], "completed")
+        self.assertNotIn("data", progress)
+        self.assertGreater(progress["version"], 0)
+        self.assertEqual(len(self.model.records), self.original_record_count)
+        local_providers = self.state.task_providers
+        self.state.task_providers = (ProviderSpec("ASTRA", "Astra-Large",
+            frozenset({"propose_rtl_links"}), 2 * 1024 * 1024, frozenset({"internal"})),)
+        try:
+            remote = self.state.plan_rtl_task({"snapshotId": self.revision, "artifactId": "ART-RTL",
+                "requirementIds": ["REQ-FIFO-003-A"], "externalAllowed": True})
+        finally:
+            self.state.task_providers = local_providers
+        self.assertEqual(remote["status"], "needs_input")
+        self.assertEqual(remote["assignments"], [])
+
+    def test_rtl_task_plan_keeps_multiple_source_identity_for_cross_file_context(self):
+        original = self.model.records["ART-RTL"]
+        auxiliary = dict(original, id="ART-RTL-AUX", path="rtl/auxiliary.sv")
+        self.model.records[auxiliary["id"]] = auxiliary
+        self.model.sources[auxiliary["id"]] = self.model.sources["ART-RTL"]
+        self.model.sv_indexes[auxiliary["id"]] = self.model.sv_indexes["ART-RTL"]
+        try:
+            body = json.dumps({"snapshotId": self.revision,
+                "artifactIds": ["ART-RTL", "ART-RTL-AUX"],
+                "requirementIds": ["REQ-FIFO-003-A"]}).encode()
+            request = Request(self.base_url + "/api/v1/tasks/rtl/plan", data=body, method="POST",
+                headers={"Content-Type": "application/json", "Origin": self.base_url,
+                         "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"})
+            with urlopen(request, timeout=10) as response:
+                plan = json.loads(response.read())["data"]
+            self.assertEqual(plan["artifactIds"], ["ART-RTL", "ART-RTL-AUX"])
+            self.assertEqual(plan["strategy"], "multi_artifact_module_hybrid")
+            self.assertEqual({item["artifactId"] for assignment in plan["assignments"]
+                              for item in assignment["ranges"]}, {"ART-RTL", "ART-RTL-AUX"})
+            task_entry = self.state.task_plans.pop(plan["taskId"])
+            core, task, route, = task_entry
+            preamble = json.loads(task.preamble)
+            self.assertEqual([item["artifactId"] for item in preamble["sourceFiles"]],
+                             ["ART-RTL", "ART-RTL-AUX"])
+            assignment = next(item for item in route.assignments
+                              if any(ref.artifact_id == "ART-RTL-AUX" for ref in item.slices))
+            ast_node = next(item for item in core.sv_indexes["ART-RTL-AUX"].nodes
+                            if item["locator"]["nodeKind"] == "ModuleDeclaration")
+            ref = next(item for item in assignment.slices
+                       if item.artifact_id == "ART-RTL-AUX"
+                       and item.start_byte <= ast_node["startByte"]
+                       and ast_node["endByte"] <= item.end_byte)
+            def read_range(item):
+                source = core.sources[item.artifact_id]
+                with source.path.open("rb") as stream:
+                    stream.seek(item.start_byte)
+                    return stream.read(item.size_bytes)
+            materialized = task_router.TaskRouter.materialize(task, route, assignment, read_range)
+            requirement = core.records["REQ-FIFO-003-A"]
+            response = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "templateVersion": "multi-file-test-v1",
+                "generatedAt": "2026-12-16T09:00:00+09:00", "unresolved": [],
+                "searchedArtifactIds": ["ART-RTL-AUX"], "proposals": [{
+                    "requirementId": requirement["id"], "acceptanceId": requirement["acceptance"][0]["id"],
+                    "relation": "implemented_by", "targetArtifactId": "ART-RTL-AUX",
+                    "rangeId": ref.range_id, "span": ast_node["span"], "role": "module",
+                    "rationale": "Exact module range from the second assigned source.",
+                    "limitations": ["Review signal-level behavior."], "confidence": "candidate"}]}
+            candidate = task_router.validate_rtl_response(core, task, route, assignment,
+                                                          materialized, response)["proposals"][0]
+            self.assertEqual(candidate["to"]["id"], "ART-RTL-AUX")
+        finally:
+            self.model.records.pop("ART-RTL-AUX", None)
+            self.model.sources.pop("ART-RTL-AUX", None)
+            self.model.sv_indexes.pop("ART-RTL-AUX", None)
+
+
+if __name__ == "__main__":
+    unittest.main()

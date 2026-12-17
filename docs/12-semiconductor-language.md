@@ -1,13 +1,24 @@
 # 12 半導体専用仕様記述言語・型体系 v0.3
 
 ## 1. 目的と段階
-人が読む原文を保持しつつ、AI/CLIが仕様の条件、幅、時点、適用構成を解釈できる構造を定める。RTL生成言語ではない。MVPは02/08/09のYAMLレコード、参照・型・原文・受入条件の検査に限定する。以下の回路型と式の評価はM3以降の拡張仕様。新しい構文や自動評価を未実装のまま有効と表示しない。
+人が読む原文を保持しつつ、AI/CLIが仕様の条件、幅、時点、適用構成を解釈できる構造を定める。RTL生成言語ではない。MVPは02/08/09のYAMLレコード、参照・型・原文・受入条件の検査に限定する。Componentの `extensions.semiconductor` v1 に限り、UInt/Int/Bool/Enum parameter、profile override、clock/reset domain、portのBits幅式を実装済みとする。下記の他の回路型・式は引き続き拡張仕様であり、未実装構文を評価済みと表示しない。
 
 ## 2. 文書形式
 YAML 1.2のJSON互換サブセット。UTF-8、LF/CRLFを許容、1ファイル1レコードまたは明示records配列、schemaVersion必須。重複キー、タグ、alias/anchor、merge、実行コード、外部URL参照は拒否。数値IDは禁止。レコードIDは大文字英数字とハイフン/アンダースコア、profile名は大小英数字とハイフン/アンダースコア/ドット。IDは一意、削除後も再利用不可。
 仕様原文と構造化正本のauthorityは08に従う。入力の曖昧な型変換は禁止（例: "0"を整数に変換しない）。未知フィールドはエラー、明示されたextensions以下だけ許容し、未知拡張は評価しない。内部IRは決定論的なキー順・UTF-8・正規化JSONでdigestを計算。原文のhashとは別管理。
 
 ## 3. 型定義
+
+### レコードの一括格納
+
+この形式は後続拡張であり、MVPではdocs/19の単一レコード契約を優先する。
+
+JSON sidecar は単一レコードに加え、`{"schemaVersion":1,"records":[...]}` を受け付ける。
+一括形式の外側はこの2フィールドのみとし、配列は1～10,000件、ファイル全体は4 MiB以下とする。
+各要素には通常のレコードスキーマを適用する。要素のスキーマ違反がある場合はファイル全体を拒否し、
+診断に配列位置を含める。IDの一意性は他ファイルを含むプロジェクト全体で検査する。
+増分更新ではファイルの内容ハッシュを再利用判定に使い、変更された一括ファイルを再検証する。
+スキーマは `schemas/record-bundle.schema.json` に定義する。
 |型|意味|制約|
 |---|---|---|
 |Bool|仕様上の二値条件|X/Zを暗黙にfalseとしない|
@@ -24,6 +35,11 @@ YAML 1.2のJSON互換サブセット。UTF-8、LF/CRLFを許容、1ファイル1
 Quantityの単位: bit, byte, Hz, s, cycle, W, J, mm2。接頭辞 k/M/G/m/u/n/p を明示。cycleはclockDomainと結合し、異なるdomainのcycle数を直接加算しない。bit/byteの変換は8bit=1byteを明示。帯域bit/sとbyte/s、理論値と測定値を区別。整数幅の評価結果、元の幅式、構成、評価不能理由を保存。
 
 ## 4. 回路モデル
+### Component extension v1 実装範囲
+`schemas/record.schema.json` のComponentに限り、`extensions.semiconductor` は `schemaVersion: 1`、完全性フラグ付きparameter集合、clock/reset domain、port集合を持つ。parameterはUInt/Int/Bool/Enumで、profileの `parameterOverrides` を型・値域と照合する。portのBits `widthExpr` は整数、parameter名、括弧、単項符号、`+ - * / // %`、および`clog2`/`ceil_div`/`min`/`max`関数の安全な部分文法を評価する。式長256文字・AST128 node・深さ24に制限し、Python `eval` は用いない。`rtlArtifactId`/`rtlModule`が対で指定されたComponentは、対象SystemVerilogの完全なL1 ANSI module port indexとprofile parameter値を用いてport名・方向・幅を照合する。さらに`rtlTopModule`/`rtlInstancePath`が対で指定された場合、profileのorderedSourcesを上限付きL1 indexで読み、明示されたinstance path、named port接続集合、parameter override後の値を検査する。検査結果はCLI inspectとHTTP entity readの `typedComponent` にparameter、導出port幅、Hz換算周波数、module/instance照合を公開する。
+
+instance照合は明示された階層名の経路に限り、named connectionのport名集合、空接続、対応module parameterの値を検査する。実際のsignal expressionからsource端子を解決して幅/方向を伝播するelaborationではない。positional/wildcard connection、generate index経路、非ANSI/interface port、解釈できない式、ordered sourceのpartial/未対応RTL解析はunsupportedとしてblocking診断にする。Portの符号・state性、Operation/Invariantの評価、CDC/STA、機能証明は含まず、これらを確認済みと扱わない。
+
 |kind|規範的なフィールド|
 |---|---|
 |Component|ports、parameters、instances、operations、clock/reset domain参照|
@@ -43,7 +59,7 @@ Quantityの単位: bit, byte, Hz, s, cycle, W, J, mm2。接頭辞 k/M/G/m/u/n/p 
 宣言された回路構造は設計意図であり、RTL解析で取得した事実と別レイヤー。接続はインスタンス端子への明示参照、幅とsliceの対応を保存する。tri-state等の例外を除き、複数driverは診断対象。階層定義とインスタンスのIDを分離。同一定義を異なるparameterで使用可能。
 
 ## 5. 構造化例
-以下はM3以降の設計案。MVPの正本形式に混ぜる場合はunknown extensionとして非評価。
+以下はOperationなど未実装回路型の設計案。MVPの正本形式に混ぜる場合はunknown extensionとして非評価。Componentの回路型は限定的な `extensions.semiconductor` v1 を使用する。
 ```yaml
 schemaVersion: 1
 id: OP-FIFO-WR

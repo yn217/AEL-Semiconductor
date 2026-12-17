@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "kind": "Anchor",
+  "id": "ANC-SB-MEMORY",
+  "title": "ANC-SB-MEMORY",
+  "artifact": "ART-FIFO-SCOREBOARD",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "bab424833cf82154dd77741a9b60611d6b115b4832b1b3428cc45da5049ebbe5"
+  },
+  "snapshot": {
+    "contentHash": "1018eddc7e648a91ef6244022180c8db6c73542b9e98e2d67e62f1de5378c9dd",
+    "span": {
+      "startLine": 64,
+      "startColumn": 1,
+      "endLine": 64,
+      "endColumn": 93
+    }
+  }
+}
