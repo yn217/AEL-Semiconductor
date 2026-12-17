@@ -2704,6 +2704,7 @@ function render(jump){
   const manual=artifactTabs.current
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
   $('sv-outline-open').hidden=(manual?.kind||rightKind)!=='rtl'
+  definitionButton.hidden=(manual?.kind||rightKind)!=='rtl'
   if(manual){
     rightKind=manual.kind
     $('right-kind').value=rightKind
@@ -2904,11 +2905,14 @@ async function openDefinition(event,row){
   let column=sourceColumnLength(text)+1
   // A caret can land immediately after the last character of a word.
   if(/[A-Za-z0-9_$]$/.test(text)&&!/[A-Za-z0-9_$]/.test(caret.startContainer.textContent?.[caret.startOffset]||''))column--
+  return requestDefinition(view,Number(row.querySelector('.num').textContent),column)
+}
+async function requestDefinition(view,line,column){
   definitionRequest?.abort()
   const controller=new AbortController()
   definitionRequest=controller
   const query=new URLSearchParams({artifact:view.art,hash:view.hash,
-    line:row.querySelector('.num').textContent,column:String(column)})
+    line:String(line),column:String(column)})
   try{
     const response=await fetch('/api/v1/sv-definition?'+query,{signal:controller.signal,
       headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -2930,6 +2934,74 @@ async function openDefinition(event,row){
   }catch(error){if(!controller.signal.aborted)$('notice').textContent=error.message}
   return true
 }
+
+// Keyboard users can select an identifier from a displayed source line.
+function openDefinitionPicker(target){
+  const pane=$('rtl'), view=mounted.get('rtl')
+  if(!view||view.archiveFile||view.file.artifactKind!=='rtl')return false
+  const rows=[...pane.querySelectorAll('.row')]
+  const row=target.closest('.row')||rows.find(element=>
+    element.getBoundingClientRect().bottom>pane.getBoundingClientRect().top+1)
+  if(!row||!pane.contains(row))return false
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','RTL 定義へ移動')
+  const form=document.createElement('form'), label=document.createElement('label')
+  const lineLabel=document.createElement('label'), lines=document.createElement('select')
+  lineLabel.textContent='表示行 '
+  for(const item of rows){
+    const option=document.createElement('option')
+    option.value=item.dataset.sourceLine;option.textContent='L'+option.value
+    lines.append(option)
+  }
+  lines.value=row.dataset.sourceLine
+  lineLabel.append(lines)
+  label.textContent='識別子 '
+  const select=document.createElement('select')
+  const go=document.createElement('button'), cancel=document.createElement('button')
+  function fill(){
+    select.replaceChildren()
+    const item=rows.find(item=>item.dataset.sourceLine===lines.value)
+    if(!item)return
+    const range=document.createRange()
+    range.setStartAfter(item.querySelector('.num'))
+    const more=item.querySelector('.column-more')
+    if(more)range.setEndBefore(more)
+    else range.setEndAfter(item.lastChild)
+    const text=range.toString()
+    let count=0
+    for(const match of text.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)){
+      const option=document.createElement('option')
+      option.value=String(sourceColumnLength(text.slice(0,match.index))+1)
+      option.textContent=match[0]+' · 列 '+option.value
+      select.append(option)
+      if(++count===200)break
+    }
+    go.disabled=!count
+  }
+  lines.onchange=fill
+  fill()
+  label.append(select)
+  go.textContent='定義へ移動';cancel.textContent='閉じる';cancel.type='button'
+  cancel.onclick=()=>dialog.close()
+  form.append(lineLabel,label,go,cancel);dialog.append(form);document.body.append(dialog)
+  dialog.addEventListener('close',()=>{dialog.remove();if(target.isConnected)target.focus()},{once:true})
+  form.onsubmit=event=>{
+    event.preventDefault()
+    const column=Number(select.value)
+    dialog.close()
+    if(mounted.get('rtl')===view&&column)requestDefinition(view,Number(lines.value),column)
+  }
+  dialog.showModal();select.focus()
+  return true
+}
+const definitionButton=document.createElement('button')
+definitionButton.id='definition-open'
+definitionButton.textContent='定義へ'
+definitionButton.title='RTL本文または関連行で Alt+Enter'
+$('sv-outline-open').before(definitionButton)
+$('rtl').tabIndex=0
+$('rtl').setAttribute('aria-label','比較原文。Alt+Enter で RTL 定義を選択')
+definitionButton.onclick=()=>openDefinitionPicker(definitionButton)
 document.onclick=async e=>{
   selectionLookup.cancel()
   const definitionRow=(e.ctrlKey||e.metaKey)&&e.target.closest('#rtl .row')
@@ -3436,6 +3508,9 @@ for(const button of document.querySelectorAll('[data-related-step]'))
 document.onkeydown=e=>{
   selectionLookup.cancel()
   if(document.querySelector('dialog[open]'))return
+  if(e.altKey&&e.key==='Enter'&&e.target.closest('#rtl')&&openDefinitionPicker(e.target)){
+    e.preventDefault();return
+  }
   if(e.target.matches('[data-hit]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
     const pane=e.target.closest('#spec,#rtl,#verification')
     const rows=pane?mappedRows(pane):[]

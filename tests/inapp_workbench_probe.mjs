@@ -56,6 +56,21 @@ try{
     try{await waitFor(()=>find('#rtl [data-source-artifact="ART-PROBE-LEAF"] mark'),'cross-file module definition')}
     catch(error){throw Error(error.message+' · '+find('#notice')?.textContent+' · '+find('#artifact-tabs')?.textContent)}
     check(!!find('#rtl [data-source-artifact="ART-PROBE-LEAF"] mark'),'Cross-file module definition highlighted')
+    opener.click()
+    await waitFor(()=>find('#rtl [data-source-artifact="ART-PROBE-TOP"][data-source-line="2"]'),'reopened top')
+    const pane=find('#rtl')
+    pane.focus()
+    pane.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',altKey:true,bubbles:true,cancelable:true}))
+    const picker=find('dialog[aria-label="RTL 定義へ移動"]')
+    check(!!picker?.open,'Keyboard opens definition picker')
+    const [lines,symbols]=picker.querySelectorAll('select')
+    lines.value='2';lines.dispatchEvent(new Event('change'))
+    const symbol=[...symbols.options].find(option=>option.textContent.startsWith('probe_leaf '))
+    check(!!symbol,'Keyboard picker lists source identifier')
+    symbols.value=symbol.value
+    picker.querySelector('form').requestSubmit()
+    await waitFor(()=>find('#rtl [data-source-artifact="ART-PROBE-LEAF"] mark'),'keyboard definition')
+    check(true,'Keyboard definition opens the linked file')
     opener.remove()
   }else if(new URLSearchParams(location.search).has('evidenceLogProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
