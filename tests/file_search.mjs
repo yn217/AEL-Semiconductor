@@ -7,6 +7,9 @@ const records=Array.from({length:100000},(_,i)=>({
 records.push({kind:'Artifact',artifactKind:'diagram',id:'DIAGRAM',path:'diagram.svg'})
 const catalog=fileCatalog(records)
 assert.equal(catalog.length,100000)
+const allArtifacts=fileCatalog([{kind:'Artifact',artifactKind:'log',id:'LOG-1',path:'run.log',hash:'abc'},
+  {kind:'Artifact',artifactKind:'rtl',id:'MISSING',path:'missing.sv'}],true)
+assert.deepEqual(allArtifacts.map(f=>f.id),['LOG-1'])
 const all=await searchFiles(catalog,'')
 assert.equal(all.total,100000)
 assert.equal(all.ids.length,100)

@@ -189,7 +189,7 @@ setupProjectSettings(snapshot)
 const openRelationMap=setupRelationMap()
 bindLazyButton($('diff-open'),async()=>{
   const {setupSourceDiff}=await import('./source-diff.js')
-  setupSourceDiff(snapshot)
+  setupSourceDiff(snapshot,worker)
 },error=>{$('notice').textContent=error.message})
 const columnDialog=document.createElement('dialog')
 columnDialog.setAttribute('aria-label','原文の列表示')

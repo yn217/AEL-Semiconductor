@@ -1,7 +1,7 @@
 const kinds=new Set(['spec','rtl','test','uvm','sva','checker','coverage'])
 
-export function fileCatalog(records){
-  return records.filter(r=>r.kind==='Artifact'&&kinds.has(r.artifactKind))
+export function fileCatalog(records,allArtifacts=false){
+  return records.filter(r=>r.kind==='Artifact'&&(allArtifacts?!!r.hash&&!!r.path:kinds.has(r.artifactKind)))
     .map(r=>({id:r.id,text:(r.path+' '+r.id).toLocaleLowerCase()}))
 }
 

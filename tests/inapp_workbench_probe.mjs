@@ -115,6 +115,11 @@ try{
   }
   await click('#diff-open')
   await waitFor(()=>find('#source-diff-dialog')?.open,'Version comparison')
+  const diffSearch=find('#source-diff-dialog [data-search]')
+  diffSearch.value='ART-RTL';diffSearch.dispatchEvent(new Event('input'))
+  await waitFor(()=>!find('#source-diff-dialog [data-file]').disabled&&
+    find('#source-diff-dialog [data-file]').value==='ART-RTL','Version file search')
+  check(find('#source-diff-dialog [data-file]').value==='ART-RTL','Version comparison searches RTL files')
   find('#source-diff-dialog [data-impact]').click()
   if(new URLSearchParams(location.search).get('impactProbe')==='1'){
     await waitFor(()=>find('#source-diff-dialog [data-status]')?.textContent.includes('影響候補は'),

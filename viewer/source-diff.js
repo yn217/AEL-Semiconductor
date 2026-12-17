@@ -1,5 +1,6 @@
-export function setupSourceDiff(snapshot){
+export function setupSourceDiff(snapshot,worker){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
+  const filesById=new Map(files.map(f=>[f.id,f]))
   const dialog=document.createElement('dialog')
   dialog.id='source-diff-dialog'
   dialog.setAttribute('aria-label','Git版と登録原文の比較')
@@ -26,15 +27,29 @@ export function setupSourceDiff(snapshot){
   const el=name=>dialog.querySelector('[data-'+name+']')
   const select=el('file'), search=el('search')
   let first=1, next=null, pinned=null, artifact=null, request=null, ticket=0, mode='source'
-  function options(){
-    const previous=select.value, term=search.value.toLocaleLowerCase()
-    const matches=files.filter(f=>(f.path+' '+f.id).toLocaleLowerCase().includes(term)).slice(0,100)
+  let searchTicket=0,searchTimer=0
+  function options(matches){
+    const previous=select.value
     select.replaceChildren(...matches.map(f=>new Option(f.path+' · '+f.id,f.id)))
     if(matches.some(f=>f.id===previous))select.value=previous
   }
-  options();search.oninput=options
+  options(files.slice(0,100))
+  function cancelSearch(){
+    clearTimeout(searchTimer);searchTicket++
+    worker.postMessage({type:'file-search-cancel',side:'diff'})
+  }
+  search.oninput=()=>{
+    cancelSearch()
+    const ticket=searchTicket
+    select.disabled=true
+    searchTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'diff',ticket,term:search.value}),120)
+  }
+  worker.addEventListener('message',({data})=>{
+    if(data?.type!=='file-search'||data.side!=='diff'||data.ticket!==searchTicket)return
+    options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false
+  })
   el('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{request?.abort();ticket++}
+  dialog.onclose=()=>{request?.abort();ticket++;cancelSearch();select.disabled=false}
   document.getElementById('diff-open').onclick=()=>dialog.showModal()
   function cell(line,text,kind,truncated=false){
     const node=document.createElement('div')
@@ -149,7 +164,7 @@ export function setupSourceDiff(snapshot){
       }
     }
   }
-  el('structure').onclick=()=>{if(select.value)compareStructure(0,el('revision').value.trim(),select.value)}
+  el('structure').onclick=()=>{if(select.value&&!select.disabled)compareStructure(0,el('revision').value.trim(),select.value)}
   async function compareSections(offset,revision,id){
     sourceColumns()
     mode='sections'
@@ -182,7 +197,7 @@ export function setupSourceDiff(snapshot){
       }
     }
   }
-  el('sections').onclick=()=>{if(select.value)compareSections(0,el('revision').value.trim(),select.value)}
+  el('sections').onclick=()=>{if(select.value&&!select.disabled)compareSections(0,el('revision').value.trim(),select.value)}
   async function compareImpact(offset=0,baseline=null){
     mode='impact'
     request?.abort();request=new AbortController()
@@ -224,7 +239,7 @@ export function setupSourceDiff(snapshot){
   el('impact').onclick=()=>compareImpact()
   el('form').onsubmit=event=>{
     event.preventDefault()
-    if(select.value)compare(1,el('revision').value.trim(),select.value)
+    if(select.value&&!select.disabled)compare(1,el('revision').value.trim(),select.value)
   }
   el('prev').onclick=()=>mode==='impact'?compareImpact(Math.max(0,first-100),pinned):
     mode==='pattern'?comparePattern(Math.max(0,first-100),pinned,artifact):

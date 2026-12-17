@@ -73,7 +73,7 @@ self.onmessage=async()=>{
     const spans=snapshot.lazyAnchors?new Map():buildSpanIndexes(snapshot.records)
     const searchRows=snapshot.records.filter(r=>r.kind==='Requirement')
     const searchRequirements=createRequirementSearcher(searchRows,snapshot.windowed)
-    const files=fileCatalog(snapshot.records), fileTickets=new Map(), fileCaches=new Map()
+    const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true), fileTickets=new Map(), fileCaches=new Map()
     const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
       .map(r=>({id:r.id,text:(r.id+' '+r.title).toLocaleLowerCase()})).concat(files)
     let paletteTicket=-1
@@ -113,10 +113,10 @@ self.onmessage=async()=>{
       }
       if(event.data?.type==='file-search'){
         const {side,ticket,term}=event.data
-        if(side!=='left'&&side!=='right')return
+        if(!['left','right','diff'].includes(side))return
         fileTickets.set(side,ticket)
         if(!fileCaches.has(side))fileCaches.set(side,{})
-        const result=await searchFiles(files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side))
+        const result=await searchFiles(side==='diff'?diffFiles:files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side))
         if(result)self.postMessage({type:'file-search',side,ticket,...result})
         return
       }
