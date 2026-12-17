@@ -1,6 +1,7 @@
 import {request as fetch} from './connection.mjs'
 import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
 import {moveWindow,zoomWindow} from './wave-window.mjs'
+import {formatWaveValue} from './wave-radix.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null}){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -19,7 +20,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<main><form data-window><label>開始 tick <input data-start value="0" inputmode="numeric"></label>'+
     '<label>終了 tick <input data-end value="0" inputmode="numeric"></label><button>表示</button>'+
     '<button type="button" data-earlier>前の区間</button><button type="button" data-later>次の区間</button>'+
-    '<button type="button" data-zoom>カーソル付近を拡大</button></form>'+
+    '<button type="button" data-zoom>カーソル付近を拡大</button>'+
+    '<label>バス表示 <select data-radix><option value="binary">2進</option><option value="hex">16進</option>'+
+    '<option value="unsigned">符号なし10進</option><option value="signed">符号付き10進</option></select></label></form>'+
     '<p data-status role="status"></p><div class="wave-canvas"><canvas></canvas></div>'+
     '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
@@ -148,7 +151,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           ctx.moveTo(x,y+5);ctx.lineTo(x,y+29);ctx.moveTo(x,level);ctx.lineTo(right,level)
         }else{
           ctx.rect(x,y+7,right-x,21)
-          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(value??'未観測',x+3,y+22,Math.max(1,right-x-6))}
+          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(formatWaveValue(value,signal.width,$('radix').value),x+3,y+22,Math.max(1,right-x-6))}
         }
         ctx.stroke()
       }
@@ -188,7 +191,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     cursor=tick
     $('tick').value=String(tick)
     $('cursor').textContent='tick '+tick+' · '+wave.signals.map(s=>
-      s.name+'='+String(valueAt(s,tick)??'未観測')).join(' · ')
+      s.name+'='+formatWaveValue(valueAt(s,tick),s.width,$('radix').value)).join(' · ')
     updateCursorControls()
     paintCursor()
   }
@@ -227,6 +230,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('start').oninput=updateWindowControls
   $('end').oninput=()=>{$('end').dataset.edited='yes';updateWindowControls()}
   $('window').onsubmit=e=>{e.preventDefault();loadWave()}
+  $('radix').onchange=draw
   $('cursor-form').onsubmit=e=>{
     e.preventDefault()
     const text=$('tick').value

@@ -40,6 +40,16 @@ try{
   inPanel('[data-start]').value='0';inPanel('[data-end]').value=originalEnd
   inPanel('[data-window]').requestSubmit()
   await waitFor(()=>inPanel('[data-links] button'),'Wave links after window change')
+  await waitFor(()=>inPanel('[data-signals] input:nth-of-type(1)')&&
+    inPanel('[data-signals]').textContent.includes('data_bus'),'Bus signal')
+  const busLabel=[...panel.querySelectorAll('[data-signals] label')].find(l=>l.textContent.includes('data_bus'))
+  busLabel.querySelector('input').click()
+  await waitFor(()=>inPanel('[data-links]').textContent.includes('data_bus'),'Bus loaded')
+  inPanel('[data-tick]').value='0';inPanel('[data-cursor-form]').requestSubmit()
+  inPanel('[data-radix]').value='signed';inPanel('[data-radix]').dispatchEvent(new Event('change'))
+  check(inPanel('[data-cursor]').textContent.includes('data_bus=-1'),'Signed bus value')
+  inPanel('[data-tick]').value='10';inPanel('[data-cursor-form]').requestSubmit()
+  check(inPanel('[data-cursor]').textContent.includes('data_bus=bxxx1'),'Unknown bus bits preserved')
   inPanel('[data-links] button').click()
   await waitFor(()=>find('#source-search[open] [data-results] button'),'RTL search results')
   const search=find('#source-search')

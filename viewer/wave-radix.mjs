@@ -1,0 +1,19 @@
+// VCD vectors may omit leading zeroes or repeat X/Z in the high bits.
+export function formatWaveValue(value,width,radix='binary'){
+  if(value==null)return '未観測'
+  const bits=String(value).toLowerCase()
+  if(!/^[01xz]+$/.test(bits)||!Number.isInteger(width)||width<1||width>65536)return String(value)
+  if(bits.length>width)return 'b'+bits
+  const padded=bits.padStart(width,/^[xz]/.test(bits)?bits[0]:'0')
+  if(radix==='binary')return padded
+  // Numeric conversion must never turn unknown bits into zeros.
+  if(/[xz]/.test(padded))return 'b'+padded
+  if(radix==='hex')return '0x'+BigInt('0b'+padded).toString(16).padStart(Math.ceil(width/4),'0')
+  if(radix==='unsigned'||radix==='signed'){
+    if(width>4096)return 'b'+padded
+    let number=BigInt('0b'+padded)
+    if(radix==='signed'&&padded[0]==='1')number-=1n<<BigInt(width)
+    return String(number)
+  }
+  return padded
+}
