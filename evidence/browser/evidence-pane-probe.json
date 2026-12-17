@@ -1,0 +1,41 @@
+{
+  "checks": [
+    {
+      "check": "Evidence lists linked patterns",
+      "passed": true
+    },
+    {
+      "check": "Evidence lists checkpoints",
+      "passed": true
+    },
+    {
+      "check": "Evidence API result shown",
+      "passed": true
+    },
+    {
+      "check": "Displayed evidence state matches selected checkpoint API",
+      "passed": true
+    },
+    {
+      "check": "Evidence remains in comparison pane",
+      "passed": true
+    },
+    {
+      "check": "Pattern view preserves evidence comparison mode",
+      "passed": true
+    },
+    {
+      "check": "Left pattern checkpoint opens matching evidence",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "619f0bffbedd2762183d794f6c04a0070b46565347de1d5c5e3cf643065b2811",
+  "sourceFingerprint": "9426d043ee27ef7c95a0fbd2a4d136fa1d9df2bffd433fdbea3ea3d73aac50f9",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T20:31:51.300514+00:00"
+}

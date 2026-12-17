@@ -2161,11 +2161,15 @@ function pattern(p){
     }).join('')+'</article>'
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
+let evidencePaneRequest=null
 const compareEvidenceCache=new Map()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
-async function loadCompareEvidence(container,pattern,checkpoint,start=0){
-  compareEvidenceRequest?.abort()
-  const controller=compareEvidenceRequest=new AbortController()
+async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false){
+  if(dedicated)evidencePaneRequest?.abort()
+  else compareEvidenceRequest?.abort()
+  const controller=new AbortController()
+  if(dedicated)evidencePaneRequest=controller
+  else compareEvidenceRequest=controller
   const key=[pattern,checkpoint,start].join('/')
   container.textContent='実行証跡を取得中…'
   try{
@@ -2186,6 +2190,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0){
     const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
+    container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.replaceChildren(title)
     for(const item of data.items){
       const row=document.createElement('p')
@@ -2198,11 +2203,54 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0){
       for(const [label,next] of [['前へ',start-20],['次へ',start+20]]){
         const b=document.createElement('button')
         b.textContent=label;b.disabled=next<0||next>=data.total
-        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next)
+        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated)
         container.append(b)
       }
     }
   }catch(error){if(!controller.signal.aborted)container.textContent=error.message}
+}
+
+// Keep the selected specification on the left while inspecting individual
+// checkpoint evidence on the right. All statuses come from the evidence API.
+function renderEvidencePane(list,owner){
+  evidencePaneRequest?.abort()
+  const pane=$('verification')
+  pane.hidden=false;pane.classList.remove('code');pane.replaceChildren()
+  const heading=document.createElement('h3');heading.textContent='チェックポイント実行証跡'
+  pane.append(heading)
+  if(!list.length){const note=document.createElement('p');note.textContent='この要求に検証パタンがありません。';pane.append(note);return}
+  const pattern=list.find(p=>p.id===selectedPattern)||list[0]
+  selectedPattern=pattern.id
+  if(!pattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=pattern.expected[0]?.id||null
+  function picker(label,values,current,change){
+    const wrap=document.createElement('label'), select=document.createElement('select')
+    wrap.textContent=label+' ';select.setAttribute('aria-label',label)
+    for(const [id,text] of values){const option=document.createElement('option');option.value=id;option.textContent=text;select.append(option)}
+    select.value=current()||'';select.onchange=()=>{if(current()===select.value)return;change(select.value)}
+    wrap.append(select);pane.append(wrap)
+  }
+  picker('検証パタン',list.map(p=>[p.id,p.id+' · '+p.title]),()=>selectedPattern,id=>{
+    selectedPattern=id;selectedCheckpoint=null;preserveSpecScroll=true;render()
+  })
+  if(pattern.expected.length)picker('チェックポイント',pattern.expected.map(cp=>[cp.id,cp.id+' · '+cp.expected]),
+    ()=>selectedCheckpoint,id=>{selectedCheckpoint=id;preserveSpecScroll=true;render()})
+  const result=document.createElement('section');result.className='compare-evidence';pane.append(result)
+  if(!selectedCheckpoint)result.textContent='チェックポイントが未定義です。'
+  else loadCompareEvidence(result,pattern.id,selectedCheckpoint,0,true)
+  const remote=remotePatterns.get(owner.id)
+  if(remote&&remote.total>remote.ids.length){
+    const nav=document.createElement('nav')
+    for(const [label,start] of [['前のパタン',remote.offset-patternPageSize],['次のパタン',remote.offset+patternPageSize]]){
+      const button=document.createElement('button');button.textContent=label;button.disabled=start<0||start>=remote.total
+      button.onclick=async()=>{
+        const controller=new AbortController()
+        try{if(await fetchPatternPage(owner.id,{start},controller.signal)&&current.id===owner.id&&rightKind==='evidence'){
+          selectedPattern=null;selectedCheckpoint=null;preserveSpecScroll=true;render()
+        }}catch(error){$('notice').textContent=error.message}
+      };nav.append(button)
+    }
+    pane.append(nav)
+  }
 }
 async function loadCompareSva(container,anchor){
   comparePreviewRequest?.abort()
@@ -2453,6 +2501,7 @@ if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')
 }
 window.addEventListener('pagehide',()=>{artifactTabs.save();specTabs.save()})
 function render(jump){
+  if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
   const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
   if(candidateOwner!==null&&candidateOwner!==previewOwner)candidatePreview=false
   candidateOwner=previewOwner
@@ -2631,7 +2680,7 @@ function render(jump){
   $('right-kind').classList.toggle('on',rightKind!=='rtl')
   $('verification').classList.toggle('code',rightKind==='sva')
   const rightLabel=$('right-file')
-  rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':'SVA'
+  rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':'SVA'
   $('pattern-back').hidden=rightKind!=='sva'||!selectedPattern
   const manual=artifactTabs.current
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
@@ -2659,6 +2708,10 @@ function render(jump){
     const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||linked[0]?.artifact||mounted.get('rtl')?.art||defaultFile('test')||defaultFile('uvm')
     const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:linked
     load('rtl',file,ranges,jumpRTL?line(jump):undefined)
+  }else if(rightKind==='evidence'){
+    artifactTabs.invalidate()
+    $('rtl').hidden=true
+    renderEvidencePane(ps,r)
   }else if(rightKind==='rtl'){
     artifactTabs.invalidate()
     $('verification').hidden=true
@@ -2707,7 +2760,7 @@ function render(jump){
   const rightSearch=document.querySelector('[data-search-pane="right"]')
   leftSearch.disabled=!specTabs.current&&!raw
   leftSearch.title=leftSearch.disabled?'原文を表示して検索してください':'表示中の原文を検索'
-  rightSearch.disabled=rightKind==='pattern'
+  rightSearch.disabled=['pattern','evidence'].includes(rightKind)
   rightSearch.title=rightSearch.disabled?'原文の比較対象を選択してください':'表示中の原文を検索'
   $('interface').hidden=rightKind!=='rtl'
   $('links').hidden=rightKind==='test'
@@ -2955,7 +3008,7 @@ document.onclick=async e=>{
     selectedCheckpoint=checkpoint.dataset.checkpoint
     if(leftPattern&&checkpoint.closest('#spec')){
       follow=true
-      if(!artifactTabs.current&&!['test','sva'].includes(rightKind)){rightKind='sva';assertions=true}
+      if(!artifactTabs.current&&!['test','sva','evidence'].includes(rightKind)){rightKind='sva';assertions=true}
     }else{rightKind='pattern';assertions=false}
     patternKey=null;preserveSpecScroll=true;preserveRightScroll=true;render()
     return
@@ -3440,7 +3493,7 @@ $('left-pattern').onclick=()=>{
   specTabs.follow();specTabs.invalidate()
   if(leftPattern){
     follow=true;selectedPattern=null;selectedCheckpoint=null
-    if(!artifactTabs.current){rightKind='sva';assertions=true}
+    if(!artifactTabs.current&&rightKind!=='evidence'){rightKind='sva';assertions=true}
   }
   render()
 }

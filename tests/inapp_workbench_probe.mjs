@@ -19,7 +19,35 @@ async function click(selector){
   find(selector).click()
 }
 try{
-  if(new URLSearchParams(location.search).has('coverageProbe')){
+  if(new URLSearchParams(location.search).has('evidenceProbe')){
+    await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
+    const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))
+    await waitFor(()=>find('#verification select[aria-label="検証パタン"]'),'evidence pattern picker')
+    const patterns=find('#verification select[aria-label="検証パタン"]')
+    check(patterns.options.length>0,'Evidence lists linked patterns')
+    const cp=find('#verification select[aria-label="チェックポイント"]')
+    check(!!cp&&cp.options.length>0,'Evidence lists checkpoints')
+    if(cp.options.length>1){cp.selectedIndex=1;cp.dispatchEvent(new Event('change'))}
+    const key=patterns.value+'/'+cp.value
+    await waitFor(()=>find('#verification .compare-evidence')?.dataset.evidenceKey===key,'checkpoint evidence result',90000)
+    check(find('#verification .compare-evidence').textContent.includes('実行証跡'),'Evidence API result shown')
+    const snapshot=await (await fetch('/api/snapshot')).json()
+    const result=await (await fetch('/api/browse/'+snapshot.snapshotId+'/checkpoint-evidence/'+patterns.value+
+      '?'+new URLSearchParams({checkpoint:cp.value,start:'0',size:'20'}))).json()
+    const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
+      stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+    check(find('#verification .compare-evidence strong').textContent.endsWith(labels[result.state]||result.state),
+      'Displayed evidence state matches selected checkpoint API')
+    check(mode.value==='evidence'&&!find('#verification').hidden,'Evidence remains in comparison pane')
+    find('#left-pattern').click()
+    check(mode.value==='evidence','Pattern view preserves evidence comparison mode')
+    await waitFor(()=>find('#spec .cp-select'),'left pattern checkpoint')
+    const left= find('#spec .cp-select'), patternId=left.closest('.pattern-card').dataset.id
+    left.click()
+    await waitFor(()=>find('#verification .compare-evidence')?.dataset.evidenceKey===patternId+'/'+left.dataset.checkpoint,
+      'left checkpoint evidence',90000)
+    check(true,'Left pattern checkpoint opens matching evidence')
+  }else if(new URLSearchParams(location.search).has('coverageProbe')){
     await click('header button[data-antecedent-open],header button[data-coverage-open]')
     const dialog=find('dialog[aria-label="SVA 前件カバレッジ"]')
     await waitFor(()=>dialog?.open&&dialog.querySelectorAll('article').length===14,'coverage counters')
