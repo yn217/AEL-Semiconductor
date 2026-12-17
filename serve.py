@@ -99,6 +99,7 @@ STATIC.add("/sv-lex.mjs")
 STATIC.add("/sv-lex-worker.mjs")
 STATIC.add("/sv-lex-jobs.mjs")
 STATIC.add("/sv-outline.mjs")
+STATIC.add("/decision-preview.mjs")
 STATIC.add("/lazy-action.mjs")
 INIT = threading.Lock()
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
@@ -3114,6 +3115,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400,"Duplicate argument")
             if not versions:
                 return self.error(409,"Load snapshot first")
+            if url.path == "/api/v1/decision-preview":
+                if (set(params) != {"snapshot", "start", "size"}
+                        or not params["start"].isdecimal() or len(params["start"]) > 10
+                        or not params["size"].isdecimal() or len(params["size"]) > 3):
+                    return self.error(400, "Invalid decision preview page")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                try:
+                    from combination_preview import decision_page
+                    result = decision_page(model, int(params["start"]), int(params["size"]))
+                except FileNotFoundError:
+                    return self.error(404, "Decision preview unavailable")
+                except (ValueError, KeyError, TypeError):
+                    return self.error(400, "Invalid decision preview")
+                return self.send(encode(result))
             if url.path == "/api/v1/sv-outline":
                 if (set(params) != {"artifact", "hash", "start", "size"}
                         or any(not params[k].isdecimal() or len(params[k]) > 10 for k in ("start", "size"))):

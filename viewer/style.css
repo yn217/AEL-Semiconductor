@@ -347,6 +347,14 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 #candidate-preview[aria-pressed="true"]{border-color:#c58a38}
 #candidate-preview[hidden]{display:none}
 #sv-outline-open[hidden]{display:none}
+#decision-preview-open[hidden]{display:none}
+.decision-preview{width:min(1100px,94vw);max-width:none;max-height:88vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
+.decision-preview header,.decision-preview nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.decision-scroll{max-height:48vh;overflow:auto}
+.decision-scroll table{border-collapse:collapse;width:100%;font-size:13px}
+.decision-scroll th,.decision-scroll td{border:1px solid var(--line);padding:5px;text-align:left}
+.decision-scroll th{position:sticky;top:0;background:var(--bar)}
+.decision-preview [data-detail]{max-height:20vh;overflow:auto;padding:8px}
 dialog[aria-label="RTL 設計単位"]{width:min(560px,92vw);max-height:80vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog[aria-label="RTL 設計単位"] header{display:flex;justify-content:space-between;align-items:center}
 dialog[aria-label="RTL 設計単位"] [data-units]{display:grid;gap:4px;max-height:55vh;overflow:auto}

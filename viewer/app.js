@@ -1207,6 +1207,11 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
+$('decision-preview-open').hidden=snapshot.projectId!=='DEMO-FIFO'
+bindLazyButton($('decision-preview-open'),async()=>{
+  const {setupDecisionPreview}=await import('./decision-preview.mjs')
+  setupDecisionPreview($('decision-preview-open'),{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton($('sv-outline-open'),async()=>{
   const {setupSvOutline}=await import('./sv-outline.mjs')
   setupSvOutline($('sv-outline-open'),{
