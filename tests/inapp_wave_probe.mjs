@@ -46,6 +46,13 @@ try{
     await waitFor(()=>find('#jump')?.value===id,'selected requirement')
   }
   check(true,'Wave signal opens RTL trace to requirement')
+  ;[...document.querySelectorAll('header button')].find(b=>b.textContent==='波形 VCD').click()
+  await waitFor(()=>inPanel('[data-requirement-context] button'),'Selected requirement source')
+  check(inPanel('[data-requirement-context]').textContent.includes('REQ-FIFO-002'),
+    'Wave context shows selected requirement')
+  inPanel('[data-requirement-context] button').click()
+  await waitFor(()=>!panel.open,'Specification source jump')
+  check(true,'Wave context opens specification source')
   passed=true
 }catch(error){
   checks.push({check:error.message,passed:false})

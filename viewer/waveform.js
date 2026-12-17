@@ -1,7 +1,7 @@
 import {request as fetch} from './connection.mjs'
 import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
 
-export function setupWaveform(files,snapshot,{requirement,searchRtl}){
+export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null}){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
   const button=document.createElement('button')
   button.textContent='波形 VCD'
@@ -22,7 +22,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
     '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
     '<button type="button" data-next-change>次の変化</button></form>' +
-    '<p data-cursor role="status">カーソル未選択</p><div data-links></div></main></div>'
+    '<p data-cursor role="status">カーソル未選択</p><section data-requirement-context></section><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
@@ -183,7 +183,21 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
       ctx.strokeStyle='#ffdb77';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
     }
   }
-  button.onclick=()=>{panel.show();$('context').textContent=requirement()||'';reset()}
+  button.onclick=()=>{
+    panel.show();$('context').textContent=requirement()||'';reset()
+    const box=$('requirement-context'), context=requirementContext()
+    box.replaceChildren()
+    if(!context){box.append(node('p','要求が選択されていません。'));return}
+    box.append(node('strong','選択中の要求 · '+context.id),node('p',context.title||''))
+    if(context.statement)box.append(node('p',context.statement))
+    if(context.anchor){
+      const jump=node('button','仕様原文へ')
+      jump.onclick=()=>{panel.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:context.anchor.artifact,span:context.anchor.snapshot.span,search:true,relatedIds:[context.id]}}))}
+      box.append(jump)
+    }else box.append(node('p','有効な仕様原文の範囲が取得されていません。'))
+    box.append(node('small','選択中の要求は波形との対応や検証結果を保証しません。'))
+  }
   $('close').onclick=()=>panel.close()
   panel.onclose=stopPolling
   window.addEventListener('sael:source-trace',()=>{if(panel.open)panel.close()})

@@ -3544,7 +3544,9 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
     else $('status').textContent='要求を選択してください。'
   }
-  setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term)})
+  setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
+    requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
+      statement:current.statement,anchor:spec(current)[0]||null}:null})
   setupEda(snapshot,()=>current?.id,files)
   setupUvm(files,snapshot)
   setupSva(files,snapshot,()=>mounted.get('verification')?.art)
