@@ -1,0 +1,213 @@
+{
+  "checks": [
+    {
+      "check": "Candidate requires explicit action",
+      "passed": true
+    },
+    {
+      "check": "RTL candidate source",
+      "passed": true
+    },
+    {
+      "check": "Candidate labelled unapproved",
+      "passed": true
+    },
+    {
+      "check": "Both comparison panes visible",
+      "passed": true
+    },
+    {
+      "check": "Independent scroll containers",
+      "passed": true
+    },
+    {
+      "check": "Specification scrolling preserves RTL position",
+      "passed": true
+    },
+    {
+      "check": "Workspace remains visible",
+      "passed": true
+    },
+    {
+      "check": "Registered trace endpoints",
+      "passed": true
+    },
+    {
+      "check": "Stacked comparison geometry",
+      "passed": true
+    },
+    {
+      "check": "Mobile orientation label",
+      "passed": true
+    },
+    {
+      "check": "Global trace state filter",
+      "passed": true
+    },
+    {
+      "check": "Version comparison searches RTL files",
+      "passed": true
+    },
+    {
+      "check": "Missing impact baseline explained",
+      "passed": true
+    },
+    {
+      "check": "Follow initially enabled",
+      "passed": true
+    },
+    {
+      "check": "Follow disabled",
+      "passed": true
+    },
+    {
+      "check": "Follow enabled",
+      "passed": true
+    },
+    {
+      "check": "Theme switched",
+      "passed": true
+    },
+    {
+      "check": "Theme restored",
+      "passed": true
+    },
+    {
+      "check": "RTL pinned",
+      "passed": true
+    },
+    {
+      "check": "RTL unpinned",
+      "passed": true
+    },
+    {
+      "check": "Pattern comparison opened",
+      "passed": true
+    },
+    {
+      "check": "Comparison checkpoint available",
+      "passed": true
+    },
+    {
+      "check": "Comparison SVA selected",
+      "passed": true
+    },
+    {
+      "check": "Checkpoint evidence state rendered",
+      "passed": true
+    },
+    {
+      "check": "Pattern cards rendered",
+      "passed": true
+    },
+    {
+      "check": "Checkpoint selected",
+      "passed": true
+    },
+    {
+      "check": "SVA source rendered",
+      "passed": true
+    },
+    {
+      "check": "Return to pattern",
+      "passed": true
+    },
+    {
+      "check": "RTL outline opened",
+      "passed": true
+    },
+    {
+      "check": "RTL outline source module",
+      "passed": true
+    },
+    {
+      "check": "RTL outline navigated",
+      "passed": true
+    },
+    {
+      "check": "Decision preview first page",
+      "passed": true
+    },
+    {
+      "check": "Decision filter applies across pages",
+      "passed": true
+    },
+    {
+      "check": "Decision multi-cell selection",
+      "passed": true
+    },
+    {
+      "check": "Decision column resize",
+      "passed": true
+    },
+    {
+      "check": "Decision preview pagination",
+      "passed": true
+    },
+    {
+      "check": "Decision cell linked RTL candidate",
+      "passed": true
+    },
+    {
+      "check": "Symmetric interaction matrix",
+      "passed": true
+    },
+    {
+      "check": "Interaction timeline",
+      "passed": true
+    },
+    {
+      "check": "Horizontal timing phases",
+      "passed": true
+    },
+    {
+      "check": "Binary expectation waveform available",
+      "passed": true
+    },
+    {
+      "check": "Waveform sample opens evidence",
+      "passed": true
+    },
+    {
+      "check": "Timing signal filter",
+      "passed": true
+    },
+    {
+      "check": "Interaction source evidence",
+      "passed": true
+    },
+    {
+      "check": "Related range buttons available",
+      "passed": true
+    },
+    {
+      "check": "Related range navigation highlights source",
+      "passed": true
+    },
+    {
+      "check": "Specification table cell available",
+      "passed": true
+    },
+    {
+      "check": "Specification cell selected",
+      "passed": true
+    },
+    {
+      "check": "Specification cell related anchors",
+      "passed": true
+    },
+    {
+      "check": "Multiline source jump highlights every intersecting line",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "619f0bffbedd2762183d794f6c04a0070b46565347de1d5c5e3cf643065b2811",
+  "sourceFingerprint": "65c5c0079093b7ccf7095e216f8f99cdfc6b2097e883e8727e85c521ce2d30f3",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T18:36:55.487673+00:00"
+}

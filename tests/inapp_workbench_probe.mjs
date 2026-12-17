@@ -158,6 +158,13 @@ try{
   cp.click()
   await waitFor(()=>find('#compare-patterns .compare-sva-code .row.selected'),'comparison SVA')
   check(!!find('#compare-patterns .compare-sva-code .row.selected'),'Comparison SVA selected')
+  await waitFor(()=>find('#compare-patterns .compare-evidence strong')?.textContent.startsWith('実行証跡 · '),
+    'checkpoint evidence response')
+  check(!!find('#compare-patterns .compare-evidence strong'),'Checkpoint evidence state rendered')
+  for(const row of document.querySelectorAll('#compare-patterns .compare-evidence p')){
+    check(/コマンド記録一致|コマンド記録無効|コマンド未照合/.test(row.textContent),
+      'Checkpoint command verification shown independently')
+  }
   await click('#compare-pattern-toggle')
   const kind=find('#right-kind')
   kind.value='pattern'
