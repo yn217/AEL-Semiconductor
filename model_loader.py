@@ -131,6 +131,34 @@ def timestamp(text):
     return datetime.fromisoformat(text.upper().replace("Z", "+00:00"))
 
 
+def inline_local_refs(schema, defs, visiting=frozenset()):
+    """Expand pure local references in the bundled schema to avoid repeated resolution."""
+    if not isinstance(schema, dict):
+        return schema
+    if any(key in schema for key in ("$id", "$dynamicRef", "$anchor", "$dynamicAnchor")):
+        raise ValueError("Schema uses reference scope; retain the original validator")
+    if set(schema) == {"$ref"}:
+        ref = schema["$ref"]
+        prefix = "#/$defs/"
+        name = ref[len(prefix):] if isinstance(ref, str) and ref.startswith(prefix) else None
+        if name in defs and name not in visiting:
+            return inline_local_refs(defs[name], defs, visiting | {name})
+        return schema
+    result = dict(schema)
+    for key in ("properties", "patternProperties", "dependentSchemas"):
+        if key in schema:
+            result[key] = {name: inline_local_refs(value, defs, visiting)
+                           for name, value in schema[key].items()}
+    for key in ("allOf", "anyOf", "oneOf", "prefixItems"):
+        if key in schema:
+            result[key] = [inline_local_refs(value, defs, visiting) for value in schema[key]]
+    for key in ("items", "additionalProperties", "unevaluatedProperties", "contains", "not",
+                "if", "then", "else", "propertyNames", "unevaluatedItems"):
+        if key in schema:
+            result[key] = inline_local_refs(schema[key], defs, visiting)
+    return result
+
+
 @lru_cache(maxsize=1)
 def validators():
     from jsonschema import Draft202012Validator, FormatChecker
@@ -150,7 +178,11 @@ def validators():
     for schema in defs.values():
         if "kind" in schema.get("properties", {}):
             kind = schema["properties"]["kind"]["const"]
-            result[kind] = Draft202012Validator(dict(schema, **{"$defs": defs}), format_checker=formats)
+            try:
+                expanded = inline_local_refs(schema, defs)
+            except ValueError:
+                expanded = schema
+            result[kind] = Draft202012Validator(dict(expanded, **{"$defs": defs}), format_checker=formats)
     return result
 
 
