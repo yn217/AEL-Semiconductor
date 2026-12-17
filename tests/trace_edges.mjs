@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache} from '../viewer/trace-edges.mjs'
+
+const resolution=createTraceResolutionCache()
+let resolutions=0
+const resolve=()=>[++resolutions]
+assert.deepEqual(resolution.get('spec:1-20/rtl:5-30',resolve),[1])
+assert.deepEqual(resolution.get('spec:1-20/rtl:5-30',resolve),[1])
+assert.deepEqual(resolution.get('spec:2-21/rtl:5-30',resolve),[2])
+resolution.clear()
+assert.deepEqual(resolution.get('spec:2-21/rtl:5-30',resolve),[3])
 
 assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})

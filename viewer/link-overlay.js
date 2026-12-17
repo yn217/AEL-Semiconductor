@@ -1,4 +1,4 @@
-import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines} from './trace-edges.mjs'
+import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines,createTraceResolutionCache} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -106,6 +106,7 @@ export function setupLinkOverlay(){
   let traceState=null
   const rowCache=new Map()
   const sourceCache=new Map()
+  const traceResolution=createTraceResolutionCache()
   function hide(){
     path.style.display='none'
     overflow.style.display='none'
@@ -240,8 +241,12 @@ export function setupLinkOverlay(){
     if(traceState.resolve){
       const artifact=right.querySelector('[data-source-line]')?.dataset.sourceArtifact
       const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b)
-      edges=destinationWindow?traceState.resolve({destinationWindow,acceptSource:anchor=>visible(left,anchor,a),
-        acceptDest:anchor=>visible(right,anchor,b)}):[]
+      const sourceArtifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
+      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a)
+      const key=JSON.stringify([sourceArtifact,sourceWindow,artifact,destinationWindow])
+      edges=sourceWindow&&destinationWindow?traceResolution.get(key,()=>
+        traceState.resolve({destinationWindow,acceptSource:anchor=>visible(left,anchor,a),
+          acceptDest:anchor=>visible(right,anchor,b)})):[]
     }
     const overflowed=edges.length>8
     for(const edge of edges.slice(0,8)){
@@ -319,7 +324,7 @@ export function setupLinkOverlay(){
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-orientation',schedule)
   window.addEventListener('sael:trace-edges',event=>{
-    traceState=event.detail;schedule()
+    traceState=event.detail;traceResolution.clear();schedule()
   })
   new ResizeObserver(schedule).observe(workspace)
   const observer=new MutationObserver(changes=>{
@@ -327,9 +332,11 @@ export function setupLinkOverlay(){
     for(const pane of panes){
       for(const change of changes){
         if(!pane.contains(change.target))continue
-        if(change.type==='childList'&&change.target===pane){sourceCache.delete(pane);redraw=true}
+        if(change.type==='childList'&&change.target===pane){
+          sourceCache.delete(pane);traceResolution.clear();redraw=true
+        }
         const endpoints=affectsConnectorRows(change)
-        if(endpoints)rowCache.delete(pane)
+        if(endpoints){rowCache.delete(pane);traceResolution.clear()}
         // Replacing window rows can move endpoints even if the replaced row
         // itself has no link. Syntax-only edits inside a row cannot do so.
         if(endpoints||change.target===pane)redraw=true

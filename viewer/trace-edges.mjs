@@ -16,6 +16,20 @@ export function candidateRanges(impact,artifact){
 }
 
 const targetIndexes=new WeakMap()
+
+// Pixel scrolling often leaves the same source rows visible. Resolve the
+// relationship set once per pair of visible line windows, then redraw its
+// endpoints at their current pixel positions.
+export function createTraceResolutionCache(){
+  let key=null, value=null
+  return {
+    get(windowKey,resolve){
+      if(key!==windowKey){value=resolve();key=windowKey}
+      return value
+    },
+    clear(){key=null;value=null}
+  }
+}
 function windowTargets(targets,artifact,window){
   if(!window)return targets
   if(targets.length<=256)return targets.filter(({anchor})=>{
