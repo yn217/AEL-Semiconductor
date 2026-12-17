@@ -9,6 +9,7 @@
 <div id="notice" role="alert"></div>
 <div id="connection-warning" role="alert" hidden><span></span> <button id="connection-retry">接続を確認</button></div>
 <nav><button id="navigator-toggle" aria-expanded="false" aria-controls="work-navigator">ナビ</button><div id="summary"></div><button id="follow">承認リンクを追従</button><button id="candidate-preview" aria-pressed="false" title="未承認のRTL・検証コード候補を比較表示します" hidden>候補を表示</button><button id="link-lines" aria-pressed="true">関連線</button><button id="relation-map">関連マップ</button><button id="split-orientation" aria-pressed="false">上下分割</button><button id="swap" title="仕様とRTLの位置を交換">⇄ 交換</button><button id="pin">RTL 固定</button><button id="nav-collapse" aria-expanded="true" aria-controls="summary">関連バーを折り畳む</button></nav>
+<div id="work-guide" role="group" aria-label="比較作業の案内"><strong>比較作業</strong><span data-context role="status">要求を選択してください</span><button data-pick>要求を選ぶ</button><button data-resume hidden>前回の続き</button><button data-next disabled>関連 RTL を確認</button></div>
 <div id="pane-switch" role="group" aria-label="表示ペイン"><button data-pane="spec" aria-pressed="true">仕様</button><button data-pane="right" aria-pressed="false">比較対象</button><button id="mobile-split" aria-pressed="false">比較表示</button><button id="mobile-orientation" hidden>上下分割</button></div>
 <div id="work-area"><aside id="work-navigator" aria-label="ワークスペースナビ" hidden></aside>
 <main id="workspace" data-mobile-pane="spec">

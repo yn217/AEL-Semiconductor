@@ -19,6 +19,34 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  if(new URLSearchParams(location.search).has('guideProbe')){
+    await waitFor(()=>find('#spec .raw')||find('#spec article'),'guide specification')
+    await click('[data-pick]')
+    check(document.activeElement===find('#jump'),'Guide focuses requirement picker')
+    if(find('#source').textContent!=='原文')await click('#source')
+    await click('#spec [data-id=REQ-FIFO-003-A]')
+    await waitFor(()=>find('[data-context]').textContent.includes('REQ-FIFO-003-A'),'guide context')
+    check(true,'Guide identifies selected requirement')
+    const next=find('[data-next]')
+    if(next.textContent.includes('関連 RTL'))next.click()
+    if(next.textContent.includes('関連 RTL')){
+      await waitFor(()=>find('#links button[data-id]'),'guide RTL candidates')
+      find('#links button[data-id]').click()
+    }
+    await waitFor(()=>next.textContent.includes('検証パタン'),'guide RTL selected')
+    check(true,'Guide advances after RTL selection')
+    next.click()
+    await waitFor(()=>find('#verification .cp-select'),'guide pattern checkpoints')
+    check(find('#right-kind').value==='pattern','Guide opens verification patterns')
+    find('#verification .cp-select').click()
+    await waitFor(()=>next.textContent.includes('SVA'),'guide checkpoint')
+    next.click()
+    await waitFor(()=>find('#right-kind').value==='sva','guide SVA')
+    check(true,'Guide opens checkpoint SVA')
+    await pause(200)
+    check(Object.keys(localStorage).some(k=>k.startsWith('sael.last-work:')&&localStorage.getItem(k).includes('REQ-FIFO-003-A')),
+      'Guide saves identifier-only resume state')
+  }else{
   await waitFor(()=>find('#spec .raw')||find('#spec article'),'specification')
   await click('#source')
   await click('#spec [data-id=REQ-FIFO-003-A]')
@@ -236,6 +264,7 @@ try{
   check(cellDialog.textContent.includes('選択範囲の関連'),'Specification cell related anchors')
   cellDialog.querySelector('header button').click()
 
+  }
   }
 }catch(error){
   const context=[error.message,find('#notice')?.textContent,find('#status')?.textContent].filter(Boolean).join(' · ')

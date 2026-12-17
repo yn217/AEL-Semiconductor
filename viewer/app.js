@@ -1,4 +1,5 @@
 import {bindLazyButton} from './lazy-action.mjs'
+import {setupWorkGuide,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {setWritable} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
@@ -972,6 +973,28 @@ if(linkState.get('rev')===snapshot.snapshotId){
   if(['spec','right'].includes(linkState.get('pane')))maxPane=linkState.get('pane')
 }
 const visits=[], panes=['spec','rtl','verification']
+let guideReady=false
+const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
+  pick(){
+    const jump=$('jump');jump.focus()
+    try{jump.showPicker?.()}catch{}
+  },
+  next(){
+    const action=guideAction(rightKind,guideReady,selectedPattern,selectedCheckpoint)[0]
+    if(action==='rtl'){
+      const candidate=$('links').querySelector('button[data-id]')
+      if(candidate){candidate.focus();candidate.scrollIntoView({block:'nearest'})}
+      else $('spec-trace-open').click()
+    }else if(action==='checkpoint'){
+      const button=document.querySelector('#verification .cp-select')
+      if(button)button.focus()
+      else $('status').textContent='この要求に検証チェックポイントはありません。'
+    }else{
+      const select=$('right-kind');select.value=action;select.dispatchEvent(new Event('change',{bubbles:true}))
+      select.focus()
+    }
+  }
+})
 const historySession=crypto.randomUUID()
 let historySerial=0
 function bookmark(push=false, key=null){
@@ -996,6 +1019,7 @@ function bookmark(push=false, key=null){
     for(const [key,value] of Object.entries({sl:s.startLine,sc:s.startColumn,el:s.endLine,ec:s.endColumn}))
       url.set(key,value)
   }else if(lastJump?.id)url.set('anchor',lastJump.id)
+  workGuide.save(url.toString())
   const state=key?{saelView:key}:window.history.state
   if(push)window.history.pushState(state,'','#'+url)
   else window.history.replaceState(state,'','#'+url)
@@ -1176,6 +1200,7 @@ function cycle(){
     detail:{phase:'render',ms:performance.now()-started}}))
 }
 function choose(r){
+  workGuide.start()
   explicitRTL=null
   explicitTest=null
   lastAutoRTL=null
@@ -2536,6 +2561,8 @@ function render(jump){
   renderComparePatterns(r,ps)
   document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
   $('status').textContent=r.id+'　'+r.title
+  guideReady=!!(explicitRTL||previewMode.anchor)
+  workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady)
   rendering=false
   if(!raw&&!preserveSpecScroll)pendingFocus.add('spec')
   for(const id of pendingFocus)focusLine(id)

@@ -264,6 +264,13 @@ section:has(> #compare-patterns:not([hidden])) > #rtl{flex:1 1 0;min-height:0}
 #summary button{white-space:nowrap}
 #summary button:first-child{overflow:hidden;text-overflow:ellipsis}
 nav>button{white-space:nowrap}
+#work-guide{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;
+  margin:0 14px 8px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+#work-guide strong{font-size:12px;color:var(--a)}
+#work-guide [data-context]{color:var(--muted);min-width:0;overflow-wrap:anywhere}
+#work-guide [data-next]{margin-left:auto;border-color:var(--a);color:var(--a)}
+#work-guide button[hidden]{display:none}
+@media(max-width:900px){#work-guide{margin:0 6px 4px;gap:4px;padding:4px 6px}}
 @media(max-width:1200px){#summary button{padding:6px 8px}header{gap:5px}header small{display:none}}
 #artifact-tabs,#spec-tabs{display:flex;gap:4px;overflow-x:auto;align-items:center;padding:4px 0;flex-shrink:0}
 #artifact-tabs button,#spec-tabs button{white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;flex-shrink:0}

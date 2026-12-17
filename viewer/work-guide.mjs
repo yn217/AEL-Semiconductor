@@ -1,0 +1,55 @@
+// Store only the same identifiers and coordinates already present in the URL.
+const keys=new Set(['project','profile','req','rev','follow','preview','pin','swapped','pane','raw',
+  'leftPattern','sva','right','pattern','checkpoint','gap','file','sl','sc','el','ec','anchor'])
+
+export function resumeQuery(value,project,profile,revision){
+  if(typeof value!=='string'||value.length>2048)return null
+  const query=new URLSearchParams(value.replace(/^#/,''))
+  if([...query.keys()].some(k=>!keys.has(k))||query.get('project')!==project||
+    query.get('profile')!==profile||query.get('rev')!==revision||
+    !/^[A-Z][A-Z0-9_-]*$/.test(query.get('req')||''))return null
+  for(const [key,value] of query){
+    if(['req','pin','pattern','checkpoint','gap','file','anchor'].includes(key)&&
+      !/^[A-Za-z][A-Za-z0-9_-]{0,159}$/.test(value))return null
+    if(['sl','sc','el','ec'].includes(key)&&!/^[1-9][0-9]{0,7}$/.test(value))return null
+    if(['follow','preview','swapped','raw','leftPattern','sva'].includes(key)&&value!=='1')return null
+    if(key==='right'&&!['rtl','spec','pattern','sva','test'].includes(value))return null
+    if(key==='pane'&&!['spec','right'].includes(value))return null
+  }
+  return '#'+query.toString()
+}
+
+export function guideAction(kind,ready,pattern,checkpoint){
+  if(kind==='rtl')return ready?['pattern','検証パタンを確認']:['rtl','関連 RTL を確認']
+  if(kind==='pattern')return pattern&&checkpoint?['sva','チェックポイントの SVA を確認']:
+    ['checkpoint','チェックポイントを選ぶ']
+  return ['pattern','検証パタンへ']
+}
+
+export function setupWorkGuide(context,actions){
+  const root=document.getElementById('work-guide')
+  const status=root.querySelector('[data-context]'), next=root.querySelector('[data-next]')
+  const resume=root.querySelector('[data-resume]'), pick=root.querySelector('[data-pick]')
+  const key=['sael.last-work',context.project,context.profile].map(encodeURIComponent).join(':')
+  let started=false, saved=null
+  try{saved=resumeQuery(localStorage.getItem(key),context.project,context.profile,context.revision)}catch{}
+  const deepLink=new URLSearchParams(location.hash.slice(1)).has('req')
+  if(deepLink)started=true
+  resume.hidden=!saved||deepLink
+  resume.onclick=()=>{if(saved){location.hash=saved;location.reload()}}
+  pick.onclick=()=>{actions.pick();started=true}
+  next.onclick=()=>{started=true;actions.next()}
+  return {
+    start(){started=true},
+    save(query){
+      if(!started)return
+      const safe=resumeQuery(query,context.project,context.profile,context.revision)
+      if(safe)try{localStorage.setItem(key,safe)}catch{}
+    },
+    update(id,kind,pattern,checkpoint,ready){
+      status.textContent=id?`選択中 · ${id}`:'要求を選択してください'
+      next.disabled=!id
+      next.textContent=guideAction(kind,ready,pattern,checkpoint)[1]
+    }
+  }
+}
