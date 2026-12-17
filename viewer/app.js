@@ -8,6 +8,7 @@ import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference} from './markdown-line.js'
 import {setupSourceSearch} from './source-search.js'
+import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
@@ -306,6 +307,35 @@ function requestVerificationRanges(id){
   }).finally(()=>{if(verificationRequest?.controller===controller)verificationRequest=null})
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
+const traceDock=setupTraceDock({
+  loadPage:async(id,start,signal)=>{
+    const response=await fetch(browse+'impact/'+id+'?start='+start,{signal})
+    if(!response.ok)throw Error('関連付けページを取得できません。')
+    return response.json()
+  },
+  loadReasons:async(id,anchor,start,signal)=>{
+    if(!snapshot.windowed){
+      const items=[], owners=[id], seen=new Set(owners)
+      let total=0
+      for(const owner of owners){
+        for(const child of children.get(owner)||[])if(!seen.has(child)){seen.add(child);owners.push(child)}
+        for(const t of links(owner,'implemented_by'))for(const ref of t.anchors){
+          if(ref.anchorId!==anchor)continue
+          if(total>=start&&items.length<20)items.push({t,ref,node:db.get(t.from.id)||{id:t.from.id}})
+          total++
+        }
+      }
+      return {items,total}
+    }
+    const query=new URLSearchParams({anchor,start:String(start)})
+    const response=await fetch(browse+'impact-reasons/'+id+'?'+query,{signal})
+    if(!response.ok)throw Error('関連付けの根拠を取得できません。')
+    return response.json()
+  },
+  jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
+  review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
+})
 const deferredPatterns=new Map(), fieldPageCache=new Map(), fieldPending=new Map(), fieldLoaded=new Map()
 const fieldQueue=[]
 let fieldWorkers=0
@@ -2263,6 +2293,7 @@ function render(jump){
   if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
+  traceDock(r,shownImpact)
   $('relation-map').onclick=()=>{
     // Include child requirements already present in the index, with their
     // ownership visible on each card. Bound traversal for large hierarchies.

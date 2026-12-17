@@ -96,6 +96,13 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(self.base_url + path, timeout=5) as response:
             return json.loads(response.read())
 
+    def test_trace_dock_assets(self):
+        with urlopen(self.base_url + "/trace-dock.mjs", timeout=5) as response:
+            self.assertIn(b"setupTraceDock", response.read())
+        with urlopen(self.base_url + "/", timeout=5) as response:
+            html = response.read()
+        self.assertIn(b'id="trace-dock-body" data-trace-body hidden', html)
+
     def test_rtl_structural_candidates(self):
         query = dict(snapshot=self.revision, artifact="ART-RTL", module="sync_fifo",
                      symbol="rd_accept", mode="write")
