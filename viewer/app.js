@@ -15,7 +15,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEdges,candidateRanges} from './trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanElements} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -31,6 +31,49 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
+let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey=''
+function emitEdges(rtl,edges){
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges}}))
+}
+function queueRemoteEdges(){
+  clearTimeout(remoteEdgeTimer)
+  if(!remoteEdgeContext)return
+  remoteEdgeTimer=setTimeout(async()=>{
+    const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
+    if(!context||!view||view.art!==context.artifact||view.archiveFile)return
+    const bounds=pane.getBoundingClientRect(),rows=[...pane.querySelectorAll('[data-source-line]')]
+    const visible=[...visibleSpanElements(rows,{startLine:view.first,endLine:view.first+view.rows.length-1},bounds)]
+    if(!visible.length)return
+    const first=Number(visible[0].dataset.sourceLine),last=Math.min(first+191,Number(visible.at(-1).dataset.sourceLine))
+    const key=[context.id,context.artifact,context.state,first,last].join('/')
+    if(key===remoteEdgeKey)return
+    remoteEdgeRequest?.abort()
+    const controller=remoteEdgeRequest=new AbortController()
+    remoteEdgeKey=key
+    try{
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state})
+      const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
+      if(!response.ok)throw Error('Trace edges unavailable')
+      const edges=await response.json()
+      if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key)emitEdges(true,edges)
+    }catch{
+      if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
+        remoteEdgeKey='';emitEdges(true,[])
+      }
+    }
+  },100)
+}
+function setRemoteEdges(context){
+  const prior=remoteEdgeContext
+  if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state){
+    queueRemoteEdges();return
+  }
+  remoteEdgeRequest?.abort();remoteEdgeContext=context;remoteEdgeKey=''
+  if(context){emitEdges(true,[]);queueRemoteEdges()}
+}
+document.addEventListener('scroll',event=>{if(event.target===$('rtl'))queueRemoteEdges()},true)
+window.addEventListener('resize',queueRemoteEdges)
+window.addEventListener('sael:split-orientation',queueRemoteEdges)
 const candidateState=document.createElement('small')
 candidateState.className='candidate-state'
 candidateState.textContent='未承認候補'
@@ -1760,6 +1803,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  if(id==='rtl')queueRemoteEdges()
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
   function centerInPane(row){
@@ -2678,11 +2722,16 @@ function render(jump){
     restoring=false
   }
   preserveRightScroll=false
-  const edges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)?traceEdges(impact,r,id=>db.get(id),{
-    artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,
-    includeProposed:previewMode.candidateShown
-  }):[]
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl:rightKind==='rtl',edges}}))
+  const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
+  if(hasEdges&&impact.remoteId&&!explicitRTL){
+    setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
+  }else{
+    setRemoteEdges(null)
+    const edges=hasEdges?traceEdges(impact,r,id=>db.get(id),{
+      artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown
+    }):[]
+    emitEdges(rightKind==='rtl',edges)
+  }
 }
 const reasonsDialog=document.createElement('dialog')
 reasonsDialog.className='reasons-dialog'

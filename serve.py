@@ -2791,6 +2791,26 @@ class Handler(BaseHTTPRequestHandler):
                     model.matrix_coverage_summary = summary(model)
             return self.send(encode(dict(snapshotId=revision, profileId=model.profile,
                                          summary=model.matrix_coverage_summary)))
+        edge_route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/impact-edges/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if edge_route:
+            revision, key = edge_route.groups()
+            model = next((m for m in versions if m.snapshot_id == revision), None)
+            if not model or not model.browse:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                params = dict(pairs)
+                if (len(pairs) != 4 or set(params) != {"artifact", "first", "last", "state"}
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
+                        or any(not params[n].isdecimal() or len(params[n]) > 10 for n in ("first", "last"))):
+                    raise ValueError()
+                edges = model.browse.trace_edge_window(key, params["artifact"], int(params["first"]),
+                                                       int(params["last"]), params["state"])
+                return self.send(encode(edges))
+            except KeyError:
+                return self.error(404, "Unknown requirement")
+            except ValueError:
+                return self.error(400, "Invalid trace edge window")
         route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()

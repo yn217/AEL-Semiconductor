@@ -386,6 +386,41 @@ class BrowseHTTPTest(unittest.TestCase):
                 self.get(path + suffix)
             self.assertEqual(invalid.exception.code, 400)
 
+    def test_trace_edge_window_uses_exact_direct_anchors_and_state(self):
+        path = "/api/browse/" + self.revision + "/impact-edges/REQ-FIFO-002?"
+        query = dict(artifact="ART-RTL", first=1, last=100, state="proposed")
+        edges = self.get(path + urlencode(query))
+        self.assertTrue(edges)
+        self.assertTrue(all(e["owner"] == "REQ-FIFO-002" and e["state"] == "proposed"
+                            and e["dest"]["artifact"] == "ART-RTL" for e in edges))
+        self.assertEqual(self.get(path + urlencode(dict(query, state="approved"))), [])
+        span = edges[0]["dest"]["snapshot"]["span"]
+        narrowed = self.get(path + urlencode(dict(query, first=span["startLine"], last=span["startLine"])))
+        self.assertIn(edges[0]["dest"]["id"], [e["dest"]["id"] for e in narrowed])
+        for invalid in (dict(query, state="stale"), dict(query, last=193)):
+            with self.assertRaises(HTTPError) as error:
+                self.get(path + urlencode(invalid))
+            self.assertEqual(error.exception.code, 400)
+
+    def test_trace_edge_window_beyond_first_candidate_page(self):
+        from browse import BrowseIndex
+        from threading import Lock
+        index = BrowseIndex.__new__(BrowseIndex)
+        def anchor(aid, artifact, line):
+            return dict(id=aid, artifact=artifact, valid=True, snapshot={"span": dict(
+                startLine=line, startColumn=1, endLine=line, endColumn=5)})
+        source = anchor("SPEC", "SPEC-FILE", 1)
+        targets = [anchor(f"RTL-{n}", "RTL-FILE", n + 1) for n in range(400)]
+        index.records = {"REQ": dict(kind="Requirement", sourceAnchors=["SPEC"])}
+        index.anchors = {a["id"]: a for a in [source, *targets]}
+        index.impact_links = {"REQ": [dict(id="TRACE", relation="implemented_by",
+            reviewState="proposed", anchors=[dict(anchorId=a["id"]) for a in targets])]}
+        impact = {"_rangeLock": Lock()}
+        index.implementation = lambda rid: impact
+        edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed")
+        self.assertEqual([e["dest"]["id"] for e in edges], ["RTL-349", "RTL-350"])
+        self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "approved"), [])
+
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,
                    "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"}

@@ -1224,6 +1224,56 @@ class BrowseIndex:
     def implementation(self, rid):
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
+    def trace_edge_window(self, rid, artifact, first, last, state):
+        """Return direct, exact trace endpoints intersecting a source window."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if state not in ("approved", "proposed") or not 1 <= first <= last or last - first >= 192:
+            raise ValueError("Invalid trace edge window")
+        impact = self.implementation(rid)
+        with impact["_rangeLock"]:
+            indexes = impact.setdefault("edgeIndexes", {})
+            key = (artifact, state)
+            if key not in indexes:
+                entries = {}
+                for trace in self.impact_links.get(rid, ()):
+                    if trace["relation"] != "implemented_by" or trace["reviewState"] != state:
+                        continue
+                    for ref in trace["anchors"]:
+                        anchor = self.anchors.get(ref["anchorId"])
+                        if anchor and anchor["valid"] and anchor["artifact"] == artifact:
+                            span = anchor["snapshot"]["span"]
+                            entries.setdefault(anchor["id"], (
+                                (span["startLine"], span["startColumn"]),
+                                (span["endLine"], span["endColumn"]), anchor, trace["id"]))
+                ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
+                ends, maximum = [], (0, 0)
+                for _, end, _, _ in ordered:
+                    maximum = max(maximum, end)
+                    ends.append(maximum)
+                # Bound the number of artifact indexes retained per requirement.
+                if len(indexes) >= 8:
+                    indexes.pop(next(iter(indexes)))
+                indexes[key] = (ordered, ends)
+            ordered, ends = indexes[key]
+        sources = [self.anchors.get(aid) for aid in self.records[rid].get("sourceAnchors", ())]
+        sources = [a for a in sources if a and a["valid"]]
+        def endpoint(anchor):
+            return dict(id=anchor["id"], artifact=anchor["artifact"], valid=True,
+                        snapshot={"span": anchor["snapshot"]["span"]})
+        edges = []
+        for pos in range(bisect_right(ends, (first, 1)), len(ordered)):
+            start, end, anchor, trace = ordered[pos]
+            if start >= (last + 1, 1):
+                break
+            if end <= (first, 1):
+                continue
+            for source in sources:
+                edges.append(dict(source=endpoint(source), dest=endpoint(anchor), owner=rid, trace=trace, state=state))
+                if len(edges) == 8:
+                    return edges
+        return edges
+
     def verification_impact(self, rid, artifact_kind=None, approved_only=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
