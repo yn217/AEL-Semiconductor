@@ -25,3 +25,7 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 `utf8-search-scale.json` は `python tests/utf8_search_scale.py --report .sael-cache/utf8-search-scale.json` の結果です。日本語コメント100万行と末尾の一致を含む合成ファイルを使用しました。索引構築を除く検索時間の3回の中央値は、テキスト走査4125ms、一括検索777ms でした。両経路の一致位置も照合しています。実IPでの効果は未測定です。
 
 一括検索は最大4MiBずつ処理します。遠い一致候補ではプレビュー用の前文を残して読み飛ばします。近い一致候補、単独CRなどは従来のテキスト走査に戻し、UTF-8文字とCRLFの境界を保持します。
+
+## 関連線の文字位置変換
+
+`node tests/trace_geometry_scale.mjs <出力JSON>` は文字位置変換だけのCPU計測です。`trace-geometry-scale.json` の5回の中央値は従来251ms、変更後106ms でした。BMP文字ではUTF-16位置を直接使用し、補助平面の文字を含む場合はコードポイント単位の走査を維持します。DOMレイアウト時間は含みません。

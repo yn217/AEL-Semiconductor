@@ -93,6 +93,12 @@ export function visibleLineWindow(rows,first,last,bounds,limit=192){
 // units, so convert only the text nodes intersecting the selected span.
 export function textSlice(text,start,first,last){
   if(start>=last)return null
+  // BMP source columns already match DOM UTF-16 offsets. Avoid walking every
+  // character of long RTL lines for each visible trace endpoint.
+  if(!/[\uD800-\uDBFF]/.test(text)){
+    const from=Math.max(0,first-start),to=Math.min(text.length,last-start)
+    return from<to?{from,to}:null
+  }
   let column=start, from=-1, to=-1, offset=0
   for(const ch of text){
     if(column>=first&&column<last){
@@ -110,7 +116,7 @@ export function sourceRangePoint(row,span,bounds,side){
   const last=line===span.endLine?span.endColumn-1:Infinity
   const mapped=[...row.querySelectorAll('[data-source-start]')]
   const groups=mapped.length?mapped:[row]
-  const rects=[]
+  let best=null
   let sequential=0
   for(const group of groups){
     if(mapped.length&&Number(group.dataset.sourceStart)>=last)break
@@ -127,19 +133,22 @@ export function sourceRangePoint(row,span,bounds,side){
         for(const r of range.getClientRects()){
           const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
           const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
-          if(right>left&&bottom>top)rects.push({left,right,top,bottom})
+          if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))
+            best={left,right,top,bottom}
         }
       }
       // Keep counting hidden Markdown delimiters to preserve source columns.
-      let length=0
-      for(const _ of node.data)length++
+      let length=node.data.length
+      if(/[\uD800-\uDBFF]/.test(node.data)){
+        length=0
+        for(const _ of node.data)length++
+      }
       column+=length
       if(!mapped.length)sequential+=length
     }
     if(!mapped.length&&sequential>=last)break
   }
-  if(!rects.length)return null
-  const r=side==='right'?rects.reduce((a,b)=>b.right>a.right?b:a):
-    rects.reduce((a,b)=>b.left<a.left?b:a)
+  if(!best)return null
+  const r=best
   return {x:side==='right'?r.right:r.left,y:(r.top+r.bottom)/2}
 }
