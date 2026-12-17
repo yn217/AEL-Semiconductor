@@ -12,6 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import model_loader as loader
+from source_index import ValidationReader
 
 
 def input_digests(model):
@@ -90,6 +91,7 @@ def validate_run(m, run, current):
                 or measurement["covered"] > measurement["total"]):
             errors.append(("EV-002", "Invalid coverage measurement: " + mid))
         measurement_ids.add(mid)
+    span_checks = defaultdict(list)
     for result in run["results"]:
         pid, cid, aid = (result[k] for k in ("patternId", "checkpointId", "artifactId"))
         pattern = m.records.get(pid, {})
@@ -105,12 +107,20 @@ def validate_run(m, run, current):
             span = result["span"]
             a = span["startLine"], span["startColumn"]
             b = span["endLine"], span["endColumn"]
-            src = m.sources.get(aid)
-            try:
-                if not src or a >= b or any(col > len(src.read(line, 1)[0])+1 for line, col in (a, b)):
-                    raise ValueError
-            except ValueError:
+            if not m.sources.get(aid) or a >= b:
                 errors.append(("EV-002", f"Invalid evidence span: {pid}/{cid}"))
+            else:
+                span_checks[aid].append((pid, cid, a, b))
+    # Validate all coordinates for one artifact with a bounded block reader.
+    # Reading whole lines rejects valid long logs and repeats disk work per result.
+    for aid, checks in span_checks.items():
+        with ValidationReader(m.sources[aid]) as reader:
+            for pid, cid, a, b in checks:
+                try:
+                    reader.byte_offset(*a)
+                    reader.byte_offset(*b)
+                except ValueError:
+                    errors.append(("EV-002", f"Invalid evidence span: {pid}/{cid}"))
     if errors:
         return "blocked", errors
     if run["provenance"] == "synthetic":

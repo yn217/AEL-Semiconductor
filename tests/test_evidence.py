@@ -81,6 +81,23 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 evidence.import_manifest(self.m, self.path, False)
 
+    def test_evidence_span_on_very_long_unicode_log_line(self):
+        content = ("あ" * 400000 + "😀Z\n").encode("utf8")
+        (self.root / "verif/result.log").write_bytes(content)
+        artifact_path = self.root / ".sael/artifacts/ART-LOG.json"
+        artifact = json.loads(artifact_path.read_text("utf8"))
+        artifact["contentHash"] = hashlib.sha256(content).hexdigest()
+        artifact_path.write_text(json.dumps(artifact), "utf8")
+        model = model_loader.load(self.root)
+        run = dict(self.run, provenance="imported", results=[dict(self.result,
+            span=dict(startLine=1, startColumn=400001, endLine=1, endColumn=400003))])
+        state, errors = evidence.validate_run(model, run, evidence.input_digests(model))
+        self.assertEqual((state, errors), ("current", []))
+        run["results"][0]["span"]["endColumn"] = 400004
+        state, errors = evidence.validate_run(model, run, evidence.input_digests(model))
+        self.assertEqual(state, "blocked")
+        self.assertTrue(any("Invalid evidence span" in message for _, message in errors))
+
     def test_functional_measurements_are_separate_and_current(self):
         content = b"bins covered=3 total=4\n"
         (self.root / "verif/coverage.txt").write_bytes(content)
