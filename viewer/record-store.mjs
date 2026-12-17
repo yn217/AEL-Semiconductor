@@ -46,17 +46,19 @@ export class RecordStore extends Map {
     }
   }
   set(id,record) {
+    const previous=this.get(id)
     if(this.has(id))this.index(this.get(id),true)
     super.set(id,record)
     this.index(record)
-    this.catalogVersion++
-    this.searchIndexes.clear()
+    if(this.isDestination(previous)||this.isDestination(record))this.invalidateDestinations()
     return this
   }
+  isDestination(record){return record?.kind==='Artifact'||record?.kind==='VerificationPattern'}
+  invalidateDestinations(){this.catalogVersion++;this.searchIndexes.clear()}
   delete(id) {
+    const previous=this.get(id)
     if(this.has(id))this.index(this.get(id),true)
-    this.catalogVersion++
-    this.searchIndexes.clear()
+    if(this.isDestination(previous))this.invalidateDestinations()
     return super.delete(id)
   }
   anchorsFor(id){return this.anchorCatalog.get(id)?.values()||[]}
