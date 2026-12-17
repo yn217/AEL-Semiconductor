@@ -1,14 +1,13 @@
 """Compare explicitly identified Markdown requirement sections across Git versions."""
-from collections import OrderedDict, defaultdict
+from collections import defaultdict
 import hashlib
-from threading import Lock
+from comparison_cache import ComparisonCache
 
 from project_init import headings
 import source_diff
 from source_index import PAGE
 
-_cache = OrderedDict()
-_lock = Lock()
+_cache = ComparisonCache()
 
 
 def sections(source):
@@ -75,17 +74,13 @@ def compare(model, project, artifact, revision, start=0):
     source = model.sources[artifact]
     commit = source_diff.resolve_commit(project, revision)
     key = str(project), record["path"], commit, source.hash
-    with _lock:
-        if key not in _cache:
-            with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
-                before, after = sections(old), sections(source)
-            if not before and not after:
-                raise ValueError("No explicit REQ-ID headings found")
-            _cache[key] = compare_sections(before, after)
-            while len(_cache) > 2:
-                _cache.popitem(last=False)
-        _cache.move_to_end(key)
-        changes = _cache[key]
+    def compute():
+        with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
+            before, after = sections(old), sections(source)
+        if not before and not after:
+            raise ValueError("No explicit REQ-ID headings found")
+        return compare_sections(before, after)
+    changes = _cache.get(key, compute)
     return dict(commit=commit, artifactId=artifact, contentHash=source.hash, total=len(changes),
                 start=start, next=start + 100 if start + 100 < len(changes) else None,
                 changes=changes[start:start + 100], scope="explicit REQ-ID heading paragraphs")

@@ -1,6 +1,6 @@
 """Candidate-only SystemVerilog syntax changes between Git and a snapshot."""
-from collections import Counter, defaultdict, OrderedDict
-from threading import Lock
+from collections import Counter, defaultdict
+from comparison_cache import ComparisonCache
 
 import source_diff
 import sv_adapter
@@ -8,8 +8,7 @@ import sv_adapter
 KINDS = frozenset("""ContinuousAssign AssignmentExpression NonblockingAssignmentExpression
 ConditionalPredicate ParameterDeclaration DataDeclaration NetDeclaration ImplicitAnsiPort
 ExplicitAnsiPort HierarchicalInstance PropertyDeclaration""".split())
-_cache = OrderedDict()
-_lock = Lock()
+_cache = ComparisonCache()
 
 
 def compare_nodes(before, after):
@@ -66,19 +65,15 @@ def compare(model, project, artifact, revision, start=0):
         raise ValueError("Unknown HDL artifact")
     commit = source_diff.resolve_commit(project, revision)
     key = str(project), record["path"], commit, model.sources[artifact].hash
-    with _lock:
-        if key not in _cache:
-            # The Git source cache owns temporary files. Retain it throughout parsing.
-            with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
-                before, after = sv_adapter.parse(old), sv_adapter.parse(model.sources[artifact])
-            if before.parseLevel != "L1" or after.parseLevel != "L1":
-                raise ValueError("Complete syntax indexes are required: " +
-                                 "; ".join(before.diagnostics + after.diagnostics or ["partial index"]))
-            _cache[key] = compare_nodes(before, after)
-            while len(_cache) > 2:
-                _cache.popitem(last=False)
-        _cache.move_to_end(key)
-        changes = _cache[key]
+    def compute():
+        # Retain the Git source lease throughout parsing.
+        with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
+            before, after = sv_adapter.parse(old), sv_adapter.parse(model.sources[artifact])
+        if before.parseLevel != "L1" or after.parseLevel != "L1":
+            raise ValueError("Complete syntax indexes are required: " +
+                             "; ".join(before.diagnostics + after.diagnostics or ["partial index"]))
+        return compare_nodes(before, after)
+    changes = _cache.get(key, compute)
     return dict(commit=commit, artifactId=artifact, contentHash=model.sources[artifact].hash,
                 total=len(changes), start=start, next=start + 100 if start + 100 < len(changes) else None,
                 changes=changes[start:start + 100], analysis="syntax candidates; no elaboration")
