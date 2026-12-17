@@ -32,10 +32,12 @@ try{
     await waitFor(()=>next.textContent==='RTL候補を表示','guide candidate action')
     next.click();operations++
     await waitFor(()=>find('#rtl mark'),'guide RTL highlight')
-    const first=find('#rtl mark').textContent
+    await waitFor(()=>document.querySelectorAll('#rtl mark').length>=2,'multiple candidate ranges')
+    check(true,'Multiple candidate ranges highlighted')
+    const first=find('.candidate-state').textContent
     check(!find('.candidate-state').hidden,'Guide labels unapproved candidate')
     await click('[data-related-step="1"]');operations++
-    await waitFor(()=>find('#rtl mark')?.textContent!==first,'guide next RTL range')
+    await waitFor(()=>find('.candidate-state').textContent!==first,'guide next RTL range')
     check(true,'Guide navigates another RTL range')
     await waitFor(()=>next.textContent.includes('検証パタン'),'guide RTL selected')
     next.click();operations++

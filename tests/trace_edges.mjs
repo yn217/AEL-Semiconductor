@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {traceEdges,visibleSpanRow,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,textSlice,sourceRangePoint} from '../viewer/trace-edges.mjs'
 
 assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
@@ -43,6 +43,12 @@ assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL'}).map(e=>[e.
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL',onlyAnchor:'D2'}),[])
 assert.equal(traceEdges(impact,requirement,find,{artifact:'RTL',onlyAnchor:'D2',includeProposed:true}).length,2)
 assert.equal(traceEdges(impact,requirement,find,{artifact:'RTL'},1).length,1)
+const candidate=anchor('D3','RTL',30),other=anchor('D4','OTHER',40)
+assert.deepEqual(candidateRanges({...impact,previewAnchor:destinations[1],targets:[
+  ...impact.targets,{anchor:candidate,refs:[{t:{reviewState:'proposed'}}]},
+  {anchor:other,refs:[{t:{reviewState:'proposed'}}]},
+  {anchor:anchor('D5','RTL',50),refs:[{t:{reviewState:'stale'}}]}
+]},'RTL').map(a=>a.id),['D2','D3'])
 let reads=0
 const rows=Array.from({length:100000},(_,i)=>({dataset:{sourceLine:String(i+1)},
   getBoundingClientRect(){reads++;return {top:i*10,bottom:i*10+10}}}))

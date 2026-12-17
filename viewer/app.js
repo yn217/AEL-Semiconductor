@@ -15,7 +15,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEdges} from './trace-edges.mjs'
+import {traceEdges,candidateRanges} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -2601,7 +2601,7 @@ function render(jump){
     artifactTabs.invalidate()
     $('verification').hidden=true
     if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
-      load('rtl',codeFile,explicitRTL?[explicitRTL.anchor]:previewMode.candidateShown?[autoAnchor]:autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
+      load('rtl',codeFile,explicitRTL?[explicitRTL.anchor]:previewMode.candidateShown?candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{
     artifactTabs.invalidate()
@@ -2675,7 +2675,7 @@ function render(jump){
   }
   preserveRightScroll=false
   const edges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)?traceEdges(impact,r,id=>db.get(id),{
-    artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||(previewMode.candidateShown?autoAnchor?.id:null),
+    artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,
     includeProposed:previewMode.candidateShown
   }):[]
   window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl:rightKind==='rtl',edges}}))

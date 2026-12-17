@@ -1,5 +1,20 @@
 // A trace relates a requirement's source anchors to implementation anchors.
 // These edges describe that relationship, without asserting a finer pairing.
+export function candidateRanges(impact,artifact){
+  const ranges=[],seen=new Set()
+  function add(anchor){
+    if(anchor?.valid&&anchor.artifact===artifact&&!seen.has(anchor.id)){
+      seen.add(anchor.id);ranges.push(anchor)
+    }
+  }
+  // The preview can live outside the currently loaded impact page.
+  add(impact?.previewAnchor)
+  for(const target of (impact?.targets||[]).slice(0,256)){
+    if(target.refs?.some(ref=>ref.t?.reviewState==='proposed'))add(target.anchor)
+  }
+  return ranges
+}
+
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
   const {artifact,onlyAnchor,includeProposed=false}=options
   const edges=[], seen=new Set()
