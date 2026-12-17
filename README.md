@@ -303,3 +303,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-07 仕様・RTL関連付け精度評価
 [詳細契約](docs/spec-rtl-trace-benchmark-contract.md)。独立gold、評価分割、span/role一致、精度指標、負例・変更版、比較実験、受入候補26件。暫定目標・fixture/gold/runner未作成・未実行。
+
+## STR-08 仕様・RTL連携統合実装契約
+[詳細契約](docs/spec-rtl-integration-implementation-contract.md)。既存API/DB互換、追加データモデル/API候補、公開処理、GUI、性能、実装順、受入候補26件。STR-01〜08候補文書登録済み。正式採用・実装・試験は未完。
