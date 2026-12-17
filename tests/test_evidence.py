@@ -78,6 +78,7 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue(evidence.import_manifest(model, self.path, False)['written'])
         reloaded = model_loader.load(self.root)
         self.assertEqual(reloaded.runs['EV-01'], 'demo')
+        self.assertEqual(reloaded.command_checks['EV-01'], 'matched')
         with self.assertRaisesRegex(ValueError, 'differs from manifest'):
             evidence.import_manifest(model, self.path, True, command_artifact='ART-LOG')
         self.run['inputs']['commandDigest'] = '0' * 64
@@ -87,6 +88,9 @@ class EvidenceTests(unittest.TestCase):
         state, errors = evidence.validate_run(model, self.run, evidence.input_digests(model))
         self.assertEqual(state, 'blocked')
         self.assertTrue(any(rule == 'EV-003' for rule, _ in errors))
+        checks = {}
+        evidence.validate_run(model, self.run, evidence.input_digests(model), checks)
+        self.assertEqual(checks['EV-01'], 'invalid')
         del self.run['commandArtifactId']
         self.path.write_text(json.dumps(self.run), 'utf8')
         with self.assertRaisesRegex(ValueError, 'Invalid command artifact'):

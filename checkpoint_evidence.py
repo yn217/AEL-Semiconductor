@@ -14,6 +14,7 @@ class CheckpointEvidence:
                 key = result["patternId"], result["checkpointId"]
                 self.rows[key].append(dict(runId=run["runId"], recordId=run["id"],
                     freshness=state, provenance=run["provenance"], status=result["status"],
+                    commandCheck=getattr(model, "command_checks", {}).get(run["id"], "unverified"),
                     reason=result["reason"], artifactId=result.get("artifactId"), span=result.get("span")))
         for key, items in self.rows.items():
             items.sort(key=lambda item: (item["runId"], item["recordId"]))

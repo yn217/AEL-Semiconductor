@@ -41,7 +41,7 @@ def input_digests(model):
             "profileDigest": loader.digest(model.profiles[model.profile])}
 
 
-def validate_run(m, run, current):
+def validate_run(m, run, current, command_checks=None):
     """Return independent validity and freshness. Invalid results are never counted."""
     errors = []
     if run.get("lifecycle") == "deprecated":
@@ -58,7 +58,11 @@ def validate_run(m, run, current):
     if run.get("commandArtifactId"):
         try:
             verify_command_artifact(m, run, run["commandArtifactId"])
+            if command_checks is not None:
+                command_checks[run["id"]] = "matched"
         except (ValueError, OSError, Changed) as exc:
+            if command_checks is not None:
+                command_checks[run["id"]] = "invalid"
             errors.append(("EV-003", "Invalid command artifact: " + str(exc)))
     seen = set()
     diagnostic_ids, pointers = set(), set()
@@ -142,6 +146,7 @@ def validate_run(m, run, current):
 def evaluate(m):
     m.execution = {}
     m.runs = {}
+    m.command_checks = {}
     runs = m.by_kind["EvidenceRun"]
     if not runs:
         return
@@ -151,7 +156,7 @@ def evaluate(m):
     stale = set()
     for r in runs:
         rid = r["id"]
-        state, errors = validate_run(m, r, current)
+        state, errors = validate_run(m, r, current, m.command_checks)
         if duplicates[r["runId"]] > 1:
             errors.append(("EV-003", "Duplicate run ID"))
         if errors:

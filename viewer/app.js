@@ -2179,13 +2179,15 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0){
     const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
       stale:'旧版',demo:'DEMO',multiple:'複数実行'}
     const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効'}
+    const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
     container.replaceChildren(title)
     for(const item of data.items){
       const row=document.createElement('p')
       row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+' · '+
-        (labels[item.status]||item.status)+' · '+item.reason
+        (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
+      row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
       container.append(row)
     }
     if(data.total>20){

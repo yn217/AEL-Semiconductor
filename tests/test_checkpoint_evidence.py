@@ -23,9 +23,18 @@ class CheckpointEvidenceTest(unittest.TestCase):
         page = index.page("VP-ONE", "CP-01", 1, 2)
         self.assertEqual((page["state"], page["currentCount"], page["total"]), ("multiple", 2, 4))
         self.assertEqual([r["runId"] for r in page["items"]], ["RUN-B", "RUN-C"])
+        self.assertEqual(page["items"][0]["commandCheck"], "unverified")
         self.assertEqual(index.page("VP-ONE", "CP-02")["state"], "not_run")
         with self.assertRaises(ValueError):
             index.page("VP-ONE", "CP-01", size=101)
+
+    def test_command_checks_are_independent_of_result(self):
+        run = dict(id="RUN", runId="RUN", profileId="default", provenance="tool",
+                   results=[dict(patternId="VP", checkpointId="CP", status="fail", reason="failure")])
+        model = SimpleNamespace(by_kind={"EvidenceRun": [run]}, runs={"RUN": "current"},
+                                command_checks={"RUN": "matched"}, profile="default")
+        page = CheckpointEvidence(model).page("VP", "CP")
+        self.assertEqual((page["state"], page["items"][0]["commandCheck"]), ("fail", "matched"))
 
     def test_stale_and_demo_pass_do_not_count(self):
         for state, provenance in (("stale", "tool"), ("demo", "synthetic"), ("blocked", "tool")):
