@@ -128,6 +128,7 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertTrue(any(s["anchorId"] == "ANC-SPEC-002" and s["artifact"] == "ART-SPEC"
                             and s["span"]["startLine"] > 0 for s in page["sources"]))
         self.assertTrue(all(g["acceptanceIds"] == ["AC-01"] for g in page["groups"]))
+        self.assertEqual(page["conditions"][0]["tree"]["kind"], "and")
         self.assertTrue(any(g["signal"] == "rd_accept" and g["mode"] == "write" and g["total"]
                             for g in page["groups"]))
         self.assertTrue(any(g["signal"] == "rd_ptr" and g["mode"] == "write" and g["total"]

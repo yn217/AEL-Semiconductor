@@ -3175,8 +3175,12 @@ class Handler(BaseHTTPRequestHandler):
                             span = model.anchor_spans.get(anchor_id)
                             if anchor and span and anchor_id in model.resolved:
                                 sources.append(dict(anchorId=anchor_id, artifact=anchor["artifact"], span=span))
+                        from spec_expression import parse_condition
+                        conditions = [dict(acceptanceId=ac["id"], field="condition",
+                                           tree=parse_condition(ac["condition"])) for ac in acceptance]
                         return self.send(encode(dict(requirementId=requirement["id"],
                             sourceAnchors=requirement["sourceAnchors"], sources=sources, acceptance=acceptance,
+                            conditions=conditions,
                             groups=groups, unresolvedSignals=[s for s in signals if s not in valid],
                             evidence="observable_name_and_syntax_only", snapshotId=model.snapshot_id)))
                     result = index.search([params["symbol"]], params["mode"], snapshot_id=model.snapshot_id,

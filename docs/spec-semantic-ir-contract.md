@@ -18,3 +18,11 @@ INVALID_SPAN,UNRESOLVED_TERM,UNKNOWN_TYPE,UNDEFINED_TIMING,AMBIGUOUS_SCOPE,UNDEF
 仕様確認タブ→関連付けgroup→意味単位表示。原文を主表示、条件/効果/時点/例外/未定義を右下dockに分類。選択で原文spanを強調、RTL候補は別状態。AND/ORの木と表表示を切替。承認は原文・IR差分を確認して行う。AI結果は別記録。
 ## 9 受入候補
 STR2-01 AND/OR入れ子、02 否定、03 複数効果、04 更新量未定義、05 clock未定義、06 latency範囲、07 例外、08 優先順位、09 循環、10 禁止、11 表見出し、12 空欄、13 脚注、14 単位、15 幅符号、16 同名用語、17 profile、18 複数解釈、19 原文span、20 RTL由来補完拒否。固定fixture・schema・実装・試験は未済。既存正式契約変更なし。
+
+## 構造化受入条件の解析
+
+`spec_expression.py` は要求レコードの condition フィールドから AND/OR、否定、比較、括弧、整数と基数付きリテラルの構文木を生成する。位置はフィールド内の UTF-8 byte 半開区間。型は未確定とし、対応外構文や上限超過は原文を保持した unknown を返す。
+
+要求からRTL候補画面で構文木を展開できる。仕様文書からの自然言語抽出、原文内の細粒度位置対応、効果・時点・例外の意味解析は未実装。RTLによる補完や自動承認は行わない。
+
+対象試験は `python -B -m unittest discover -s tests -p test_spec_expression.py`。

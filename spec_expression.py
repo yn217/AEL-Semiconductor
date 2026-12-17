@@ -1,0 +1,83 @@
+"""Conservative parser for structured requirement conditions.
+
+Offsets are UTF-8 bytes relative to the supplied field. No RTL-derived values,
+type inference, four-state evaluation or natural-language interpretation.
+"""
+import re
+
+TOKEN = re.compile(r"\s+|[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+"
+                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||==|!=|<=|>=|[!<>()]")
+OPS = {'||': (1, 'or'), '&&': (2, 'and'), '==': (3, 'eq'), '!=': (3, 'ne'),
+       '<': (4, 'lt'), '<=': (4, 'le'), '>': (4, 'gt'), '>=': (4, 'ge')}
+
+
+def parse_condition(text):
+    if not isinstance(text, str):
+        raise ValueError('Condition must be text')
+
+    def unknown(reason):
+        return dict(kind='unknown', text=text, reason=reason, startByte=0, endByte=len(text.encode('utf8')))
+
+    if len(text) > 4096:
+        return unknown('Condition exceeds parser budget')
+    tokens, pos = [], 0
+    while pos < len(text):
+        match = TOKEN.match(text, pos)
+        if not match:
+            return unknown('Unsupported syntax')
+        raw = match.group()
+        if not raw.isspace():
+            tokens.append((raw, len(text[:pos].encode()), len(text[:match.end()].encode())))
+            if len(tokens) > 256:
+                return unknown('Condition exceeds token budget')
+        pos = match.end()
+    cursor = 0
+
+    def expression(minimum=1, depth=0):
+        nonlocal cursor
+        if depth > 32 or cursor >= len(tokens):
+            raise ValueError
+        raw, start, end = tokens[cursor]
+        cursor += 1
+        if raw == '!':
+            child = expression(5, depth+1)
+            left = dict(kind='not', operand=child, startByte=start, endByte=child['endByte'])
+        elif raw == '(':
+            child = expression(1, depth+1)
+            if cursor >= len(tokens) or tokens[cursor][0] != ')':
+                raise ValueError
+            end = tokens[cursor][2]
+            cursor += 1
+            left = dict(kind='group', operand=child, startByte=start, endByte=end)
+        elif raw[0].isalpha() or raw[0] == '_':
+            left = dict(kind='ref', text=raw, startByte=start, endByte=end, type='unknown')
+        elif raw[0].isdigit():
+            if "'" in raw:
+                width, literal = raw.split("'", 1)
+                if literal[0].lower() == 's':
+                    literal = literal[1:]
+                base, digits = literal[0].lower(), literal[1:].lower().replace('_', '')
+                allowed = {'b': '01xz?', 'o': '01234567xz?', 'd': '0123456789xz?',
+                           'h': '0123456789abcdefxz?'}[base]
+                if not width.strip('0') or not digits or any(d not in allowed for d in digits):
+                    raise ValueError
+            left = dict(kind='literal', text=raw, startByte=start, endByte=end, type='unknown')
+        else:
+            raise ValueError
+        while cursor < len(tokens) and tokens[cursor][0] in OPS:
+            op = tokens[cursor][0]
+            precedence, kind = OPS[op]
+            if precedence < minimum:
+                break
+            cursor += 1
+            right = expression(precedence+1, depth+1)
+            left = dict(kind=kind, left=left, right=right, startByte=left['startByte'], endByte=right['endByte'])
+        return left
+
+    try:
+        tree = expression()
+        if cursor != len(tokens):
+            raise ValueError
+        return tree
+    except ValueError:
+        return unknown('Invalid or unsupported expression')

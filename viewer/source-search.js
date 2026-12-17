@@ -33,6 +33,26 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     }
     return details
   }
+  const conditionDetails=(condition,text)=>{
+    const details=document.createElement('details'), summary=document.createElement('summary')
+    summary.textContent=condition.acceptanceId+' · 条件式の構造（受入条件フィールド）'
+    details.append(summary)
+    const bytes=new TextEncoder().encode(text), decoder=new TextDecoder()
+    const treeNode=tree=>{
+      const item=document.createElement('li')
+      const quote=decoder.decode(bytes.slice(tree.startByte,tree.endByte))
+      item.textContent=tree.kind+' · '+quote+(tree.reason?' · '+tree.reason:'')
+      const children=[tree.left,tree.right,tree.operand].filter(Boolean)
+      if(children.length){
+        const list=document.createElement('ul')
+        for(const child of children)list.append(treeNode(child))
+        item.append(list)
+      }
+      return item
+    }
+    const list=document.createElement('ul');list.append(treeNode(condition.tree));details.append(list)
+    return details
+  }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
     const searchId=crypto.randomUUID().replaceAll('-','')
@@ -243,6 +263,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         const heading=document.createElement('p')
         heading.textContent=ac.id+' · '+ac.condition+' → '+ac.expected+' · '+ac.timing
         results.append(heading)
+        const condition=(page.conditions||[]).find(c=>c.acceptanceId===ac.id)
+        if(condition)results.append(conditionDetails(condition,ac.condition))
       }
       for(const group of page.groups){
         if(!offered.has(group.signal)){
