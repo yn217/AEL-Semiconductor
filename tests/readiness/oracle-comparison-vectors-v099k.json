@@ -1,0 +1,276 @@
+{
+  "version": "0.99k.1",
+  "status": "candidate_not_run",
+  "cases": [
+    {
+      "caseId": "ORC-V001",
+      "operator": "EXACT_BITS",
+      "expected": "0000",
+      "actual": "0000",
+      "parameters": {
+        "width": 4
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V002",
+      "operator": "EXACT_BITS",
+      "expected": "1111",
+      "actual": "1110",
+      "parameters": {
+        "width": 4
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V003",
+      "operator": "EXACT_BITS",
+      "expected": "1",
+      "actual": "1",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V004",
+      "operator": "EXACT_BITS",
+      "expected": "01",
+      "actual": "1",
+      "parameters": {
+        "width": 2
+      },
+      "verdict": "ERROR",
+      "diagnostic": "WIDTH_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V005",
+      "operator": "EXACT_BITS",
+      "expected": "0",
+      "actual": "X",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "ERROR",
+      "diagnostic": "INVALID_OPERAND"
+    },
+    {
+      "caseId": "ORC-V006",
+      "operator": "EXACT_BITS",
+      "expected": "",
+      "actual": "",
+      "parameters": {
+        "width": 0
+      },
+      "verdict": "ERROR",
+      "diagnostic": "INVALID_WIDTH"
+    },
+    {
+      "caseId": "ORC-V007",
+      "operator": "SIGNED_EQ",
+      "expected": "1111",
+      "actual": "1111",
+      "parameters": {
+        "width": 4
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V008",
+      "operator": "SIGNED_EQ",
+      "expected": "1000",
+      "actual": "0111",
+      "parameters": {
+        "width": 4
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V009",
+      "operator": "SIGNED_EQ",
+      "expected": "1000",
+      "actual": "1000",
+      "parameters": {
+        "width": 4
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V010",
+      "operator": "SIGNED_EQ",
+      "expected": "1",
+      "actual": "01",
+      "parameters": {
+        "width": 2
+      },
+      "verdict": "ERROR",
+      "diagnostic": "WIDTH_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V011",
+      "operator": "SIGNED_EQ",
+      "expected": "0",
+      "actual": "0",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V012",
+      "operator": "SIGNED_EQ",
+      "expected": "10",
+      "actual": "11",
+      "parameters": {
+        "width": 2
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V013",
+      "operator": "FOUR_STATE",
+      "expected": "X",
+      "actual": "X",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V014",
+      "operator": "FOUR_STATE",
+      "expected": "Z",
+      "actual": "Z",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V015",
+      "operator": "FOUR_STATE",
+      "expected": "X",
+      "actual": "Z",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V016",
+      "operator": "FOUR_STATE",
+      "expected": "X",
+      "actual": "0",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V017",
+      "operator": "FOUR_STATE",
+      "expected": "Z",
+      "actual": "1",
+      "parameters": {
+        "width": 1
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V018",
+      "operator": "FOUR_STATE",
+      "expected": "01XZ",
+      "actual": "01XZ",
+      "parameters": {
+        "width": 4
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V019",
+      "operator": "MASKED_BITS",
+      "expected": "1010",
+      "actual": "1110",
+      "parameters": {
+        "width": 4,
+        "mask": "1011"
+      },
+      "verdict": "PASS",
+      "diagnostic": null
+    },
+    {
+      "caseId": "ORC-V020",
+      "operator": "MASKED_BITS",
+      "expected": "1010",
+      "actual": "1110",
+      "parameters": {
+        "width": 4,
+        "mask": "1111"
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    },
+    {
+      "caseId": "ORC-V021",
+      "operator": "MASKED_BITS",
+      "expected": "1010",
+      "actual": "0101",
+      "parameters": {
+        "width": 4,
+        "mask": "0000"
+      },
+      "verdict": "UNKNOWN",
+      "diagnostic": "EMPTY_MASK"
+    },
+    {
+      "caseId": "ORC-V022",
+      "operator": "MASKED_BITS",
+      "expected": "1010",
+      "actual": "1010",
+      "parameters": {
+        "width": 4,
+        "mask": "111"
+      },
+      "verdict": "ERROR",
+      "diagnostic": "MASK_WIDTH"
+    },
+    {
+      "caseId": "ORC-V023",
+      "operator": "MASKED_BITS",
+      "expected": "1010",
+      "actual": "1010",
+      "parameters": {
+        "width": 4,
+        "mask": "11X1"
+      },
+      "verdict": "ERROR",
+      "diagnostic": "INVALID_MASK"
+    },
+    {
+      "caseId": "ORC-V024",
+      "operator": "MASKED_BITS",
+      "expected": "1010",
+      "actual": "1011",
+      "parameters": {
+        "width": 4,
+        "mask": "0001"
+      },
+      "verdict": "FAIL",
+      "diagnostic": "VALUE_MISMATCH"
+    }
+  ]
+}
