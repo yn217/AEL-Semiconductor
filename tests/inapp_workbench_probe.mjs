@@ -19,6 +19,14 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  const {prepareSvAnalysis}=await import('/sv-lex-jobs.mjs')
+  const {svWindowAnalysis,renderSvSlice}=await import('/sv-lex.mjs')
+  const dense=Array.from({length:32},()=>('assign logic x = 1; ').repeat(100))
+  const transferred=await prepareSvAnalysis(dense,{})
+  check(ArrayBuffer.isView(transferred.tokens[0]),'RTL worker transfers packed tokens')
+  const reference=svWindowAnalysis(dense)
+  check(renderSvSlice(dense[0],transferred.tokens[0],100,130,s=>s)===
+    renderSvSlice(dense[0],reference.tokens[0],100,130,s=>s),'Packed RTL tokens render identically')
   if(new URLSearchParams(location.search).has('evidenceLogProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
     const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))

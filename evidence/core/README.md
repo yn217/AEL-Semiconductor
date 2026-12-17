@@ -29,3 +29,7 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 ## 関連線の文字位置変換
 
 `node tests/trace_geometry_scale.mjs <出力JSON>` は文字位置変換だけのCPU計測です。`trace-geometry-scale.json` の5回の中央値は従来251ms、変更後106ms でした。BMP文字ではUTF-16位置を直接使用し、補助平面の文字を含む場合はコードポイント単位の走査を維持します。DOMレイアウト時間は含みません。
+
+## RTL 色分けの Worker 転送
+
+`node tests/sv_lex_wire_scale.mjs <出力JSON>` で密な192行の構文解析と転送を計測します。`sv-lex-wire-scale.json` の5回の中央値はオブジェクト転送323ms、型付き配列の転送84ms でした。DOM描画は含みません。ブラウザでは転送配列を直接参照して色分けし、Worker非対応時は従来経路を使用します。

@@ -1,4 +1,4 @@
-import {svWindowAnalysis} from './sv-lex.mjs'
+import {svWindowAnalysis,unpackSvAnalysis} from './sv-lex.mjs'
 
 // Keep dense source windows off the interaction thread. Abort terminates the
 // worker because a synchronous lexer cannot receive a cancellation message.
@@ -15,7 +15,8 @@ export function prepareSvAnalysis(rows,initial,signal,makeWorker=()=>new Worker(
     signal?.addEventListener('abort',abort,{once:true})
     worker.onmessage=({data})=>{
       finish()
-      if(data.analysis)resolve(data.analysis)
+      if(data.packed)resolve(unpackSvAnalysis(data.packed))
+      else if(data.analysis)resolve(data.analysis)
       else resolve(svWindowAnalysis(rows,initial))
     }
     worker.onerror=()=>{finish();resolve(svWindowAnalysis(rows,initial))}

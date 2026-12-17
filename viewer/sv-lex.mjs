@@ -63,13 +63,40 @@ export function svWindowAnalysis(rows,initial={}){
   return {states,tokens}
 }
 
+const tokenKinds=['keyword','number','system','comment','string']
+
+// Transfer one buffer per column group instead of cloning an object per token.
+export function packSvAnalysis({states,tokens}){
+  const offsets=new Uint32Array(tokens.length+1)
+  let count=0
+  for(let i=0;i<tokens.length;i++){offsets[i]=count;count+=tokens[i].length}
+  offsets[tokens.length]=count
+  const data=new Uint32Array(count*3)
+  let at=0
+  for(const row of tokens)for(const token of row){
+    data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
+  }
+  return {states,offsets,data}
+}
+
+export function unpackSvAnalysis({states,offsets,data}){
+  const tokens=[]
+  for(let i=0;i+1<offsets.length;i++)tokens.push(data.subarray(offsets[i]*3,offsets[i+1]*3))
+  return {states,tokens}
+}
+
 export function renderSvSlice(text,tokens,start,end,escape){
-  let lo=0,hi=tokens.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(tokens[mid].end<=start)lo=mid+1;else hi=mid}
+  const packed=ArrayBuffer.isView(tokens), count=packed?tokens.length/3:tokens.length
+  const tokenEnd=i=>packed?tokens[i*3+1]:tokens[i].end
+  let lo=0,hi=count
+  while(lo<hi){const mid=(lo+hi)>>>1;if(tokenEnd(mid)<=start)lo=mid+1;else hi=mid}
   let cursor=start, html=''
-  for(let i=lo;i<tokens.length&&tokens[i].start<end;i++){
-    const token=tokens[i], a=Math.max(cursor,token.start), b=Math.min(end,token.end)
-    html+=escape(text.slice(cursor,a))+'<span class="sv-'+token.kind+'">'+escape(text.slice(a,b))+'</span>'
+  for(let i=lo;i<count;i++){
+    const token=packed?null:tokens[i], begin=packed?tokens[i*3]:token.start
+    if(begin>=end)break
+    const kind=packed?tokenKinds[tokens[i*3+2]]:token.kind
+    const a=Math.max(cursor,begin), b=Math.min(end,tokenEnd(i))
+    html+=escape(text.slice(cursor,a))+'<span class="sv-'+kind+'">'+escape(text.slice(a,b))+'</span>'
     cursor=b
   }
   return html+escape(text.slice(cursor,end))
