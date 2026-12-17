@@ -3447,6 +3447,17 @@ class Handler(BaseHTTPRequestHandler):
                         self.state.source_searches.finish(search_id)
                     self.state.search_slots.release()
                 return self.send(encode(result))
+            if url.path == "/api/v1/sv-context":
+                if (set(params) != {"artifact", "hash", "first"} or not params["first"].isdecimal()
+                        or len(params["first"]) > 12):
+                    return self.error(400, "Invalid source context")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                if src is None:
+                    return self.error(409, "Snapshot changed")
+                first = int(params["first"])
+                if not 1 <= first <= src.lines:
+                    return self.error(400, "Invalid source line")
+                return self.send(encode(src.sv_context(first)))
             if url.path in {"/api/v1/source-preview", "/api/v1/source-columns", "/api/v1/markdown-context"}:
                 allowed = {"artifact", "hash", "first"} if url.path.endswith(("preview", "context")) else {
                     "artifact", "hash", "line", "column"}

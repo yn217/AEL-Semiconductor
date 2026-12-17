@@ -1572,8 +1572,22 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
   let syntaxAnalysis=null
   try{
-    if(file.artifactKind!=='spec')syntaxAnalysis=await prepareSyntaxForWindow(rows,priorSyntax||{},controller.signal)
-  }catch(error){if(error.name==='AbortError')return;throw error}
+    if(file.artifactKind!=='spec'){
+      let context=priorSyntax
+      if(!context&&first>1){
+        const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
+        const response=await fetch('/api/v1/sv-context?'+query,{signal:controller.signal,
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('コードの構文表示に必要な前後状態を取得できません。')
+        context=await response.json()
+      }
+      syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
+    }
+  }catch(error){
+    if(error.name==='AbortError')return
+    $('notice').textContent=error.message+' 原文を表示します。'
+    syntaxAnalysis={tokens:rows.map(()=>[]),states:[]}
+  }
   if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
   const codeTokens=syntaxAnalysis?.tokens
   if(keep){

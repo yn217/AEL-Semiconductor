@@ -508,6 +508,17 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(request, timeout=5) as response:
             self.assertIn("items", json.load(response))
 
+    def test_sv_context_is_version_bound(self):
+        artifact, source = next(iter(self.model.sources.items()))
+        path = "/api/v1/sv-context?" + urlencode(dict(artifact=artifact, hash=source.hash, first=1))
+        request = Request(self.base_url + path, headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            self.assertEqual(json.load(response), {"block": False, "string": False})
+        stale = "/api/v1/sv-context?" + urlencode(dict(artifact=artifact, hash="0" * 64, first=1))
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(self.base_url + stale, headers={"X-SAEL-Session": self.state.token}), timeout=5)
+        self.assertEqual(error.exception.code, 409)
+
     def test_canceled_searches_do_not_leak_slots(self):
         artifact, source = next(iter(self.model.sources.items()))
         headers = {"X-SAEL-Session": self.state.token}

@@ -128,6 +128,7 @@ class Source:
         self._byte_offset_cache = OrderedDict()
         self._search_pages = OrderedDict()
         self._fence_states = {1: None}
+        self._sv_states = {1: {"block": False, "string": False}}
 
     def __init__(self, path, stamp, cancel_event=None):
         self.path, self.stamp = path, stamp
@@ -403,6 +404,40 @@ class Source:
                 self._remember_column(offsets, line, column + len(text),
                                       offset + len(text.encode("utf8")))
             return dict(text=text, next=column + len(text) if more else None)
+
+    def sv_context(self, first):
+        """Return display lexer state before a source line, using sparse checkpoints."""
+        from sv_lex_context import SPECIAL, scan_line
+        if not 1 <= first <= self.lines:
+            raise ValueError("Invalid source line")
+        with self._cache_lock:
+            checkpoint = max(n for n in self._sv_states if n <= first)
+            state = self._sv_states[checkpoint]
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            self._seek_line(stream, checkpoint)
+            line = checkpoint
+            while line < first:
+                block = (line - 1) // STRIDE
+                if ((line - 1) % STRIDE == 0 and line + STRIDE <= first
+                        and block + 1 < len(self.offsets) and not any(state.values())):
+                    size = self.offsets[block + 1] - self.offsets[block]
+                    if size <= LIMIT:
+                        offset = stream.tell()
+                        raw = stream.read(size)
+                        if not SPECIAL.search(raw):
+                            line += STRIDE
+                            with self._cache_lock:
+                                self._sv_states[line] = state
+                            continue
+                        stream.seek(offset)
+                state = scan_line(stream, state)
+                if line % STRIDE == 0:
+                    with self._cache_lock:
+                        self._sv_states[line + 1] = state
+                line += 1
+            self.check(stream)
+        return dict(state)
 
     def markdown_fence(self, first):
         """Return the fenced-code state immediately before a source line."""
