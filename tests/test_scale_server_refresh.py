@@ -9,6 +9,17 @@ import scale_workbench_server as scale
 
 
 class ScaleRefreshTests(unittest.TestCase):
+    def test_only_benchmark_frame_allows_same_origin_embedding(self):
+        handler = object.__new__(scale.ReadOnlyHandler)
+        policy = "default-src 'self'; frame-ancestors 'none'"
+        with patch.object(scale.serve.Handler, "send_header") as send:
+            handler.path = "/?metrics=1"
+            handler.send_header("Content-Security-Policy", policy)
+            send.assert_called_with("Content-Security-Policy", "default-src 'self'; frame-ancestors 'self'")
+            handler.path = "/"
+            handler.send_header("Content-Security-Policy", policy)
+            send.assert_called_with("Content-Security-Policy", policy)
+
     def test_refresh_forwards_verification_and_previous_snapshot(self):
         state = MagicMock()
         state.versions = [object()]

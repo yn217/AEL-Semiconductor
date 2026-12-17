@@ -29,6 +29,13 @@ class ReadOnlyHandler(serve.Handler):
     def log_message(self, *_args):
         pass
 
+    def send_header(self, keyword, value):
+        # Only the isolated benchmark server permits its same-origin probe
+        # frame. The production handler retains frame-ancestors 'none'.
+        if keyword.lower() == "content-security-policy" and self.path == "/?metrics=1":
+            value = value.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+        return super().send_header(keyword, value)
+
     def do_POST(self):
         if self.path == "/benchmark-result":
             try:
