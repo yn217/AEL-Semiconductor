@@ -25,3 +25,9 @@ scale-open.json の対象ソース fingerprint は `c4c7a28f6eb9de76ead6b4b5a23e
 ## 初期操作可能表示
 
 scale-startup.json の対象ソース fingerprint は `04e09296aba981ff6c3c3c94684b649a27c8dd02c94d42eec385083b7c0b7575` です。同じ基準プロジェクトを使用し、`/startup-benchmark` を内蔵ブラウザで開きました。navigation 開始から同一要求の両ペインが描画通知を出すまでを30回測定しています。索引済みサーバーとブラウザのキャッシュは温まる場合があります。652×677、DPR 1 で p95 は 781.3ms でした。標準解像度での正式受入は未判定です。
+
+## デスクトップサイズでの再計測
+
+scale-startup-desktop.json、scale-open-desktop.json、scale-repeat-desktop.json の対象ソース fingerprint は `032704f473897859ee34148b571e3bbd15d5dd68b4338295185d04389ad76960` です。内蔵ブラウザの iframe を 1920×1080 CSS px、DPR 1 に設定しました。初期表示 p95 1045.2ms、1万行ファイル表示 p95 234.4ms でした。各30回です。
+
+繰り返し選択後の明示リンククリックから RTL 描画までは p95 149.7ms でした。生成リンクは未承認のため、承認済みリンクの自動 Follow を要求する B02 の合格証拠には使用できません。キャッシュ常駐と実ディスプレイ全体の解像度も保証していません。

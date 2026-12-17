@@ -1,6 +1,8 @@
 import {summarizeSamples} from '/render-metrics.mjs'
 
 const frame=document.querySelector('iframe'), status=document.querySelector('#status')
+// Set the Workbench viewport independently of the host panel size.
+frame.style.width='1920px';frame.style.height='1080px'
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function startupBenchmark(){
   const rawMs=[]
