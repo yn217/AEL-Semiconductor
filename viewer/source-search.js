@@ -7,11 +7,16 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
   dialog.setAttribute('aria-label','原文を検索')
   dialog.innerHTML='<header><strong>原文を検索</strong><button data-close>閉じる</button></header>'+
     '<form><label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
+    '<form data-structure hidden><label>モジュール <input name="module" required maxlength="256"></label>'+
+    '<label>信号 <input name="symbol" required maxlength="256"></label>'+
+    '<label>構文 <select name="mode"><option value="write">書込み</option><option value="read">読出し</option>'+
+    '<option value="control">制御</option></select></label><button>RTL候補を検索</button></form>'+
     '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button></nav>'
   document.body.append(dialog)
   const input=dialog.querySelector('input'), status=dialog.querySelector('[role=status]')
   const results=dialog.querySelector('[data-results]'), next=dialog.querySelector('[data-next]')
   const prev=dialog.querySelector('[data-prev]')
+  const structure=dialog.querySelector('[data-structure]')
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
     const searchId=crypto.randomUUID().replaceAll('-','')
@@ -38,6 +43,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
     status.textContent=file?.path||'検索できる原文がありません。'
     dialog.querySelector('form').hidden=!file
+    structure.hidden=!(target==='rtl'&&file)
     dialog.showModal()
     if(file){input.focus();input.select()}
   }
@@ -48,6 +54,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     results.replaceChildren();next.disabled=prev.disabled=true
     status.textContent=globalFiles.length+' ファイルを検索できます。'
     dialog.querySelector('form').hidden=false
+    structure.hidden=true
     dialog.showModal();input.focus();input.select()
   }
   async function scanGlobal(start={index:0,position:{line:1,column:1}}){
@@ -142,6 +149,33 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError')status.textContent=error.message}
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  structure.onsubmit=async event=>{
+    event.preventDefault()
+    if(!file||structure.hidden)return
+    controller?.abort()
+    const current=controller=new AbortController()
+    const data=new FormData(structure)
+    const q=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:file.id,
+      module:data.get('module'),symbol:data.get('symbol'),mode:data.get('mode')})
+    results.replaceChildren();next.disabled=prev.disabled=true;status.textContent='RTL構文を解析中…'
+    try{
+      const response=await fetch('/api/v1/rtl-candidates?'+q,{signal:current.signal,
+        headers:{'X-SAEL-Session':dialog.dataset.session||''}})
+      if(!response.ok)throw Error('RTL候補を取得できません。版とモジュールを確認してください。')
+      const page=await response.json()
+      if(current.signal.aborted)return
+      status.textContent=page.analysisLevel+' · 構文候補 '+page.total+' 件'+
+        (page.truncated?' · 表示上限':'')+' · 意味・承認は未確認'+
+        (page.diagnostics.length?' · '+page.diagnostics.join(' / '):'')
+      for(const candidate of page.candidates){
+        const b=document.createElement('button');b.type='button'
+        b.textContent=candidate.symbol+' · L'+candidate.span.startLine+' · '+candidate.kind
+        b.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+          detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))}
+        results.append(b)
+      }
+    }catch(error){if(!current.signal.aborted)status.textContent=error.message}
+  }
   dialog.onclose=()=>controller?.abort()
   input.addEventListener('input',()=>{
     controller?.abort()

@@ -271,6 +271,7 @@ class Model:
         self.ambiguous_anchors = set()
         self.sv_indexes = {}
         self.sv_module_indexes = ModuleIndexCache()
+        self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self.sv_module_names = {}
         self._profile_module_sources = {}
         self.sv_unit_ranges = {}

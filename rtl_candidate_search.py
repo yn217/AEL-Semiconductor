@@ -1,0 +1,83 @@
+"""Bounded structural candidate search over the existing SV syntax index.
+
+This is L1 syntax evidence. It does not establish elaborated connectivity,
+semantic equivalence, approval or verification success.
+"""
+from collections import defaultdict
+from time import perf_counter
+
+ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
+
+
+class RtlCandidateIndex:
+    def __init__(self, parsed, artifact, snapshot_id, profile_id):
+        self.nodes = parsed.nodes
+        self.artifact = artifact
+        self.snapshot_id = snapshot_id
+        self.profile_id = profile_id
+        self.level = parsed.parseLevel
+        self.diagnostics = tuple(parsed.diagnostics)
+        self.by_symbol = defaultdict(dict)
+        assignments = []
+        for node in parsed.nodes:
+            locator = node['locator']
+            if locator['nodeKind'] not in ASSIGNMENTS:
+                continue
+            assignments.append(node)
+        continuous = sorted((n['startByte'], n['endByte']) for n in assignments
+                            if n['locator']['nodeKind'] == 'ContinuousAssign')
+        # The parser also emits the expression nested inside a continuous assign.
+        from bisect import bisect_right
+        starts = [a for a, _ in continuous]
+        ranges = {}
+        for node in assignments:
+            symbol = node['locator']['symbol']
+            a, b = node['startByte'], node['endByte']
+            j = bisect_right(starts, a) - 1
+            if (node['locator']['nodeKind'] == 'AssignmentExpression' and j >= 0
+                    and b <= continuous[j][1]):
+                # Read hints refer to the expression's range, so retain that
+                # range for lookup while displaying the enclosing assignment.
+                continue
+            ranges[(a, b)] = node
+            self._add(symbol.rsplit('.', 1)[-1], 'write', node)
+        for node in assignments:
+            a, b = node['startByte'], node['endByte']
+            if (a, b) not in ranges:
+                j = bisect_right(starts, a) - 1
+                if j >= 0:
+                    ranges[(a, b)] = ranges.get(continuous[j])
+        for mode, entries in (('read', parsed.assignment_reads), ('control', parsed.assignment_controls)):
+            for symbol, a, b in entries:
+                node = ranges.get((a, b))
+                if node is not None:
+                    self._add(symbol, mode, node)
+
+    def _add(self, symbol, mode, node):
+        key = (node['startByte'], node['endByte'], mode)
+        self.by_symbol[(symbol, mode)][key] = dict(
+            artifact=self.artifact, symbol=node['locator']['symbol'],
+            mode=mode, kind=node['locator']['nodeKind'], span=node['span'],
+            byteStart=key[0], byteEnd=key[1])
+
+    def search(self, symbols, mode, *, snapshot_id, profile_id, scope=None, limit=20):
+        if (snapshot_id, profile_id) != (self.snapshot_id, self.profile_id):
+            raise ValueError('Snapshot or profile changed')
+        if mode not in ('write', 'read', 'control') or type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError('Invalid search options')
+        if not isinstance(symbols, (list, tuple)) or not 1 <= len(symbols) <= 32 or any(
+                not isinstance(s, str) or not s or len(s) > 256 for s in symbols):
+            raise ValueError('Invalid symbols')
+        started = perf_counter()
+        found = {}
+        for symbol in sorted(set(symbols)):
+            for key, item in self.by_symbol.get((symbol, mode), {}).items():
+                if scope and not item['symbol'].startswith(scope + '.'):
+                    continue
+                entry = found.setdefault(key, dict(item, matchedSymbols=[]))
+                entry['matchedSymbols'].append(symbol)
+        ordered = sorted(found.values(), key=lambda x: (-len(x['matchedSymbols']), x['byteStart'], x['byteEnd']))
+        return dict(candidates=ordered[:limit], total=len(ordered), truncated=len(ordered) > limit,
+                    analysisLevel=self.level, diagnostics=list(self.diagnostics),
+                    elapsedMs=(perf_counter()-started)*1000, snapshotId=self.snapshot_id,
+                    profileId=self.profile_id, evidence='syntax_only')

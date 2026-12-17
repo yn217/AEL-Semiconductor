@@ -22,3 +22,11 @@ guard定義、guard利用、データ代入、状態更新、clock/resetをrole�
 独立goldは要求atomごとに必須span集合、代替集合、負例、profile、曖昧理由を固定。Recall@K、Precision@K、MRR、必須role完全取得率、誤scope率、打切り率、p95検索時間を別計測。未確定goldは分母から除外し件数報告。学習/重み調整と評価fixtureを分離。FIFO/AXI/CDC/Cache/NoCで評価、数値合格閾値はSTR-07で決定。
 ## 11 受入候補
 STR4-01 タグ、02 alias、03 日英用語、04 名前不一致、05 同名別scope、06 role不一致、07 4値/符号、08 追加条件、09 reset優先、10 複数span、11 階層bundle、12 profile除外、13 重複併合、14 unknown重み、15 安定tie、16 打切り、17 cancel、18 AI架空span拒否、19 AIなし検索、20 旧承認維持、21 逆引き、22 GUI根拠、23 gold評価、24 未探索と未実装区別。固定fixture・正式schema/API/DDL・実装・試験未済。
+
+## L1構文候補の実装範囲
+
+RTL原文検索ダイアログからモジュール、信号、書込み・読出し・制御を指定できる。既存のSV構文索引を選択モジュール単位で再利用し、候補の原文範囲へ移動する。索引はsnapshot内の容量制限付きキャッシュに保持する。結果は表示上限20件と総件数、解析レベル、診断を返す。
+
+同名信号の解決は構文上のモジュール範囲に限定する。型・階層・時間・意味等価の判定、仕様語彙対応、候補束、契約の重み付き順位、正式承認は未実装。検索結果は承認やPASSに変換しない。
+
+対象試験は `python -B -m unittest discover -s tests -p test_rtl_candidate_search.py`。同期FIFOの実RTLと小規模な複数モジュールで構文候補を照合する。

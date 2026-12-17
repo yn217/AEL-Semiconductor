@@ -3128,6 +3128,31 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400,"Duplicate argument")
             if not versions:
                 return self.error(409,"Load snapshot first")
+            if url.path == "/api/v1/rtl-candidates":
+                if (set(params) != {"snapshot", "artifact", "module", "symbol", "mode"}
+                        or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", params[k])
+                               for k in ("module", "symbol"))
+                        or params["mode"] not in ("write", "read", "control")):
+                    return self.error(400, "Invalid RTL candidate query")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                art = params["artifact"]
+                if (model is None or art not in model.sources
+                        or model.sources[art].path.suffix.lower() not in (".sv", ".svh", ".v")):
+                    return self.error(409, "RTL snapshot unavailable")
+                if not self.state.search_slots.acquire(blocking=False):
+                    return self.error(429, "RTL search is busy")
+                try:
+                    from rtl_candidate_search import RtlCandidateIndex
+                    module = params["module"]
+                    index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
+                        RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile))
+                    result = index.search([params["symbol"]], params["mode"], snapshot_id=model.snapshot_id,
+                                          profile_id=model.profile, scope=module)
+                    return self.send(encode(result))
+                except (ValueError, OSError, source_index.Changed):
+                    return self.error(409, "RTL candidate index unavailable")
+                finally:
+                    self.state.search_slots.release()
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
                 if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"})
