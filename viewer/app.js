@@ -281,12 +281,13 @@ let verificationRequest=null
 function rangeEndpoint(owner){
   return owner.startsWith('v:')||owner.startsWith('va:')?
     browse+'verification-ranges/'+owner.slice(owner.indexOf(':')+1):
-    browse+'impact-ranges/'+(owner.startsWith('ia:')?owner.slice(3):owner)
+    browse+'impact-ranges/'+(/^(ia|ip):/.test(owner)?owner.slice(3):owner)
 }
 function rangeUrl(owner,params){
   if(owner.startsWith('v:'))params.set('kind','sva')
   if(owner.startsWith('va:')){params.set('kind','sva');params.set('approved','1')}
   if(owner.startsWith('ia:'))params.set('approved','1')
+  if(owner.startsWith('ip:'))params.set('proposed','1')
   return rangeEndpoint(owner)+'?'+params
 }
 function requestVerificationRanges(id){
@@ -412,6 +413,8 @@ async function fetchWindow(id,signal){
     remoteRangeOwners.set(value.active,id)
     value.followRanges=value.followAnchor?[value.followAnchor]:[]
     remoteRangeOwners.set(value.followRanges,'ia:'+id)
+    value.previewRanges=value.previewAnchor?[value.previewAnchor]:[]
+    remoteRangeOwners.set(value.previewRanges,'ip:'+id)
     remoteImpacts.delete(id)
     remoteImpacts.set(id,value)
     while(remoteImpacts.size>2){
@@ -2601,7 +2604,8 @@ function render(jump){
     artifactTabs.invalidate()
     $('verification').hidden=true
     if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
-      load('rtl',codeFile,explicitRTL?[explicitRTL.anchor]:previewMode.candidateShown?candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
+      load('rtl',codeFile,explicitRTL?[explicitRTL.anchor]:previewMode.candidateShown?
+        impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{
     artifactTabs.invalidate()

@@ -88,7 +88,11 @@ def main():
                         help="Register a synthetic VCD in an isolated fixture")
     parser.add_argument("--restart-sandbox", action="store_true",
                         help="Simulate a new Core instance in status responses")
+    parser.add_argument("--windowed-sandbox", action="store_true",
+                        help="Exercise server-side catalog and source range paging on the fixture")
     args = parser.parse_args()
+    if args.windowed_sandbox:
+        serve.EAGER_LIMIT = 0
     with TemporaryDirectory(prefix="sael-probe-") as temporary, ThreadingHTTPServer(
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"

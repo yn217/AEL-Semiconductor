@@ -1143,7 +1143,7 @@ class BrowseIndex:
                     snapshot={"span": dict(startLine=sl, startColumn=sc, endLine=el, endColumn=ec)})
 
     def impact_ranges(self, rid, artifact, first, last, columns=None, column_first=None, column_last=None,
-                      verification=False, artifact_kind=None, approved_only=False):
+                      verification=False, artifact_kind=None, approved_only=False, proposed_only=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if not 1 <= first <= last or last - first >= 192:
@@ -1154,8 +1154,20 @@ class BrowseIndex:
             if (columns is not None or first != last or column_first is None or column_last is None
                     or not 1 <= column_first < column_last or column_last - column_first > 8192):
                 raise ValueError("Invalid column window")
+        if proposed_only and (verification or approved_only):
+            raise ValueError("Conflicting range states")
         if verification:
             impact = self.verification_impact(rid, artifact_kind, approved_only)
+        elif proposed_only:
+            source = self.implementation(rid)
+            with source["_rangeLock"]:
+                if "proposedImpact" not in source:
+                    source["proposedImpact"] = {
+                        "targets": [target for target in source["targets"]
+                                    if any(ref["t"]["reviewState"] == "proposed" for ref in target["refs"])],
+                        "_rangeLock": Lock(),
+                    }
+                impact = source["proposedImpact"]
         elif approved_only:
             source = self.implementation(rid)
             with source["_rangeLock"]:

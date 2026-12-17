@@ -375,6 +375,17 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(path.replace("approved=1", "approved=0"))
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_implementation_proposed_ranges_are_separate_from_approved(self):
+        path = ("/api/browse/" + self.revision +
+                "/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100")
+        proposed = self.get(path + "&proposed=1")
+        self.assertGreaterEqual(len(proposed), 2)
+        self.assertEqual(self.get(path + "&approved=1"), [])
+        for suffix in ("&proposed=0", "&proposed=1&approved=1"):
+            with self.assertRaises(HTTPError) as invalid:
+                self.get(path + suffix)
+            self.assertEqual(invalid.exception.code, 400)
+
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,
                    "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"}
