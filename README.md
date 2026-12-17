@@ -306,3 +306,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-08 仕様・RTL連携統合実装契約
 [詳細契約](docs/spec-rtl-integration-implementation-contract.md)。既存API/DB互換、追加データモデル/API候補、公開処理、GUI、性能、実装順、受入候補26件。STR-01〜08候補文書登録済み。正式採用・実装・試験は未完。
+
+## STR-09 既存仕様との整合レビュー
+[差分・採否台帳](docs/spec-rtl-cross-contract-review.md)。取得済み条項の差分15件、固定対照候補18件。既存契約優先、採否未承認、全節突合・試験未済。
