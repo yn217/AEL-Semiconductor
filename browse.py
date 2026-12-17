@@ -299,6 +299,17 @@ class BrowseIndex:
         """Page an artifact's valid anchors without publishing the whole catalog."""
         if not 0 <= start <= 10**9 or not 1 <= size <= 64 or len(query) > 100:
             raise ValueError("Invalid anchor catalog page")
+        # A complete ID is the usual jump from a review or trace. Avoid
+        # scanning every range in a large artifact for that lookup.
+        exact = self.anchors.get(query.strip().upper()) if query.strip() else None
+        if exact is not None:
+            items = []
+            if start == 0 and exact["valid"] and exact["artifact"] == artifact:
+                span = exact["snapshot"]["span"]
+                items.append(dict(id=exact["id"], kind="Anchor", valid=True, artifact=artifact,
+                                  snapshot={"span": span},
+                                  label=f'{exact["id"]} · L{span["startLine"]}–{span["endLine"]}'))
+            return dict(items=items, next=None)
         index = self.anchor_indexes.get(artifact)
         rows = index[0] if index else self.small_anchors_by_artifact.get(artifact, ())
         needle = query.strip().lower()
