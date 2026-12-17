@@ -61,6 +61,14 @@ class DecisionTableTest(unittest.TestCase):
         self.assertEqual(len(last["rows"]), 1)
         self.assertEqual(set(last["rows"][0]["selections"].values()), {"1"})
         self.assertIsNone(last["next"])
+        filtered = preview.page(2 ** 58 - 1, 20, {"axis-00": "1", "axis-01": "0"})
+        self.assertEqual(filtered["total"], str(2 ** 58))
+        self.assertEqual(filtered["rows"][0]["selections"]["axis-00"], "1")
+        self.assertEqual(filtered["rows"][0]["selections"]["axis-01"], "0")
+        self.assertIsNone(filtered["next"])
+        self.assertEqual(filtered["rows"][0]["id"], case_id("DT-LARGE", "default", filtered["rows"][0]["selections"]))
+        with self.assertRaises(ValueError):
+            preview.page(0, 20, {"axis-00": "missing"})
 
     def test_excessive_ordinal_space_rejected(self):
         table = dict(id="DT-LARGE", profileId="default", rules=[], outputs=[dict(id="out")],

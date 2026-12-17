@@ -104,13 +104,20 @@ class DecisionTablePreview:
             if all(selection[axis] in values for axis, values in selector.items()):
                 yield rule
 
-    def page(self, start=0, size=50):
+    def page(self, start=0, size=50, filters=None):
         if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
             raise ValueError("Invalid decision page")
+        filters = {} if filters is None else filters
+        if (not isinstance(filters, dict) or any(axis not in self.partitions or
+                not isinstance(value, str) or value not in self.partitions[axis]
+                for axis, value in filters.items())):
+            raise ValueError("Invalid decision filter")
+        ordered = [(axis, [filters[axis]] if axis in filters else values) for axis, values in self.ordered]
+        total = prod(len(values) for _, values in ordered)
         rows = []
-        for ordinal in range(start, min(start + size, self.total)):
+        for ordinal in range(start, min(start + size, total)):
             index, selection = ordinal, {}
-            for axis, values in reversed(self.ordered):
+            for axis, values in reversed(ordered):
                 index, digit = divmod(index, len(values))
                 selection[axis] = values[digit]
             selection = dict(sorted(selection.items()))
@@ -132,6 +139,6 @@ class DecisionTablePreview:
             rows.append(dict(id=case_id(self.table["id"], self.table["profileId"], selection),
                              selections=selection, applicability="unknown", reachability="unknown",
                              stimulusLegality="unknown", cells=cells))
-        return dict(total=str(self.total), start=str(start), rows=rows,
-                    next=str(start + size) if start + size < self.total else None,
+        return dict(total=str(total), start=str(start), rows=rows,
+                    next=str(start + size) if start + size < total else None,
                     status="preview", constraintsEvaluated=False)

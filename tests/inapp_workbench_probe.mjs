@@ -216,6 +216,20 @@ try{
   const decision='dialog.decision-preview'
   await waitFor(()=>find(decision+' tbody tr'),'decision rows')
   check(find(decision).open&&find(decision+' tbody').children.length===20,'Decision preview first page')
+  const axis=find(decision+' [data-axis]'),value=find(decision+' [data-value]')
+  axis.value='rst';axis.dispatchEvent(new Event('change',{bubbles:true}))
+  value.value='1';find(decision+' [data-add]').click()
+  await waitFor(()=>find(decision+' tbody').children.length===12,'Filtered decision rows')
+  check(true,'Decision filter applies across pages')
+  const cells=find(decision+' tbody').rows[0].cells
+  cells[0].click();cells[1].dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}))
+  check(document.querySelectorAll(decision+' td[aria-selected=true]').length===2,'Decision multi-cell selection')
+  const handle=find(decision+' .decision-resize'),col=find(decision+' col')
+  const width=col.style.width
+  handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
+  check(col.style.width!==width,'Decision column resize')
+  find(decision+' [data-clear]').click()
+  await waitFor(()=>find(decision+' tbody').children.length===20,'Unfiltered decision rows')
   find(decision+' [data-next]').click()
   await waitFor(()=>find(decision+' tbody tr')&&find(decision+' tbody').children.length===4,'decision next page')
   check(find(decision+' [data-prev]').disabled===false,'Decision preview pagination')

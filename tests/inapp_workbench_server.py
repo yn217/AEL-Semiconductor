@@ -55,7 +55,7 @@ class ProbeHandler(serve.Handler):
             result = json.loads(self.rfile.read(size))
             if (not isinstance(result, dict) or type(result.get("passed")) is not bool
                     or not isinstance(result.get("checks"), list)
-                    or len(result["checks"]) > 40):
+                    or len(result["checks"]) > 64):
                 raise ValueError("Invalid probe report")
             current_fingerprint = evidence_fingerprint()
             result["sourceFingerprint"] = self.server.source_fingerprint

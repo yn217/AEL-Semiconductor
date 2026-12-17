@@ -412,6 +412,14 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-scroll table{border-collapse:collapse;width:100%;font-size:13px}
 .decision-scroll th,.decision-scroll td{border:1px solid var(--line);padding:5px;text-align:left}
 .decision-scroll th{position:sticky;top:0;background:var(--bar)}
+.decision-preview table{table-layout:fixed}
+.decision-preview th{position:sticky;padding-right:12px}
+.decision-preview td{overflow-wrap:anywhere}
+.decision-preview td button{max-width:100%;white-space:normal;text-align:left}
+.decision-preview td[aria-selected=true]{background:var(--selection,#dbeafe);color:#17395b}
+.decision-resize{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize;touch-action:none;border-right:2px solid var(--line)}
+.decision-resize:focus{outline:2px solid var(--accent,#3977bb)}
+.decision-filters,.decision-filters [data-filters]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .decision-preview [data-detail]{max-height:20vh;overflow:auto;padding:8px}
 dialog[aria-label="RTL 設計単位"]{width:min(560px,92vw);max-height:80vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog[aria-label="RTL 設計単位"] header{display:flex;justify-content:space-between;align-items:center}
