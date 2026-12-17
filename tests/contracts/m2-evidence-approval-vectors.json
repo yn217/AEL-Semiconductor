@@ -1,0 +1,114 @@
+{
+  "version": "0.98",
+  "scope": "synthetic projected aggregation only; eligibility and approval validation not tested",
+  "cases": [
+    {
+      "id": "all-pass",
+      "states": [
+        "pass",
+        "pass"
+      ],
+      "complete": true,
+      "expected": "pass"
+    },
+    {
+      "id": "missing",
+      "states": [
+        "pass",
+        "not_run"
+      ],
+      "complete": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "failure",
+      "states": [
+        "pass",
+        "fail"
+      ],
+      "complete": true,
+      "expected": "fail"
+    },
+    {
+      "id": "stale",
+      "states": [
+        "pass",
+        "stale"
+      ],
+      "complete": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "demo",
+      "states": [
+        "demo"
+      ],
+      "complete": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "all-na",
+      "states": [
+        "na",
+        "na"
+      ],
+      "complete": true,
+      "expected": "NA"
+    },
+    {
+      "id": "empty",
+      "states": [],
+      "complete": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "unknown-universe",
+      "states": [
+        "pass"
+      ],
+      "complete": false,
+      "expected": "incomplete"
+    },
+    {
+      "id": "known-fail-partial",
+      "states": [
+        "fail"
+      ],
+      "complete": false,
+      "expected": "fail"
+    },
+    {
+      "id": "unknown-applicability",
+      "states": [
+        "pass",
+        "unknown"
+      ],
+      "complete": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "waived-fail",
+      "states": [
+        "fail"
+      ],
+      "complete": true,
+      "expected": "fail"
+    },
+    {
+      "id": "vacuous",
+      "states": [
+        "inconclusive"
+      ],
+      "complete": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "blocked",
+      "states": [
+        "blocked"
+      ],
+      "complete": true,
+      "expected": "incomplete"
+    }
+  ]
+}
