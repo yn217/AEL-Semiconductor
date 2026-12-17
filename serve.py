@@ -3177,6 +3177,29 @@ class Handler(BaseHTTPRequestHandler):
                                 sources.append(dict(anchorId=anchor_id, artifact=anchor["artifact"], span=span))
                         from spec_expression import describe_acceptance
                         conditions = [describe_acceptance(ac) for ac in acceptance]
+                        from boolean_trace_check import check_assignment
+                        checks = 0
+                        for group in groups:
+                            if group["mode"] != "write":
+                                continue
+                            for candidate in group["candidates"]:
+                                candidate["checks"] = []
+                                for ac in acceptance:
+                                    if ac["id"] not in group["acceptanceIds"]:
+                                        continue
+                                    if checks >= 64:
+                                        candidate["checks"].append(dict(acceptanceId=ac["id"], status="unknown",
+                                            reason="Boolean check budget exceeded"))
+                                        continue
+                                    checks += 1
+                                    span = candidate["span"]
+                                    try:
+                                        quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
+                                            span["endLine"], span["endColumn"], 4096)
+                                        result = check_assignment(ac["condition"], ac["expected"], quote)
+                                    except ValueError:
+                                        result = dict(status="unknown", reason="Source range exceeds check budget")
+                                    candidate["checks"].append(dict(acceptanceId=ac["id"], **result))
                         return self.send(encode(dict(requirementId=requirement["id"],
                             sourceAnchors=requirement["sourceAnchors"], sources=sources, acceptance=acceptance,
                             conditions=conditions,

@@ -135,6 +135,14 @@ class BrowseHTTPTest(unittest.TestCase):
                             for g in page["groups"]))
         self.assertTrue(any(g["signal"] == "rd_ptr" and g["mode"] == "write" and g["total"]
                             for g in page["groups"]))
+        query["requirement"] = "REQ-FIFO-003-A"
+        request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(query),
+                          headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            page = json.loads(response.read())
+        checks = [check for group in page["groups"] for candidate in group["candidates"]
+                  for check in candidate.get("checks", [])]
+        self.assertTrue(any(c["status"] == "consistent_two_state" for c in checks))
 
     def test_snapshot_reuses_private_compressed_payload(self):
         self.assertEqual(gzip.decompress(self.model.payload_gzip), self.model.payload)
