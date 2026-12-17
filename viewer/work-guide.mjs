@@ -94,10 +94,11 @@ export function setupWorkGuide(context,actions){
       if(!art)delete pending[id]
       return pane
     },
-    update(id,kind,pattern,checkpoint,ready){
+    update(id,kind,pattern,checkpoint,ready,candidate=false){
       status.textContent=id?`選択中 · ${id}`:'要求を選択してください'
       next.disabled=!id
-      next.textContent=guideAction(kind,ready,pattern,checkpoint)[1]
+      next.textContent=kind==='rtl'&&!ready&&candidate?'RTL候補を表示':
+        guideAction(kind,ready,pattern,checkpoint)[1]
     }
   }
 }

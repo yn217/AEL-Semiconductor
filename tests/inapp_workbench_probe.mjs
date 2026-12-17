@@ -24,27 +24,32 @@ try{
     await click('[data-pick]')
     check(document.activeElement===find('#jump'),'Guide focuses requirement picker')
     if(find('#source').textContent!=='原文')await click('#source')
-    await click('#spec [data-id=REQ-FIFO-003-A]')
-    await waitFor(()=>find('[data-context]').textContent.includes('REQ-FIFO-003-A'),'guide context')
+    let operations=0
+    await click('#spec [data-id=REQ-FIFO-002]');operations++
+    await waitFor(()=>find('[data-context]').textContent.includes('REQ-FIFO-002'),'guide context')
     check(true,'Guide identifies selected requirement')
     const next=find('[data-next]')
-    if(next.textContent.includes('関連 RTL'))next.click()
-    if(next.textContent.includes('関連 RTL')){
-      await waitFor(()=>find('#links button[data-id]'),'guide RTL candidates')
-      find('#links button[data-id]').click()
-    }
+    await waitFor(()=>next.textContent==='RTL候補を表示','guide candidate action')
+    next.click();operations++
+    await waitFor(()=>find('#rtl mark'),'guide RTL highlight')
+    const first=find('#rtl mark').textContent
+    check(!find('.candidate-state').hidden,'Guide labels unapproved candidate')
+    await click('[data-related-step="1"]');operations++
+    await waitFor(()=>find('#rtl mark')?.textContent!==first,'guide next RTL range')
+    check(true,'Guide navigates another RTL range')
     await waitFor(()=>next.textContent.includes('検証パタン'),'guide RTL selected')
-    check(true,'Guide advances after RTL selection')
-    next.click()
+    next.click();operations++
     await waitFor(()=>find('#verification .cp-select'),'guide pattern checkpoints')
     check(find('#right-kind').value==='pattern','Guide opens verification patterns')
+    check(operations===4,'Requirement to RTL ranges and pattern in four actions')
     find('#verification .cp-select').click()
     await waitFor(()=>next.textContent.includes('SVA'),'guide checkpoint')
     next.click()
     await waitFor(()=>find('#right-kind').value==='sva','guide SVA')
     check(true,'Guide opens checkpoint SVA')
-    await pause(200)
-    check(Object.keys(localStorage).some(k=>k.startsWith('sael.last-work:')&&localStorage.getItem(k).includes('REQ-FIFO-003-A')),
+    await waitFor(()=>Object.keys(localStorage).some(k=>k.startsWith('sael.last-work:')&&
+      localStorage.getItem(k).includes('REQ-FIFO-002')),'guide resume persistence')
+    check(Object.keys(localStorage).some(k=>k.startsWith('sael.last-work:')&&localStorage.getItem(k).includes('REQ-FIFO-002')),
       'Guide saves identifier-only resume state')
   }else{
   await waitFor(()=>find('#spec .raw')||find('#spec article'),'specification')

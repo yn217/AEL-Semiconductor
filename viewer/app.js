@@ -969,7 +969,7 @@ const line = a=>a.snapshot.span.startLine
 const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
 const short = r=>r.id.replace('REQ-FIFO-','')
 let current=known.get('REQ-FIFO-003-A')||reqs[0]||records.find(r=>r.kind==='Requirement'), follow=true, pinned=null, raw=true, assertions=false
-let candidatePreview=false, candidateOwner=null
+let candidatePreview=false, candidateOwner=null, candidateFocus=null
 let workNav=null
 bindLazyButton($('export-open'),async()=>{
   const {setupReviewExport}=await import('./review-export.js')
@@ -1035,6 +1035,12 @@ const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.prof
   next(){
     const action=guideAction(rightKind,guideReady,selectedPattern,selectedCheckpoint)[0]
     if(action==='rtl'){
+      // The guide explicitly labels candidate preview. Opening it never
+      // approves the link or changes the source files.
+      if(!$('candidate-preview').hidden&&!candidatePreview){
+        $('candidate-preview').click()
+        return
+      }
       const candidate=$('links').querySelector('button[data-id]')
       if(candidate){candidate.focus();candidate.scrollIntoView({block:'nearest'})}
       else $('spec-trace-open').click()
@@ -1260,6 +1266,7 @@ function cycle(){
     detail:{phase:'render',ms:performance.now()-started}}))
 }
 function choose(r){
+  candidateFocus=null
   workGuide.start()
   workGuide.discard()
   hitFromSearch=false
@@ -2548,7 +2555,8 @@ function render(jump){
   $('candidate-preview').hidden=rightKind!=='rtl'||!hasPreview
   $('candidate-preview').setAttribute('aria-pressed',String(candidatePreview))
   $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
-  const autoAnchor=previewMode.anchor
+  const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
+    candidateFocus.anchor:previewMode.anchor
   showCandidateBadge(previewMode.candidateShown?autoAnchor:null)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
   const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
@@ -2649,7 +2657,8 @@ function render(jump){
     if(scroll)$('verification').scrollTo(scroll.x,scroll.y)
   }
   guideReady=!!(explicitRTL||previewMode.anchor)
-  workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady)
+  workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady,
+    !$('candidate-preview').hidden&&!candidatePreview)
   rendering=false
   if(!raw&&!preserveSpecScroll)pendingFocus.add('spec')
   for(const id of pendingFocus)focusLine(id)
@@ -3170,7 +3179,9 @@ async function navigateRelated(step,fromStart=false){
   const impact=implementation(pinned||current), total=impact.targetCount??impact.targets.length
   if(!total){if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}return}
   let offset=impact.remoteId?(impact.offset||0):0, targets=impact.targets
-  let index=fromStart?-1:targets.findIndex(t=>t.anchor?.id===lastJump?.id)
+  const candidateMode=candidatePreview&&!impact.followAnchor
+  const focused=candidateMode?candidateFocus?.anchor.id||impact.previewAnchor?.id:lastJump?.id
+  let index=fromStart?-1:targets.findIndex(t=>t.anchor?.id===focused)
   index=index<0?(step>0?0:targets.length-1):index+step
   let scanned=0
   try{
@@ -3199,12 +3210,15 @@ async function navigateRelated(step,fromStart=false){
         offset=next;targets=page.targets;index=step>0?0:targets.length-1
         continue
       }
-      const anchor=targets[index]?.anchor
-      if(anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
+      const target=targets[index],anchor=target?.anchor
+      const eligible=!candidateMode||target?.refs.some(ref=>ref.t?.reviewState==='proposed')
+      if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
         if(impact.remoteId){impact.targets=targets;impact.offset=offset}
         linkOffset=impact.remoteId?offset:Math.floor(index/100)*100
         $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
-        follow=true;preserveSpecScroll=true;setMobilePane('right');render(anchor)
+        follow=true;preserveSpecScroll=true;setMobilePane('right')
+        if(candidateMode){candidateFocus={owner,anchor};render()}
+        else render(anchor)
         return true
       }
       index+=step;scanned++
@@ -3370,6 +3384,7 @@ $('source-format').onclick=()=>{
 }
 $('pin').onclick=()=>{if(pinned){pinned=null;render()}else{follow=true;render();pinned=current;render()}}
 $('candidate-preview').onclick=()=>{
+  candidateFocus=null
   candidatePreview=!candidatePreview
   if(candidatePreview){
     explicitRTL=null
