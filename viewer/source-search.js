@@ -414,7 +414,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
   next.onclick=()=>{if(cursor){history.push(pageStart);(globalFiles?scanGlobal:scan)(cursor)}}
   prev.onclick=()=>{if(history.length)(globalFiles?scanGlobal:scan)(history.pop())}
   document.addEventListener('keydown',e=>{
-    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog[open]')){
+    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog:modal')&&
+      !e.target.closest('dialog[open]')){
       e.preventDefault();openGlobal();return
     }
     if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='f'&&!dialog.open){

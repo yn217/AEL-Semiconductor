@@ -33,7 +33,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   dialog.id = 'review-dialog'
   dialog.setAttribute('aria-label','関連付けのレビューと提案')
   dialog.innerHTML = `
-    <div class="review-head"><strong>関連付けのレビュー</strong><small id="review-version"></small>
+    <div id="review-resize" role="separator" aria-label="レビュー領域の高さ"
+      aria-orientation="horizontal" tabindex="0"></div>
+    <div class="review-head"><strong>関連付けのレビュー</strong><small id="review-owner" role="status"></small><small id="review-version"></small>
       <button id="review-close">閉じる　Esc</button></div>
     <p id="review-source-context" hidden></p>
     <div class="review-bar"><select id="review-target" aria-label="対象リンク"></select>
@@ -90,6 +92,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <div id="review-status" role="alert"></div>`
   document.body.append(dialog)
   const el = key => dialog.querySelector('#review-' + key)
+  const handle=el('resize')
+  let dockHeight=0
+  function resizeDock(height){
+    const max=Math.max(120,Math.round(innerHeight*.58)), min=Math.min(140,max)
+    dockHeight=Math.max(min,Math.min(max,Math.round(height)))
+    dialog.style.setProperty('--review-height',dockHeight+'px')
+    handle.setAttribute('aria-valuemin',String(min))
+    handle.setAttribute('aria-valuemax',String(max))
+    handle.setAttribute('aria-valuenow',String(dockHeight))
+  }
+  resizeDock(innerHeight*.32)
+  handle.onpointerdown=event=>{event.preventDefault();handle.setPointerCapture(event.pointerId)}
+  handle.onpointermove=event=>{
+    if(handle.hasPointerCapture(event.pointerId))resizeDock(dialog.getBoundingClientRect().bottom-event.clientY)
+  }
+  handle.onkeydown=event=>{
+    if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return
+    event.preventDefault()
+    resizeDock(event.key==='Home'?Number(handle.getAttribute('aria-valuemin')):
+      event.key==='End'?Number(handle.getAttribute('aria-valuemax')):dockHeight+(event.key==='ArrowUp'?24:-24))
+  }
+  window.addEventListener('resize',()=>resizeDock(dockHeight))
+  function updateOwner(){
+    const selected=getCurrent()
+    el('owner').textContent=current?'対象 '+current.id+
+      (selected&&selected.id!==current.id?' · 比較中 '+selected.id:''):''
+  }
+  function showDock(){updateOwner();dialog.show()}
+  window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
   const fields = el('fields'), relation = el('relation'), from = el('from'), to = el('to')
@@ -784,7 +815,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         inspect()
       }else mode(false)
     }
-    dialog.show()
+    showDock()
   }
 
   async function showCandidate(record) {
@@ -800,7 +831,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('save').hidden = false
     const ticket = generation
     await show(record, ticket)
-    if (ticket === generation) dialog.show()
+    if (ticket === generation) showDock()
   }
   function showTrace(id) {
     if (frozen || writing || dialog.open) return
@@ -820,7 +851,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('new').textContent = '関連付けを提案'
     el('approve').hidden = el('reject').hidden = false
     el('save').hidden = el('queue').hidden = true
-    dialog.show()
+    showDock()
     ;(async()=>{
       try {
         let trace,preview=null

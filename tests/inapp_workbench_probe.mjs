@@ -72,6 +72,19 @@ try{
     await waitFor(()=>find('#rtl [data-source-artifact="ART-PROBE-LEAF"] mark'),'keyboard definition')
     check(true,'Keyboard definition opens the linked file')
     opener.remove()
+  }else if(new URLSearchParams(location.search).has('reviewDockProbe')){
+    await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial workbench')
+    await click('#review-open')
+    await waitFor(()=>find('#review-dialog')?.open,'review drawer')
+    const drawer=find('#review-dialog'), workspace=find('#workspace'), handle=find('#review-resize')
+    check(workspace.getBoundingClientRect().bottom<=drawer.getBoundingClientRect().top+1,
+      'Review drawer preserves comparison area')
+    const height=Number(handle.getAttribute('aria-valuenow'))
+    handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true,cancelable:true}))
+    check(Number(handle.getAttribute('aria-valuenow'))>height,'Review drawer keyboard resize')
+    check(workspace.getBoundingClientRect().height>0,'Comparison remains visible while reviewing')
+    find('#review-close').click()
+    check(!drawer.open,'Review drawer closes')
   }else if(new URLSearchParams(location.search).has('evidenceLogProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
     const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))

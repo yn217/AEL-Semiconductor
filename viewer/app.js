@@ -3507,7 +3507,7 @@ for(const button of document.querySelectorAll('[data-related-step]'))
 
 document.onkeydown=e=>{
   selectionLookup.cancel()
-  if(document.querySelector('dialog[open]'))return
+  if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
   if(e.altKey&&e.key==='Enter'&&e.target.closest('#rtl')&&openDefinitionPicker(e.target)){
     e.preventDefault();return
   }
