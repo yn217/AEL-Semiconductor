@@ -39,3 +39,14 @@ Verilator 5.052の実行では14種類の前提条件すべてに到達した。
 2026-12-16のWSL Ubuntu実行では12パタン、32 checkpointが成功した。メモリ書き込みをゼロに置換した別コピーではscoreboardが失敗を検出した。誤った `a_full_reject` を注入した別実行ではSVAが停止した。取り込み後のsnapshotで証跡はcurrentとなった。コマンドのハッシュはrunnerが記録し、取り込み側はコマンド実行自体を独立検証しない。
 
 生成したプロジェクトには実スコアボードを test として登録し、各 checkpoint から共有チェック行への imported/draft リンクを作る。観測点とコードの対応を表示できる。タイミングと適用性の独立レビューが必要で、リンク作成は実行結果を意味しない。チェック行や観測点が変更され対応できない場合は生成を停止する。検査は python tests/test_fifo_scoreboard_links.py。
+
+## 2026-12-18 再実行
+
+コミット `5b0e06c` の FIFO を WSL Ubuntu、Verilator 5.052、Ubuntu の g++/ar で再実行した。`--coverage` により 12 パタン、32 checkpoint が成功し、14 種の前提条件に到達した。取り込み結果は `current`、`commandDigestVerified` は `false`。実行コピーとログは一時領域に置いた。
+
+```sh
+python tests/run_fifo_sim.py <未作成の出力先> --coverage \
+  --make-arg CXX=g++ --make-arg AR=ar --make-arg LINK=g++
+```
+
+今回のログ SHA-256 は `ffdc002bbafaceee76fe646fca6e357a13a476caa11f92e9ee977f09d3d6ab43`、coverage JSON は `2d3a1d8d422e256638d038fb42666cb7344533036d32d7b4e4eb4cf1b48cde49`。これはローカル実行記録であり、他環境での再実行や独立レビューを保証しない。
