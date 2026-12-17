@@ -23,6 +23,7 @@ import {setupDiagram} from './diagram.js'
 import {setupEda} from './eda.js'
 import {setupUvm} from './uvm.js'
 import {setupSva} from './sva.js'
+import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout} from './split-layout.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
@@ -3552,6 +3553,7 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
   setupEda(snapshot,()=>current?.id,files)
   setupUvm(files,snapshot)
   setupSva(files,snapshot,()=>mounted.get('verification')?.art)
+  setupAntecedentCoverage(files,snapshot)
   const openDiagram=setupDiagram(files,snapshot,{requirement:()=>current?.id,chooseRequirement:async id=>{
     try{
       if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id)

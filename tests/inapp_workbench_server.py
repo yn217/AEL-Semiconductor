@@ -84,6 +84,7 @@ def main():
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
                         help="Extend an isolated specification for source-window resume testing")
+    parser.add_argument("--coverage-sandbox", action="store_true", help="Load recorded FIFO counters in an isolated fixture")
     parser.add_argument("--wave-sandbox", action="store_true",
                         help="Register a synthetic VCD in an isolated fixture")
     parser.add_argument("--restart-sandbox", action="store_true",
@@ -97,7 +98,15 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox else fixture)
+        if args.coverage_sandbox:
+            from project_init import record, encode
+            source = server.project / 'verif/fifo_sva_coverage.json'
+            shutil.copyfile(ROOT / 'evidence/core/fifo-sva-coverage.json', source)
+            artifact = record('Artifact', 'ART-PROBE-COVERAGE', artifactKind='coverage',
+                              path='verif/fifo_sva_coverage.json', profiles=['default'],
+                              contentHash=sha256(source.read_bytes()).hexdigest())
+            (server.project / '.sael/artifacts/ART-PROBE-COVERAGE.json').write_bytes(encode(artifact))
         if args.wave_sandbox:
             from project_init import record, encode
             source = server.project / "verif/probe.vcd"
@@ -129,7 +138,7 @@ def main():
             source = server.project / "verif/fifo_sva.sv"
             source.write_text(source.read_text("utf8") + "\n// isolated impact probe\n", encoding="utf8")
             server.state.refresh(verify=True)
-        suffix = "?restartProbe=1" if args.restart_sandbox else "?waveProbe=1" if args.wave_sandbox else "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
+        suffix = "?coverageProbe=1" if args.coverage_sandbox else "?restartProbe=1" if args.restart_sandbox else "?waveProbe=1" if args.wave_sandbox else "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
         print(f"PROBE_URL http://127.0.0.1:{server.server_port}/{suffix}", flush=True)
         server.serve_forever()
 

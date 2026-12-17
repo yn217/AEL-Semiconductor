@@ -19,7 +19,16 @@ async function click(selector){
   find(selector).click()
 }
 try{
-  if(new URLSearchParams(location.search).has('tabPositionProbe')){
+  if(new URLSearchParams(location.search).has('coverageProbe')){
+    await click('header button[data-antecedent-open],header button[data-coverage-open]')
+    const dialog=find('dialog[aria-label="SVA 前件カバレッジ"]')
+    await waitFor(()=>dialog?.open&&dialog.querySelectorAll('article').length===14,'coverage counters')
+    check(dialog.textContent.includes('a_full_reject · 6 hits'),'Recorded counter displayed')
+    const zero=dialog.querySelector('[data-zero]');zero.click()
+    check(dialog.querySelectorAll('article').length===0,'Zero filter respects measured hits')
+    check(dialog.textContent.includes('証明結果や機能カバレッジ率を示しません'),'Coverage scope is explicit')
+    dialog.querySelector('[data-close]').click()
+  }else if(new URLSearchParams(location.search).has('tabPositionProbe')){
     const {visibleSourcePosition}=await import('/source-window.mjs')
     await waitFor(()=>find('#rtl [data-source-line]'),'RTL source')
     const pane=find('#rtl')

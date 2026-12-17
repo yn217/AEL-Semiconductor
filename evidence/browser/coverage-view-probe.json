@@ -1,0 +1,25 @@
+{
+  "checks": [
+    {
+      "check": "Recorded counter displayed",
+      "passed": true
+    },
+    {
+      "check": "Zero filter respects measured hits",
+      "passed": true
+    },
+    {
+      "check": "Coverage scope is explicit",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "f7429d16bcb578dfc2e2dd131ba54f82a8172b2cbeb71676a06e758ea544b1bb",
+  "sourceFingerprint": "bcdf55e3c625411383fd35240f9e7b85a12a00681bd6459869b50421e85544df",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T19:57:00.715551+00:00"
+}

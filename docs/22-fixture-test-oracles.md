@@ -71,5 +71,7 @@ WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付�
 `python tests/run_fifo_decisions.py --mutations --make-arg=CXX=g++ --make-arg=LINK=g++ --make-arg=AR=ar`
 を WSL2 Linux の Verilator 5.052 で実行した。[結果](../evidence/core/fifo-mutations.json)では正常版の24行と12パタンが成功し、MUT-01〜08およびデータ順序故障がそれぞれ期待した行動検査で失敗した。故障版は一時ディレクトリに生成する。ビルド失敗や異常終了は検出成功に数えない。この実行では SVA を無効とし、SVA 自体の網羅性は判定しない。
 
+`coverage` 種別の JSON 成果物として `posedge_antecedent_hits` レポートを登録すると、Workbench の「前件カバレッジ」でヒット数と未ヒット項目を確認できる。表示は登録原文の値であり、実行の真正性や現行版への適合性を独立に判定しない。[FIFO 実行結果](../evidence/core/README.md)に計測範囲を示す。
+
 ## 7. 将来の複雑fixture
 M3で非同期FIFO（domain/Gray同期、独立reset方針）とAXI Arbiter（複数channel/lock/公平性）を追加。M5でL2 Cache/MSHR、NoC/creditを追加。既存プロジェクトの回路を無断転用しない。各fixtureは仕様→RTL→パタン→SVA→実証跡の正解を別途レビューする。
