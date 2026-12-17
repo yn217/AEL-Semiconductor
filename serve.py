@@ -840,8 +840,13 @@ class State:
             model.browse = BrowseIndex(rows, cancel_event=cancel_event) if len(rows) > EAGER_LIMIT else None
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
+        try:
+            decision_preview = model_loader.safe_path(model.root, "analysis/decision-table-preview.json").is_file()
+        except (OSError, ValueError):
+            decision_preview = False
         model.payload = encode(dict(records=model.browse.catalog if model.browse else rows,
                                     windowed=bool(model.browse), page=PAGE,
+                                    decisionPreview=decision_preview,
                                     lazyAnchors=bool(model.browse and model.browse.lazy_anchors),
                                     invalidAnchors=bool(model.browse and model.browse.invalid_anchors),
                                     projectId=model.config["projectId"], profileId=model.profile,
@@ -3117,7 +3122,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409,"Load snapshot first")
             if url.path == "/api/v1/decision-preview":
                 if (set(params) != {"snapshot", "start", "size"}
-                        or not params["start"].isdecimal() or len(params["start"]) > 10
+                        or not params["start"].isascii() or not params["start"].isdecimal() or len(params["start"]) > 128
                         or not params["size"].isdecimal() or len(params["size"]) > 3):
                     return self.error(400, "Invalid decision preview page")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)

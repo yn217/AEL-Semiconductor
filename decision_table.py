@@ -68,15 +68,41 @@ class DecisionTablePreview:
             raise ValueError("Empty partition set")
         self.ordered = [(key, sorted(values)) for key, values in sorted(self.partitions.items())]
         self.total = prod(len(values) for _, values in self.ordered)
+        if self.total >= 10 ** 128:
+            raise ValueError("Decision space exceeds 128-digit ordinal limit")
         self.verified = frozenset(verified_rule_ids)
         if not self.verified <= self.rules.keys():
             raise ValueError("Unknown verified rule")
+        self._selectors = []
+        self._rule_buckets = {axis: {} for axis in self.axes}
+        self._unconditional = []
         for rule in self.rules.values():
+            selector = {}
             for axis, values in rule["selector"].items():
                 if axis not in self.partitions or not values or not set(values) <= self.partitions[axis].keys():
                     raise ValueError("Invalid rule selector")
+                selector[axis] = frozenset(values)
             if not rule["expectations"].keys() <= self.outputs.keys():
                 raise ValueError("Unknown output")
+            index = len(self._selectors)
+            self._selectors.append((rule, selector))
+            if not selector:
+                self._unconditional.append(index)
+                continue
+            # Index each rule under its most selective axis, then check the
+            # remaining predicates only for rules that can match this row.
+            axis = min(selector, key=lambda key: (len(selector[key]) / len(self.partitions[key]), key))
+            for value in selector[axis]:
+                self._rule_buckets[axis].setdefault(value, []).append(index)
+
+    def _matches(self, selection):
+        indexes = list(self._unconditional)
+        for axis, value in selection.items():
+            indexes.extend(self._rule_buckets[axis].get(value, ()))
+        for index in sorted(indexes):
+            rule, selector = self._selectors[index]
+            if all(selection[axis] in values for axis, values in selector.items()):
+                yield rule
 
     def page(self, start=0, size=50):
         if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
@@ -88,12 +114,13 @@ class DecisionTablePreview:
                 index, digit = divmod(index, len(values))
                 selection[axis] = values[digit]
             selection = dict(sorted(selection.items()))
-            matches = [rule for rule in self.rules.values()
-                       if all(selection[axis] in values for axis, values in rule["selector"].items())]
+            candidates_by_output = {}
+            for rule in self._matches(selection):
+                for output, value in rule["expectations"].items():
+                    candidates_by_output.setdefault(output, []).append((rule, value))
             cells = []
             for output in self.outputs:
-                candidates = [(rule, rule["expectations"][output]) for rule in matches
-                              if output in rule["expectations"]]
+                candidates = candidates_by_output.get(output, [])
                 approved = [(rule, value) for rule, value in candidates if rule["id"] in self.verified]
                 state, values = _resolve(approved)
                 if not approved and candidates:

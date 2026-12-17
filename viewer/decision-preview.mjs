@@ -18,8 +18,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
-  let controller=null, offset=0, following=null, digest=null
-  const size=20
+  let controller=null, offset=0n, following=null, digest=null
+  const size=20n
   function inspect(cell,anchors){
     detail.replaceChildren()
     const title=document.createElement('strong')
@@ -59,7 +59,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         throw Error('候補の版が変わりました。閉じて開き直してください。')
       digest=data.previewDigest
       offset=start;following=data.next
-      status.textContent=data.title+' · '+(data.rows.length?start+1:0)+'–'+(start+data.rows.length)+' / '+data.total
+      status.textContent=data.title+' · '+(data.rows.length?start+1n:0n)+'–'+(start+BigInt(data.rows.length))+' / '+data.total
       const header=document.createElement('tr')
       for(const label of [...data.axes,...data.outputs]){
         const th=document.createElement('th');th.textContent=label;th.scope='col';header.append(th)
@@ -79,12 +79,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
         }
         body.append(tr)
       }
-      prev.disabled=start===0;next.disabled=following===null
+      prev.disabled=start===0n;next.disabled=following===null
     }catch(error){if(!active.signal.aborted)status.textContent=error.message}
   }
-  button.onclick=()=>{digest=null;dialog.showModal();page(0)}
+  button.onclick=()=>{digest=null;dialog.showModal();page(0n)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>controller?.abort())
-  prev.onclick=()=>page(Math.max(0,offset-size))
-  next.onclick=()=>{if(following!==null)page(Number(following))}
+  prev.onclick=()=>page(offset>size?offset-size:0n)
+  next.onclick=()=>{if(following!==null)page(BigInt(following))}
 }

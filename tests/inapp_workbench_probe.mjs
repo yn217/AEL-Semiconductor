@@ -129,6 +129,16 @@ try{
   check(find(outline+' [data-units] button').textContent.includes('sync_fifo'),'RTL outline source module')
   find(outline+' [data-units] button').click()
   check(!find(outline).open,'RTL outline navigated')
+  await click('#decision-preview-open')
+  const decision='dialog.decision-preview'
+  await waitFor(()=>find(decision+' tbody tr'),'decision rows')
+  check(find(decision).open&&find(decision+' tbody').children.length===20,'Decision preview first page')
+  find(decision+' [data-next]').click()
+  await waitFor(()=>find(decision+' tbody tr')&&find(decision+' tbody').children.length===4,'decision next page')
+  check(find(decision+' [data-prev]').disabled===false,'Decision preview pagination')
+  find(decision+' tbody button').click()
+  check(!!find(decision+' [data-detail] strong'),'Decision cell rationale')
+  find(decision+' [data-close]').click()
 }catch(error){
   checks.push({check:String(error.message).slice(0,160),passed:false})
 }

@@ -33,6 +33,42 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_indexed_rules_match_full_scan_in_source_order(self):
+        table = fifo_table()
+        table["rules"].extend([
+            dict(id="R-ALL", selector={}, expectations={"wr_accept": literal(0)},
+                 priority=None, priorityAnchorRefs=[]),
+            dict(id="R-PART", selector={"occ": ["full", "empty"], "wr": ["1"]},
+                 expectations={"rd_accept": literal(1)}, priority=None, priorityAnchorRefs=[]),
+        ])
+        preview = DecisionTablePreview(table)
+        for row in preview.page(0, 100)["rows"]:
+            selection = row["selections"]
+            expected = [rule["id"] for rule in table["rules"]
+                        if all(selection[axis] in values for axis, values in rule["selector"].items())]
+            self.assertEqual([rule["id"] for rule in preview._matches(selection)], expected)
+            for cell in row["cells"]:
+                self.assertEqual(cell["matchedRuleIds"], [rule["id"] for rule in table["rules"]
+                    if rule["id"] in expected and cell["outputId"] in rule["expectations"]])
+
+    def test_large_ordinal_page_is_exact(self):
+        table = dict(id="DT-LARGE", profileId="default", rules=[], outputs=[dict(id="out")],
+                     axes=[dict(id=f"axis-{i:02}", partitions=[dict(id="0"), dict(id="1")])
+                           for i in range(60)])
+        preview = DecisionTablePreview(table)
+        last = preview.page(2 ** 60 - 1, 20)
+        self.assertEqual(last["total"], str(2 ** 60))
+        self.assertEqual(len(last["rows"]), 1)
+        self.assertEqual(set(last["rows"][0]["selections"].values()), {"1"})
+        self.assertIsNone(last["next"])
+
+    def test_excessive_ordinal_space_rejected(self):
+        table = dict(id="DT-LARGE", profileId="default", rules=[], outputs=[dict(id="out")],
+                     axes=[dict(id=f"axis-{i}", partitions=[dict(id="0"), dict(id="1")])
+                           for i in range(430)])
+        with self.assertRaises(ValueError):
+            DecisionTablePreview(table)
+
     def test_fifo_reference_and_paging(self):
         table = fifo_table()
         preview = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]])

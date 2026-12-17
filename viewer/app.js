@@ -1207,7 +1207,7 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
-$('decision-preview-open').hidden=snapshot.projectId!=='DEMO-FIFO'
+$('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('./decision-preview.mjs')
   setupDecisionPreview($('decision-preview-open'),{request:fetch,snapshot})
