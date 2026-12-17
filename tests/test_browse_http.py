@@ -97,6 +97,8 @@ class BrowseHTTPTest(unittest.TestCase):
             return json.loads(response.read())
 
     def test_trace_dock_assets(self):
+        with urlopen(self.base_url + "/trace-edges.mjs", timeout=5) as response:
+            self.assertIn(b"traceEdges", response.read())
         with urlopen(self.base_url + "/trace-dock.mjs", timeout=5) as response:
             self.assertIn(b"setupTraceDock", response.read())
         with urlopen(self.base_url + "/", timeout=5) as response:

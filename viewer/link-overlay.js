@@ -1,6 +1,6 @@
-// Draw the selected requirement's visible highlights through the pane gutter.
-// A shared trunk represents the selection as a whole, without inventing
-// individual anchor-to-anchor relationships.
+import {visibleSpanRow} from './trace-edges.mjs'
+// Draw registered RTL relationships individually. Other comparisons use
+// a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
   const topA=Math.max(button.top,panel.top,0), bottomA=Math.min(button.bottom,panel.bottom,height)
   const topB=Math.max(row.top,code.top,panel.top,0), bottomB=Math.min(row.bottom,code.bottom,panel.bottom,height)
@@ -103,7 +103,9 @@ export function setupLinkOverlay(){
   svg.style.display='none'
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry=''
+  let traceState=null
   const rowCache=new Map()
+  const sourceCache=new Map()
   function hide(){
     path.style.display='none'
     overflow.style.display='none'
@@ -162,6 +164,7 @@ export function setupLinkOverlay(){
     if(!enabled){hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
     const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
+    if(traceState?.rtl){drawTraces(left,right,a,b);return}
     if(workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20){
       drawStacked(left,right,a,b);return
     }
@@ -195,6 +198,51 @@ export function setupLinkOverlay(){
       if(!point){dot.style.display='none';continue}
       dot.setAttribute('cx',point[0]);dot.setAttribute('cy',point[1])
       dot.style.display=''
+    }
+    svg.style.display=''
+  }
+  function sourceRows(pane,artifact){
+    let entry=sourceCache.get(pane)
+    if(!entry){
+      entry=new Map()
+      for(const row of pane.querySelectorAll('[data-source-line]')){
+        const id=row.dataset.sourceArtifact
+        if(!entry.has(id))entry.set(id,[])
+        entry.get(id).push(row)
+      }
+      sourceCache.set(pane,entry)
+    }
+    return entry.get(artifact)||[]
+  }
+  function drawTraces(left,right,a,b){
+    const paths=[], endpoints=[]
+    const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
+    const side=a.left<b.left
+    for(const edge of traceState.edges){
+      const p=visibleSpanRow(sourceRows(left,edge.source.artifact),edge.source.snapshot.span,a)
+      const q=visibleSpanRow(sourceRows(right,edge.dest.artifact),edge.dest.snapshot.span,b)
+      if(!p||!q)continue
+      if(stacked){
+        const x=Math.min(a.right,b.right)-3-endpoints.length/2*4
+        paths.push(`M${a.right} ${p.y} H${x} V${q.y} H${b.right}`)
+        endpoints.push([a.right,p.y],[b.right,q.y])
+      }else{
+        const x1=side?a.right:a.left, x2=side?b.left:b.right, mid=(x1+x2)/2
+        if(side?x2<=x1:x1<=x2)continue
+        paths.push(`M${x1} ${p.y} C${mid} ${p.y} ${mid} ${q.y} ${x2} ${q.y}`)
+        endpoints.push([x1,p.y],[x2,q.y])
+      }
+    }
+    if(!paths.length){hide();return}
+    const geometry=JSON.stringify([paths,endpoints])
+    if(geometry===lastGeometry)return
+    lastGeometry=geometry;path.style.display='';path.setAttribute('d',paths.join(' '))
+    overflow.style.display='none'
+    button.title='表示中の要求とRTLの登録済み関連範囲'
+    for(let i=0;i<dots.length;i++){
+      const point=endpoints[i], dot=dots[i]
+      if(!point){dot.style.display='none';continue}
+      dot.setAttribute('cx',point[0]);dot.setAttribute('cy',point[1]);dot.style.display=''
     }
     svg.style.display=''
   }
@@ -238,12 +286,16 @@ export function setupLinkOverlay(){
   workspace.addEventListener('scroll',schedule,true)
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-orientation',schedule)
+  window.addEventListener('sael:trace-edges',event=>{
+    traceState=event.detail;schedule()
+  })
   new ResizeObserver(schedule).observe(workspace)
   const observer=new MutationObserver(changes=>{
     let redraw=false
     for(const pane of panes){
       for(const change of changes){
         if(!pane.contains(change.target))continue
+        if(change.type==='childList'&&change.target===pane){sourceCache.delete(pane);redraw=true}
         const endpoints=affectsConnectorRows(change)
         if(endpoints)rowCache.delete(pane)
         // Replacing window rows can move endpoints even if the replaced row

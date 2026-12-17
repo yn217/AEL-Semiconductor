@@ -31,6 +31,7 @@ try{
   // Exercise the actual panes, including the narrow-screen comparison mode.
   const mobileSplit=find('#mobile-split'), workspace=find('#workspace')
   const narrow=getComputedStyle(find('#pane-switch')).display!=='none'
+  if(find('#source').textContent==='原文')find('#source').click()
   const initiallyStacked=workspace.classList.contains('stacked')
   const orientation=find(narrow?'#mobile-orientation':'#split-orientation')
   if(narrow)mobileSplit.click()
@@ -48,6 +49,12 @@ try{
       specPane.scrollTop=leftTop
     }
     check(workspace.getBoundingClientRect().width>0,'Workspace remains visible')
+    await waitFor(()=>{
+      const path=find('.link-overlay > path')
+      return find('#link-lines')?.title==='表示中の要求とRTLの登録済み関連範囲'&&
+        path?.style.display!=='none'&&path?.getAttribute('d')?.startsWith('M')
+    },'Registered trace geometry')
+    check(!!find('.link-overlay > path')?.getAttribute('d'),'Registered trace endpoints')
     orientation.click()
     await waitFor(()=>workspace.classList.contains('stacked'),'split orientation')
     const a=find('#workspace > section:first-child').getBoundingClientRect()

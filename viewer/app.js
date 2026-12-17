@@ -14,6 +14,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
+import {traceEdges} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -1802,7 +1803,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const linked=matched.length>0
     if(searchHighlight?.artifact===art&&searchHighlight.span.startLine===n)matched.push(searchHighlight.span)
     const rowClass=(markdown?'raw':'row')+(matched.length?' selected':'')+(mapped?' mapped':'')
-    const hitAttrs=(linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
+    const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
+      (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
     const beyond=truncated?.has(n)?matched.find(s=>s.startLine===n&&s.startColumn>sourceColumnLength(text)):null
     const jumpColumn=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===n?
       lastJump.snapshot.span.startColumn:0
@@ -2519,6 +2521,11 @@ function render(jump){
     restoring=false
   }
   preserveRightScroll=false
+  const edges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)?traceEdges(impact,r,id=>db.get(id),{
+    artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||(previewMode.candidateShown?autoAnchor?.id:null),
+    includeProposed:previewMode.candidateShown
+  }):[]
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl:rightKind==='rtl',edges}}))
 }
 const reasonsDialog=document.createElement('dialog')
 reasonsDialog.className='reasons-dialog'
