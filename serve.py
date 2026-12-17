@@ -7,7 +7,7 @@ import getpass
 import base64
 import sqlite3
 from collections import OrderedDict
-from concurrent.futures import ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
 import re
 import secrets
@@ -517,6 +517,8 @@ class State:
         # Snapshot-local API views can be initialized while a new index is
         # being built under the write lock.
         self.view_lock = threading.Lock()
+        self.impact_report_lock = threading.Lock()
+        self.impact_reports = OrderedDict()
         self.global_catalog_lock = threading.Lock()
         self.versions = ()
         self.busy = False
@@ -619,6 +621,31 @@ class State:
             lambda: encode(source.read(first, PAGE)))
         check_stamp()
         return result
+
+    def impact_report(self, baseline, current):
+        """Share one deterministic graph comparison across page requests."""
+        import change_impact
+        key = (baseline.snapshot_id, current.snapshot_id)
+        with self.impact_report_lock:
+            future = self.impact_reports.get(key)
+            owner = future is None
+            if owner:
+                future = self.impact_reports[key] = Future()
+            self.impact_reports.move_to_end(key)
+            while len(self.impact_reports) > 2:
+                self.impact_reports.popitem(last=False)
+        if not owner:
+            return future.result()
+        try:
+            rows = change_impact.compare(baseline, current)
+        except BaseException as exc:
+            with self.impact_report_lock:
+                if self.impact_reports.get(key) is future:
+                    self.impact_reports.pop(key)
+            future.set_exception(exc)
+            raise
+        future.set_result(rows)
+        return rows
 
     def signature(self, model, *, cancel_event=None):
         def checkpoint(position=0):
@@ -2427,6 +2454,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "Invalid preview parameters")
         versions = self.state.versions
         request_url = urlsplit(self.path)
+        if request_url.path == "/api/v1/change-impact":
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            start = params.get("start", "0")
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start"}
+                    or not params.get("snapshot") or not start.isdecimal() or len(start) > 10
+                    or int(start) > 10**9):
+                return self.error(400, "Invalid change impact page")
+            current = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+            baseline = next((m for m in versions if m is not current and
+                             (not params.get("baseline") or m.snapshot_id == params["baseline"])), None)
+            if current is None or baseline is None:
+                return self.error(409, "Two retained snapshots are required")
+            rows = self.state.impact_report(baseline, current)
+            offset = int(start)
+            return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
+                profileId=current.profile, total=len(rows), start=offset, items=rows[offset:offset+100],
+                next=offset+100 if offset+100 < len(rows) else None)))
         sva = re.fullmatch(r"/api/v1/sva/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if sva:
             import sva_adapter

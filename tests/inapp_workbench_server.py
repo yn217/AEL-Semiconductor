@@ -65,19 +65,25 @@ def main():
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
     parser.add_argument("--review-sandbox", action="store_true",
                         help="Permit review writes only in a temporary fixture copy")
+    parser.add_argument("--impact-sandbox", action="store_true",
+                        help="Publish two snapshots of an isolated fixture for impact review")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="sael-probe-") as temporary, ThreadingHTTPServer(
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox else fixture)
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox
         server.source_fingerprint = evidence_fingerprint()
         server.state = serve.State(server)
         server.state.refresh()
-        suffix = "?reviewProbe=1" if args.review_sandbox else ""
+        if args.impact_sandbox:
+            source = server.project / "verif/fifo_sva.sv"
+            source.write_text(source.read_text("utf8") + "\n// isolated impact probe\n", encoding="utf8")
+            server.state.refresh(verify=True)
+        suffix = "?impactProbe=1" if args.impact_sandbox else "?reviewProbe=1" if args.review_sandbox else ""
         print(f"PROBE_URL http://127.0.0.1:{server.server_port}/{suffix}", flush=True)
         server.serve_forever()
 

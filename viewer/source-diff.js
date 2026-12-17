@@ -12,6 +12,7 @@ export function setupSourceDiff(snapshot){
       <button>比較する</button>
       <button type="button" data-structure>RTL 構文を比較</button>
       <button type="button" data-sections>仕様 ID を比較</button>
+      <button type="button" data-impact>直前 snapshot の変更影響</button>
     </form>
     <form data-pattern-form>
       <label>検証パタン ID <input data-pattern required placeholder="VP-FIFO-001-01"></label>
@@ -46,7 +47,11 @@ export function setupSourceDiff(snapshot){
     if(truncated){const badge=document.createElement('small');badge.textContent='長行省略';badge.title=content.title;node.append(badge)}
     return node
   }
+  function sourceColumns(){
+    el('columns').innerHTML='<strong>Git 版</strong><strong>登録原文</strong>'
+  }
   async function compare(line,revision,file){
+    sourceColumns()
     mode='source'
     request?.abort();request=new AbortController()
     const current=++ticket
@@ -77,6 +82,7 @@ export function setupSourceDiff(snapshot){
     }
   }
   async function comparePattern(offset,revision,id){
+    sourceColumns()
     mode='pattern'
     request?.abort();request=new AbortController()
     const current=++ticket
@@ -111,6 +117,7 @@ export function setupSourceDiff(snapshot){
     comparePattern(0,el('revision').value.trim(),el('pattern').value.trim())
   }
   async function compareStructure(offset,revision,id){
+    sourceColumns()
     mode='structure'
     request?.abort();request=new AbortController()
     const current=++ticket
@@ -144,6 +151,7 @@ export function setupSourceDiff(snapshot){
   }
   el('structure').onclick=()=>{if(select.value)compareStructure(0,el('revision').value.trim(),select.value)}
   async function compareSections(offset,revision,id){
+    sourceColumns()
     mode='sections'
     request?.abort();request=new AbortController()
     const current=++ticket
@@ -175,15 +183,56 @@ export function setupSourceDiff(snapshot){
     }
   }
   el('sections').onclick=()=>{if(select.value)compareSections(0,el('revision').value.trim(),select.value)}
+  async function compareImpact(offset=0,baseline=null){
+    mode='impact'
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='変更影響を集計中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(offset)})
+      if(baseline)params.set('baseline',baseline)
+      const response=await fetch('/api/v1/change-impact?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const data=await response.json()
+      if(!response.ok)throw Error(response.status===409?'比較可能な直前 snapshot がありません。':data.message)
+      if(current!==ticket)return
+      first=data.start;next=data.next;pinned=data.baselineSnapshotId
+      const rows=document.createDocumentFragment()
+      const reasons={source_anchor:'原文のアンカー',requirement_source:'仕様の根拠',
+        child_requirement:'子要求',trace_anchor:'関連範囲',outgoing_trace:'関連付け',
+        trace_owner:'関連元',trace_target:'関連先',verification_pattern:'検証パタン',
+        obligation_pattern:'検証義務のパタン',verification_obligation:'検証義務',
+        execution_evidence:'実行証跡',evidence_artifact:'証跡ファイル'}
+      for(const item of data.items){
+        const detail=item.reason?item.root+' → '+item.via+' → '+item.id+' · '+(reasons[item.reason]||item.reason):
+          '変更元 · '+(item.beforeDigest||'なし').slice(0,12)+' → '+(item.afterDigest||'なし').slice(0,12)
+        rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),
+          cell(item.via,detail,'equal'))
+      }
+      el('columns').innerHTML='<strong>対象 / 変更</strong><strong>影響の根拠</strong>'
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+data.snapshotId.slice(0,12)+
+        ' · '+data.total+' 件 · 影響候補は承認や再検証の結果を示しません'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('impact').onclick=()=>compareImpact()
   el('form').onsubmit=event=>{
     event.preventDefault()
     if(select.value)compare(1,el('revision').value.trim(),select.value)
   }
-  el('prev').onclick=()=>mode==='pattern'?comparePattern(Math.max(0,first-100),pinned,artifact):
+  el('prev').onclick=()=>mode==='impact'?compareImpact(Math.max(0,first-100),pinned):
+    mode==='pattern'?comparePattern(Math.max(0,first-100),pinned,artifact):
     mode==='structure'?compareStructure(Math.max(0,first-100),pinned,artifact):
     mode==='sections'?compareSections(Math.max(0,first-100),pinned,artifact):
     compare(Math.max(1,first-192),pinned,artifact)
-  el('next').onclick=()=>{if(next!==null){if(mode==='pattern')comparePattern(next,pinned,artifact)
+  el('next').onclick=()=>{if(next!==null){if(mode==='impact')compareImpact(next,pinned)
+    else if(mode==='pattern')comparePattern(next,pinned,artifact)
     else if(mode==='structure')compareStructure(next,pinned,artifact)
     else if(mode==='sections')compareSections(next,pinned,artifact)
     else compare(next,pinned,artifact)}}

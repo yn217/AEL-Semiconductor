@@ -78,6 +78,22 @@ try{
     filter.value='all';filter.dispatchEvent(new Event('change',{bubbles:true}))
     dockToggle.click()
   }
+  await click('#diff-open')
+  await waitFor(()=>find('#source-diff-dialog')?.open,'Version comparison')
+  find('#source-diff-dialog [data-impact]').click()
+  if(new URLSearchParams(location.search).get('impactProbe')==='1'){
+    await waitFor(()=>find('#source-diff-dialog [data-status]')?.textContent.includes('影響候補は'),
+      'Impact snapshot report')
+    check(!!find('#source-diff-dialog [data-rows] .diff-cell'),'Impact report rows')
+  }else{
+    await waitFor(()=>find('#source-diff-dialog [data-status]')?.textContent.includes('直前 snapshot がありません'),
+      'Impact without baseline')
+    check(true,'Missing impact baseline explained')
+  }
+  find('#source-diff-dialog [data-close]').click()
+  // The isolated impact fixture deliberately changes SVA source hashes.
+  // The normal probe covers SVA navigation against the unchanged fixture.
+  if(new URLSearchParams(location.search).get('impactProbe')!=='1'){
   const follow=find('#follow')
   check(follow.getAttribute('aria-pressed')==='true','Follow initially enabled')
   follow.click()
@@ -199,6 +215,7 @@ try{
     check(form.textContent.includes('原文は未変更'),'Gap draft saved without source edit')
   }
   find(interaction+' [data-close]').click()
+  }
 }catch(error){
   const context=[error.message,find('#notice')?.textContent,find('#status')?.textContent].filter(Boolean).join(' · ')
   checks.push({check:String(context).slice(0,160),passed:false})

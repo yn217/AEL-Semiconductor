@@ -1,0 +1,108 @@
+import copy
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+from threading import Thread
+from types import SimpleNamespace
+import unittest
+from http.server import ThreadingHTTPServer
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import change_impact
+
+
+def snapshot(records, sources, name):
+    digests = {key: hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+               for key, value in records.items()}
+    return SimpleNamespace(root="project", profile="default", snapshot_id=name, records=records,
+                           record_digests=digests, sources={k: SimpleNamespace(hash=v) for k, v in sources.items()},
+                           resolved=set(records))
+
+
+class DeterministicImpactTest(unittest.TestCase):
+    def setUp(self):
+        self.records = {
+            "RTL": dict(kind="Artifact"), "SPEC": dict(kind="Artifact"),
+            "A": dict(kind="Anchor", artifact="RTL"), "B": dict(kind="Anchor", artifact="RTL"),
+            "S": dict(kind="Anchor", artifact="SPEC"),
+            "R": dict(kind="Requirement", sourceAnchors=["S"]),
+            "OTHER": dict(kind="Requirement", sourceAnchors=[]),
+            "T": dict(kind="Trace", **{"from": {"id": "R"}, "to": {"id": "RTL"}}, anchors=[{"anchorId": "A"}]),
+            "T2": dict(kind="Trace", **{"from": {"id": "OTHER"}, "to": {"id": "RTL"}}, anchors=[{"anchorId": "B"}]),
+            "P": dict(kind="VerificationPattern", requirements=["R"]),
+            "E": dict(kind="EvidenceRun", results=[{"patternId": "P"}], artifacts=[]),
+        }
+        self.baseline = snapshot(self.records, {"RTL": "old", "SPEC": "same"}, "old")
+
+    def test_source_change_reaches_links_requirements_patterns_and_evidence(self):
+        current = snapshot(copy.deepcopy(self.records), {"RTL": "new", "SPEC": "same"}, "new")
+        rows = {r["id"]: r for r in change_impact.compare(self.baseline, current)}
+        self.assertEqual(rows["RTL"]["change"], "source_changed")
+        for key in ("A", "T", "R", "P", "E", "OTHER"):
+            self.assertEqual(rows[key]["change"], "review_candidate")
+            self.assertEqual(rows[key]["root"], "RTL")
+
+    def test_removed_trace_preserves_old_path_without_expanding_shared_artifact(self):
+        records = copy.deepcopy(self.records)
+        del records["T"]
+        current = snapshot(records, {"RTL": "old", "SPEC": "same"}, "new")
+        rows = {r["id"]: r for r in change_impact.compare(self.baseline, current)}
+        self.assertEqual(rows["T"]["change"], "removed")
+        self.assertFalse(rows["T"]["present"])
+        self.assertIn("R", rows)
+        self.assertNotIn("OTHER", rows)
+        self.assertNotIn("B", rows)
+        page = change_impact.page(self.baseline, current, 0, 2)
+        self.assertEqual(len(page["items"]), 2)
+        self.assertEqual(page["total"], len(rows))
+
+    def test_profile_and_invalid_comparison(self):
+        records = copy.deepcopy(self.records)
+        records["OTHER"]["applicability"] = {"profiles": ["other"]}
+        current = snapshot(records, {"RTL": "old", "SPEC": "same"}, "new")
+        rows = {r["id"]: r for r in change_impact.compare(self.baseline, current)}
+        self.assertEqual(rows["OTHER"]["change"], "removed")
+        with self.assertRaises(ValueError):
+            change_impact.compare(current, current)
+        with self.assertRaises(ValueError):
+            change_impact.page(self.baseline, current, -1)
+
+    def test_real_snapshot_http(self):
+        import model_loader
+        import serve
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(Path(__file__).resolve().parents[1] / "examples/sync_fifo",
+                                      Path(tmp) / "fixture", ignore=shutil.ignore_patterns(".sael-cache"))
+            state = serve.State(SimpleNamespace(project=project, profile=None))
+            old = state.publish(model_loader.load(project))
+            source = project / "rtl/sync_fifo.sv"
+            source.write_text(source.read_text("utf8") + "\n// impact test\n", encoding="utf8")
+            current = state.publish(model_loader.load(project, previous=old))
+            with ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+                server.state = state
+                server.project = project
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    url = f"http://127.0.0.1:{server.server_port}/api/v1/change-impact?snapshot={current.snapshot_id}"
+                    with self.assertRaises(HTTPError) as denied:
+                        urlopen(url)
+                    self.assertEqual(denied.exception.code, 401)
+                    with urlopen(Request(url, headers={"X-SAEL-Session": state.token})) as response:
+                        data = json.load(response)
+                    self.assertEqual(data["baselineSnapshotId"], old.snapshot_id)
+                    self.assertTrue(any(r["kind"] == "Requirement" for r in data["items"]))
+                    self.assertTrue(any(r["kind"] == "Trace" for r in data["items"]))
+                    self.assertIs(state.impact_report(old, current), state.impact_report(old, current))
+                finally:
+                    server.shutdown()
+                    thread.join(2)
+
+
+if __name__ == "__main__":
+    unittest.main()
