@@ -28,6 +28,18 @@ try{
   check(inPanel('[data-cursor]').textContent.includes('=1'),'Manual tick value')
   inPanel('[data-prev-change]').click()
   check(inPanel('[data-tick]').value==='5','Previous change tick')
+  const originalEnd=inPanel('[data-end]').value
+  inPanel('[data-zoom]').click()
+  check(BigInt(inPanel('[data-end]').value)-BigInt(inPanel('[data-start]').value)<BigInt(originalEnd),
+    'Zoom narrows window')
+  check(!inPanel('[data-later]').disabled,'Later window available')
+  inPanel('[data-later]').click()
+  check(inPanel('[data-later]').disabled,'Pan clamps to final tick')
+  inPanel('[data-earlier]').click()
+  check(!inPanel('[data-earlier]').disabled||inPanel('[data-start]').value==='0','Earlier window available')
+  inPanel('[data-start]').value='0';inPanel('[data-end]').value=originalEnd
+  inPanel('[data-window]').requestSubmit()
+  await waitFor(()=>inPanel('[data-links] button'),'Wave links after window change')
   inPanel('[data-links] button').click()
   await waitFor(()=>find('#source-search[open] [data-results] button'),'RTL search results')
   const search=find('#source-search')

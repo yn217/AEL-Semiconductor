@@ -1,5 +1,6 @@
 import {request as fetch} from './connection.mjs'
 import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
+import {moveWindow,zoomWindow} from './wave-window.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null}){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -17,7 +18,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<div data-chosen></div><div data-signals></div><button data-more hidden>次の信号</button></aside>'+
     '<main><form data-window><label>開始 tick <input data-start value="0" inputmode="numeric"></label>'+
     '<label>終了 tick <input data-end value="0" inputmode="numeric"></label><button>表示</button>'+
-    '<button type="button" data-zoom>中央を拡大</button></form>'+
+    '<button type="button" data-earlier>前の区間</button><button type="button" data-later>次の区間</button>'+
+    '<button type="button" data-zoom>カーソル付近を拡大</button></form>'+
     '<p data-status role="status"></p><div class="wave-canvas"><canvas></canvas></div>'+
     '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
@@ -52,6 +54,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       $('cancel').hidden=true;$('retry').hidden=true;current=data.meta
       if(kind==='signals'){
         if(!$('end').dataset.edited)$('end').value=current.end
+        updateWindowControls()
         const box=$('signals');box.replaceChildren()
         for(const signal of data.signals){
           const label=node('label'), check=node('input');check.type='checkbox';check.checked=chosen.has(signal.id)
@@ -78,6 +81,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   }
   function loadWave(){
     stopPolling();wave=null;cursor=null
+    $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     const chips=$('chosen');chips.replaceChildren()
     for(const [id,signal] of chosen){
@@ -92,10 +96,24 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }
     request({signals:[...chosen.keys()].join(','),start,end},'wave')
   }
+  function updateWindowControls(){
+    let start,end,last
+    try{
+      if(!current||!/^\d{1,19}$/.test($('start').value)||!/^\d{1,19}$/.test($('end').value))throw Error()
+      start=BigInt($('start').value);end=BigInt($('end').value);last=BigInt(current.end)
+      if(start>end||end>last)throw Error()
+    }catch{$('earlier').disabled=$('later').disabled=$('zoom').disabled=true;return}
+    $('earlier').disabled=start===0n;$('later').disabled=end===last;$('zoom').disabled=end-start<2n
+  }
+  function applyWindow(range){
+    $('start').value=String(range[0]);$('end').value=String(range[1]);$('end').dataset.edited='yes'
+    updateWindowControls();loadWave()
+  }
   function reset(){
     stopPolling();chosen.clear();wave=null;current=null;cursor=null;offset=0;search=''
     $('search').value='';$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
+    updateWindowControls()
     if(select.value)request({},'signals')
     else $('status').textContent='プロファイルに登録済みの VCD がありません。'
   }
@@ -206,7 +224,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{
     offset=0;search=$('search').value;stopPolling();request({search},'signals')
   },200)}
-  $('end').oninput=()=>{$('end').dataset.edited='yes'}
+  $('start').oninput=updateWindowControls
+  $('end').oninput=()=>{$('end').dataset.edited='yes';updateWindowControls()}
   $('window').onsubmit=e=>{e.preventDefault();loadWave()}
   $('cursor-form').onsubmit=e=>{
     e.preventDefault()
@@ -219,12 +238,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   for(const [name,direction] of [['prev-change',-1],['next-change',1]]){
     $(name).onclick=()=>{const tick=changeAt(direction);if(tick!==null)setCursor(tick)}
   }
+  for(const [name,direction] of [['earlier',-1],['later',1]])$(name).onclick=()=>{
+    try{applyWindow(moveWindow(BigInt($('start').value),BigInt($('end').value),BigInt(current.end),direction))}catch{}
+  }
   $('zoom').onclick=()=>{
-    try{
-      const a=BigInt($('start').value),b=BigInt($('end').value),q=(b-a)/4n
-      if(q<1n)return
-      $('start').value=String(a+q);$('end').value=String(b-q);$('end').dataset.edited='yes';loadWave()
-    }catch{}
+    try{applyWindow(zoomWindow(BigInt($('start').value),BigInt($('end').value),BigInt(current.end),cursor))}catch{}
   }
   $('cancel').onclick=async()=>{
     await fetch('/api/v1/waveform/cancel',{method:'POST',headers:{...headers,'Content-Type':'application/json',
