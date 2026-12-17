@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {buildHighlightIndex,visibleHighlights} from '../viewer/span-index.js'
+import {visibleSourcePosition} from '../viewer/source-window.mjs'
+
+// A sticky paging header obscures the first row. Hidden panes must retain
+// their saved position instead of recording zero-sized geometry.
+{
+  const row=(line,top,bottom)=>({dataset:{sourceLine:String(line)},
+    matches:()=>true,getBoundingClientRect:()=>({top,bottom})})
+  const header={classList:{contains:name=>name==='paging'},getBoundingClientRect:()=>({height:32})}
+  const pane={getClientRects:()=>[1],getBoundingClientRect:()=>({top:100}),scrollLeft:17,
+    firstElementChild:header,children:[header,row(40,112,132),row(41,132,172),row(42,172,192)]}
+  assert.deepEqual(visibleSourcePosition(pane,40),{line:41,scroll:[17,32]})
+  assert.equal(visibleSourcePosition({...pane,getClientRects:()=>[]},40),null)
+}
 
 const approved={id:'approved'}, candidate={id:'candidate'}
 assert.equal(candidatePreviewOwner('rtl','REQ-B','REQ-A'),candidatePreviewOwner('rtl','REQ-A',null))

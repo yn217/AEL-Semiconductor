@@ -1,4 +1,5 @@
 import {request as fetch} from './connection.mjs'
+import {visibleSourcePosition} from './source-window.mjs'
 let archiveQueue=Promise.resolve()
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
@@ -46,16 +47,11 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   function capture(){
     if(!active)return
     const t=tabs.get(active), pane=document.getElementById(paneFor(t))
-    if(pane.dataset.manualTab===active&&pane.dataset.manualReady==='yes'){
-      const top=pane.getBoundingClientRect().top
-      const rows=[...pane.querySelectorAll('.row,.raw')]
-      const row=rows.find(r=>r.getBoundingClientRect().bottom>top)
-      const first=firstLine(paneFor(t))||1
-      if(row){
-        t.line=first+rows.indexOf(row)
-        t.scroll=[pane.scrollLeft,row.getBoundingClientRect().top-top]
-      }
-    }
+    // A maximized opposite pane has no usable geometry. Preserve the last
+    // position until this pane is visible again.
+    if(pane.dataset.manualTab!==active||pane.dataset.manualReady!=='yes'||!pane.getClientRects().length)return
+    const position=visibleSourcePosition(pane,firstLine(paneFor(t))||1)
+    if(position){t.line=position.line;t.scroll=position.scroll}
   }
   function select(id,quiet=false){
     if(id===active)return
@@ -205,7 +201,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       pane.dataset.manualFirst=String(firstLine(paneFor(t))||1)
       pane.dataset.manualReady='yes'
       if(t.scroll){
-        const row=pane.querySelectorAll('.row,.raw')[t.line-Number(pane.dataset.manualFirst)]
+        const row=pane.querySelector('[data-source-line="'+t.line+'"]')
         if(row){pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-t.scroll[1];pane.scrollLeft=t.scroll[0]}
       }
     },

@@ -19,7 +19,22 @@ async function click(selector){
   find(selector).click()
 }
 try{
-  if(new URLSearchParams(location.search).has('guideProbe')){
+  if(new URLSearchParams(location.search).has('tabPositionProbe')){
+    const {visibleSourcePosition}=await import('/source-window.mjs')
+    await waitFor(()=>find('#rtl [data-source-line]'),'RTL source')
+    const pane=find('#rtl')
+    pane.scrollTop=120
+    await pause(150)
+    const position=visibleSourcePosition(pane)
+    check(!!position&&position.line>0,'Visible source position is recorded')
+    const row=pane.querySelector('[data-source-line="'+position.line+'"]')
+    const header=pane.firstElementChild?.classList.contains('paging')?pane.firstElementChild.getBoundingClientRect().height:0
+    check(row.getBoundingClientRect().bottom>pane.getBoundingClientRect().top+header,'Position skips obscured rows')
+    const display=pane.style.display
+    pane.style.display='none'
+    check(visibleSourcePosition(pane)===null,'Hidden pane preserves saved position')
+    pane.style.display=display
+  }else if(new URLSearchParams(location.search).has('guideProbe')){
     await waitFor(()=>find('#spec .raw')||find('#spec article'),'guide specification')
     await click('[data-pick]')
     check(document.activeElement===find('#jump'),'Guide focuses requirement picker')

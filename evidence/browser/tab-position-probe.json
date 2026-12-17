@@ -1,0 +1,25 @@
+{
+  "checks": [
+    {
+      "check": "Visible source position is recorded",
+      "passed": true
+    },
+    {
+      "check": "Position skips obscured rows",
+      "passed": true
+    },
+    {
+      "check": "Hidden pane preserves saved position",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1514,
+    949
+  ],
+  "snapshotId": "619f0bffbedd2762183d794f6c04a0070b46565347de1d5c5e3cf643065b2811",
+  "sourceFingerprint": "41148eddeb9b26dd17034414aff94da930929ef6350e0410273908b01d730179",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T19:41:14.731708+00:00"
+}
