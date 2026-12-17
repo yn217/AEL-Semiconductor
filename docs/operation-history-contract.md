@@ -98,3 +98,20 @@ AT-154-01 人/AI/外部観測の区別。
 
 ## 14. 実装順
 P0 既存台帳・schema対応、P1 event/transaction/outbox、P2 検索・checkpoint、P3 GUI差分、P4 復元preview/commit、P5 AI/Worktree/EDA連携、P6 権限・保持・integrity、P7 crash/性能/独立受入。MVPを拡大せず後続拡張とする。署名基盤、共有認証、保持期間、checkpoint間隔は未確定。
+
+
+## 15. 追加詳細：履歴の完全性と安全な復元
+### 15.1 記録境界
+requested/validated等の遷移は同じoperationIdを参照する別eventとして追記し、既存eventを書き換えない。transactionId単位で変更集合とcommit markerを固定する。正本への適用はcommittedかつ実体照合済みの集合のみ。rejected/failed/cancelledは監査対象だが状態再生の入力ではない。外部観測は観測時点のbefore/after digestを保存し、観測間に行われた個別操作の完全性を主張しない。actor、実行主体、承認者、外部Git authorの自己申告を分離する。
+### 15.2 復旧判定
+intentにbase digest、予定結果digest、対象、外部操作識別子、lease epochを保存。再起動時、実体がbaseと一致しても外部副作用の不存在が確認できなければ再実行しない。予定結果と一致し必要な証跡が揃えば回復commitを候補化しCASで一度だけ採用。どちらとも一致しない、観測不能、部分更新はrecovery_requiredとして対象を隔離。旧epochからの遅延結果は監査記録のみ。Git ref、作業ツリー、DB、EDA出力の各境界を別に照合する。
+### 15.3 三者比較による補償
+対象操作前B、操作後T、現行Hを固定し、stable ID・profile・instance・意味依存を単位として逆差分を作る。変更対象がHでTと同一ならBへの補償候補、Hが既にBならno-op候補、その他は競合。対象外の独立変更はHを保持する。削除・rename・ID再利用・依存閉包不明は自動補償禁止。テキスト一致だけで意味同一を保証しない。複数対象の一部だけを無断commitしない。復元後は影響する仕様リンク、検証義務、EDA証跡、AI回答、承認の鮮度を既存契約で再評価する。
+### 15.4 半導体事例
+FIFO Full時の同時read/write方針を変更した操作を戻す場合、後続の独立したコメント変更は保持するが、同じ受付条件やoccupancy式の後続変更は競合。AXI AW/W ownership変更は別ファイルのSVAにも影響。NoC credit初期値の変更はprofileごとに再検証する。RTL原本の変更は既存の編集権限と承認を必要とし、履歴機能に特権を与えない。
+### 15.5 検索・完全性
+検索結果には固定watermark、索引反映済みsequence、未索引範囲、保持期限による欠落、権限制限を表示。索引遅延時の0件を操作なしと断定しない。hash chain検査はsequence欠落、previousHash不一致、canonical digest不一致を区別。信頼済み外部checkpointがない場合は末尾切断や全履歴置換を完全検出できない。payload削除後は再現可能範囲を明示する。
+### 15.6 Workbench連携
+既存比較画面の関連線と選択位置を維持し、履歴の対象anchorから旧snapshotの仕様/RTL/検証へ移動。AI判断は右/下ドックで元回答と変更後のstale状態を区別。UI全面刷新は本契約の対象外。質問原文は保存許可の範囲のみ、CLI認証情報は記録しない。
+### 15.7 追加受入（未実行）
+AT-154-27 非commit操作の再生除外、28 外部副作用不明時の再実行禁止、29 予定結果照合と二重回復拒否、30 旧epoch遅延、31 三者比較で独立変更保持、32 同一意味対象競合、33 ID再利用拒否、34 部分補償拒否、35 索引遅延0件、36 末尾切断の検出限界、37 AI回答鮮度、38 旧snapshot関連線。正式schema/API/DDL、製品実装、性能・受入試験は未実施。
