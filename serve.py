@@ -861,6 +861,8 @@ class State:
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
         model.matrix_coverage_lock = threading.Lock()
+        model.preview_link_lock = threading.Lock()
+        model.preview_link_index = None
         model.checkpoint_evidence_lock = threading.Lock()
         model.checkpoint_evidence_index = None
         model.matrix_coverage_summary = None

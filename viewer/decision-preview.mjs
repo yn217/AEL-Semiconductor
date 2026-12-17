@@ -20,7 +20,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   let controller=null, offset=0n, following=null, digest=null
   const size=20n
-  function inspect(cell,anchors){
+  function inspect(cell,anchors,relatedLinks){
     detail.replaceChildren()
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
@@ -39,6 +39,28 @@ export function setupDecisionPreview(button,{request,snapshot}){
             artifact:anchor.artifact,span:anchor.span,search:true}}))
         }
         detail.append(link)
+        const related=relatedLinks[id]
+        if(related?.total){
+          const heading=document.createElement('p')
+          heading.textContent='同じ原文根拠を持つ要求の関連候補 · '+related.total+' 件'
+          detail.append(heading)
+          for(const item of related.items){
+            const source=document.createElement('button')
+            const review={approved:'承認済み',proposed:'候補'}[item.reviewState]||item.reviewState
+            source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+review
+            source.onclick=()=>{
+              dialog.close()
+              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+                artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true}}))
+            }
+            detail.append(source)
+          }
+          if(related.total>related.items.length){
+            const more=document.createElement('small')
+            more.textContent='先頭 '+related.items.length+' 件を表示しています。'
+            detail.append(more)
+          }
+        }
       }
     }
   }
@@ -74,7 +96,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           const td=document.createElement('td'), action=document.createElement('button')
           action.textContent=(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
             (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')
-          action.onclick=()=>inspect(cell,data.anchors)
+          action.onclick=()=>inspect(cell,data.anchors,data.relatedLinks)
           td.append(action);tr.append(td)
         }
         body.append(tr)

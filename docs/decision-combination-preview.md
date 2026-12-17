@@ -10,3 +10,5 @@
 対象試験は `python -m unittest discover -s tests -p test_decision_table.py` と `python -m unittest discover -s tests -p test_interaction_cases.py`。
 
 同期FIFOの候補はWorkbenchの「決定表」から閲覧できる。`GET /api/v1/decision-preview` は `snapshot`、`start`、`size` を要求し、固定版の行と解決済み原文アンカーを返す。候補ファイルのSHA-256を `previewDigest` として返し、ページ間で変更された場合は画面で再表示を要求する。未承認の期待は要レビューと表示する。このAPIは正本への書き込みや実行証跡の登録を行わない。
+
+セルの根拠から、同じ原文アンカーを持つ要求のRTL・検証リンクへ移動できる。共有根拠による関連候補であり、セル単位の充足を証明しない。リンクには承認状態を表示し、未解決・拒否・旧版のリンクは表示しない。索引はsnapshotごとに遅延構築し、各根拠の表示を20件に制限して総数を示す。

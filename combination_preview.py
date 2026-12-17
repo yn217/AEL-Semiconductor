@@ -3,6 +3,7 @@ from hashlib import sha256
 from functools import lru_cache
 import json
 from model_loader import safe_path
+from model_loader import profiles
 from decision_table import DecisionTablePreview
 
 
@@ -16,6 +17,65 @@ def _compile_preview(raw):
     return table, preview, anchors
 
 
+def build_link_index(model):
+    """Index only explicit shared source anchors and direct trace records.
+
+    Shared source anchors suggest a relationship to the requirement. They do
+    not establish that a particular decision cell is implemented by a trace.
+    """
+    owners, traces = {}, {}
+    for requirement in model.by_kind.get('Requirement', ()):
+        if model.profile not in profiles(requirement) or requirement['lifecycle'] == 'deprecated':
+            continue
+        for anchor in requirement.get('sourceAnchors', ()):
+            owners.setdefault(anchor, []).append(requirement['id'])
+    reviewed = {r['targetId'] for r in model.by_kind.get('Review', ())}
+    for trace in model.by_kind.get('Trace', ()):
+        if (trace['id'] not in model.valid_traces or model.profile not in trace['scope']
+                or trace['lifecycle'] == 'deprecated' or trace['relation'] not in ('implemented_by', 'verified_by')):
+            continue
+        review = model.reviews.get(trace['id'])
+        state = review['decision'] if review else 'stale' if trace['id'] in reviewed else 'proposed'
+        if state in ('rejected', 'stale'):
+            continue
+        for ref in trace['anchors']:
+            key = ref['anchorId']
+            anchor = model.records.get(key)
+            if not anchor or anchor['kind'] != 'Anchor' or key not in model.resolved or key not in model.anchor_spans:
+                continue
+            artifact = model.records.get(anchor['artifact'], {})
+            if artifact.get('artifactKind') not in ('rtl', 'sva', 'test', 'uvm', 'checker', 'coverage'):
+                continue
+            item = dict(traceId=trace['id'], anchorId=key, artifact=anchor['artifact'],
+                        span=model.anchor_spans[key], reviewState=state, relation=trace['relation'],
+                        artifactKind=artifact['artifactKind'])
+            traces.setdefault(trace['from']['id'], []).append(item)
+    for values in owners.values():
+        values.sort()
+    for values in traces.values():
+        values.sort(key=lambda item: (item['traceId'], item['anchorId']))
+    return owners, traces
+
+
+def related_links(model, anchor_ids):
+    if not anchor_ids:
+        return {}
+    with model.preview_link_lock:
+        if model.preview_link_index is None:
+            model.preview_link_index = build_link_index(model)
+        owners, traces = model.preview_link_index
+    result = {}
+    for anchor in sorted(anchor_ids):
+        items, total = [], 0
+        for owner in owners.get(anchor, ()):
+            links = traces.get(owner, ())
+            total += len(links)
+            if len(items) < 20:
+                items.extend(dict(item, requirementId=owner) for item in links[:20-len(items)])
+        result[anchor] = dict(items=items, total=total)
+    return result
+
+
 def decision_page(model, start=0, size=50):
     path = safe_path(model.root, "analysis/decision-table-preview.json")
     with path.open("rb") as stream:
@@ -26,6 +86,9 @@ def decision_page(model, start=0, size=50):
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")
     page = preview.page(start, size)
+    page_ids = {anchor for row in page['rows'] for cell in row['cells']
+                for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
+    ids = ids & page_ids
     anchors = {}
     for key in ids:
         record = model.records.get(key)
@@ -34,4 +97,5 @@ def decision_page(model, start=0, size=50):
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
     return dict(page, title=table["title"], snapshotId=model.snapshot_id,
                 previewDigest=sha256(raw).hexdigest(), anchors=anchors,
+                relatedLinks=related_links(model, anchors),
                 axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]])

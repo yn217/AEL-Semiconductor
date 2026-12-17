@@ -1,15 +1,34 @@
 import json
 from pathlib import Path
 import sys
+from threading import Lock
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from combination_preview import _compile_preview, decision_page
+from combination_preview import _compile_preview, decision_page, related_links
 
 
 class CombinationPreviewTest(unittest.TestCase):
+    def test_shared_anchor_links_preserve_review_state_and_exclude_stale(self):
+        req = dict(kind='Requirement', id='R', lifecycle='draft', sourceAnchors=['SPEC'],
+                   applicability=dict(profiles=['default']))
+        def trace(name):
+            return dict(id=name, scope=['default'], lifecycle='draft', relation='implemented_by',
+                        anchors=[dict(anchorId='RTL')], **{'from': dict(id='R')})
+        model = SimpleNamespace(profile='default', by_kind={'Requirement': [req],
+            'Trace': [trace('T1'), trace('T2'), trace('T3')],
+            'Review': [dict(targetId='T1'), dict(targetId='T2')]},
+            valid_traces={'T1', 'T2', 'T3'}, reviews={'T1': dict(decision='approved')},
+            records={'RTL': dict(kind='Anchor', artifact='ART'), 'ART': dict(artifactKind='rtl')},
+            resolved={'RTL'}, anchor_spans={'RTL': dict(startLine=3)},
+            preview_link_lock=Lock(), preview_link_index=None)
+        result = related_links(model, ['SPEC', 'OTHER'])
+        self.assertEqual(result['OTHER']['total'], 0)
+        self.assertEqual([x['reviewState'] for x in result['SPEC']['items']], ['approved', 'proposed'])
+        self.assertEqual([x['traceId'] for x in result['SPEC']['items']], ['T1', 'T3'])
+
     def test_content_cache_and_resolved_anchors_are_snapshot_local(self):
         table = dict(id="DT", title="Preview", profileId="default",
                      axes=[dict(id="a", partitions=[dict(id="0")])], outputs=[dict(id="out")],
@@ -23,7 +42,8 @@ class CombinationPreviewTest(unittest.TestCase):
             model = SimpleNamespace(root=Path(root).resolve(), profile="default", snapshot_id="S1",
                                     records={"A": dict(kind="Anchor", artifact="DOC"),
                                              "B": dict(kind="Anchor", artifact="DOC")},
-                                    resolved={"A"}, anchor_spans={"A": dict(startLine=1)})
+                                    resolved={"A"}, anchor_spans={"A": dict(startLine=1)}, by_kind={},
+                                    valid_traces=set(), reviews={}, preview_link_lock=Lock(), preview_link_index=None)
             first = decision_page(model, 0, 20)
             second = decision_page(model, 0, 20)
             self.assertEqual(first["anchors"], {"A": dict(artifact="DOC", span=dict(startLine=1))})

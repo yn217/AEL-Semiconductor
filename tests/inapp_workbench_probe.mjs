@@ -137,8 +137,11 @@ try{
   await waitFor(()=>find(decision+' tbody tr')&&find(decision+' tbody').children.length===4,'decision next page')
   check(find(decision+' [data-prev]').disabled===false,'Decision preview pagination')
   find(decision+' tbody button').click()
-  check(!!find(decision+' [data-detail] strong'),'Decision cell rationale')
-  find(decision+' [data-close]').click()
+  const linked=Array.from(document.querySelectorAll(decision+' [data-detail] button'))
+    .find(button=>button.textContent.includes(' · rtl · '))
+  check(!!find(decision+' [data-detail] strong')&&!!linked,'Decision cell linked RTL candidate')
+  linked.click()
+  await waitFor(()=>!find(decision).open&&find('#rtl mark'),'decision source jump')
 }catch(error){
   checks.push({check:String(error.message).slice(0,160),passed:false})
 }
