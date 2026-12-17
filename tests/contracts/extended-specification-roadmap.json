@@ -1,5 +1,5 @@
 {
-  "version": "0.86",
+  "version": "0.87",
   "items": [
     {
       "id": "EXT-101",
@@ -369,7 +369,9 @@
     {
       "id": "EXT-154",
       "title": "操作履歴",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/operation-history-contract.md"
     },
     {
       "id": "EXT-155",
