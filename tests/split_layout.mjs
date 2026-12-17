@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {splitGeometry,pointerRatio,setupSplitLayout,compareInline,setupCompareLayout} from '../viewer/split-layout.mjs'
+import {splitGeometry,pointerRatio,stackedGeometry,stackedPointerRatio,setupSplitLayout,compareInline,setupCompareLayout} from '../viewer/split-layout.mjs'
 
 const geometry=splitGeometry(1920,14,14,28,45)
 assert.equal(compareInline(619),false)
@@ -14,10 +14,15 @@ assert.equal(pointerRatio(rect,14,14,28,500,false),50)
 assert.equal(pointerRatio(rect,14,14,28,500,true),50)
 assert.equal(pointerRatio(rect,14,14,28,274,false),25)
 assert.equal(pointerRatio(rect,14,14,28,726,true),25)
+assert.equal(stackedGeometry(640,0,12,20,50).pixels,304)
+assert.equal(stackedGeometry(200,0,12,20,50).pixels,null)
+assert.equal(stackedPointerRatio({top:0,bottom:640,height:640},0,12,20,162,false),25)
+assert.equal(stackedPointerRatio({top:0,bottom:640,height:640},0,12,20,466,true),25)
 const storage=new Map(), handlers=new Map(), properties=new Map()
-let swapped=false, captured=null, width=1920, resize
+let swapped=false, captured=null, width=1920, resize, stacked=false
 globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}
-globalThis.getComputedStyle=()=>({paddingLeft:'14px',paddingRight:'14px'})
+globalThis.window={dispatchEvent(){}}
+globalThis.getComputedStyle=()=>({paddingLeft:'14px',paddingRight:'14px',paddingTop:'0px',paddingBottom:'12px'})
 globalThis.ResizeObserver=class{constructor(callback){resize=callback}observe(){}}
 const comparePane={dataset:{}}
 setupCompareLayout(comparePane)
@@ -26,17 +31,19 @@ assert.equal(comparePane.dataset.compareInline,'true')
 resize([{contentRect:{width:500}}])
 assert.equal(comparePane.dataset.compareInline,'false')
 const workspace={
-  classList:{contains:()=>swapped},
+  classList:{contains:()=>swapped,toggle:(key,value)=>{if(key==='stacked')stacked=value}},
   style:{setProperty:(key,value)=>properties.set(key,value)},
-  getBoundingClientRect:()=>({left:0,right:width,width})
+  getBoundingClientRect:()=>({left:0,right:width,width,top:0,bottom:640,height:640})
 }
 const splitter={
-  value:'45',getBoundingClientRect:()=>({width:28}),
+  value:'45',getBoundingClientRect:()=>({width:28,height:20}),
   setAttribute(){},addEventListener:(name,fn)=>handlers.set(name,fn),
   setPointerCapture:id=>captured=id,hasPointerCapture:id=>captured===id
 }
 const fire=(name,event={})=>handlers.get(name)({preventDefault(){},...event})
-setupSplitLayout(workspace,splitter,'test')
+let orient
+const button={addEventListener:(_,fn)=>orient=fn,setAttribute(){}}
+setupSplitLayout(workspace,splitter,'test',button)
 assert.equal(properties.get('--left'),'838.8px')
 fire('dblclick')
 assert.equal(storage.get('test'),'50')
@@ -52,4 +59,15 @@ assert.ok(parseFloat(properties.get('--left'))>=360)
 width=375;resize()
 width=1920;resize()
 assert.ok(parseFloat(properties.get('--left'))>=360)
+orient()
+assert.equal(stacked,true)
+assert.equal(storage.get('test:orientation'),'stacked')
+fire('pointerdown',{pointerId:1})
+fire('pointermove',{pointerId:1,clientY:466})
+fire('pointerup')
+assert.equal(storage.get('test:stacked-ratio'),'25')
+fire('keydown',{key:'ArrowDown'})
+assert.equal(storage.get('test:stacked-ratio'),'24')
+orient()
+assert.equal(stacked,false)
 console.log('Split layout geometry: PASS')

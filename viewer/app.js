@@ -3208,7 +3208,8 @@ $('follow').onclick=()=>{
 $('right-kind').onchange=e=>{artifactTabs.follow();artifactTabs.invalidate();rightKind=e.target.value;assertions=rightKind==='sva';cancelNavigation();preserveSpecScroll=true;if(rightKind==='pattern')preserveRightScroll=true;render()}
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
 setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
-  'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'))
+  'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
+  $('split-orientation'))
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'))
 if(!current){
   if(snapshot.session){

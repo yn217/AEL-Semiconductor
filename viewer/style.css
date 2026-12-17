@@ -213,6 +213,16 @@ main.swapped{grid-template-columns:minmax(0,1fr) 28px var(--left,45%)}
 main.swapped>section:first-child{grid-area:1 / 3}
 main.swapped>section:nth-of-type(2){grid-area:1 / 1}
 main.swapped>input:first-of-type{grid-area:1 / 2}
+main.stacked,main.stacked.swapped{grid-template-columns:minmax(0,1fr);
+  grid-template-rows:var(--top,45%) 20px minmax(0,1fr)}
+main.stacked>section:first-child{grid-area:1 / 1}
+main.stacked>section:nth-of-type(2){grid-area:3 / 1}
+main.stacked>input:first-of-type{grid-area:2 / 1;writing-mode:horizontal-tb;width:100%;height:100%;cursor:row-resize}
+main.stacked>input::-webkit-slider-thumb{width:30px;height:4px}
+main.stacked.swapped>section:first-child{grid-area:3 / 1}
+main.stacked.swapped>section:nth-of-type(2){grid-area:1 / 1}
+main.stacked.max-spec,main.stacked.max-right{grid-template-columns:1fr;grid-template-rows:1fr}
+main.stacked.max-spec>section:first-child,main.stacked.max-right>section:nth-of-type(2){grid-area:1 / 1}
 #right-kind{margin-left:auto}
 #pattern-back[hidden]{display:none}
 #pattern-back{white-space:nowrap;padding:2px 7px}
@@ -271,11 +281,12 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   body>header #jump{width:min(220px,100%);margin-left:0}
   body>nav{margin:5px;padding:5px;max-height:25vh;overflow:auto;gap:5px;flex-shrink:0}
   body>nav #summary{max-width:100%;overflow:auto}
-  body>nav #swap,body>nav #link-lines,.link-overlay{display:none}
+  body>nav #swap,body>nav #link-lines,body>nav #split-orientation,.link-overlay{display:none}
   #pane-switch{display:flex;gap:5px;padding:4px 6px;flex-shrink:0}
   #pane-switch button[aria-pressed="true"]{border-color:var(--a);color:var(--a)}
   #workspace,#workspace.swapped,#workspace.max-spec,#workspace.max-right{
     grid-template-columns:minmax(0,1fr);padding:0 6px 6px}
+  #workspace.stacked{grid-template-rows:1fr!important}
   #workspace>input{display:none!important}
   #workspace:not([data-mobile-split="true"])[data-mobile-pane="spec"]>section:first-child,
   #workspace:not([data-mobile-split="true"])[data-mobile-pane="right"]>section:nth-of-type(2){display:flex!important;grid-area:1 / 1!important}
