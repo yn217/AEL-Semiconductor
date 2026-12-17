@@ -2,16 +2,17 @@ export function openIndexPreview(){
   if(document.querySelector('#index-preview-dialog'))return
   const dialog=document.createElement('dialog')
   dialog.id='index-preview-dialog'
-  dialog.innerHTML=`<header><strong>索引前の仕様原文</strong><button data-close>閉じる</button></header>
+  dialog.innerHTML=`<header><strong>索引前の原文</strong><button data-close>閉じる</button></header>
     <p>読取専用です。要求・リンクは索引完了後に表示できます。</p>
-    <label>仕様 <select data-files></select></label>
+    <label>種類 <select data-kind><option value="spec">仕様</option><option value="rtl">RTL</option></select></label>
+    <label>原文 <select data-files></select></label>
     <form data-path-form><label>プロジェクト相対パス <input data-path required></label>
       <button>開く</button></form>
     <pre data-text></pre><nav><button data-prev>前へ</button><button data-next>次へ</button></nav>
     <p role="status" data-status></p>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s), files=find('[data-files]')
-  let controller, offsets=[0], page=0, next=null, selectedPath='', version=null, listTruncated=false
+  let controller, catalogController, kind='spec', offsets=[0], page=0, next=null, selectedPath='', version=null, listTruncated=false
   const lifetime=new AbortController()
   async function load(){
     controller?.abort()
@@ -25,7 +26,7 @@ export function openIndexPreview(){
     try{
       const query=new URLSearchParams({path:selectedPath,offset:String(offsets[page])})
       if(version)query.set('version',version)
-      const response=await fetch('/api/preview/spec?'+query,{signal})
+      const response=await fetch('/api/preview/'+kind+'?'+query,{signal})
       if(response.status===409)throw Error('原文が変更されました。開き直してください。')
       if(!response.ok)throw Error('原文を読み込めません。')
       const data=await response.json()
@@ -54,18 +55,30 @@ export function openIndexPreview(){
   find('[data-prev]').onclick=()=>{if(page>0){page--;load()}}
   find('[data-next]').onclick=()=>{if(next!==null){offsets[++page]=next;load()}}
   find('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{lifetime.abort();controller?.abort();dialog.remove()}
+  dialog.onclose=()=>{lifetime.abort();controller?.abort();catalogController?.abort();dialog.remove()}
   dialog.showModal()
-  fetch('/api/preview/specs',{signal:lifetime.signal}).then(async response=>{
-    if(!response.ok)throw Error('仕様一覧を取得できません。')
+  function catalog(){
+    catalogController?.abort();controller?.abort()
+    catalogController=new AbortController()
+    const signal=catalogController.signal
+    kind=find('[data-kind]').value
+    files.replaceChildren();selectedPath='';version=null;next=null;listTruncated=false
+    find('[data-path]').value='';find('[data-text]').textContent=''
+    find('[data-prev]').disabled=true;find('[data-next]').disabled=true
+    find('[data-status]').textContent='一覧を取得中…'
+    fetch('/api/preview/'+(kind==='spec'?'specs':'rtls'),{signal}).then(async response=>{
+    if(!response.ok)throw Error('原文一覧を取得できません。')
     const data=await response.json()
-    if(lifetime.signal.aborted)return
+    if(signal.aborted)return
     for(const path of data.items)files.add(new Option(path,path))
     listTruncated=data.truncated
     // A manually entered path takes precedence over a late catalog response.
     if(!selectedPath&&!find('[data-path]').value.trim()){
-      if(!data.items.length)find('[data-status]').textContent='仕様原文がありません。'
+      if(!data.items.length)find('[data-status]').textContent='原文がありません。'
       else select(files.value)
     }
-  }).catch(error=>{if(!lifetime.signal.aborted)find('[data-status]').textContent=error.message})
+    }).catch(error=>{if(!signal.aborted)find('[data-status]').textContent=error.message})
+  }
+  find('[data-kind]').onchange=catalog
+  catalog()
 }

@@ -2444,11 +2444,12 @@ class Handler(BaseHTTPRequestHandler):
                 indexJobId=self.state.index_job_id, indexState=self.state.index_state,
                 indexProgress=(self.state.index_jobs.get(self.state.index_job_id) or {}).get("progress"))))
         preview_url = urlsplit(self.path)
-        if preview_url.path in {"/api/preview/specs", "/api/preview/spec"}:
+        if preview_url.path in {"/api/preview/specs", "/api/preview/spec", "/api/preview/rtls", "/api/preview/rtl"}:
             import source_preview
-            if preview_url.path == "/api/preview/specs" and not preview_url.query:
-                return self.send(encode(source_preview.spec_paths(self.state.project, self.state.profile)))
-            if preview_url.path == "/api/preview/spec":
+            kind = "rtl" if preview_url.path.endswith(("/rtl", "/rtls")) else "spec"
+            if preview_url.path in {"/api/preview/specs", "/api/preview/rtls"} and not preview_url.query:
+                return self.send(encode(source_preview.spec_paths(self.state.project, self.state.profile, kind=kind)))
+            if preview_url.path in {"/api/preview/spec", "/api/preview/rtl"}:
                 pairs = parse_qsl(preview_url.query, keep_blank_values=True, max_num_fields=3)
                 params = dict(pairs)
                 if (len(pairs) != len(params) or not {"path", "offset"} <= set(params)
@@ -2458,7 +2459,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid preview parameters")
                 return self.send(encode(source_preview.read_spec(
                     self.state.project, self.state.profile, params["path"], int(params["offset"]),
-                    params.get("version"))))
+                    params.get("version"), kind=kind)))
             return self.error(400, "Invalid preview parameters")
         versions = self.state.versions
         request_url = urlsplit(self.path)

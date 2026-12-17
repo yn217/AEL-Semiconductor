@@ -20,6 +20,14 @@ class PreviewTest(unittest.TestCase):
             initialize(SimpleNamespace(project=None, root=root, profile=None, spec="spec.md",
                 rtl="gate.sv", top=None, requirement=[], link=[], no_requirements=True, dry_run=False))
             self.assertEqual(spec_paths(root)["items"], ["spec.md"])
+            self.assertEqual(spec_paths(root, kind="rtl")["items"], ["gate.sv"])
+            rtl = read_spec(root, None, "gate.sv", 0, kind="rtl")
+            self.assertEqual(rtl["text"], (root / "gate.sv").read_bytes().decode("utf8"))
+            for path in ("../gate.sv", "spec.md", "sael.project.yaml"):
+                with self.assertRaises(ValueError):
+                    read_spec(root, None, path, 0, kind="rtl")
+            with self.assertRaises(ValueError):
+                spec_paths(root, kind="unknown")
             offset, parts, token = 0, [], None
             while offset is not None:
                 part = read_spec(root, None, "spec.md", offset, token)

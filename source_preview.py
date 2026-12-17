@@ -9,17 +9,21 @@ from source_index import Changed, version
 
 WINDOW = 64 * 1024
 EXTENSIONS = {".md", ".markdown"}
+RTL_EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
 
 
-def spec_paths(project, profile=None, limit=200):
+def spec_paths(project, profile=None, limit=200, *, kind="spec"):
     model = Model(project, profile, False)
+    if kind not in {"spec", "rtl"}:
+        raise ValueError("Invalid preview kind")
+    extensions = EXTENSIONS if kind == "spec" else RTL_EXTENSIONS
     found = []
     visited = 0
-    for root in model.config["roots"]["specs"]:
+    for root in model.config["roots"]["specs" if kind == "spec" else "rtl"]:
         base = safe_path(model.root, root)
         if base.is_file():
             relative = base.relative_to(model.root).as_posix()
-            if base.suffix.lower() in EXTENSIONS and not model.ignored(base) and relative not in found:
+            if base.suffix.lower() in extensions and not model.ignored(base) and relative not in found:
                 if len(found) >= limit:
                     return dict(items=found, truncated=True)
                 found.append(relative)
@@ -42,7 +46,7 @@ def spec_paths(project, profile=None, limit=200):
             dirs[:] = safe_dirs
             for name in sorted(files):
                 path = parent / name
-                if path.suffix.lower() not in EXTENSIONS or model.ignored(path):
+                if path.suffix.lower() not in extensions or model.ignored(path):
                     continue
                 relative = path.relative_to(model.root).as_posix()
                 try:
@@ -56,11 +60,14 @@ def spec_paths(project, profile=None, limit=200):
     return dict(items=found, truncated=False)
 
 
-def read_spec(project, profile, relative, offset, expected_version=None):
+def read_spec(project, profile, relative, offset, expected_version=None, *, kind="spec"):
     model = Model(project, profile, False)
+    if kind not in {"spec", "rtl"}:
+        raise ValueError("Invalid preview kind")
+    extensions = EXTENSIONS if kind == "spec" else RTL_EXTENSIONS
     path = safe_path(model.root, relative)
-    roots = [safe_path(model.root, p) for p in model.config["roots"]["specs"]]
-    if (path.suffix.lower() not in EXTENSIONS or model.ignored(path) or not path.is_file()
+    roots = [safe_path(model.root, p) for p in model.config["roots"]["specs" if kind == "spec" else "rtl"]]
+    if (path.suffix.lower() not in extensions or model.ignored(path) or not path.is_file()
             or not any(path.is_relative_to(root) for root in roots)
             or type(offset) is not int or offset < 0):
         raise ValueError("Invalid specification preview")
