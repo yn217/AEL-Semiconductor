@@ -17,6 +17,23 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_rtl_windows_prefer_complete_lines_and_preserve_long_utf8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.sv'
+            raw = ('assign abc = xyz;\r\n' * 8 + '信号' * 30 + '\r\n').encode()
+            path.write_bytes(raw)
+            source = open_source(path)
+            context = task_router.rtl_unit_context_slices('ART-RTL', source, {}, max_slice_bytes=48)
+            pieces = [raw[r.start_byte:r.end_byte] for r in context.slices]
+            self.assertEqual(b''.join(pieces), raw)
+            self.assertTrue(context.complete)
+            self.assertTrue(all(len(piece) <= 48 for piece in pieces))
+            self.assertTrue(pieces[0].endswith(b'\r\n'))
+            for piece in pieces:
+                piece.decode('utf8', errors='strict')
+            self.assertFalse(any(a.endswith(b'\r') and b.startswith(b'\n')
+                                 for a, b in zip(pieces, pieces[1:])))
+
     def test_planning_reuses_core_units_and_does_not_cache_failed_scan(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'large.sv'

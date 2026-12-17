@@ -138,7 +138,7 @@ def _persistent_rtl_context(project, source, artifact, width, prefix, build):
     from contextlib import closing
     from time import time
     limit = 16 * 1024 * 1024
-    key = json.dumps([2, RTL_STREAM_PLAN_BYTES, source.hash, source.stamp[2], artifact, width, prefix], separators=(",", ":"))
+    key = json.dumps([3, RTL_STREAM_PLAN_BYTES, source.hash, source.stamp[2], artifact, width, prefix], separators=(",", ":"))
     database = None
     try:
         database = source_index.cache_dir(project) / "rtl-partitions-v1.sqlite"
@@ -774,7 +774,8 @@ class TaskRouter:
 
 def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                           max_total_bytes=None, range_prefix="SRC", semantic_spans=(),
-                          strategy="fixed_byte_window", cancel_event=None, max_ranges=None):
+                          strategy="fixed_byte_window", cancel_event=None, max_ranges=None,
+                          prefer_line_breaks=False):
     """Create digest-addressed bounded context slices using sparse source offsets.
 
     Reads bounded chunks from a source_index.Source. It never loads the whole file;
@@ -856,6 +857,14 @@ def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                 count = min(budget, segment_end - pos, len(data))
                 while 0 < count < len(data) and data[count] & 0xC0 == 0x80:
                     count -= 1
+                if prefer_line_breaks and count < segment_end - pos:
+                    # Preserve complete RTL lines when a nearby boundary exists.
+                    # Oversized physical lines still split at a UTF-8 boundary.
+                    newline = data.rfind(b"\n", 0, count)
+                    if newline >= count // 2:
+                        count = newline + 1
+                    elif count > 1 and data[count-1:count+1] == b"\r\n":
+                        count -= 1
                 if not count:
                     if segment_end - pos <= budget and segment_end < size:
                         raise ValueError("semantic boundary splits a UTF-8 character")
@@ -903,7 +912,8 @@ def rtl_context_slices(artifact_id, source, ast_index, *, max_slice_bytes=256 * 
             strategy = "ast_module_hybrid"
     return source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
                                  max_total_bytes=max_total_bytes, range_prefix=range_prefix,
-                                 semantic_spans=spans, strategy=strategy, cancel_event=cancel_event, max_ranges=max_ranges)
+                                 semantic_spans=spans, strategy=strategy, cancel_event=cancel_event,
+                                 max_ranges=max_ranges, prefer_line_breaks=True)
 
 
 def rtl_unit_context_slices(artifact_id, source, units, *, max_slice_bytes=256 * 1024,
@@ -922,7 +932,7 @@ def rtl_unit_context_slices(artifact_id, source, units, *, max_slice_bytes=256 *
             spans.append((start, end))
     return source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
         range_prefix=range_prefix, semantic_spans=spans, cancel_event=cancel_event, max_ranges=max_ranges,
-        strategy="lexical_module_packed" if spans else "fixed_byte_fallback")
+        strategy="lexical_module_packed" if spans else "fixed_byte_fallback", prefer_line_breaks=True)
 
 
 def rtl_search_words(requirements):
