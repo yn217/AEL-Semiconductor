@@ -17,13 +17,20 @@ export function candidateRanges(impact,artifact){
 
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
   const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true}=options
-  const edges=[], seen=new Set(), sourcesByOwner=new Map()
+  const edges=[], seen=new Set(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
+  function inSubtree(id){
+    const path=new Set()
+    while(id&&!belongs.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
+    const result=belongs.get(id)===true
+    for(const part of path)belongs.set(part,result)
+    return result
+  }
   if(!artifact||!impact)return edges
   for(const target of (impact.targets||[]).slice(0,256)){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){
-      if(node?.id!==requirement.id)continue
+      if(!inSubtree(node?.id))continue
       if(t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       const owner=node.id===requirement.id?requirement:lookup(node.id)
       if(!owner)continue

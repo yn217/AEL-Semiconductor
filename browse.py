@@ -1241,19 +1241,25 @@ class BrowseIndex:
             key = (artifact, state)
             if key not in indexes:
                 entries = {}
-                for trace in self.impact_links.get(rid, ()):
-                    if trace["relation"] != "implemented_by" or trace["reviewState"] != state:
-                        continue
-                    for ref in trace["anchors"]:
-                        anchor = self.anchors.get(ref["anchorId"])
-                        if anchor and anchor["valid"] and anchor["artifact"] == artifact:
-                            span = anchor["snapshot"]["span"]
-                            entries.setdefault(anchor["id"], (
-                                (span["startLine"], span["startColumn"]),
-                                (span["endLine"], span["endColumn"]), anchor, trace["id"]))
+                owners, visited = [rid], {rid}
+                for owner in owners:
+                    for child in getattr(self, "parents", {}).get(owner, ()):
+                        if child not in visited:
+                            visited.add(child)
+                            owners.append(child)
+                    for trace in self.impact_links.get(owner, ()):
+                        if trace["relation"] != "implemented_by" or trace["reviewState"] != state:
+                            continue
+                        for ref in trace["anchors"]:
+                            anchor = self.anchors.get(ref["anchorId"])
+                            if anchor and anchor["valid"] and anchor["artifact"] == artifact:
+                                span = anchor["snapshot"]["span"]
+                                entries.setdefault((anchor["id"], owner), (
+                                    (span["startLine"], span["startColumn"]),
+                                    (span["endLine"], span["endColumn"]), anchor, trace["id"], owner))
                 ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
                 ends, maximum = [], (0, 0)
-                for _, end, _, _ in ordered:
+                for _, end, _, _, _ in ordered:
                     maximum = max(maximum, end)
                     ends.append(maximum)
                 # Bound the number of artifact indexes retained per requirement.
@@ -1262,9 +1268,13 @@ class BrowseIndex:
                 indexes[key] = (ordered, ends)
             ordered, ends = indexes[key]
             source_indexes = impact.setdefault("sourceEdgeIndexes", {})
-            if source_artifact not in source_indexes:
+        def source_window(owner):
+            key = (owner, source_artifact)
+            with impact["_rangeLock"]:
+                if key in source_indexes:
+                    return source_indexes[key]
                 source_order = []
-                for aid in self.records[rid].get("sourceAnchors", ()):
+                for aid in self.records.get(owner, {}).get("sourceAnchors", ()):
                     anchor = self.anchors.get(aid)
                     if anchor and anchor["valid"] and (not source_artifact or anchor["artifact"] == source_artifact):
                         span = anchor["snapshot"]["span"]
@@ -1275,32 +1285,39 @@ class BrowseIndex:
                 for _, end, _ in source_order:
                     maximum = max(maximum, end)
                     source_ends.append(maximum)
-                if len(source_indexes) >= 8:
+                if len(source_indexes) >= 32:
                     source_indexes.pop(next(iter(source_indexes)))
-                source_indexes[source_artifact] = source_order, source_ends
-            source_order, source_ends = source_indexes[source_artifact]
-        sources = []
-        begin = bisect_right(source_ends, (source_first, 1)) if source_first is not None else 0
-        for pos in range(begin, len(source_order)):
-            start, end, anchor = source_order[pos]
-            if source_last is not None and start >= (source_last + 1, 1):
-                break
-            if source_first is None or end > (source_first, 1):
-                sources.append(anchor)
-                if len(sources) == 8:
+                source_indexes[key] = source_order, source_ends
+                return source_indexes[key]
+        visible_sources = {}
+        def sources_for(owner):
+            if owner in visible_sources:
+                return visible_sources[owner]
+            source_order, source_ends = source_window(owner)
+            sources = []
+            begin = bisect_right(source_ends, (source_first, 1)) if source_first is not None else 0
+            for pos in range(begin, len(source_order)):
+                start, end, anchor = source_order[pos]
+                if source_last is not None and start >= (source_last + 1, 1):
                     break
+                if source_first is None or end > (source_first, 1):
+                    sources.append(anchor)
+                    if len(sources) == 8:
+                        break
+            visible_sources[owner] = sources
+            return sources
         def endpoint(anchor):
             return dict(id=anchor["id"], artifact=anchor["artifact"], valid=True,
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
         for pos in range(bisect_right(ends, (first, 1)), len(ordered)):
-            start, end, anchor, trace = ordered[pos]
+            start, end, anchor, trace, owner = ordered[pos]
             if start >= (last + 1, 1):
                 break
             if end <= (first, 1):
                 continue
-            for source in sources:
-                edges.append(dict(source=endpoint(source), dest=endpoint(anchor), owner=rid, trace=trace, state=state))
+            for source in sources_for(owner):
+                edges.append(dict(source=endpoint(source), dest=endpoint(anchor), owner=owner, trace=trace, state=state))
                 if len(edges) == 8:
                     return edges
         return edges

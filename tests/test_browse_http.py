@@ -431,6 +431,13 @@ class BrowseHTTPTest(unittest.TestCase):
         index.anchors.update({a["id"]: a for a in sources})
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "proposed", "SPEC-FILE", 390, 390)
         self.assertEqual([(e["source"]["id"], e["dest"]["id"]) for e in edges], [("SPEC-389", "RTL-349")])
+        index.parents = {"REQ": ["CHILD"], "CHILD": ["REQ"]}
+        index.records["CHILD"] = dict(kind="Requirement", sourceAnchors=["SPEC-1"])
+        index.impact_links["CHILD"] = [dict(id="CHILD-TRACE", relation="implemented_by",
+            reviewState="approved", anchors=[dict(anchorId="RTL-349")])]
+        impact["edgeIndexes"].clear()
+        edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved", "SPEC-FILE", 2, 2)
+        self.assertEqual([(e["owner"], e["source"]["id"]) for e in edges], [("CHILD", "SPEC-1")])
 
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,
