@@ -235,3 +235,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.97 M2 移行・互換性・障害復旧
 [詳細契約](docs/m2-migration-compatibility-recovery-contract.md) / [隔離移行リハーサル](tests/contracts/check_m2_migration_rehearsal.py)。ファイル型SQLiteで14試験成功（WAL backup、途中停止、単一DB rollback含む）。正式移行・複数DB公開・実環境耐久性は未検証。
+
+## v0.98 M2 検証結果・証跡・承認統合
+[詳細契約](docs/m2-evidence-approval-integration-contract.md) / [固定対照13件](tests/contracts/m2-evidence-approval-vectors.json)。合成集約の参照計算13/13一致。実証跡の適格性、承認検査、製品Core・GUI・正式移行は未検証。
