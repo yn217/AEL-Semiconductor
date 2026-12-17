@@ -1,0 +1,41 @@
+{
+  "checks": [
+    {
+      "check": "Recorded counter displayed",
+      "passed": true
+    },
+    {
+      "check": "Zero filter respects measured hits",
+      "passed": true
+    },
+    {
+      "check": "Coverage scope is explicit",
+      "passed": true
+    },
+    {
+      "check": "SVA source can be explicitly selected",
+      "passed": true
+    },
+    {
+      "check": "Recorded counter finds exact assertion label",
+      "passed": true
+    },
+    {
+      "check": "SVA source opens after explicit candidate selection",
+      "passed": true
+    },
+    {
+      "check": "Source jump highlights the selected assertion",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    667,
+    797
+  ],
+  "snapshotId": "f7429d16bcb578dfc2e2dd131ba54f82a8172b2cbeb71676a06e758ea544b1bb",
+  "sourceFingerprint": "13cc414bc08835c73df21d2812d4bc222fdb3b2f9069c8e176fe0673dcb3cb38",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-17T20:12:24.698027+00:00"
+}

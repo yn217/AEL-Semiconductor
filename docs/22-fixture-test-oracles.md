@@ -73,5 +73,7 @@ WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付�
 
 `coverage` 種別の JSON 成果物として `posedge_antecedent_hits` レポートを登録すると、Workbench の「前件カバレッジ」でヒット数と未ヒット項目を確認できる。表示は登録原文の値であり、実行の真正性や現行版への適合性を独立に判定しない。[FIFO 実行結果](../evidence/core/README.md)に計測範囲を示す。
 
+SVA 原文を選ぶと、同名の `assert` 候補を検索して原文の範囲を表示できる。同名だけでは実行時の対応を保証しない。重複候補は個別に選択する。
+
 ## 7. 将来の複雑fixture
 M3で非同期FIFO（domain/Gray同期、独立reset方針）とAXI Arbiter（複数channel/lock/公平性）を追加。M5でL2 Cache/MSHR、NoC/creditを追加。既存プロジェクトの回路を無断転用しない。各fixtureは仕様→RTL→パタン→SVA→実証跡の正解を別途レビューする。
