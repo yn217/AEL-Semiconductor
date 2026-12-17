@@ -186,19 +186,51 @@ export function sourceWindowKey(artifact,hash,first,active,formatted,index,searc
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
 export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxPages=8}={}){
-  const pending=new Map()
+  const pending=new Map(), flights=new Map()
+  function sharedRead(url,signal){
+    if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
+    let flight=flights.get(url)
+    if(!flight){
+      const controller=new AbortController()
+      flight={controller,users:0,done:false}
+      flights.set(url,flight)
+      try{flight.promise=Promise.resolve(fetchRows(url,controller.signal))}
+      catch(error){flight.promise=Promise.reject(error)}
+      const finish=()=>{
+        flight.done=true
+        if(flights.get(url)===flight)flights.delete(url)
+      }
+      flight.promise.then(finish,finish)
+    }
+    flight.users++
+    return new Promise((resolve,reject)=>{
+      let released=false
+      const release=()=>{
+        if(released)return
+        released=true
+        signal?.removeEventListener('abort',abort)
+        flight.users--
+        if(!flight.users&&!flight.done){
+          if(flights.get(url)===flight)flights.delete(url)
+          flight.controller.abort()
+        }
+      }
+      const abort=()=>{release();reject(signal.reason||new DOMException('Aborted','AbortError'))}
+      signal?.addEventListener('abort',abort,{once:true})
+      flight.promise.then(value=>{release();resolve(value)},error=>{release();reject(error)})
+    })
+  }
   return {
     read(url,signal){
       if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
+      if(pages.has(url))return Promise.resolve({status:200,rows:pages.get(url)})
       const warm=pending.get(url)
-      if(!warm)return fetchRows(url,signal)
+      if(!warm)return sharedRead(url,signal)
       const shared=warm.catch(error=>{
         if(signal?.aborted)throw error
-        return fetchRows(url,signal)
+        return sharedRead(url,signal)
       })
       if(!signal)return shared
-      // Cancel only this consumer. The bounded prefetch can still serve a
-      // later navigation without repeating the HTTP request.
       return new Promise((resolve,reject)=>{
         const abort=()=>reject(signal.reason||new DOMException('Aborted','AbortError'))
         signal.addEventListener('abort',abort,{once:true})
@@ -209,10 +241,10 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxPages=8}={})
       if(pages.has(url))return Promise.resolve({status:200,rows:pages.get(url)})
       if(pending.has(url))return pending.get(url)
       if(pending.size>=maxWarm)return Promise.resolve(null)
-      const task=fetchRows(url).then(result=>{
+      const task=sharedRead(url).then(result=>{
         const {status,rows}=result
         if(status===422||!Array.isArray(rows)||rows.some(row=>row.length>4096))return null
-        if(pages.size>=maxPages)pages.delete(pages.keys().next().value)
+        if(!pages.has(url)&&pages.size>=maxPages)pages.delete(pages.keys().next().value)
         pages.set(url,rows)
         return result
       }).finally(()=>pending.delete(url))
@@ -221,6 +253,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxPages=8}={})
     }
   }
 }
+
 // Move within the currently rendered source window. Page controls remain
 // available for moving to other windows.
 export function mappedFocusIndex(index,count,key){
