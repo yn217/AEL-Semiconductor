@@ -31,6 +31,7 @@ jobはqueued→reading→parsing→resolving→checking→publishing→completed
 
 ## 4. 検索
 グローバル検索はID/章/原文/RTL識別子/ファイル/パタン/checkpoint/診断。IP、種別、profile、状態、pathで絞込み。
+全体原文検索は1要求につき最大32ファイルを処理し、最大4ファイルを並行取得する。結果はカタログ順に確定し、先行結果が得られた際は後続の探索をキャンセルする。途中のファイルに続きがある場合はその位置を返す。検索の取り消しは先読み処理にも伝える。
 順位: 完全ID→完全修飾symbol/instance path→basename/識別子完全一致→prefix→全文→部分一致。同順位はpath、位置、IDの安定順。cursorで続きを取得。AI意味検索は別モード。日本語検索正規化と原文offsetを対応づける。RTL識別子は既定case-sensitive。検索文字列をSQL/Tcl/shellとして実行しない。
 ペイン内検索は表示文書限定。全体検索結果を選択すると該当の原文範囲へ移動し、比較モードを維持。検索ハイライトと関連付けハイライトを別表示する。
 

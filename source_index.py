@@ -609,27 +609,52 @@ class Source:
 
 
 def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
-    """Search up to 32 catalog entries per request, preserving source cursors."""
+    """Search up to 32 entries with bounded look-ahead and stable catalog order."""
+    from concurrent.futures import ThreadPoolExecutor
     if (not isinstance(term, str) or not 1 <= len(term) <= 128 or "\n" in term or "\r" in term
             or not 0 <= index <= len(catalog) or min(line, column) < 1):
         raise ValueError("Invalid global source search")
-    for _ in range(32):
-        if cancel is not None and cancel.is_set():
-            raise IndexCancelled("source search canceled")
-        if index == len(catalog):
-            return dict(file=None, items=[], next=None, index=index, total=len(catalog))
-        file = catalog[index]
-        page = sources[file["id"]].search_page(term, line, column, cancel=cancel)
-        if page["next"]:
-            cursor = dict(index=index, position=page["next"])
-        else:
-            cursor = dict(index=index + 1, position=dict(line=1, column=1)) if index + 1 < len(catalog) else None
-        if page["items"]:
-            return dict(file=file, items=page["items"], next=cursor, index=index, total=len(catalog))
-        if page["next"]:
-            return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
-        index += 1
-        line, column = 1, 1
+    stop = threading.Event()
+
+    class SearchCancellation:
+        def is_set(self):
+            return stop.is_set() or (cancel is not None and cancel.is_set())
+
+    token = SearchCancellation()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        try:
+            end = min(index + 32, len(catalog))
+            while index < end:
+                if token.is_set():
+                    raise IndexCancelled("source search canceled")
+                # Each speculative read uses the same immutable snapshot and
+                # stops when an earlier catalog entry supplies a result.
+                tasks = []
+                for i in range(index, min(index + 4, end)):
+                    start_line, start_column = (line, column) if i == index else (1, 1)
+                    tasks.append(pool.submit(sources[catalog[i]["id"]].search_page,
+                                             term, start_line, start_column, cancel=token))
+                for task in tasks:
+                    if token.is_set():
+                        raise IndexCancelled("source search canceled")
+                    file = catalog[index]
+                    page = task.result()
+                    if token.is_set():
+                        raise IndexCancelled("source search canceled")
+                    if page["next"]:
+                        cursor = dict(index=index, position=page["next"])
+                    else:
+                        cursor = (dict(index=index + 1, position=dict(line=1, column=1))
+                                  if index + 1 < len(catalog) else None)
+                    if page["items"] or page["next"]:
+                        return dict(file=file if page["items"] else None, items=page["items"],
+                                    next=cursor, index=index, total=len(catalog))
+                    index += 1
+                    line, column = 1, 1
+        finally:
+            stop.set()
+    if cancel is not None and cancel.is_set():
+        raise IndexCancelled("source search canceled")
     cursor = dict(index=index, position=dict(line=line, column=column)) if index < len(catalog) else None
     return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
 

@@ -508,6 +508,30 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(request, timeout=5) as response:
             self.assertIn("items", json.load(response))
 
+    def test_canceled_searches_do_not_leak_slots(self):
+        artifact, source = next(iter(self.model.sources.items()))
+        headers = {"X-SAEL-Session": self.state.token}
+        for i in range(12):
+            search_id = f"{i + 100:032x}"
+            self.state.source_searches.cancel(search_id)
+            if i % 2:
+                path = "/api/v1/global-source-search?" + urlencode(dict(
+                    snapshot=self.revision, term="module", index=0, line=1, column=1, searchId=search_id))
+            else:
+                path = "/api/v1/source-search?" + urlencode(dict(
+                    artifact=artifact, hash=source.hash, term="module", searchId=search_id))
+            with self.assertRaises(HTTPError) as error:
+                urlopen(Request(self.base_url + path, headers=headers), timeout=5)
+            self.assertEqual(error.exception.code, 409)
+        acquired = 0
+        try:
+            for _ in range(4):
+                self.assertTrue(self.state.search_slots.acquire(timeout=2))
+                acquired += 1
+        finally:
+            for _ in range(acquired):
+                self.state.search_slots.release()
+
     def test_snapshot_hydration_reverse_matrix_and_source(self):
         with urlopen(self.base_url + "/requirement-search.mjs", timeout=5) as response:
             self.assertEqual(response.headers.get_content_type(), "text/javascript")
