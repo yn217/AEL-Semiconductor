@@ -10,7 +10,7 @@ import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference} from 
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt} from './source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
@@ -1248,7 +1248,7 @@ function clearSearchHighlight(){
   for(const [id,view] of mounted)if(view.art===searchHighlight.artifact)mounted.delete(id)
   searchHighlight=null
 }
-const pages=new Map(), requests=new Map(), positions=new Map(), epochs=new Map()
+const pages=createSourcePageCache(), requests=new Map(), positions=new Map(), epochs=new Map()
 // implementation() returns a stable active-range array from the impact LRU.
 // Reuse its per-file filter and high-fanout interval index across selections;
 // WeakMap keeps old graph revisions collectible when their cache entries age out.
@@ -1511,7 +1511,6 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
         }
         if(controller.signal.aborted)return
         if(!truncated?.size){
-          if(pages.size>=8)pages.delete(pages.keys().next().value)
           pages.set(url,rows)
         }
       }catch(error){

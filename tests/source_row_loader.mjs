@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import {createSourceRowLoader} from '../viewer/source-window.mjs'
+import {createSourceRowLoader,createSourcePageCache} from '../viewer/source-window.mjs'
 
-const pages=new Map(), calls=[], pending=new Map()
+const pages=createSourcePageCache({maxPages:2,maxBytes:1024}), calls=[], pending=new Map()
 const fetchRows=(url,signal)=>{
   calls.push({url,signal})
   return new Promise((resolve,reject)=>pending.set(url,{resolve,reject}))
@@ -18,7 +18,8 @@ pending.get('b').resolve({status:422,rows:[]})
 assert.deepEqual(await first,{status:200,rows:['a']})
 assert.deepEqual(await shared,{status:200,rows:['a']})
 assert.equal(await second,null)
-assert.deepEqual([...pages.keys()],['a'])
+assert.equal(pages.size,1)
+assert.equal(pages.has('a'),true)
 const failure=loader.warm('bad')
 pending.get('bad').reject(Error('network'))
 await assert.rejects(failure,/network/)
@@ -67,4 +68,22 @@ pending.get('promoted').resolve({status:200,rows:['shared']})
 await foreground
 await promotion
 assert.deepEqual((await loader.read('promoted')).rows,['shared'])
+const bounded=createSourcePageCache({maxPages:2,maxBytes:80})
+bounded.set('a',['1234'])
+bounded.set('b',['1234'])
+assert.equal(bounded.bytes,48)
+bounded.get('a')
+bounded.set('c',['1234'])
+assert.equal(bounded.has('b'),false)
+assert.equal(bounded.has('a'),true)
+bounded.set('huge',['x'.repeat(100)])
+assert.equal(bounded.has('huge'),false)
+assert.ok(bounded.bytes<=80)
+bounded.set('a',[''])
+assert.equal(bounded.bytes,40)
+const byteBound=createSourcePageCache({maxPages:8,maxBytes:40})
+byteBound.set('one',['1234'])
+byteBound.set('two',['1234'])
+assert.equal(byteBound.has('one'),false)
+assert.equal(byteBound.bytes,24)
 console.log('Source row loader: PASS')

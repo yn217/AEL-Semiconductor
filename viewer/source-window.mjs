@@ -183,9 +183,44 @@ export function sourceWindowKey(artifact,hash,first,active,formatted,index,searc
   })])
 }
 
+// Bound source retention by estimated UTF-16 payload and row overhead.
+// Map insertion order supplies least-recently-used eviction.
+export function createSourcePageCache({maxBytes=2*1024*1024,maxPages=8}={}){
+  const entries=new Map()
+  let bytes=0
+  function remove(key){
+    const entry=entries.get(key)
+    if(!entry)return false
+    bytes-=entry.bytes
+    return entries.delete(key)
+  }
+  return {
+    get size(){return entries.size},
+    get bytes(){return bytes},
+    has:key=>entries.has(key),
+    get(key){
+      const entry=entries.get(key)
+      if(!entry)return undefined
+      entries.delete(key)
+      entries.set(key,entry)
+      return entry.rows
+    },
+    delete:remove,
+    set(key,rows){
+      const size=rows.reduce((n,row)=>n+16+2*row.length,0)
+      remove(key)
+      if(size>maxBytes||maxPages<1)return
+      while(entries.size&&(entries.size>=maxPages||bytes+size>maxBytes))
+        remove(entries.keys().next().value)
+      entries.set(key,{rows,bytes:size})
+      bytes+=size
+    }
+  }
+}
+
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
-export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxPages=8}={}){
+export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){
   const pending=new Map(), flights=new Map()
   function sharedRead(url,signal){
     if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
@@ -244,7 +279,6 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxPages=8}={})
       const task=sharedRead(url).then(result=>{
         const {status,rows}=result
         if(status===422||!Array.isArray(rows)||rows.some(row=>row.length>4096))return null
-        if(!pages.has(url)&&pages.size>=maxPages)pages.delete(pages.keys().next().value)
         pages.set(url,rows)
         return result
       }).finally(()=>pending.delete(url))
