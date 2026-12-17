@@ -8,6 +8,16 @@
 
 ## 確認結果
 
+### 再実行手順
+
+`python -B tools/technology_spike.py --report .sael-cache/technology-spike.json`
+
+隔離した FIFO コピーで loopback 起動、占有ポート拒否、再起動後の snapshot 一致を確認する。SV・位置情報の限定試験を実行し、OS、Python、SQLite、依存版とライセンス分類、fixture digest、終了コード、試験出力を JSON に記録する。失敗時は終了コード 1 を返す。Windows と Linux でそれぞれ実行する。レポートは生成物のため既定ではコミットしない。
+
+2026-12-17 の Windows 10 / Python 3.10.9 / SQLite 3.39.4 では起動・競合・再起動の 3 項目と、SV 9 件、単位ストリーム 12 件、位置情報 2 件が成功した。Windows のリスナーは排他的に bind する。試験用 Model の初期化漏れも修正した。今回の Linux 再実行、Monaco 比較、配布物全体のライセンス審査は未実施。
+
+### 既存の確認記録
+
 Windows 10 / Python 3.10.9 と WSL Ubuntu / Python 3.10.22 で次を確認した。
 
 - `python -B -m unittest discover -s tests -p test_sv_adapter.py` は各9件成功。

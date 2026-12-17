@@ -3813,6 +3813,16 @@ def open_workbench_browser(url):
         print("Browser could not be opened. Open the printed URL manually.", file=sys.stderr, flush=True)
 
 
+class WorkbenchHTTPServer(ThreadingHTTPServer):
+    """Keep a second local Workbench from sharing a Windows listener."""
+    def server_bind(self):
+        import socket
+        if sys.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
         external_send_enabled=False,provider_config=None,open_browser=False):
     if provider_config is not None:
@@ -3820,7 +3830,7 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         configured_specs, configured_adapters = providers.load_provider_config(provider_config)
         task_providers = (*configured_specs, *task_providers)
         task_adapters = {**configured_adapters, **dict(task_adapters or {})}
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    with WorkbenchHTTPServer(("127.0.0.1", port), Handler) as server:
         server.project, server.profile = Path(project).resolve(), profile
         server.task_providers = tuple(task_providers)
         server.task_adapters = dict(task_adapters or {})

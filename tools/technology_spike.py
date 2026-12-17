@@ -1,0 +1,146 @@
+"""Reproduce the local DEV-001 startup and source-position checks.
+
+Reports omit project paths, source text and environment secrets. Run on each OS.
+"""
+import argparse
+from contextlib import contextmanager
+from hashlib import sha256
+from importlib import metadata
+import json
+from pathlib import Path
+import platform
+import queue
+import re
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def dependency(name):
+    try:
+        dist = metadata.distribution(name)
+        licenses = [v for v in dist.metadata.get_all('Classifier', []) if v.startswith('License ::')]
+        return dict(version=dist.version, licenses=licenses,
+                    licenseExpression=dist.metadata.get('License-Expression'))
+    except metadata.PackageNotFoundError:
+        return dict(version=None, licenses=[], licenseExpression=None)
+
+
+def environment():
+    return dict(os=platform.system(), release=platform.release(), python=platform.python_version(),
+                sqlite=sqlite3.sqlite_version,
+                dependencies={name: dependency(name) for name in ('pyslang', 'jsonschema', 'PyYAML', 'pypdf')})
+
+
+@contextmanager
+def server(project, port=0):
+    code = 'from serve import run; import sys; run(sys.argv[1], int(sys.argv[2]))'
+    process = subprocess.Popen([sys.executable, '-B', '-c', code, str(project), str(port)],
+                               cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               text=True, encoding='utf-8', errors='replace')
+    lines = queue.Queue()
+    def read_output():
+        for line in process.stdout:
+            lines.put(line)
+        lines.put(None)
+    thread = threading.Thread(target=read_output, daemon=True)
+    thread.start()
+    try:
+        line = lines.get(timeout=90)
+        match = re.match(r'http://127\.0\.0\.1:\d+/', line or '')
+        if not match:
+            raise RuntimeError('Server exited before announcing its URL')
+        yield match.group(0)
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=10)
+        thread.join(timeout=2)
+        process.stdout.close()
+
+
+def snapshot(url):
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        with urlopen(url + 'api/snapshot', timeout=90) as response:
+            data = json.load(response)
+            if response.status == 200:
+                return response.status, data['snapshotId']
+            if response.status != 202:
+                raise RuntimeError('Unexpected snapshot response')
+        time.sleep(.1)
+    raise RuntimeError('Snapshot indexing timed out')
+
+
+def run_spike():
+    checks = []
+    def check(name, passed, **details):
+        checks.append(dict(name=name, passed=bool(passed), **details))
+    fixture = ROOT / 'examples/sync_fifo'
+    inputs = {p.relative_to(fixture).as_posix(): digest(p) for p in fixture.rglob('*')
+              if p.is_file() and not any(part in ('.sael-cache', '.sael-workbench', '__pycache__')
+                                         for part in p.relative_to(fixture).parts)}
+    with tempfile.TemporaryDirectory(prefix='sael-spike-') as tmp:
+        project = Path(tmp) / 'fifo'
+        shutil.copytree(fixture, project, ignore=shutil.ignore_patterns('.sael-cache', '.sael-workbench', '__pycache__'))
+        with server(project) as url:
+            status, first = snapshot(url)
+            check('loopback snapshot', status == 200 and len(first) == 64, status=status)
+            port = int(url.split(':')[-1].strip('/'))
+            # The occupied listener must prevent a second instance from binding.
+            code = 'from serve import run; import sys; run(sys.argv[1], int(sys.argv[2]))'
+            conflict = subprocess.run([sys.executable, '-B', '-c', code, str(project), str(port)],
+                                      cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+            check('occupied port rejected', conflict.returncode != 0 and
+                  b'OSError' in conflict.stderr, exitCode=conflict.returncode)
+        with server(project) as url:
+            status, second = snapshot(url)
+            check('restart preserves snapshot', status == 200 and first == second, status=status)
+    for pattern in ('test_sv_adapter.py', 'test_sv_unit_stream.py', 'test_source_range.py'):
+        command = [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', pattern]
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=180)
+        # A skipped parser integration suite is not a successful parser check.
+        skipped = b'skipped=' in result.stderr or b'no tests ran' in result.stderr.lower()
+        output = (result.stdout + result.stderr).decode('utf8', errors='replace')
+        output = output.replace(str(ROOT), '<project>')
+        check(pattern, result.returncode == 0 and not skipped, exitCode=result.returncode,
+              command=['python', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', pattern],
+              output=output[:16000], outputSha256=sha256(result.stdout + result.stderr).hexdigest(), skipped=skipped)
+    return dict(environment=environment(), fixtureSha256=sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
+                checks=checks, passed=all(c['passed'] for c in checks))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--report', type=Path, help='Write a local JSON report')
+    args = parser.parse_args()
+    try:
+        report = run_spike()
+    except (OSError, RuntimeError, subprocess.TimeoutExpired, queue.Empty, ValueError, KeyError) as exc:
+        print('DEV-001 failed:', type(exc).__name__, file=sys.stderr)
+        return 1
+    payload = json.dumps(report, ensure_ascii=False, indent=2)
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(payload + '\n', encoding='utf8')
+    print(payload)
+    return 0 if report['passed'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

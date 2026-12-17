@@ -3,12 +3,20 @@ import tempfile
 import unittest
 from pathlib import Path
 from collections import OrderedDict
+from threading import Lock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import open_source
 from sv_adapter import MAX_BYTES, module_units, parse_module, parse
 from model_loader import Model
+
+
+def isolated_model():
+    model = Model.__new__(Model)
+    model._sv_unit_lock = Lock()
+    model._sv_unit_builds = {}
+    return model
 
 
 class UnitStreamTest(unittest.TestCase):
@@ -86,7 +94,7 @@ class UnitStreamTest(unittest.TestCase):
             path.write_text("".join(f"module m{i}; assign x = y; endmodule\n"
                                     for i in range(30)), encoding="utf8")
             source = open_source(path)
-            model = Model.__new__(Model)
+            model = isolated_model()
             model.sources = {"ART": source}
             model.sv_indexes = {}
             model.sv_unit_ranges = {}
@@ -114,7 +122,7 @@ class UnitStreamTest(unittest.TestCase):
             path.write_text(''.join(f'module m{i}; assign x = y; endmodule\n'
                                     for i in range(30)), encoding='utf8')
             source = open_source(path)
-            model = Model.__new__(Model)
+            model = isolated_model()
             model.sources, model.sv_indexes, model.sv_unit_ranges = {'ART': source}, {}, {}
             model.sv_anchor_indexes = OrderedDict()
             with patch('sv_adapter.SELECTIVE_INDEX_BYTES', 128), \
@@ -134,7 +142,7 @@ class UnitStreamTest(unittest.TestCase):
             node = next(n for n in full.nodes if n['locator']['nodeKind'] == 'ParameterDeclaration')
             anchor = dict(id='ANC', locator=node['locator'],
                           snapshot=dict(contentHash=source.hash, span=node['span']))
-            model = Model.__new__(Model)
+            model = isolated_model()
             model.sources, model.sv_indexes, model.sv_unit_ranges = {'ART': source}, {}, {}
             model.sv_anchor_indexes = OrderedDict()
             with patch('sv_adapter.SELECTIVE_INDEX_BYTES', 128), \
@@ -170,7 +178,7 @@ class UnitStreamTest(unittest.TestCase):
                         if n['locator']['nodeKind'] == 'ParameterDeclaration')
             anchor = dict(id='ANC', locator=node['locator'],
                           snapshot=dict(contentHash=source.hash, span=node['span']))
-            model = Model.__new__(Model)
+            model = isolated_model()
             model.sources, model.sv_indexes, model.sv_unit_ranges = {'ART': source}, {}, {}
             model.sv_anchor_indexes = OrderedDict()
             with patch('sv_adapter.SELECTIVE_INDEX_BYTES', 128):
@@ -187,7 +195,7 @@ class UnitStreamTest(unittest.TestCase):
             anchor = dict(id='ANC', locator=node['locator'],
                           snapshot=dict(contentHash=original.hash, span=node['span']))
             path.write_text('// inserted\n' + raw, encoding='utf8')
-            model = Model.__new__(Model)
+            model = isolated_model()
             model.sources, model.sv_indexes, model.sv_unit_ranges = {'ART': open_source(path)}, {}, {}
             model.sv_anchor_indexes = OrderedDict()
             with patch('sv_adapter.SELECTIVE_INDEX_BYTES', 128), \
@@ -198,7 +206,7 @@ class UnitStreamTest(unittest.TestCase):
             self.assertFalse(model.sv_indexes)
 
             from types import SimpleNamespace
-            limited = Model.__new__(Model)
+            limited = isolated_model()
             limited.sources, limited.sv_indexes, limited.sv_unit_ranges = model.sources, {}, {}
             limited.sv_anchor_indexes = OrderedDict()
             with patch('sv_adapter.SELECTIVE_INDEX_BYTES', 128), patch('sv_adapter.parse_module',
@@ -210,7 +218,7 @@ class UnitStreamTest(unittest.TestCase):
             # A compilation-unit declaration can share the same locator.
             # It must not be omitted by selective candidate parsing.
             path.write_text('parameter int WIDTH = 8;\n' + raw, encoding='utf8')
-            model = Model.__new__(Model)
+            model = isolated_model()
             model.sources, model.sv_indexes, model.sv_unit_ranges = {'ART': open_source(path)}, {}, {}
             model.sv_anchor_indexes = OrderedDict()
             with patch('sv_adapter.SELECTIVE_INDEX_BYTES', 128):
