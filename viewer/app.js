@@ -2276,6 +2276,11 @@ function render(jump){
   if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
+  const stepper=$('related-stepper')
+  stepper.hidden=!['rtl','sva','test'].includes(rightKind)
+  for(const button of stepper.querySelectorAll('button')){
+    button.disabled=rightKind==='rtl'&&!(impact.targetCount??impact.targets.length)
+  }
   traceDock(r,shownImpact)
   $('relation-map').onclick=()=>{
     // Include child requirements already present in the index, with their
@@ -3032,7 +3037,7 @@ async function navigateRelated(step,fromStart=false){
         linkOffset=impact.remoteId?offset:Math.floor(index/100)*100
         $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
         follow=true;preserveSpecScroll=true;setMobilePane('right');render(anchor)
-        return
+        return true
       }
       index+=step;scanned++
     }
@@ -3076,8 +3081,21 @@ async function navigateVerification(step){
     if(!anchor||controller.signal.aborted||current.id!==owner||rightKind!==mode)return
     db.set(anchor.id,anchor)
     follow=true;preserveSpecScroll=true;setMobilePane('right');render(anchor)
+    return true
   }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
 }
+let stepperRequest=0
+async function stepRelated(step){
+  const request=++stepperRequest, owner=current.id, mode=rightKind
+  const status=$('related-stepper').querySelector('small')
+  status.textContent='F8 / Shift+F8'
+  const moved=mode==='rtl'?await navigateRelated(step):await navigateVerification(step)
+  if(request!==stepperRequest||current.id!==owner||rightKind!==mode)return
+  if(!moved)status.textContent=step>0?'次の関連範囲はありません。':'前の関連範囲はありません。'
+}
+for(const button of document.querySelectorAll('[data-related-step]'))
+  button.onclick=()=>stepRelated(Number(button.dataset.relatedStep))
+
 document.onkeydown=e=>{
   selectionLookup.cancel()
   if(document.querySelector('dialog[open]'))return
@@ -3101,10 +3119,10 @@ document.onkeydown=e=>{
     e.preventDefault();moveHistory(pos+(e.key==='ArrowLeft'?-1:1));return
   }
   if(e.key==='F8'&&rightKind==='rtl'){
-    e.preventDefault();navigateRelated(e.shiftKey?-1:1);return
+    e.preventDefault();stepRelated(e.shiftKey?-1:1);return
   }
   if(e.key==='F8'&&['sva','test'].includes(rightKind)){
-    e.preventDefault();navigateVerification(e.shiftKey?-1:1);return
+    e.preventDefault();stepRelated(e.shiftKey?-1:1);return
   }
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('article[role="button"],.mapped[role="button"]')){
     e.preventDefault()

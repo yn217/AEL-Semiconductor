@@ -115,6 +115,10 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .child{padding-left:30px}
 #links{padding:5px 10px;flex-shrink:0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 #links[hidden],#interface[hidden]{display:none}
+#related-stepper{display:flex;align-items:center;gap:6px;padding:3px 10px;flex-shrink:0;border-bottom:1px solid var(--line)}
+#related-stepper[hidden]{display:none}
+#related-stepper button,#related-stepper small{font-size:12px}
+#related-stepper small{color:var(--dim)}
 .linked-column-panel{flex-shrink:0;max-height:110px;overflow:auto;padding:5px 10px;border-bottom:1px solid var(--line)}
 .linked-column-panel[hidden]{display:none}
 .linked-column-panel small{color:var(--dim)}

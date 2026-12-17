@@ -215,6 +215,13 @@ try{
     check(form.textContent.includes('原文は未変更'),'Gap draft saved without source edit')
   }
   find(interaction+' [data-close]').click()
+  await waitFor(()=>!find('#related-stepper').hidden,'related range controls')
+  const rangeNext=find('[data-related-step="1"]')
+  check(!rangeNext.disabled&&!!find('[data-related-step="-1"]'),'Related range buttons available')
+  rangeNext.click()
+  await waitFor(()=>find('#rtl mark')||find('#related-stepper small').textContent.includes('ありません'),
+    'related range navigation')
+  check(!!find('#rtl mark'),'Related range navigation highlights source')
   }
 }catch(error){
   const context=[error.message,find('#notice')?.textContent,find('#status')?.textContent].filter(Boolean).join(' · ')
