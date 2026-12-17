@@ -26,6 +26,7 @@ class SemiconductorModelTest(unittest.TestCase):
             model = model_loader.Model.__new__(model_loader.Model)
             model._profile_module_sources, model.sv_module_names = {}, {}
             model.sv_unit_ranges, model._sv_unit_builds = {}, {}
+            model.sv_unit_lookup = {}
             model._sv_unit_lock = threading.Lock()
             model.sources = {"ART-A": open_source(path)}
             model.records = {"ART-A": {"kind": "Artifact", "artifactKind": "rtl", "path": "a.sv"}}
@@ -34,6 +35,9 @@ class SemiconductorModelTest(unittest.TestCase):
                 model.sv_units("ART-A")
                 self.assertEqual(model.profile_module_sources("default"),
                                  ({"a": ("ART-A",), "b": ("ART-A",)}, None))
+                ranges = model.sv_navigation_units("ART-A")
+                self.assertIs(model.sv_navigation_units("ART-A"), ranges)
+                self.assertEqual(len(ranges), 2)
                 self.assertEqual(scan.call_count, 1)
 
     def test_profile_module_catalog_is_shared_and_rejects_ambiguous_paths(self):

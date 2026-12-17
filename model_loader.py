@@ -649,6 +649,18 @@ class Model:
                 if cancel_event is not None and cancel_event.is_set():
                     raise
 
+    def sv_navigation_units(self, art):
+        """Return ordered byte ranges shared by repeated definition lookups."""
+        with self._sv_unit_lock:
+            ranges = self.sv_unit_lookup.get(art)
+        if ranges is None:
+            units = self.sv_units(art)
+            ranges = tuple(sorted((start, end) for entries in units.values()
+                                  for start, end, _line, _column in entries))
+            with self._sv_unit_lock:
+                ranges = self.sv_unit_lookup.setdefault(art, ranges)
+        return ranges
+
     def sv_outline_page(self, art, start=0, size=50):
         if not 0 <= start <= 10**9 or not 1 <= size <= 100:
             raise ValueError("Invalid SV outline page")

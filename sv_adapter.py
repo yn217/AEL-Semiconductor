@@ -945,11 +945,12 @@ def _navigation_module(source, start, end):
     return definitions, blocked, reference_offsets, reference_names, names, sorted(module_references)
 
 
-def definition_at(source, line, column):
+def definition_at(source, line, column, units=None):
     """Resolve a simple identifier to a unique declaration in its module."""
     offset = source.byte_offset(line, column)
     try:
-        units = _navigation_units(source)
+        if units is None:
+            units = _navigation_units(source)
     except (ValueError, UnicodeError):
         return None
     pos = bisect_right(units, (offset, float("inf"))) - 1
@@ -981,11 +982,12 @@ def definition_at(source, line, column):
                                      endLine=last_line, endColumn=last_col))
 
 
-def module_reference_at(source, line, column):
+def module_reference_at(source, line, column, units=None):
     """Return only a syntactic module-instantiation type at the cursor."""
     offset = source.byte_offset(line, column)
     try:
-        units = _navigation_units(source)
+        if units is None:
+            units = _navigation_units(source)
         pos = bisect_right(units, (offset, float("inf"))) - 1
         if pos < 0 or not units[pos][0] <= offset < units[pos][1]:
             return None
@@ -1008,9 +1010,13 @@ def module_reference_at(source, line, column):
 def definition_in_profile(model, artifact, line, column):
     """Resolve a module instance only when its profile has one definition."""
     source = model.sources[artifact]
-    name = module_reference_at(source, line, column)
+    try:
+        units = model.sv_navigation_units(artifact)
+    except (ValueError, UnicodeError):
+        return None
+    name = module_reference_at(source, line, column, units)
     if name is None:
-        return definition_at(source, line, column)
+        return definition_at(source, line, column, units)
     modules, error = model.profile_module_sources(model.profile)
     candidates = modules.get(name, ())
     if error or len(candidates) != 1:

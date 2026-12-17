@@ -21,7 +21,9 @@ class DefinitionTests(unittest.TestCase):
             catalog = {"top": ("ART-TOP",), "fifo": ("ART-FIFO",)}
             model = SimpleNamespace(sources=sources, profile="default",
                 profile_module_sources=lambda profile: (catalog, None),
-                sv_units=lambda artifact: module_units(sources[artifact]))
+                sv_units=lambda artifact: module_units(sources[artifact]),
+                sv_navigation_units=lambda artifact: sorted((start, end)
+                    for group in module_units(sources[artifact]).values() for start, end, _, _ in group))
             self.assertEqual(module_reference_at(sources["ART-TOP"], 3, 5), "fifo")
             self.assertIsNone(module_reference_at(sources["ART-TOP"], 3, 19))
             result = definition_in_profile(model, "ART-TOP", 3, 5)
