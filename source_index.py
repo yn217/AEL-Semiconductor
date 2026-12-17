@@ -408,7 +408,7 @@ class Source:
 
     def sv_context(self, first):
         """Return display lexer state before a source line, using sparse checkpoints."""
-        from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, SPECIAL, scan_line
+        from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, STATE_CHANGE, scan_line
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
         with self._cache_lock:
@@ -418,6 +418,7 @@ class Source:
             self.check(stream)
             self._seek_line(stream, checkpoint)
             line = checkpoint
+            lookahead_blocks = min(8, SV_CONTEXT_LOOKAHEAD_BLOCKS)
             while line < first:
                 block = (line - 1) // STRIDE
                 if ((line - 1) % STRIDE == 0 and line + STRIDE <= first
@@ -427,19 +428,23 @@ class Source:
                         offset = stream.tell()
                         raw = stream.read(size)
                         comments_only = COMMENT_ONLY_BLOCK.fullmatch(raw)
-                        if not SPECIAL.search(raw) or comments_only:
+                        neutral = not STATE_CHANGE.search(raw)
+                        if neutral or comments_only:
                             blocks = 1
-                            if comments_only:
-                                # Read a bounded look-ahead. Only advance over complete
-                                # strides proven to contain blank/line-comment rows.
-                                stop = min(block + SV_CONTEXT_LOOKAHEAD_BLOCKS, (first - 1) // STRIDE, len(self.offsets) - 1,
-                                           bisect_right(self.offsets, self.offsets[block] + LIMIT) - 1)
-                                if stop > block + 1:
-                                    extra = stream.read(self.offsets[stop] - self.offsets[block + 1])
-                                    unsafe = NON_COMMENT_LINE.search(extra)
-                                    end = unsafe.start() if unsafe else len(extra)
-                                    blocks += extra.count(b"\n", 0, end) // STRIDE
-                                    stream.seek(self.offsets[block + blocks])
+                            # Read a bounded look-ahead. Advance only over complete
+                            # strides proven to preserve the normal lexical state.
+                            stop = min(block + lookahead_blocks, (first - 1) // STRIDE, len(self.offsets) - 1,
+                                       bisect_right(self.offsets, self.offsets[block] + LIMIT) - 1)
+                            if stop > block + 1:
+                                extra = stream.read(self.offsets[stop] - self.offsets[block + 1])
+                                unsafe = (NON_COMMENT_LINE if comments_only else STATE_CHANGE).search(extra)
+                                end = unsafe.start() if unsafe else len(extra)
+                                blocks += extra.count(b"\n", 0, end) // STRIDE
+                                stream.seek(self.offsets[block + blocks])
+                                # Avoid repeatedly reading large windows in code with
+                                # frequent strings or block comments.
+                                lookahead_blocks = (min(SV_CONTEXT_LOOKAHEAD_BLOCKS, lookahead_blocks * 2)
+                                                    if not unsafe else max(2, min(lookahead_blocks // 2, blocks + 1)))
                             line += blocks * STRIDE
                             with self._cache_lock:
                                 self._sv_states[line] = state

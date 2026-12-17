@@ -7,6 +7,9 @@ SPACE = re.compile(rb'\s')
 # incoming normal state. This fast path is only used outside strings/comments.
 COMMENT_ONLY_BLOCK = re.compile(rb'(?:[ \t]*(?://[^\r\n]*)?\r?\n)+')
 NON_COMMENT_LINE = re.compile(rb'(?m)^[ \t]*(?:[^ \t/\r\n]|/(?!/)|\r(?!\n))')
+# Outside a string or block comment, these are the only bytes that can
+# change the cross-line display state. False positives inside // are safe.
+STATE_CHANGE = re.compile(rb'/\*|["\\]')
 
 
 def scan_line(stream, state):

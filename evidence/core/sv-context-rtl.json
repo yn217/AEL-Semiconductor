@@ -1,0 +1,24 @@
+{
+  "scope": "synthetic cold context lookup; source indexing excluded",
+  "workload": "rtl",
+  "lines": 1000003,
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "rawMs": {
+    "lineScan": [
+      10172.589900030289,
+      11106.079799996223,
+      10888.355000002775
+    ],
+    "strideSkip": [
+      11026.056800037622,
+      10433.74579999363,
+      12094.37499998603
+    ],
+    "blockSkip": [
+      2262.0309999911115,
+      2272.600100026466,
+      2593.000499997288
+    ]
+  }
+}

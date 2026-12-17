@@ -1,4 +1,5 @@
 import io
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -42,6 +43,19 @@ class SvContextTest(unittest.TestCase):
             for line in (901, 902, 1025, 1402, 1403, 2203, 2303):
                 actual = fast.sv_context(line)
                 with patch('source_index.SV_CONTEXT_LOOKAHEAD_BLOCKS', 1):
+                    expected = slow.sv_context(line)
+                self.assertEqual(actual, expected, line)
+
+    def test_neutral_code_lookahead_preserves_multiline_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'code.sv'
+            path.write_bytes(b'assign x = a / b; // note\n' * 1800 + b'/* start\n' +
+                             b'body\n' * 300 + b'*/\n' + b'assign y = 1;\n')
+            stamp = version(path.stat())
+            fast, slow = Source(path, stamp), Source(path, stamp)
+            for line in (257, 1025, 1801, 1802, 2049, 2102, 2103):
+                actual = fast.sv_context(line)
+                with patch('sv_lex_context.STATE_CHANGE', re.compile(rb'')):
                     expected = slow.sv_context(line)
                 self.assertEqual(actual, expected, line)
 
