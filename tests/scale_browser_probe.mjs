@@ -2,6 +2,47 @@ import {summarizeSamples} from '/render-metrics.mjs'
 
 const frame=document.querySelector('iframe'), status=document.querySelector('#status')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function openBenchmark(){
+  const rawMs=[]
+  for(let i=0;i<30;i++){
+    const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}))
+    frame.src='/?metrics=1'
+    await loaded
+    const win=frame.contentWindow, doc=frame.contentDocument, deadline=Date.now()+60000
+    while(!doc.querySelector('#spec .raw')||!doc.querySelector('#spec-tabs button')){
+      if(Date.now()>deadline)throw Error('Workbench readiness timeout')
+      await wait(50)
+    }
+    const open=[...doc.querySelectorAll('#spec-tabs button')].find(b=>b.textContent==='＋ ファイル')
+    if(!open)throw Error('File picker unavailable')
+    open.click()
+    const picker=doc.querySelector('dialog[aria-label="左ペインのファイルを開く"]')
+    const input=picker.querySelector('input')
+    input.value='short.sv';input.dispatchEvent(new win.Event('input',{bubbles:true}))
+    let result
+    while(!(result=[...picker.querySelectorAll('[data-results] button')].find(b=>b.textContent.includes('short.sv')))){
+      if(Date.now()>deadline)throw Error('File search timeout')
+      await wait(20)
+    }
+    const elapsed=await new Promise((resolve,reject)=>{
+      const start=performance.now()
+      const timeout=setTimeout(()=>{win.removeEventListener('sael:pane-rendered',on);reject(Error('File render timeout'))},60000)
+      function on({detail}){
+        if(detail.pane!=='spec'||detail.artifact!=='ART-SCALE-SHORT'||detail.windowMove)return
+        clearTimeout(timeout);win.removeEventListener('sael:pane-rendered',on)
+        resolve(performance.now()-start)
+      }
+      win.addEventListener('sael:pane-rendered',on);result.click()
+    })
+    rawMs.push(elapsed)
+    status.textContent='ファイル表示計測 '+rawMs.length+' / 30'
+  }
+  const snapshot=await (await fetch('/api/status')).json()
+  return {operation:'B03-like file open',snapshotId:snapshot.snapshotId,lines:10000,
+    cacheMode:'fresh iframe application per sample; server and OS caches may be warm',
+    viewport:[frame.clientWidth,frame.clientHeight],devicePixelRatio,userAgent:navigator.userAgent,
+    summary:summarizeSamples(rawMs),rawMs}
+}
 async function run(){
   const started=performance.now()
   const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}))
@@ -51,7 +92,7 @@ async function run(){
     readyMs,firstPass:summarize(firstPass),repeatPass:summarize(repeatPass),rawMs:{firstPass,repeatPass}}
 }
 try{
-  const result=await run()
+  const result=await (location.pathname==='/open-benchmark'?openBenchmark():run())
   document.querySelector('#result').textContent=JSON.stringify(result,null,2)
   status.textContent='計測完了'
   await fetch('/benchmark-result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})

@@ -15,3 +15,9 @@ scale-repeat.json は生成プロジェクトを使った計測結果です。�
 `python tests/scale_workbench_server.py .sael-cache/scale-p0-bundled --port 18994 --report .sael-cache/scale-browser-repeat.json` で起動し、内蔵ブラウザで `/benchmark` を開きます。入力は `python tests/generate_scale_project.py .sael-cache/scale-p0-bundled --bundle-size 500` と同形式の生成プロジェクトです。生成先は未作成のパスを指定してください。
 
 計測は 3 回の準備後、30 回の選択と同じ順序の再選択を行います。対向 RTL は明示的なリンククリックから計測しています。iframe は 652×677、DPR 1 でした。再選択時のキャッシュ常駐は保証していません。初期表示は 1 回の値で、10,000 行ファイルの非キャッシュ操作は未測定です。1920×1080 の P0 受入は未判定です。
+
+## 1万行ファイルを開く計測
+
+scale-open.json の対象ソース fingerprint は `c4c7a28f6eb9de76ead6b4b5a23e289893a8c743e292435d7eb4486e08f0da52` です。上記サーバー起動時の `--report .sael-cache/scale-open.json` を指定し、内蔵ブラウザで `/open-benchmark` を開きます。
+
+各回で iframe の Workbench を再読込し、ファイル選択から対象行の描画通知までを30回測定しました。対象は生成プロジェクトの `rtl/short.sv` で、10,000行を確認しました。Core と OS のキャッシュは温まる場合があります。p95 は 102.5ms でした。画面は 652×677、DPR 1 で、標準解像度での正式受入は未判定です。
