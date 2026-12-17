@@ -1,0 +1,2987 @@
+{
+  "version": "0.29",
+  "note": "Fixed canonical strings and SHA-256 vectors. Synthetic fixture, not a product oracle. Two fixed hashes calculated separately with Python hashlib.",
+  "cases": [
+    {
+      "id": "VEC-DC-01",
+      "kind": "decision",
+      "tableId": "DT",
+      "profileId": "default",
+      "selections": {
+        "B": "Q",
+        "A": "P"
+      },
+      "axisIds": [
+        "B",
+        "A"
+      ],
+      "expectedCanonical": "[\"DT\",\"default\",[[\"A\",\"P\"],[\"B\",\"Q\"]]]",
+      "expectedKey": "DC-E7D47DCE3B191F48C5E38102BD5F2B92A5E1567BDD328F71C0D1D44B4BD9B8F1"
+    },
+    {
+      "id": "VEC-IC-01",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": "[\"ICKEY-1\",\"default\",\"COMP-FIFO\",[\"top\"],\"CLK-FIFO\",[[\"OP-RD\",\"PH-REQ\",0,0,[[\"RES-QUEUE\",[]]]],[\"OP-WR\",\"PH-REQ\",0,1,[[\"RES-QUEUE\",[]]]]],[\"same_edge\",0,0],[[[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"CLK-FIFO\",\"occupancy=8\"]],[[0,\"CLK-FIFO\",[[[\"COMP-FIFO\",[\"top\"],\"rd_en\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"rst_n\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"wr_en\"],\"pre\",[\"integer\",\"1\"]]]]],[[0,[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"post\"],[0,[\"COMP-FIFO\",[\"top\"],\"rd_accept\"],\"sample\"],[0,[\"COMP-FIFO\",[\"top\"],\"wr_accept\"],\"sample\"]]]",
+      "relationToBase": "same",
+      "expectedKey": "ICKEY-1:b138017e1073a0759ce2b022d3430cffef1fb07e5ce201c81fc665fd220cf8ed"
+    },
+    {
+      "id": "VEC-IC-02",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-R",
+            "to": "O-W",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": "[\"ICKEY-1\",\"default\",\"COMP-FIFO\",[\"top\"],\"CLK-FIFO\",[[\"OP-RD\",\"PH-REQ\",0,0,[[\"RES-QUEUE\",[]]]],[\"OP-WR\",\"PH-REQ\",0,1,[[\"RES-QUEUE\",[]]]]],[\"same_edge\",0,0],[[[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"CLK-FIFO\",\"occupancy=8\"]],[[0,\"CLK-FIFO\",[[[\"COMP-FIFO\",[\"top\"],\"rd_en\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"rst_n\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"wr_en\"],\"pre\",[\"integer\",\"1\"]]]]],[[0,[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"post\"],[0,[\"COMP-FIFO\",[\"top\"],\"rd_accept\"],\"sample\"],[0,[\"COMP-FIFO\",[\"top\"],\"wr_accept\"],\"sample\"]]]",
+      "relationToBase": "same",
+      "expectedKey": "ICKEY-1:b138017e1073a0759ce2b022d3430cffef1fb07e5ce201c81fc665fd220cf8ed"
+    },
+    {
+      "id": "VEC-IC-03",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "RENAMED-0",
+            "resourceLabels": [
+              "RENAMED-Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "RENAMED-1",
+            "resourceLabels": [
+              "RENAMED-Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "RENAMED-Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": "[\"ICKEY-1\",\"default\",\"COMP-FIFO\",[\"top\"],\"CLK-FIFO\",[[\"OP-RD\",\"PH-REQ\",0,0,[[\"RES-QUEUE\",[]]]],[\"OP-WR\",\"PH-REQ\",0,1,[[\"RES-QUEUE\",[]]]]],[\"same_edge\",0,0],[[[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"CLK-FIFO\",\"occupancy=8\"]],[[0,\"CLK-FIFO\",[[[\"COMP-FIFO\",[\"top\"],\"rd_en\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"rst_n\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"wr_en\"],\"pre\",[\"integer\",\"1\"]]]]],[[0,[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"post\"],[0,[\"COMP-FIFO\",[\"top\"],\"rd_accept\"],\"sample\"],[0,[\"COMP-FIFO\",[\"top\"],\"wr_accept\"],\"sample\"]]]",
+      "relationToBase": "same",
+      "expectedKey": "ICKEY-1:b138017e1073a0759ce2b022d3430cffef1fb07e5ce201c81fc665fd220cf8ed"
+    },
+    {
+      "id": "VEC-IC-04",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": "[\"ICKEY-1\",\"default\",\"COMP-FIFO\",[\"top\"],\"CLK-FIFO\",[[\"OP-RD\",\"PH-REQ\",0,0,[[\"RES-QUEUE\",[]]]],[\"OP-WR\",\"PH-REQ\",0,1,[[\"RES-QUEUE\",[]]]]],[\"same_edge\",0,0],[[[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"CLK-FIFO\",\"occupancy=8\"]],[[0,\"CLK-FIFO\",[[[\"COMP-FIFO\",[\"top\"],\"rd_en\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"rst_n\"],\"pre\",[\"integer\",\"1\"]],[[\"COMP-FIFO\",[\"top\"],\"wr_en\"],\"pre\",[\"integer\",\"1\"]]]]],[[0,[\"COMP-FIFO\",[\"top\"],\"occupancy\"],\"post\"],[0,[\"COMP-FIFO\",[\"top\"],\"rd_accept\"],\"sample\"],[0,[\"COMP-FIFO\",[\"top\"],\"wr_accept\"],\"sample\"]]]",
+      "relationToBase": "same",
+      "expectedKey": "ICKEY-1:b138017e1073a0759ce2b022d3430cffef1fb07e5ce201c81fc665fd220cf8ed"
+    },
+    {
+      "id": "VEC-IC-05",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": []
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": null,
+      "relationToBase": "unsupported"
+    },
+    {
+      "id": "VEC-IC-06",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-THIRD",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": null,
+      "relationToBase": "unsupported"
+    },
+    {
+      "id": "VEC-IC-07",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "relationToBase": "different"
+    },
+    {
+      "id": "VEC-IC-08",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "relationToBase": "different"
+    },
+    {
+      "id": "VEC-IC-09",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-FIFO",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=7",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "relationToBase": "different"
+    },
+    {
+      "id": "VEC-IC-10",
+      "kind": "interaction",
+      "record": {
+        "schemaVersion": 1,
+        "kind": "InteractionCase",
+        "id": "IC-FIFO-FULL",
+        "title": "Full simultaneous requests",
+        "revision": 1,
+        "lifecycle": "draft",
+        "owner": "fixture",
+        "profileId": "default",
+        "baseSnapshotId": "snap-fixture",
+        "sourceAnchorRefs": [],
+        "componentRef": "COMP-FIFO",
+        "instancePath": [
+          "top"
+        ],
+        "domainRef": "CLK-FIFO",
+        "occurrences": [
+          {
+            "id": "O-W",
+            "operationId": "OP-WR",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-W",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          },
+          {
+            "id": "O-R",
+            "operationId": "OP-RD",
+            "phaseId": "PH-REQ",
+            "transactionLabel": "TX-R",
+            "resourceLabels": [
+              "Q"
+            ],
+            "stepRef": "S0"
+          }
+        ],
+        "relations": [
+          {
+            "kind": "same_edge",
+            "from": "O-W",
+            "to": "O-R",
+            "domainRef": "CLK-OTHER",
+            "minOffset": 0,
+            "maxOffset": 0,
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "resourceRelations": [],
+        "initialConditions": [
+          {
+            "id": "INIT-OCC",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "pre",
+            "domainRef": "CLK-FIFO",
+            "predicateText": "occupancy=8",
+            "sourceAnchorRefs": [
+              "ANC-REQ-007"
+            ]
+          }
+        ],
+        "steps": [
+          {
+            "id": "S0",
+            "edge": 0,
+            "domainRef": "CLK-FIFO",
+            "stimuli": [
+              {
+                "id": "ST-RST",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rst_n"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-WR",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "wr_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              },
+              {
+                "id": "ST-RD",
+                "observable": {
+                  "instancePath": [
+                    "top"
+                  ],
+                  "componentRef": "COMP-FIFO",
+                  "symbol": "rd_en"
+                },
+                "phase": "pre",
+                "value": {
+                  "type": "integer",
+                  "value": "1"
+                }
+              }
+            ]
+          }
+        ],
+        "expectations": [
+          {
+            "id": "E-WA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "wr_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "0"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-RA",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "rd_accept"
+            },
+            "phase": "sample",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "1"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            },
+            "obligationRefs": []
+          },
+          {
+            "id": "E-OCC",
+            "stepRef": "S0",
+            "observable": {
+              "instancePath": [
+                "top"
+              ],
+              "componentRef": "COMP-FIFO",
+              "symbol": "occupancy"
+            },
+            "phase": "post",
+            "expectation": {
+              "kind": "literal",
+              "value": {
+                "type": "integer",
+                "value": "7"
+              },
+              "sourceAnchorRefs": [
+                "ANC-REQ-004"
+              ]
+            },
+            "obligationRefs": []
+          }
+        ],
+        "resourceBindings": [
+          {
+            "label": "Q",
+            "resourceRef": "RES-QUEUE",
+            "coordinates": {}
+          }
+        ]
+      },
+      "operations": [
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-WR",
+          "title": "Write",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Write request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        },
+        {
+          "schemaVersion": 1,
+          "kind": "OperationDefinition",
+          "id": "OP-RD",
+          "title": "Read",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceRefs": [
+            "RES-QUEUE"
+          ],
+          "phases": [
+            {
+              "id": "PH-REQ",
+              "kind": "request",
+              "domainRef": "CLK-FIFO",
+              "samplingPhase": "sample",
+              "conditionText": "Read request asserted",
+              "sourceAnchorRefs": [
+                "ANC-REQ-007"
+              ]
+            }
+          ]
+        }
+      ],
+      "resources": [
+        {
+          "schemaVersion": 1,
+          "id": "RES-QUEUE",
+          "title": "FIFO queue",
+          "kind": "ResourceDefinition",
+          "revision": 1,
+          "lifecycle": "draft",
+          "owner": "fixture",
+          "profileId": "default",
+          "baseSnapshotId": "snap-fixture",
+          "sourceAnchorRefs": [
+            "ANC-REQ-007"
+          ],
+          "componentRef": "COMP-FIFO",
+          "instancePath": [
+            "top"
+          ],
+          "resourceKind": "queue",
+          "identityAxes": [],
+          "domainRef": "CLK-FIFO"
+        }
+      ],
+      "expectedCanonical": null,
+      "relationToBase": "unsupported"
+    }
+  ]
+}

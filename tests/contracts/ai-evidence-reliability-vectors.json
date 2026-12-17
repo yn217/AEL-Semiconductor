@@ -1,0 +1,1270 @@
+{
+  "version": "0.77",
+  "scope": "Synthetic fully normalized finite rows, evidence-kind and gate flags, classified target counts. Flags are not evidence validation, real model calibration, or real proof.",
+  "cases": [
+    {
+      "id": "REL-R01",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        },
+        {
+          "p": true,
+          "legal": true
+        }
+      ],
+      "expected": "entailed_scoped"
+    },
+    {
+      "id": "REL-R02",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": false,
+          "legal": true
+        },
+        {
+          "p": false,
+          "legal": true
+        }
+      ],
+      "expected": "refuted_scoped"
+    },
+    {
+      "id": "REL-R03",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        },
+        {
+          "p": false,
+          "legal": true
+        }
+      ],
+      "expected": "mixed_relation"
+    },
+    {
+      "id": "REL-R04",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": false,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": false,
+          "legal": true
+        }
+      ],
+      "expected": "counterexample_candidate"
+    },
+    {
+      "id": "REL-R05",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": false
+        }
+      ],
+      "expected": "empty_or_inconsistent"
+    },
+    {
+      "id": "REL-R06",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": false,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": false
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R07",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": "X",
+          "legal": true
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R08",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": false,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R09",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": false,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R10",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        },
+        {
+          "p": false,
+          "legal": false
+        }
+      ],
+      "expected": "entailed_scoped"
+    },
+    {
+      "id": "REL-R11",
+      "kind": "relation",
+      "contextKnown": false,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R12",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": false,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "existential",
+      "rows": [
+        {
+          "p": false,
+          "legal": true
+        },
+        {
+          "p": true,
+          "legal": true
+        }
+      ],
+      "expected": "scoped_exists"
+    },
+    {
+      "id": "REL-R13",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "existential",
+      "rows": [
+        {
+          "p": false,
+          "legal": true
+        }
+      ],
+      "expected": "scoped_absent"
+    },
+    {
+      "id": "REL-R14",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": false,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "existential",
+      "rows": [
+        {
+          "p": false,
+          "legal": true
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R15",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": false,
+      "quantifier": "existential",
+      "rows": [
+        {
+          "p": true,
+          "legal": true
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-R16",
+      "kind": "relation",
+      "contextKnown": true,
+      "complete": true,
+      "modelValidated": true,
+      "witnessValidated": true,
+      "quantifier": "universal",
+      "rows": [
+        {
+          "p": true,
+          "legal": "unknown"
+        }
+      ],
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C01",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "supported_scoped"
+    },
+    {
+      "id": "REL-C02",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "ai_interpretation",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "ai_interpretation",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "ai_interpretation",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unsupported"
+    },
+    {
+      "id": "REL-C03",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "rtl",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unsupported"
+    },
+    {
+      "id": "REL-C04",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": false
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "REL-C05",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S2",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "stale"
+    },
+    {
+      "id": "REL-C06",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": false,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unsupported"
+    },
+    {
+      "id": "REL-C07",
+      "kind": "claim",
+      "authorized": false,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "forbidden"
+    },
+    {
+      "id": "REL-C08",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "partial",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "needs_input"
+    },
+    {
+      "id": "REL-C09",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": false,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C10",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": false,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C11",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": true,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unsupported"
+    },
+    {
+      "id": "REL-C12",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": true,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "conflict"
+    },
+    {
+      "id": "REL-C13",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "mixed_relation",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "refuted_scoped"
+    },
+    {
+      "id": "REL-C14",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "counterexample_candidate",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "counterexample_candidate"
+    },
+    {
+      "id": "REL-C15",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "normative_expectation",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "unknown",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C16",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "rtl_behavior",
+      "evidence": [
+        {
+          "kind": "rtl",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "observed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C17",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "rtl_behavior",
+      "evidence": [
+        {
+          "kind": "rtl",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "observed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "supported_scoped"
+    },
+    {
+      "id": "REL-C18",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "execution_result",
+      "evidence": [
+        {
+          "kind": "run",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "stimulus",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "checker",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "trace",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "observed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "runCompleted": true,
+      "observationKnown": true,
+      "checkerActive": true,
+      "expected": "supported_scoped"
+    },
+    {
+      "id": "REL-C19",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "execution_result",
+      "evidence": [
+        {
+          "kind": "run",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "stimulus",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "checker",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "trace",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "observed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "runCompleted": false,
+      "observationKnown": true,
+      "checkerActive": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C20",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "execution_result",
+      "evidence": [
+        {
+          "kind": "run",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "stimulus",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "checker",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "trace",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "observed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "runCompleted": true,
+      "observationKnown": true,
+      "checkerActive": false,
+      "expected": "unknown"
+    },
+    {
+      "id": "REL-C21",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "execution_result",
+      "evidence": [
+        {
+          "kind": "run",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "stimulus",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "checker",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "runCompleted": true,
+      "observationKnown": true,
+      "checkerActive": true,
+      "expected": "unsupported"
+    },
+    {
+      "id": "REL-C22",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "specification_gap",
+      "evidence": [
+        {
+          "kind": "retrieval_audit",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "searchComplete": false,
+      "derivationReviewed": true,
+      "expected": "incomplete_search"
+    },
+    {
+      "id": "REL-C23",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "specification_gap",
+      "evidence": [
+        {
+          "kind": "retrieval_audit",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "searchComplete": true,
+      "derivationReviewed": true,
+      "expected": "gap_candidate"
+    },
+    {
+      "id": "REL-C24",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "verification_gap",
+      "evidence": [
+        {
+          "kind": "spec",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "obligation",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "coverage_analysis",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "gap_candidate"
+    },
+    {
+      "id": "REL-C25",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "equivalence",
+      "evidence": [
+        {
+          "kind": "model",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "unsupported"
+    },
+    {
+      "id": "REL-C26",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "reachability",
+      "evidence": [
+        {
+          "kind": "model",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        },
+        {
+          "kind": "witness",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "scoped_exists",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "supported_scoped"
+    },
+    {
+      "id": "REL-C27",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "complete",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "recommendation",
+      "evidence": [
+        {
+          "kind": "proposal_basis",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "recommendation_candidate"
+    },
+    {
+      "id": "REL-C28",
+      "kind": "claim",
+      "authorized": true,
+      "scope": "S1",
+      "context": "partial",
+      "typePhaseKnown": true,
+      "childrenComplete": true,
+      "cyclic": false,
+      "contradictoryEvidence": false,
+      "claimKind": "specification_gap",
+      "evidence": [
+        {
+          "kind": "retrieval_audit",
+          "scope": "S1",
+          "approved": true,
+          "valid": true
+        }
+      ],
+      "semantic": "entailed_scoped",
+      "confidence": 0.99,
+      "aiAgreement": 3,
+      "universalBeyondEvidence": false,
+      "expected": "incomplete_search"
+    },
+    {
+      "id": "REL-V01",
+      "kind": "review",
+      "authorized": true,
+      "assessmentDigest": "A1",
+      "reviewDigest": "A1",
+      "claimStatus": "supported_scoped",
+      "requiredChecksPass": true,
+      "unresolved": 0,
+      "humanApproved": true,
+      "expected": "review_eligible"
+    },
+    {
+      "id": "REL-V02",
+      "kind": "review",
+      "authorized": true,
+      "assessmentDigest": "A1",
+      "reviewDigest": "A1",
+      "claimStatus": "supported_scoped",
+      "requiredChecksPass": true,
+      "unresolved": 0,
+      "humanApproved": false,
+      "expected": "needs_review"
+    },
+    {
+      "id": "REL-V03",
+      "kind": "review",
+      "authorized": true,
+      "assessmentDigest": "A1",
+      "reviewDigest": "old",
+      "claimStatus": "supported_scoped",
+      "requiredChecksPass": true,
+      "unresolved": 0,
+      "humanApproved": true,
+      "expected": "ineligible"
+    },
+    {
+      "id": "REL-V04",
+      "kind": "review",
+      "authorized": true,
+      "assessmentDigest": "A1",
+      "reviewDigest": "A1",
+      "claimStatus": "gap_candidate",
+      "requiredChecksPass": true,
+      "unresolved": 0,
+      "humanApproved": true,
+      "expected": "ineligible"
+    },
+    {
+      "id": "REL-V05",
+      "kind": "review",
+      "authorized": true,
+      "assessmentDigest": "A1",
+      "reviewDigest": "A1",
+      "claimStatus": "supported_scoped",
+      "requiredChecksPass": true,
+      "unresolved": 1,
+      "humanApproved": true,
+      "expected": "ineligible"
+    },
+    {
+      "id": "REL-V06",
+      "kind": "review",
+      "authorized": true,
+      "assessmentDigest": "A1",
+      "reviewDigest": "A1",
+      "claimStatus": "supported_scoped",
+      "requiredChecksPass": false,
+      "unresolved": 0,
+      "humanApproved": true,
+      "expected": "ineligible"
+    },
+    {
+      "id": "REL-V07",
+      "kind": "review",
+      "authorized": false,
+      "assessmentDigest": "A1",
+      "reviewDigest": "A1",
+      "claimStatus": "supported_scoped",
+      "requiredChecksPass": true,
+      "unresolved": 0,
+      "humanApproved": true,
+      "expected": "ineligible"
+    },
+    {
+      "id": "REL-M01",
+      "kind": "metrics",
+      "total": 10,
+      "correct": 6,
+      "incorrect": 2,
+      "abstained": 1,
+      "unprocessed": 1,
+      "expected": {
+        "status": "ok",
+        "selectiveAccuracy": 0.75,
+        "decisionCoverage": 0.8,
+        "correctPerTarget": 0.6,
+        "incorrectPerTarget": 0.2
+      }
+    },
+    {
+      "id": "REL-M02",
+      "kind": "metrics",
+      "total": 10,
+      "correct": 1,
+      "incorrect": 0,
+      "abstained": 4,
+      "unprocessed": 5,
+      "expected": {
+        "status": "ok",
+        "selectiveAccuracy": 1,
+        "decisionCoverage": 0.1,
+        "correctPerTarget": 0.1,
+        "incorrectPerTarget": 0
+      }
+    },
+    {
+      "id": "REL-M03",
+      "kind": "metrics",
+      "total": 0,
+      "correct": 0,
+      "incorrect": 0,
+      "abstained": 0,
+      "unprocessed": 0,
+      "expected": {
+        "status": "ok",
+        "selectiveAccuracy": null,
+        "decisionCoverage": null,
+        "correctPerTarget": null,
+        "incorrectPerTarget": null
+      }
+    },
+    {
+      "id": "REL-M04",
+      "kind": "metrics",
+      "total": 5,
+      "correct": 0,
+      "incorrect": 0,
+      "abstained": 2,
+      "unprocessed": 3,
+      "expected": {
+        "status": "ok",
+        "selectiveAccuracy": null,
+        "decisionCoverage": 0,
+        "correctPerTarget": 0,
+        "incorrectPerTarget": 0
+      }
+    },
+    {
+      "id": "REL-M05",
+      "kind": "metrics",
+      "total": null,
+      "correct": 3,
+      "incorrect": 1,
+      "abstained": 2,
+      "unprocessed": 0,
+      "expected": {
+        "status": "ok",
+        "selectiveAccuracy": 0.75,
+        "decisionCoverage": null,
+        "correctPerTarget": null,
+        "incorrectPerTarget": null
+      }
+    },
+    {
+      "id": "REL-M06",
+      "kind": "metrics",
+      "total": 4,
+      "correct": 3,
+      "incorrect": 1,
+      "abstained": 1,
+      "unprocessed": 0,
+      "expected": {
+        "status": "invalid_inventory"
+      }
+    }
+  ]
+}

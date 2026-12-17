@@ -1,0 +1,214 @@
+{
+  "version": "0.47",
+  "note": "Nine simplified status vectors checked in JS isolate only",
+  "vectors": [
+    {
+      "id": "GATE-E1",
+      "name": "normal",
+      "contract": true,
+      "scope": true,
+      "fresh": true,
+      "checks": [
+        "pass"
+      ],
+      "review": true,
+      "expected": "eligible"
+    },
+    {
+      "id": "GATE-E2",
+      "name": "missing contract",
+      "contract": false,
+      "scope": true,
+      "fresh": true,
+      "checks": [
+        "pass"
+      ],
+      "review": true,
+      "expected": "blocked"
+    },
+    {
+      "id": "GATE-E3",
+      "name": "scope expansion",
+      "contract": true,
+      "scope": false,
+      "fresh": true,
+      "checks": [
+        "pass"
+      ],
+      "review": true,
+      "expected": "blocked"
+    },
+    {
+      "id": "GATE-E4",
+      "name": "stale",
+      "contract": true,
+      "scope": true,
+      "fresh": false,
+      "checks": [
+        "pass"
+      ],
+      "review": true,
+      "expected": "stale"
+    },
+    {
+      "id": "GATE-E5",
+      "name": "failed",
+      "contract": true,
+      "scope": true,
+      "fresh": true,
+      "checks": [
+        "fail"
+      ],
+      "review": true,
+      "expected": "blocked"
+    },
+    {
+      "id": "GATE-E6",
+      "name": "missing",
+      "contract": true,
+      "scope": true,
+      "fresh": true,
+      "checks": [
+        "not_run"
+      ],
+      "review": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "GATE-E7",
+      "name": "unknown",
+      "contract": true,
+      "scope": true,
+      "fresh": true,
+      "checks": [
+        "unknown"
+      ],
+      "review": true,
+      "expected": "incomplete"
+    },
+    {
+      "id": "GATE-E8",
+      "name": "no review",
+      "contract": true,
+      "scope": true,
+      "fresh": true,
+      "checks": [
+        "pass"
+      ],
+      "review": false,
+      "expected": "needs_review"
+    },
+    {
+      "id": "GATE-E9",
+      "name": "empty",
+      "contract": true,
+      "scope": true,
+      "fresh": true,
+      "checks": [],
+      "review": true,
+      "expected": "incomplete"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "GATE-D1",
+      "description": "actual diff rename",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D2",
+      "description": "untracked include",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D3",
+      "description": "symlink escape",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D4",
+      "description": "required rule omitted",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D5",
+      "description": "context budget",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D6",
+      "description": "forged result",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D7",
+      "description": "duplicate result",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D8",
+      "description": "unknown check ID",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D9",
+      "description": "runner changed",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D10",
+      "description": "test expectation changed",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D11",
+      "description": "waiver expiry",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D12",
+      "description": "CAS conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D13",
+      "description": "late lease result",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D14",
+      "description": "policy change",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D15",
+      "description": "direct external edit",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D16",
+      "description": "CI bypass",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D17",
+      "description": "advisory mode",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D18",
+      "description": "independent tasks",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D19",
+      "description": "no change",
+      "status": "not_run"
+    },
+    {
+      "id": "GATE-D20",
+      "description": "secret redaction",
+      "status": "not_run"
+    }
+  ]
+}

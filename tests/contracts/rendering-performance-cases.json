@@ -1,0 +1,85 @@
+{
+  "version": "0.39",
+  "cases": [
+    {
+      "id": "RENDER-1",
+      "expected": "pan/zoom geometry不変",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-2",
+      "expected": "overlay layout不変",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-3",
+      "expected": "旧応答破棄",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-4",
+      "expected": "短pulse/XZ保持",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-5",
+      "expected": "zoom正確edge復元",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-6",
+      "expected": "異domain誤同期禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-7",
+      "expected": "GPU喪失縮退",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-8",
+      "expected": "cache visible pin",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-9",
+      "expected": "100回開閉資源解放",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-10",
+      "expected": "100万候補全展開禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-11",
+      "expected": "DPR/theme",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-12",
+      "expected": "30回raw/p95/失敗保存",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-13",
+      "expected": "hit test stable ID",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-14",
+      "expected": "架空配線禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-15",
+      "expected": "snapshot混用禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "RENDER-16",
+      "expected": "anchor復元",
+      "status": "not_run"
+    }
+  ]
+}

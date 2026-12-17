@@ -1,0 +1,4541 @@
+{
+  "version": "0.67",
+  "note": "24 hand-authored synthetic case expectations verified by the fixed-anchor reference evaluator in a JS isolate. DUT checkpoint is not evaluated. Only explicit per-edge cells with integer values, no actual DUT, no correlation solver or strict extra stimulus detection.",
+  "cases": [
+    {
+      "id": "ST01",
+      "description": "exact input and precondition",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "matched"
+    },
+    {
+      "id": "ST02",
+      "description": "DUT wrong accept is separate checkpoint",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "matched",
+      "dutCheckpoint": "fail"
+    },
+    {
+      "id": "ST03",
+      "description": "sequence says PASS but no DUT input capture",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST04",
+      "description": "write missing at intended edge",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "mismatch"
+    },
+    {
+      "id": "ST05",
+      "description": "read moved to next edge",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "mismatch"
+    },
+    {
+      "id": "ST06",
+      "description": "wrong pre occupancy",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "precondition_not_met"
+    },
+    {
+      "id": "ST07",
+      "description": "reset asserted unexpectedly",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "mismatch"
+    },
+    {
+      "id": "ST08",
+      "description": "second edge not yet observed",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": false,
+      "driverReportedPass": true,
+      "expected": "pending"
+    },
+    {
+      "id": "ST09",
+      "description": "second edge missing from closed capture",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST10",
+      "description": "wrong phase",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "post_update",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST11",
+      "description": "wrong clock domain",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "other",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST12",
+      "description": "wrong instance",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo1"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST13",
+      "description": "X on planned known bit",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": "X",
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST14",
+      "description": "contradictory duplicate sample",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "conflict"
+    },
+    {
+      "id": "ST15",
+      "description": "identical duplicate sample",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "matched"
+    },
+    {
+      "id": "ST16",
+      "description": "stale snapshot",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": false,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "stale"
+    },
+    {
+      "id": "ST17",
+      "description": "known mismatch plus missing signal",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "mismatch"
+    },
+    {
+      "id": "ST18",
+      "description": "extra observation in unrelated instance",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo1"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "matched"
+    },
+    {
+      "id": "ST19",
+      "description": "write repeat missing",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "mismatch"
+    },
+    {
+      "id": "ST20",
+      "description": "post occupancy cannot substitute pre",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "post_update",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "unknown"
+    },
+    {
+      "id": "ST21",
+      "description": "no driver log but actual inputs captured",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": null,
+      "expected": "matched"
+    },
+    {
+      "id": "ST22",
+      "description": "wrong planned second-edge state",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "precondition_not_met"
+    },
+    {
+      "id": "ST23",
+      "description": "known precondition and input errors",
+      "plan": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "precondition_not_met"
+    },
+    {
+      "id": "ST24",
+      "description": "empty plan cannot prove stimulus",
+      "plan": [],
+      "observations": [
+        {
+          "edge": 10,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 8,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 10,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "pre_sample",
+          "signal": "occ",
+          "value": 7,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rst",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "wr",
+          "value": 1,
+          "domain": "clk",
+          "instance": "fifo0"
+        },
+        {
+          "edge": 11,
+          "phase": "sampled",
+          "signal": "rd",
+          "value": 0,
+          "domain": "clk",
+          "instance": "fifo0"
+        }
+      ],
+      "current": true,
+      "windowClosed": true,
+      "driverReportedPass": true,
+      "expected": "error"
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "ST01",
+      "status": "matched",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST02",
+      "status": "matched",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST03",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "unknown"
+        }
+      ]
+    },
+    {
+      "id": "ST04",
+      "status": "mismatch",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "mismatch"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST05",
+      "status": "mismatch",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "mismatch"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "mismatch"
+        }
+      ]
+    },
+    {
+      "id": "ST06",
+      "status": "precondition_not_met",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "precondition_not_met"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST07",
+      "status": "mismatch",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "mismatch"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST08",
+      "status": "pending",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "pending"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "pending"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "pending"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "id": "ST09",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "unknown"
+        }
+      ]
+    },
+    {
+      "id": "ST10",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST11",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST12",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST13",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "unknown"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST14",
+      "status": "conflict",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "conflict"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST15",
+      "status": "matched",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST16",
+      "status": "stale",
+      "diagnostics": []
+    },
+    {
+      "id": "ST17",
+      "status": "mismatch",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "mismatch"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "unknown"
+        }
+      ]
+    },
+    {
+      "id": "ST18",
+      "status": "matched",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST19",
+      "status": "mismatch",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "mismatch"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST20",
+      "status": "unknown",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "unknown"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST21",
+      "status": "matched",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST22",
+      "status": "precondition_not_met",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "precondition_not_met"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST23",
+      "status": "precondition_not_met",
+      "diagnostics": [
+        {
+          "edge": 10,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "precondition_not_met"
+        },
+        {
+          "edge": 10,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 10,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "mismatch"
+        },
+        {
+          "edge": 10,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "occ",
+          "phase": "pre_sample",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rst",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "wr",
+          "phase": "sampled",
+          "status": "matched"
+        },
+        {
+          "edge": 11,
+          "signal": "rd",
+          "phase": "sampled",
+          "status": "matched"
+        }
+      ]
+    },
+    {
+      "id": "ST24",
+      "status": "error",
+      "diagnostics": []
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "ST-D1",
+      "description": "fixed-anchor identity validation",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D2",
+      "description": "variable anchor ambiguity",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D3",
+      "description": "inclusive min/max window",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D4",
+      "description": "qualified-edge window",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D5",
+      "description": "partial order matching",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D6",
+      "description": "same-edge parallel operations",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D7",
+      "description": "instance/channel transaction correlation",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D8",
+      "description": "epoch ID reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D9",
+      "description": "one-to-one event consumption",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D10",
+      "description": "strict extra stimulus",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D11",
+      "description": "explicit allow_extra",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D12",
+      "description": "repeat count with intervening idle",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D13",
+      "description": "clock stop and deadline",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D14",
+      "description": "CDC tick ordering",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D15",
+      "description": "payload mask",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D16",
+      "description": "four-state defined comparison",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D17",
+      "description": "waveform monitor contradiction",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D18",
+      "description": "sequence/driver correlation",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D19",
+      "description": "uncaptured sample completeness",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D20",
+      "description": "environment legality",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D21",
+      "description": "DUT-caused missed accept",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D22",
+      "description": "multiple runs cannot merge",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D23",
+      "description": "checkpoint evidence freshness",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D24",
+      "description": "chunk resume across windows",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D25",
+      "description": "lease conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D26",
+      "description": "solver timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D27",
+      "description": "real UVM sequence driver run",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D28",
+      "description": "real VCD/FSDB binding",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D29",
+      "description": "formal counterexample import",
+      "status": "not_run"
+    },
+    {
+      "id": "ST-D30",
+      "description": "GUI navigation and database",
+      "status": "not_run"
+    }
+  ]
+}

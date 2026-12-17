@@ -1,0 +1,326 @@
+{
+  "version": "0.91",
+  "scope": "Synthetic gate projection only; 36 original end-to-end acceptance checks remain distinct.",
+  "cases": [
+    {
+      "id": "AUD-G01",
+      "reason": "Current evidence and mandatory review",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 1,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "pass",
+            "fresh": true,
+            "evidence": true,
+            "review": true
+          }
+        ]
+      },
+      "expected": {
+        "completion": "complete",
+        "conformance": "scoped_conformant",
+        "pendingKeys": [],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G02",
+      "reason": "AI batch limit leaves distinct keys pending",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 52,
+        "emptyApproved": false,
+        "itemRanges": [
+          {
+            "prefix": "K",
+            "first": 1,
+            "last": 50,
+            "digits": 2,
+            "fields": {
+              "result": "pass",
+              "fresh": true,
+              "evidence": true,
+              "review": true
+            }
+          },
+          {
+            "prefix": "K",
+            "first": 51,
+            "last": 52,
+            "digits": 2,
+            "fields": {
+              "result": "not_run",
+              "fresh": true,
+              "evidence": true,
+              "review": true
+            }
+          }
+        ]
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "indeterminate",
+        "pendingKeys": [
+          "K51",
+          "K52"
+        ],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G03",
+      "reason": "Known violation survives unexplored inventory",
+      "input": {
+        "inventory": "open",
+        "knownTotal": null,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "fail",
+            "fresh": true,
+            "evidence": true,
+            "review": true
+          }
+        ]
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "nonconforming",
+        "pendingKeys": [],
+        "rawFailures": 1
+      }
+    },
+    {
+      "id": "AUD-G04",
+      "reason": "Scoped approved exception retains raw failure",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 1,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "fail",
+            "fresh": true,
+            "evidence": true,
+            "review": true,
+            "waiver": "current_approved"
+          }
+        ]
+      },
+      "expected": {
+        "completion": "complete",
+        "conformance": "qualified",
+        "pendingKeys": [],
+        "rawFailures": 1
+      }
+    },
+    {
+      "id": "AUD-G05",
+      "reason": "Expired exception does not suppress failure",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 1,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "fail",
+            "fresh": true,
+            "evidence": true,
+            "review": true,
+            "waiver": "expired"
+          }
+        ]
+      },
+      "expected": {
+        "completion": "complete",
+        "conformance": "nonconforming",
+        "pendingKeys": [],
+        "rawFailures": 1
+      }
+    },
+    {
+      "id": "AUD-G06",
+      "reason": "All mandatory targets are confirmed out of scope",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 1,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "na",
+            "fresh": true,
+            "evidence": true,
+            "review": true,
+            "naApproved": true
+          }
+        ]
+      },
+      "expected": {
+        "completion": "complete",
+        "conformance": "not_applicable",
+        "pendingKeys": [],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G07",
+      "reason": "No targets without signed rationale",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 0,
+        "emptyApproved": false,
+        "items": []
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "indeterminate",
+        "pendingKeys": [],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G08",
+      "reason": "Confirmed empty mandatory scope",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 0,
+        "emptyApproved": true,
+        "items": []
+      },
+      "expected": {
+        "completion": "complete",
+        "conformance": "not_applicable",
+        "pendingKeys": [],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G09",
+      "reason": "Historical failure cannot fail this snapshot or close the item",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 1,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "fail",
+            "fresh": false,
+            "evidence": true,
+            "review": true
+          }
+        ]
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "indeterminate",
+        "pendingKeys": [
+          "K1"
+        ],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G10",
+      "reason": "Missing evidence or independent review blocks closure",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 2,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "pass",
+            "fresh": true,
+            "evidence": false,
+            "review": true
+          },
+          {
+            "key": "K2",
+            "result": "pass",
+            "fresh": true,
+            "evidence": true,
+            "review": false
+          }
+        ]
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "indeterminate",
+        "pendingKeys": [
+          "K1",
+          "K2"
+        ],
+        "rawFailures": 0
+      }
+    },
+    {
+      "id": "AUD-G11",
+      "reason": "A waiver does not hide incomplete audit",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 2,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "fail",
+            "fresh": true,
+            "evidence": true,
+            "review": true,
+            "waiver": "current_approved"
+          },
+          {
+            "key": "K2",
+            "result": "unknown",
+            "fresh": true,
+            "evidence": true,
+            "review": true
+          }
+        ]
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "indeterminate",
+        "pendingKeys": [
+          "K2"
+        ],
+        "rawFailures": 1
+      }
+    },
+    {
+      "id": "AUD-G12",
+      "reason": "Proposed applicability exclusion is pending",
+      "input": {
+        "inventory": "closed",
+        "knownTotal": 1,
+        "emptyApproved": false,
+        "items": [
+          {
+            "key": "K1",
+            "result": "na",
+            "fresh": true,
+            "evidence": true,
+            "review": true,
+            "naApproved": false
+          }
+        ]
+      },
+      "expected": {
+        "completion": "partial",
+        "conformance": "indeterminate",
+        "pendingKeys": [
+          "K1"
+        ],
+        "rawFailures": 0
+      }
+    }
+  ]
+}

@@ -11,6 +11,7 @@ docs/11 のMVPを実装する。最優先は仕様書とRTL・検証パタンの
 - docs/20 + api/openapi.json + db/index-v1.sql: API・CLI・索引
 - docs/22 + examples/sync_fifo/specs/fifo.md: 評価回路の正本・期待値
 - docs/27, 29, 30, 32 + tests/contracts/workbench-scenarios.json: ブラウザ実行・比較・レビュー・E2E契約（未実行）
+- docs/33, 34 + tests/contracts/operation-combination-cases.json: 真理値表と動作組合せのM2追加要求（DEV-019/020）。同時、順序、重複、介入、3動作以上を区別。仕様の期待をRTLから補完しない。自動探索は後続。
 - docs/12–18, 31: 主として後続仕様。MVPへ無断でスコープ追加しない。
 
 ## 実装・レビュー
@@ -21,3 +22,9 @@ PRには実装範囲、対象ID、実行コマンド、結果、未達/制限、
 
 ## 最初の作業
 DEV-001技術スパイク、DEV-002画面シェル、DEV-003同期FIFO fixtureを独立タスクとして開始可能。実装前にschema/OpenAPI/DDLの検証を行い、契約の不整合は修正案を提示。未確定のパーサ・ライセンス・フレームワークを既決と扱わない。
+
+## 組合せ探索・仕様漏れレビュー
+35/36に従う。AIの生成件数や自己評価で探索を終了しない。範囲・cursor・未処理を保持。M2は手動小規模列挙とレビュー、M3は型付き探索、M4はAI候補。仕様修正案はdraftのみ。既存schema/APIの変更は契約レビューを経る。
+
+## 半導体固有契約
+37〜40を後続拡張として参照。CSR副作用、数値幅/丸め、IP両端の規約、clock/reset domainを明示。未知の仕様をRTLから補完しない。MVPの優先順位は変更しない。

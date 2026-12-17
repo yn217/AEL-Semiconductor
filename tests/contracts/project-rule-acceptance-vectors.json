@@ -1,0 +1,275 @@
+{
+  "version": "0.90",
+  "status": "candidate_contract",
+  "notes": "Synthetic acceptance fixtures, not product or HDL execution evidence. drain cases assume unique known identities and exactly one terminal completion per issue; no cancellation.",
+  "cases": [
+    {
+      "id": "AT-109-01",
+      "kind": "selector",
+      "input": {
+        "profile": "A",
+        "instances": [
+          {
+            "path": "top.u0",
+            "module": "fifo"
+          },
+          {
+            "path": "top.u1",
+            "module": "fifo"
+          }
+        ],
+        "allowedProfile": "A",
+        "instance": "top.u0"
+      },
+      "expected": {
+        "targets": [
+          "top.u0"
+        ]
+      }
+    },
+    {
+      "id": "AT-109-02",
+      "kind": "selector",
+      "input": {
+        "profile": "B",
+        "instances": [
+          {
+            "path": "top.u0",
+            "module": "fifo"
+          }
+        ],
+        "allowedProfile": "A",
+        "instance": "top.u0"
+      },
+      "expected": {
+        "status": "no_targets",
+        "targets": []
+      }
+    },
+    {
+      "id": "AT-109-03",
+      "kind": "selector",
+      "input": {
+        "profile": "A",
+        "instances": null,
+        "allowedProfile": "A",
+        "instance": "top.u0"
+      },
+      "expected": {
+        "status": "unknown_scope"
+      }
+    },
+    {
+      "id": "AT-109-04",
+      "kind": "override",
+      "input": {
+        "locked": true,
+        "parentDigest": "r2",
+        "overrideParentDigest": "r2",
+        "approved": true,
+        "subset": true
+      },
+      "expected": {
+        "status": "override_locked"
+      }
+    },
+    {
+      "id": "AT-109-05",
+      "kind": "override",
+      "input": {
+        "locked": false,
+        "parentDigest": "r2",
+        "overrideParentDigest": "r1",
+        "approved": true,
+        "subset": true
+      },
+      "expected": {
+        "status": "override_parent_mismatch"
+      }
+    },
+    {
+      "id": "AT-109-06",
+      "kind": "override",
+      "input": {
+        "locked": false,
+        "parentDigest": "r2",
+        "overrideParentDigest": "r2",
+        "approved": true,
+        "subset": true
+      },
+      "expected": {
+        "status": "override_adopted"
+      }
+    },
+    {
+      "id": "AT-109-07",
+      "kind": "waiver",
+      "input": {
+        "assessment": "fail",
+        "approved": true,
+        "sameScope": true,
+        "expiry": "2030-01-02T00:00:00Z",
+        "checkedAt": "2030-01-02T00:00:00Z"
+      },
+      "expected": {
+        "assessment": "fail",
+        "waiverState": "expired",
+        "gate": "blocking"
+      }
+    },
+    {
+      "id": "AT-109-08",
+      "kind": "freshness",
+      "input": {
+        "old": {
+          "snapshot": "s1",
+          "profile": "A",
+          "ruleDigest": "r1",
+          "observedDigest": "v1"
+        },
+        "current": {
+          "snapshot": "s1",
+          "profile": "A",
+          "ruleDigest": "r2",
+          "observedDigest": "v1"
+        }
+      },
+      "expected": {
+        "freshness": "stale",
+        "currentAssessment": null
+      }
+    },
+    {
+      "id": "AT-109-09",
+      "kind": "drain",
+      "input": {
+        "events": [
+          [
+            "issue",
+            "A"
+          ],
+          [
+            "issue",
+            "B"
+          ],
+          [
+            "complete",
+            "A"
+          ],
+          [
+            "complete",
+            "B"
+          ]
+        ],
+        "closedDrain": true
+      },
+      "expected": {
+        "balance": 0,
+        "duplicateIds": [],
+        "status": "drained",
+        "outstandingIds": []
+      }
+    },
+    {
+      "id": "AT-109-10",
+      "kind": "drain",
+      "input": {
+        "events": [
+          [
+            "issue",
+            "A"
+          ],
+          [
+            "issue",
+            "B"
+          ],
+          [
+            "complete",
+            "A"
+          ],
+          [
+            "complete",
+            "A"
+          ]
+        ],
+        "closedDrain": true
+      },
+      "expected": {
+        "balance": 0,
+        "duplicateIds": [
+          "A"
+        ],
+        "status": "leak",
+        "outstandingIds": [
+          "B"
+        ]
+      }
+    },
+    {
+      "id": "AT-109-11",
+      "kind": "drain",
+      "input": {
+        "events": [
+          [
+            "issue",
+            "A"
+          ],
+          [
+            "issue",
+            "B"
+          ],
+          [
+            "complete",
+            "A"
+          ],
+          [
+            "complete",
+            "A"
+          ]
+        ],
+        "closedDrain": false
+      },
+      "expected": {
+        "balance": 0,
+        "duplicateIds": [
+          "A"
+        ],
+        "status": "outstanding",
+        "outstandingIds": [
+          "B"
+        ]
+      }
+    },
+    {
+      "id": "AT-109-12",
+      "kind": "drain",
+      "input": {
+        "events": [
+          [
+            "issue",
+            "A"
+          ],
+          [
+            "issue",
+            "B"
+          ],
+          [
+            "complete",
+            "A"
+          ],
+          [
+            "complete",
+            null
+          ]
+        ],
+        "closedDrain": true
+      },
+      "expected": {
+        "balance": 0,
+        "duplicateIds": [],
+        "status": "unknown_identity",
+        "outstandingIds": null
+      }
+    }
+  ]
+}

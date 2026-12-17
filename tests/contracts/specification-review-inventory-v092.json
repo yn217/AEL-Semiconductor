@@ -1,0 +1,1514 @@
+{
+  "version": "0.92",
+  "baselineCommit": "7794e275acccb62e94406dcdbbaa3fbe88060471",
+  "baselineTree": "fd80ca976464c323694cc3d8058ada0dee9909e1",
+  "selection": "README/AGENTS, docs/**/*.md, api/, db/, schemas/, tests/contracts/; pinned baseline only.",
+  "fullReviewComplete": false,
+  "entries": [
+    {
+      "path": "AGENTS.md",
+      "blob": "d3fef20134cefcaae2377a3e5cef551d4a3354cd",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "README.md",
+      "blob": "2a80b368d6d545c7de5d6c734d22de86cdcb8f4f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "api/combination-openapi-candidate.json",
+      "blob": "e28ccc86dd14c2e54c340a4c055cc6ffc168f875",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "api/openapi.json",
+      "blob": "0b8982c7ab04af0ea7077be68167c9653eb9438b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "db/combination-index-candidate.sql",
+      "blob": "e6055d9126f3c1dc3c54543e8d6f9b01c30d683f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "db/combination-work-state-candidate.sql",
+      "blob": "b3a48e3c400b352dea5e420f5d5b2544b15f86c3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "db/index-v1.sql",
+      "blob": "7f3cf99f67d739cf4d2c2c1e65e9a2635dfd7684",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/01-product-requirements.md",
+      "blob": "e004b5c7fefd19abd3bebc52db1c9dd23917e9c4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/02-trace-model.md",
+      "blob": "45d140463e3c66400ea1123cc8b50b80b6f978e0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/03-workbench.md",
+      "blob": "409d734741efba8082266e5ac1b665e3fe1c916f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/04-architecture.md",
+      "blob": "017c6ec523b99f97f1acf4c6e1c3f5287f626c62",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/05-acceptance.md",
+      "blob": "303238d5c225ea4323bbb71afc7210c2c56b46ed",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/06-viewer-wireframes.md",
+      "blob": "ef91a4acf4df5730f01bac8671da6981e2bd0e1e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/07-workbench-interaction-detail.md",
+      "blob": "0522201560299f103fc649cda760850ba9575f9b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/08-specification-authoring.md",
+      "blob": "e62a22a3f12511d89575794feedf239c26e77837",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/09-verification-planning.md",
+      "blob": "a4e50c19eb1c370389b5fa06e40a1220a55f01c0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/10-link-resolution-and-impact.md",
+      "blob": "ee08b6a4003d8bb7e07db2d1989ebb49921aa1fd",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/100-product-integration-acceptance.md",
+      "blob": "f621d84c5e83cad3d7e9a021bd35009297a4c216",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/11-mvp-implementation-plan.md",
+      "blob": "ccc2162d9c81706e7a2716ab6d32ba6ed1a0c2b7",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/12-semiconductor-language.md",
+      "blob": "2f74fb01fd0a2c06bf01386e31d755c8a1293cad",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/13-sv-ingestion-contract.md",
+      "blob": "5f90d372fe4a1a870fc7ef0caa5be9476d8c1173",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/14-ai-harness.md",
+      "blob": "e879951034f2562c4fabc120a473d6d71a0f4cb5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/15-hardware-verification-library.md",
+      "blob": "2c1b844eb4ddddef08c890f8435e8940435e8ca1",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/16-document-import-and-viewer.md",
+      "blob": "704c6f682124c375a99ab6f4752a282734cf7a82",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/17-diagram-timing-and-diff-viewer.md",
+      "blob": "16515d682b4721451f2e949a346bfedf548fd841",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/18-project-and-team-operation.md",
+      "blob": "477d170164d31f7c810aa1b58faf8b06d56ae0bd",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/19-schema-contract.md",
+      "blob": "1cbd24d8ef2ac34dd65c3fd9115344aee30030b3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/20-api-index-cli-contract.md",
+      "blob": "5074db8a29ea510b970d3a9a47aed0961a3e9048",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/21-workbench-component-contract.md",
+      "blob": "2044a77d9889562a3729c3a44802216ce1e2b155",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/22-fixture-test-oracles.md",
+      "blob": "448a47c78d45325c60dc3a252c4bae3a7e12fe3a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/23-workbench-visual-system.md",
+      "blob": "529ddea710f0616f39df352d5425a8e383d2d510",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/24-verification-completeness-algorithm.md",
+      "blob": "d5b7e5000b88e4f2d5752daf2d3d4e6cd6869ebf",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/25-eda-constraints-and-evidence.md",
+      "blob": "3680000276216003f10b40facec6858e27df6a47",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/26-evaluation-and-authoring-review.md",
+      "blob": "b9edac77451cd093616e9939aef5f23260cfdafc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/27-browser-workbench-runtime.md",
+      "blob": "4ca50798b90128d19188425fe55c1b04d02b163f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/28-search-and-snapshot-engine.md",
+      "blob": "1ac5323e85abc0891f9db81a12ae56a6c1d58a8c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/29-browser-comparison-workflows.md",
+      "blob": "fe5b455e5161eeb1f093470e1aa9ec4e2929c3e6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/30-link-review-and-diff-detail.md",
+      "blob": "7463e7a2b7b636655fe086015404432c533a1646",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/31-evaluation-ip-fixtures.md",
+      "blob": "c8a99aded2d595b612fa396be5b9eeb365aed78d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/32-installation-and-operations.md",
+      "blob": "79b57aac818b819363f787f47b662e2159c64b35",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/33-decision-table-workbench.md",
+      "blob": "0c6f0c50a7ab3f58880066131c7adaa63bdedd04",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/34-operation-combination-workbench.md",
+      "blob": "49ae21e3e4225facf04b42298ac71ceb5246027f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/35-operation-extraction-and-exploration.md",
+      "blob": "c70fdb32e50c26c04c1e07ce45bba7dd35e8a023",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/36-specification-gap-review-workbench.md",
+      "blob": "688f6d635734c0a8856026a0f52723a9bde2bf2d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/37-register-map-workbench.md",
+      "blob": "32dde7226fa4645fd41b18f508b04a624863e8a1",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/38-datapath-numeric-contract.md",
+      "blob": "96311178d1c93b87a105460eefc215fbcf139a0e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/39-interface-contract-workbench.md",
+      "blob": "10db89119cd2db3ef7ae4cd24951d218d5e9193a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/40-clock-reset-domain-workbench.md",
+      "blob": "fef276b9db9819e51277b92a563f248aef8316ed",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/41-fsm-contract.md",
+      "blob": "430833032772b973b203002bb239569be4c64bfd",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/42-memory-contract.md",
+      "blob": "b4ba6f68fef693c8284b93200f11acbbe53a2914",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/43-arbitration-contract.md",
+      "blob": "8677aea9416d0efbd5ddbfd0df1901cbde5c01dd",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/44-configuration-contract.md",
+      "blob": "da2334805ae1867f00635073877fd0a6879d8a30",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/45-interrupt-contract.md",
+      "blob": "15165a076e0319487736e7220556e0ffc4de148d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/46-ras-contract.md",
+      "blob": "9824cbe2a2939917de32c9b34435a1035e7a30c2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/47-power-contract.md",
+      "blob": "537d18cc6ff3ca9e88c033c446c9ee3bcba104a8",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/48-performance-contract.md",
+      "blob": "9a468cdea3447dc002f8abdeb5743a1319c65f94",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/49-dft-contract.md",
+      "blob": "98a8985325ed24cfeb9f648f87dfd972af674c4f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/50-address-space-contract.md",
+      "blob": "f8d6ea3d0f146a6e8e42508ff581089a5ade33a0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/51-transaction-ordering-contract.md",
+      "blob": "c4e4cc1a489fa822e95831702074c7649c00a873",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/52-coherency-contract.md",
+      "blob": "763ccb02e9a44bb33f95cb158a9e023c53df260d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/53-chiplet-contract.md",
+      "blob": "f79376c6201071a319123c1b7b3497e0e1e83d68",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/54-soc-consistency-contract.md",
+      "blob": "d0fcb7a20a5fb2679b15ae4c59b1a7b8cd8976ef",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/55-uvm-environment.md",
+      "blob": "d7b1011e86643930ab17bf370351aea1453143ba",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/56-verification-pattern-detail.md",
+      "blob": "dea339badff03cc21ce17a51364f4de138a96578",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/57-functional-coverage.md",
+      "blob": "058996bdf32680ebe63c5b4072aac07363a39969",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/58-code-coverage.md",
+      "blob": "7c0754d720cfbef411ba973e88d33a2426837c7d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/59-sva-assertion.md",
+      "blob": "d762a1bf413acbca8a7e45e2420694431597467a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/60-formal-verification.md",
+      "blob": "eadaf5ac188c18094eb5ff7e373638963217e7a6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/61-waveform-analysis.md",
+      "blob": "7b3ba71567bcc2ac87d2202811bf90e24f933648",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/62-failure-analysis.md",
+      "blob": "9fbf31222323d28d0a3c336ecdf6d9830eed0e79",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/63-regression-management.md",
+      "blob": "03907b7b207ad62eb7764ce246e42814d2868c6c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/64-reference-model-scoreboard.md",
+      "blob": "65c75b43a9c942950092be0cd106635d59e2f591",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/65-verification-waiver.md",
+      "blob": "d37e1b32998ed952c481c2ba88729bc64c031d25",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/66-verification-signoff.md",
+      "blob": "b6f87f0b41ac417b7dc392476b0031b1934482b4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/67-spec-editor.md",
+      "blob": "05cd15bb62914484cf3734f1f0a74e5bec8d6624",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/68-pattern-editor.md",
+      "blob": "725fcfd3ceb28e0e079ed2911bbc7789c4384c40",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/69-rtl-viewer.md",
+      "blob": "b9fc3baf40ea7bbbe762f55856d04a4c524f6e1f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/70-multi-pane.md",
+      "blob": "5160af66680b1cf90398b85b20f20f0baf9e532d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/71-trace-graph.md",
+      "blob": "975252e03bb0e87c7d08e0921c384bca6a024544",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/72-coverage-dashboard.md",
+      "blob": "ba7a220980cee91fe829af5ee2561f3ce35e8048",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/73-fsm-editor.md",
+      "blob": "6a97701ed5bae63572146a047d83d81a079c681a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/74-transaction-timeline.md",
+      "blob": "a20a45a109fcef2a4f2fca95d77f21b575ad8e72",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/75-signal-dataflow.md",
+      "blob": "4eaca8dd29effd5584ebcbbcfe73501fce806f9c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/76-review-comments.md",
+      "blob": "1ff71672deae7e8b061145c63fd82097eae64d89",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/77-workspace-layout.md",
+      "blob": "37ff177891732980a785ec6dce2156ccc9ed1d50",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/78-accessibility.md",
+      "blob": "07ee031b211c793ed2b349711b47454e17542bb1",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/79-ai-spec-authoring.md",
+      "blob": "2d3c9523202704a1efa12354e1b884535709ad23",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/80-ai-spec-review.md",
+      "blob": "d52d14cc4fb21bfc83a68726d51429e809488701",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/81-ai-verification-generation.md",
+      "blob": "fabff26917e8d9be516ef9b357eeefc3c0c97152",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/82-verification-equivalence.md",
+      "blob": "19cea774a649b3b9e140b84f698442e17cbf07f3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/83-spec-completeness.md",
+      "blob": "7fc9ae17706933f378f9ec4eb96410ae4ae9200d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/84-rtl-intent-extraction.md",
+      "blob": "d48bc382842a0ae31bd791a8ab055beace0e1f7e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/85-agent-orchestration.md",
+      "blob": "3851469bb16ebc7d414e00c7f5d99e667fe1a11b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/86-ai-context-management.md",
+      "blob": "20cef06470150312f977e80de55c106c70cdedcb",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/87-ai-provider-adapter.md",
+      "blob": "344083c9d35a65df4fc827ac54094d98de0cc639",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/88-ai-quality-regression.md",
+      "blob": "c84e2fafaa604f2cb4f3cd1b1e80f620992ab2a1",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/89-semiconductor-ir.md",
+      "blob": "9d046b5acc26ebfaa31d50ad04ffdeba14ff20b6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/90-expression-engine.md",
+      "blob": "08ba7897ba8a653733663bdd55c6ec2caf9e2118",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/91-solver-reachability.md",
+      "blob": "0a3aa44bc7b9945ba2daa18dd6440eee17db737c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/92-elaborated-design.md",
+      "blob": "1dac43934e60dfd4eb081f768412d5af28584a68",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/93-eda-adapter.md",
+      "blob": "1679c2c9b4ba8643a2c19fe4c3539269f88f28c2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/94-schema-migration.md",
+      "blob": "0ebba0ffd35d86bb23cf7cd0377e0959fd77cbd1",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/95-external-integration.md",
+      "blob": "cb2084a513c3d997cee5269c46c8fd03b5307486",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/96-performance-scale.md",
+      "blob": "db77370e580447aa4efe0bd868c1d26854e6f680",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/97-security-confidentiality.md",
+      "blob": "8641a26fe76934dd874e7fe17e6d0551518aa2a5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/98-backup-recovery.md",
+      "blob": "bac10824a501ef8998a7377982b0ca9859efdbbb",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/99-soc-evaluation-fixture.md",
+      "blob": "f1e1405d4798aa2ffc0264950f3818da55f4a9ab",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/agent-implementation-playbook.md",
+      "blob": "86f311df399ddb87b20fca9488e34375fcbbc21d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ai-change-gate-contract.md",
+      "blob": "3247524454a0eba7e910dc8feb9b4240993be53b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ai-evidence-reliability-contract.md",
+      "blob": "64a0f0077a98a272a1b35b31b4429e139f15eed8",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ai-harness-prompt-contract.md",
+      "blob": "f8a0cfa1ff39eac13777709bb317a6fa45d898a8",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ai-review-workbench-contract.md",
+      "blob": "ff83c7c51f03a82b5c457416813535eaebd54b09",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/architecture-design-space-exploration-contract.md",
+      "blob": "bb1e8dfd375ac8285a69436513aee8f0bd2223b4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/async-fifo-event-oracle-contract.md",
+      "blob": "1284fc6b67a245f21a95e1c8ddf994c4d3a23f42",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/async-fifo-exploration-contract.md",
+      "blob": "e48142db3cb6a340c487407da5772d955b4bcee7",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/backpressure-propagation-contract.md",
+      "blob": "4e7c7d922373591edc56713462f1e325cabdb542",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/bit-mapping-trace-contract.md",
+      "blob": "840af1f40980159b1ac68a382908c4743133c33b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/checker-correctness-contract.md",
+      "blob": "f28acf012b2a1f259806e9f256e12b8ff917acce",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/clock-power-physical-consistency-contract.md",
+      "blob": "e38b3fa5e16c8fdd026ad5f0c64b8ee20ba8e94c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-api-detail.md",
+      "blob": "737493ef952ca9c139ec2a91dff638841a0500b8",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-api-storage-contract.md",
+      "blob": "61cee57534c203eade5e8e57a137419834acacd5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-catalog-contract.md",
+      "blob": "8edce462fb33d30b419ae33674e37a5175d22255",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-digest-impact-contract.md",
+      "blob": "eb625606633e2f9e15bbde8d16955dd3e3b3bd29",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-fast-exploration-contract.md",
+      "blob": "8ee1cf8f99058e9a8c225efe33ffde8879e4101d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-identity-review-contract.md",
+      "blob": "807f9a95ff560980931fa274eeaade4c6b47b8e0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/combination-record-contract.md",
+      "blob": "aa16bfaf7ca68e39f80daf71e10907cdd16b4d3c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/condition-partition-exploration-contract.md",
+      "blob": "dee433147614bbebc2b340e8401a746dd033c77e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/context-dependency-contract.md",
+      "blob": "bb374c9283568fe4dac47ac7f95d8d79c2937404",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/continuous-consistency-audit-contract.md",
+      "blob": "13142bc145b98bac2feec873a438ff1bd7f85427",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/counterexample-minimization-contract.md",
+      "blob": "f6f2d540f429ffdcebf9fd1012f4d93324b40f84",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/coverage-delta-analysis-contract.md",
+      "blob": "e18b69418be184860bd231bd793b2462f8819e00",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/cycle-accurate-temporal-contract.md",
+      "blob": "1cffa9fa996ea07ff944ceac31228a651c6dc637",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/deadlock-livelock-analysis-contract.md",
+      "blob": "f09795ce8818d0091b03dda7e97fddafc9c2b6f9",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/defect-knowledge-regression-contract.md",
+      "blob": "97bf2a4c80ac59fb801f65c48c4335b9cb1fbde6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/design-intent-rule-contract.md",
+      "blob": "1040dbf73367f46fe42d02c528837f3fc3b74166",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/deterministic-check-engine-contract.md",
+      "blob": "1349bd29b3cd0f3f179004ce5adb07cecf32a807",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/eco-change-impact-contract.md",
+      "blob": "b5b167b3d0af4d0696088bab14fe817dd5a7a07f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/eda-compatibility-contract.md",
+      "blob": "7d139d41740e5a103732efc0ef3f1806991d16e2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/extended-specification-roadmap.md",
+      "blob": "a99290eb32b8f8a07a5b80734b5234bb0fe390ba",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/graph-fast-search-contract.md",
+      "blob": "74b8adc1a09bfe707f813480fcc4e5826ee00da6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/hardware-domain-integration-detail.md",
+      "blob": "e1cb973af0535e60477cc31483991bb845e3edc3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/hw-fw-consistency-contract.md",
+      "blob": "9246882a71f5e6b6ec2752b04d8447630dba2355",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/implementation-readiness-backlog.md",
+      "blob": "55aa69a68ba4cf8f0c5fbec12f0d0e25b537e825",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/implementation-readiness-gate.md",
+      "blob": "fe6c6fb7f290f07242e15cf878fb5aa42f384116",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/implicit-specification-gap-contract.md",
+      "blob": "8156e33b1cbe79566a5c4a884343f26fa817b94d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/incremental-rtl-analysis-contract.md",
+      "blob": "ee2d419c5df226075387c2a58b1117a581608cf0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/independent-interpretation-contract.md",
+      "blob": "9fb0bd954c5fc9bf4bf352051bdce3a705c1c0a2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ip-cross-consistency-contract.md",
+      "blob": "ef0266349ed78d4210b049ef2d0d9541e6aa6056",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ip-independent-oracle-contract.md",
+      "blob": "5d4dc879510a61e04d88e350c4bed3fbc1fffcbc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ip-integration-review-contract.md",
+      "blob": "bc53666e6c0c66f049d31df84c672c1a1af4aedc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/ip-reuse-product-variant-contract.md",
+      "blob": "f3e671e052befdf928162cd6eade90358634bc5c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/legacy-design-onboarding-contract.md",
+      "blob": "7dd8218fd433bb2c72bac334ef268fc8497cbcef",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/long-running-agent-recovery-contract.md",
+      "blob": "94ea084eda23e913412b7e471b2ad8c358cd3eec",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/mockups/README.md",
+      "blob": "d10409ff58fc0752f5d047e60acf4b100526d755",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/multi-cycle-operation-exploration-contract.md",
+      "blob": "94fe64889b01de19827ebf5cbb99117c908ea53e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/operation-history-contract.md",
+      "blob": "2277dd2e4d384384ce27d2512d9edab57d4ef989",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/oracle-event-execution-contract.md",
+      "blob": "c5d0fedf420dad69f0c59b47aedbe1587f957faa",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/parallel-agent-conflict-contract.md",
+      "blob": "2aac8020767c915d3313c194b57c0644bfcd69cf",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/parameter-variant-exploration-contract.md",
+      "blob": "7d351804ea0958f6ff23768e444ceff68bb1b4bb",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/performance-model-execution-contract.md",
+      "blob": "2bce663113a179ddd51e98888789b5ab15acf311",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/plugin-sdk-contract.md",
+      "blob": "69b2331f10103ec5b40fd021ca13f41cf8baee3d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/project-design-rule-contract.md",
+      "blob": "f1f43fa9165531f021a137d40d82785428bf06a2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/project-worktree-contract.md",
+      "blob": "c54200dfa63ecb29aa429b138932ac1f6bc273c6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/reachability-exclusion-contract.md",
+      "blob": "bdc6b9f656df5fb3310cdd1c58c9c2ab7d26068c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/readiness-detail-obligations.md",
+      "blob": "f0fc28a6db781bab4fcd39c5802d2213821295e0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/readiness-trace-matrix.md",
+      "blob": "a9c0fdf036da1a31a29386625937cb8f01e62b54",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/rendering-advanced-optimization-contract.md",
+      "blob": "71ec197b7f0ef230ba8998d9a04f352c6046841a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/rendering-performance-contract.md",
+      "blob": "7af0986401a5c22c869e3de604bdcf0b6520e2b2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/residual-transaction-drain-contract.md",
+      "blob": "735ff5242b4805cb328179adf2de0aea44d84302",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/resource-ownership-contract.md",
+      "blob": "2f6cda7cf1faf423df126e1bd0eec7090c50ee48",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/review-export-contract.md",
+      "blob": "43e47895ac1f83c0e02705f5233b31545a4f01b5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/semiconductor-rule-dsl-contract.md",
+      "blob": "eafa970ba5d4b94ebf9193034d6080e40d75baf6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/signal-validity-contract.md",
+      "blob": "2d1fdb4873961f28ca8ecc0e3ff7ca4ef38976d4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/spec-change-consistency-contract.md",
+      "blob": "e3c578d67ed824f11d03791c87e100eca3e9c22b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/spec-rtl-semantic-comparison-contract.md",
+      "blob": "7afae40db96648bfd1137a2d31b90f6fc509ce6b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/specification-backlog.md",
+      "blob": "ac0ccf59d5f0aa70bb556068995b74889444e839",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/specification-cross-review-plan.md",
+      "blob": "403c4707481cfb075831c1cf8248a09b4f5994fe",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/specification-cross-review-round1.md",
+      "blob": "0ca7d2583571d93dc7501fe97ef7ca8448d52a1a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/specification-cross-review-round2.md",
+      "blob": "704f5eae2c1543bedf1d2ebfca21626868cf6316",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/stimulus-conformance-contract.md",
+      "blob": "83c0a55a2d301acd3fd63e8249777557b1fa85c4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/template-ip-catalog-contract.md",
+      "blob": "bc18497275f5dd2868f657191bc5011759263d63",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/transaction-lifecycle-contract.md",
+      "blob": "e6d81bb863e919665939dc6716b89dadb9f95e0a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-analysis-engine-contract.md",
+      "blob": "c3aa13b70ee77894d4035badfbab9d0de5a27063",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-api-contract.md",
+      "blob": "7b70bec1a9ded370636067081da93a47b7449480",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-data-model-contract.md",
+      "blob": "91feb4187de041448adf8c8c5ace98e922ae85da",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-implementation-task-contract.md",
+      "blob": "0561a74bec85e2cec30ab4389932a107c9e655ef",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-performance-benchmark-contract.md",
+      "blob": "04c0d0a759992d2ef00f399be61959b316722a49",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-storage-contract.md",
+      "blob": "702eae390194ed7c6f9ce31f678f14e74feedf36",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-test-oracle-contract.md",
+      "blob": "026f03cec98490c3ff5fea3cfb49c03aac6e222d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/unified-workbench-contract.md",
+      "blob": "85d3a8fcd2f2e01027cf6bf01bbc714aa0a55a5e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/verification-code-generation-contract.md",
+      "blob": "8c5f9787446a083f56cac470cfc4ea6e0040cf90",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/verification-evidence-integration-detail.md",
+      "blob": "bfb361a18a842bbfbda942c3f5b02631f35ef00d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/verification-gap-refutation-contract.md",
+      "blob": "365fb1939e41b23143d17bd3650ae0daf3b319df",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/verification-obligation-discovery-contract.md",
+      "blob": "400a41ece4d08ab9fccdca152722d7856e628d2e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/verification-pattern-reduction-contract.md",
+      "blob": "b56a515eb769532de1d79fdc6eb71deef77ef38f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "docs/workbench-ui-implementation-detail.md",
+      "blob": "7d98ccf5a618a7eb79036877016a519fd1189cbc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "schemas/combination-record-candidate.schema.json",
+      "blob": "e9b2bc15320489c70ed1587c6c936c85aafdf511",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "schemas/fifo-oracle-vector-candidate.schema.json",
+      "blob": "d3fae48c2f90db0245e408999e22969405f571ce",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "schemas/project.schema.json",
+      "blob": "204188ec95e5ffd485b97ffe4280b1440ba88732",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "schemas/record.schema.json",
+      "blob": "0e946053e70da9e4d259794bb2cf24e1b2712c42",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/ai-change-gate-vectors.json",
+      "blob": "97186bde225f95dc49ab2f4ac51c7dc277013968",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/ai-evidence-reliability-vectors.json",
+      "blob": "0789d75b4e07f7be9abad07c412cb804b8f93941",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/ai-harness-cases.json",
+      "blob": "8b4ea60a0a8d75f608c2a202c2f9368152338f34",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/analysis-engine-cases.json",
+      "blob": "98cebe925b8fc75c888d382362a9ae1460bdde64",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/architecture-design-space-vectors.json",
+      "blob": "220e844fb5dd456fcdbabc248edcc1a9e221ab58",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/async-fifo-clock-vectors.json",
+      "blob": "cd72b9a54266312cd72edb02fe4bd0d5116d2427",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/async-fifo-event-vectors.json",
+      "blob": "de2a538b73a4d2b08e005d4cb05b896dc06007d8",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/backpressure-propagation-vectors.json",
+      "blob": "39d13fc71504bffe1a3c03d68a02f93c70689774",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/bit-mapping-trace-vectors.json",
+      "blob": "65ac2879e3123ef7553e4cc08586d1e6eea9190b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_ai_evidence_reliability.mjs",
+      "blob": "cebec43bcae38f81705f9f9e8159702b6bee3392",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_clock.mjs",
+      "blob": "50045480a78cd81db884538a1b5e6c962e25d182",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_events.mjs",
+      "blob": "3fddc35bf36ee4abe12e9e331619647e5f6b40ed",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_combination_fast_exploration.mjs",
+      "blob": "29d22d457482dc773fadf747befdd0542f5d60d9",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_combination_identity.mjs",
+      "blob": "412470d4de476e8d56ed832e3da9e6226aac96ca",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_combination_schema.py",
+      "blob": "26addd4fede7a6f10492cb1fd0cc5937018b7503",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_combination_storage.py",
+      "blob": "1e89d21dac5e6ac3fd2fafdc3705bee6eacb16b4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_context_dependency.mjs",
+      "blob": "56df3be67a45f113680853bc96e0731ff699427f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_deterministic_check_engine.mjs",
+      "blob": "b20720b5ae216677769405e5b55807be99d42c02",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_fifo_oracle_sequences.mjs",
+      "blob": "969ae239a3cd964cc21eeebed74a3f750ec6404f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_graph_fast_search.mjs",
+      "blob": "801a0dc17aa4cf51b1fa955a02e2db54bcae2bcc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_incremental_rtl_analysis.mjs",
+      "blob": "7b68ed59756745fc56d086dfff8a104e99e0c0fa",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_partition_exploration.mjs",
+      "blob": "ff5a5e5f93d73ec2cf3e9257e0c45b04b2c63a02",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_pattern_reduction.mjs",
+      "blob": "51d2cc32bdba8da53275e859304eed725f824ef3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/check_review_export.mjs",
+      "blob": "c1ed2fdba46fcf63e38a55267d5656884b873ff2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/checker-correctness-reference.mjs",
+      "blob": "1064d418a421630abdb8baa46f4488e242aef191",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/checker-correctness-vectors.json",
+      "blob": "cc2acc76bdf400a1140b0863e582d104218075e2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/clock-power-physical-consistency-vectors.json",
+      "blob": "b1ad1bf33c8ff957cd19e895a2bf80772ffb38b5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-api-storage-cases.json",
+      "blob": "8c2471f17cf782adb78317504b45eae0df22dc17",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-digest-impact-cases.json",
+      "blob": "cc7f692a89451d0b2568392bfb8bc6f7dee3c965",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-fast-exploration-vectors.json",
+      "blob": "88175437bc458018b73326402f71fa851202202f",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-identity-review-cases.json",
+      "blob": "cc72e65a67e5223756d33691cc0a98340d776fec",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-identity-vectors.json",
+      "blob": "89f09f6a0f2aa3eb752f22fa9e53e9d05c33290d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-schema-cases.json",
+      "blob": "b8792ec04f22e1c3bb9c5866e4aee93ed197a0bc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/combination-semantic-cases.json",
+      "blob": "50e8c0e561eadb476dc3a056d48bb019fd4c0bd7",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/context-dependency-vectors.json",
+      "blob": "8e0bac3818a4f7a65f7360de8ab0b8120b868648",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/continuous-consistency-audit-vectors.json",
+      "blob": "8f53c0567e993bb6cee62054a00077ae4b46031b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/counterexample-minimization-reference.mjs",
+      "blob": "4933253da6858c8e6d4888deb1eaf6f456866b81",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/counterexample-minimization-vectors.json",
+      "blob": "98a9a7cc7c03f057ed7f6be895d1cbb9d0f89ebd",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/coverage-delta-analysis-reference.mjs",
+      "blob": "f2f69943138aac6d0d4ee3badca0ffa2bd317a56",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/coverage-delta-analysis-vectors.json",
+      "blob": "883401a10552662e0263f53083072e8c3a3dd45c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/cycle-temporal-vectors.json",
+      "blob": "3ae1b54e10e06a4330294ab95a20b836e7fd9fc4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/deadlock-livelock-vectors.json",
+      "blob": "6adb26893ca3356ea127183b74c0a6db996b63d5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/defect-knowledge-regression-reference.mjs",
+      "blob": "db54733781a1e9f68e84f2d379fa7646b8fd952a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/defect-knowledge-regression-vectors.json",
+      "blob": "1e8d78ff2fcef60bd0df4b1bee82c77a5d4ed0f3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/design-intent-rule-cases.json",
+      "blob": "5da488dde8404edda5a3a54b7618a1e500e86067",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/deterministic-check-engine-vectors.json",
+      "blob": "c772ea1ea28d23bd1220674b28c67616117fac45",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/eco-change-impact-vectors.json",
+      "blob": "9711d9afdd92537a915739ffd44c9a78f53b61c5",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/extended-specification-roadmap.json",
+      "blob": "d46df9459ea5c0a7363c51827bce10544cd732a4",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/fifo-decision-oracle.json",
+      "blob": "9267f11a8d9ad582343bce84be41bf4f7174d11b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/fifo-oracle-sequences.json",
+      "blob": "27063a81b0edb5e7a290a7e8c51702ad6b355df0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/graph-fast-search-vectors.json",
+      "blob": "c3901d85e3a9f58d2c2d54b00b1815c9b87431a7",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/hardware-domain-detail-part1.json",
+      "blob": "93a044b4fb0cc1342657c98a95fe00a4a2469bc3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/hardware-domain-detail-part2.json",
+      "blob": "1c390fb5155700ee73c903dfcaec238cbce239a2",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/hw-fw-consistency-vectors.json",
+      "blob": "9559217f16108894c7a0f647349fb4086856871a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/implicit-specification-gap-vectors.json",
+      "blob": "5af6046cb33e37ef7406839682e71dc304a9ae89",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/incremental-rtl-analysis-vectors.json",
+      "blob": "8e4f956f7cf8436a527db5b602c70158679b82ab",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/independent-interpretation-reference.mjs",
+      "blob": "c006490ca1205ac931cd71451dd42eb1662d76bf",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/independent-interpretation-vectors.json",
+      "blob": "22b854c6b2b4681683e3c01d1715ebd2cced9df0",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/ip-integration-review-vectors.json",
+      "blob": "2edcde9b2f12d863be37fcb80262e06b273ff590",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/ip-oracle-scenarios.json",
+      "blob": "8074f08bc796be2a499aa17956394ac5a57fc314",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/ip-reuse-product-variant-vectors.json",
+      "blob": "742a4e9fb1e15dc07ad032a0327c43524cd4cb49",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/legacy-design-onboarding-vectors.json",
+      "blob": "6989222c04c3cd9ce74546df4a14469cae707a03",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/long-running-agent-recovery-reference.mjs",
+      "blob": "81a986cb9f7c237c95261fb4de664e23a9710bc8",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/long-running-agent-recovery-vectors.json",
+      "blob": "fb4713f8f954221524a97f8b77cc54264e742bee",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/multi-cycle-operation-exploration-vectors.json",
+      "blob": "2c04b3379343945edd65dfb7de2f8cd2d72e07fa",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/operation-combination-cases.json",
+      "blob": "6e9abca5aa73fb7480e525f0e060e320d9b414a1",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/parallel-agent-conflict-reference.mjs",
+      "blob": "5eeae4dc163846c7027a5782e34c326e7c9ee87d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/parallel-agent-conflict-vectors.json",
+      "blob": "9c312ebea8097ae7498ba77f60c745e6a4878f86",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/parameter-variant-vectors.json",
+      "blob": "fe2259e01922fe15d387209126b358642837ec84",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/partition-exploration-cases.json",
+      "blob": "ac4f3abbdc22dd27a17806d9dc485c198bffe7cf",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/partition-exploration-vectors.json",
+      "blob": "ded9990f93881ce0a89560797fc9d2b014852e8d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/pattern-reduction-cases.json",
+      "blob": "20768a2f5d4240be1a6f973f78e77a3b1eef2e37",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/pattern-reduction-vectors.json",
+      "blob": "7f4b5dfaab78f7871090729f5c193e2f518fcba3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/performance-model-execution-vectors.json",
+      "blob": "1dfd1fa53de5cf7a4978ff0c90f06fb9e52b0817",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/project-rule-acceptance-vectors.json",
+      "blob": "55f86cd6cac37cdb12b0d00f69158913b5519bc6",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/reachability-exclusion-vectors.json",
+      "blob": "ed2a4c005aa4cd535aaa9aadf501ee2ed6eff872",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/reference/combination_identity.mjs",
+      "blob": "669e9b44f28f8d0287a0bedc4c32a1cd1427e16e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/remaining-work.json",
+      "blob": "2ef3445e6b646b84fac90b3ca2a853f044fc6704",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/rendering-advanced-cases.json",
+      "blob": "10affcd08f4d3bb5190749cff982704dd4864164",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/rendering-performance-cases.json",
+      "blob": "06343ac947a77ecd428c4afcfe726e0489aad139",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/residual-transaction-drain-reference.mjs",
+      "blob": "ec36865a4fcddbfb8c9e3bdbf001f91e02cc6992",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/residual-transaction-drain-vectors.json",
+      "blob": "58737d878f79f20fd47adbb312178ffd03030ad7",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/resource-ownership-vectors.json",
+      "blob": "e28db1b511cae3418f065b6aa7ba6a5423666d2d",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/review-export-vectors.json",
+      "blob": "50539505d54fd049a6771e030dee3b52c5953156",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/rule-dsl-vectors.json",
+      "blob": "57f187c36e91a5ce569e68e0aacff49e4789bbcc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/signal-validity-vectors.json",
+      "blob": "723bbceecb5473500005bf52eb60200be7c7c8e9",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/spec-rtl-comparison-vectors.json",
+      "blob": "3e20aa20baa1e2cf662a65b59c50973df65db4ed",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/specification-review-inventory.json",
+      "blob": "6f49cdca61ed1dea14124d1aa550f40390811604",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/stimulus-conformance-reference.mjs",
+      "blob": "c26edeeef12b3553033c140dd262f09af7cee4bc",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/stimulus-conformance-vectors.json",
+      "blob": "ac67831bf90918e5d10687874e062512313169ac",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/system-integration-detail-cases.json",
+      "blob": "32e278dd9c54b7dbdb2c62d10cc5520f9fa2fb95",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/system-integration-oracles.json",
+      "blob": "28b451d33af28cd5a119878117df5cc13ea0e52b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/transaction-lifecycle-vectors.json",
+      "blob": "41c8c9b71872f5f2fb3c457c597bbf21d65c3055",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/verification-code-generation-reference.mjs",
+      "blob": "e9aadbee4aa680a75f88f9457bfd9563360828b3",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/verification-code-generation-vectors.json",
+      "blob": "347e949a48121d37c5003555b84ad1ee996bb96b",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/verification-discovery-cases.json",
+      "blob": "681aed936484beecb7d7a03a04d982abfcad1f5e",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/verification-domain-detail-cases.json",
+      "blob": "c1c7ba445e685541558668c843c623143cca36aa",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/verification-evidence-oracles.json",
+      "blob": "056ed68e09d37c77a22ff297c779283ed79dc3de",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/verification-gap-refutation-vectors.json",
+      "blob": "e80a60f09fe8a73402e84292b65ec7d59edc5b7c",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/workbench-detail-cases.json",
+      "blob": "e6159f76ce5fbf9a58c70d1e7e2014711a93156a",
+      "review": "not_reviewed_at_section_level"
+    },
+    {
+      "path": "tests/contracts/workbench-scenarios.json",
+      "blob": "1657c8a26931810e81d21b13fee2b8ee5b696460",
+      "review": "not_reviewed_at_section_level"
+    }
+  ]
+}

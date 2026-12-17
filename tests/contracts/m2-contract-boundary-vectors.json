@@ -1,0 +1,124 @@
+{
+  "version": "0.93",
+  "scope": "Synthetic contract checks; not product loader, API, or SQLite evidence.",
+  "cases": [
+    {
+      "id": "TYP-01",
+      "kind": "derive_ref",
+      "input": {
+        "requestedKind": "OperationDefinition",
+        "actualKind": "OperationDefinition",
+        "orderProfile": "A",
+        "recordProfile": "A"
+      },
+      "expected": "valid_reference"
+    },
+    {
+      "id": "TYP-02",
+      "kind": "derive_ref",
+      "input": {
+        "requestedKind": "OperationDefinition",
+        "actualKind": "GapRecord",
+        "orderProfile": "A",
+        "recordProfile": "A"
+      },
+      "expected": "kind_mismatch"
+    },
+    {
+      "id": "TYP-03",
+      "kind": "derive_ref",
+      "input": {
+        "requestedKind": "OperationDefinition",
+        "actualKind": "OperationDefinition",
+        "orderProfile": "A",
+        "recordProfile": "B"
+      },
+      "expected": "scope_mismatch"
+    },
+    {
+      "id": "TYP-04",
+      "kind": "write_kind",
+      "input": {
+        "kind": "CaseEvaluation",
+        "mode": "candidate_draft"
+      },
+      "expected": "projection_not_writable"
+    },
+    {
+      "id": "TYP-05",
+      "kind": "write_kind",
+      "input": {
+        "kind": "OperationDefinition",
+        "mode": "canonical_v1"
+      },
+      "expected": "candidate_kind_not_supported"
+    },
+    {
+      "id": "TYP-06",
+      "kind": "review",
+      "input": {
+        "decision": "proposed",
+        "matchingDigest": true
+      },
+      "expected": "not_approved"
+    },
+    {
+      "id": "TYP-07",
+      "kind": "review",
+      "input": {
+        "decision": "approved",
+        "matchingDigest": false
+      },
+      "expected": "stale"
+    },
+    {
+      "id": "TYP-08",
+      "kind": "run",
+      "input": {
+        "state": "not_started",
+        "runId": null,
+        "dest": "view"
+      },
+      "expected": "valid_virtual_state"
+    },
+    {
+      "id": "TYP-09",
+      "kind": "run",
+      "input": {
+        "state": "not_started",
+        "runId": "RUN-1",
+        "dest": "sql"
+      },
+      "expected": "virtual_state_not_persistable"
+    },
+    {
+      "id": "TYP-10",
+      "kind": "revision",
+      "input": {
+        "value": "9007199254740992"
+      },
+      "expected": "reject_unsafe_revision"
+    },
+    {
+      "id": "TYP-11",
+      "kind": "revision",
+      "input": {
+        "value": "9007199254740991"
+      },
+      "expected": "valid_revision"
+    },
+    {
+      "id": "TYP-12",
+      "kind": "request",
+      "input": {
+        "project": "P",
+        "requestId": "R",
+        "existingFamily": "proposal",
+        "incomingFamily": "exploration",
+        "actorMatches": true,
+        "authorized": true
+      },
+      "expected": "request_collision"
+    }
+  ]
+}

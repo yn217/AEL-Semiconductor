@@ -1,0 +1,419 @@
+{
+  "version": "0.37",
+  "sourceCommit": "e99c32f48800555bcb4a201d3f4ea12cd14e09a4",
+  "fixtureId": "async_fifo",
+  "profile": "default-32x8",
+  "tickUnit": "ns",
+  "status": "conditional_reference_candidate",
+  "cases": [
+    {
+      "id": "AF-SEQ-01",
+      "requirements": [
+        "REQ-AF-001",
+        "REQ-AF-002",
+        "REQ-AF-005",
+        "REQ-AF-006"
+      ],
+      "groups": [
+        {
+          "tick": "0",
+          "kind": "reset_assert"
+        },
+        {
+          "tick": "1",
+          "kind": "reset_deassert"
+        },
+        {
+          "tick": "2",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 0,
+              "request": 0,
+              "data": 0,
+              "ready": 0,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            },
+            {
+              "domain": "rclk",
+              "edge": 0,
+              "request": 0,
+              "data": 0,
+              "ready": 0,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "4",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 1,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            },
+            {
+              "domain": "rclk",
+              "edge": 1,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "6",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 2,
+              "request": 1,
+              "data": 41,
+              "ready": 1,
+              "flag": 0,
+              "accept": 1,
+              "postPointer": 1
+            }
+          ]
+        },
+        {
+          "tick": "7",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 2,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "9",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 3,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "12",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 3,
+              "request": 1,
+              "data": 42,
+              "ready": 1,
+              "flag": 0,
+              "accept": 1,
+              "postPointer": 2
+            },
+            {
+              "domain": "rclk",
+              "edge": 4,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 0,
+              "accept": 1,
+              "postPointer": 1,
+              "postValid": 1,
+              "postData": 41
+            }
+          ]
+        },
+        {
+          "tick": "15",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 5,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 1,
+              "postValid": 0,
+              "postData": 41
+            }
+          ]
+        },
+        {
+          "tick": "18",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 6,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 1,
+              "postValid": 0,
+              "postData": 41
+            }
+          ]
+        },
+        {
+          "tick": "21",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 7,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 0,
+              "accept": 1,
+              "postPointer": 2,
+              "postValid": 1,
+              "postData": 42
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "AF-SEQ-02",
+      "requirements": [
+        "REQ-AF-001",
+        "REQ-AF-006",
+        "REQ-AF-007"
+      ],
+      "groups": [
+        {
+          "tick": "0",
+          "kind": "reset_assert"
+        },
+        {
+          "tick": "1",
+          "kind": "reset_deassert"
+        },
+        {
+          "tick": "2",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 0,
+              "request": 0,
+              "data": 0,
+              "ready": 0,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            }
+          ]
+        },
+        {
+          "tick": "4",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 1,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            }
+          ]
+        },
+        {
+          "tick": "100",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 2,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            }
+          ]
+        },
+        {
+          "tick": "101",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 0,
+              "request": 0,
+              "data": 0,
+              "ready": 0,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "103",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 1,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "105",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 3,
+              "request": 1,
+              "data": 99,
+              "ready": 1,
+              "flag": 0,
+              "accept": 1,
+              "postPointer": 1
+            }
+          ]
+        },
+        {
+          "tick": "106",
+          "kind": "reset_assert"
+        },
+        {
+          "tick": "107",
+          "kind": "reset_deassert"
+        },
+        {
+          "tick": "109",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 4,
+              "request": 0,
+              "data": 0,
+              "ready": 0,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            },
+            {
+              "domain": "rclk",
+              "edge": 2,
+              "request": 0,
+              "data": 0,
+              "ready": 0,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "111",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "wclk",
+              "edge": 5,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 0,
+              "accept": 0,
+              "postPointer": 0
+            },
+            {
+              "domain": "rclk",
+              "edge": 3,
+              "request": 0,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        },
+        {
+          "tick": "113",
+          "kind": "edges",
+          "edges": [
+            {
+              "domain": "rclk",
+              "edge": 4,
+              "request": 1,
+              "data": 0,
+              "ready": 1,
+              "flag": 1,
+              "accept": 0,
+              "postPointer": 0,
+              "postValid": 0,
+              "postData": 0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

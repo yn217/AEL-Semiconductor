@@ -1,0 +1,178 @@
+{
+  "version": "0.20",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "GEN-D01",
+      "input": {
+        "targets": 120,
+        "returnedUniqueTargets": 50
+      },
+      "expected": {
+        "remaining": 70
+      }
+    },
+    {
+      "id": "GEN-D02",
+      "input": {
+        "targets": 120,
+        "candidates": 50,
+        "returnedUniqueTargets": 40
+      },
+      "expected": {
+        "remaining": 80
+      }
+    },
+    {
+      "id": "GEN-D03",
+      "input": {
+        "requested": [
+          "T1",
+          "T2",
+          "T3",
+          "T4",
+          "T5"
+        ],
+        "returned": [
+          "T1",
+          "T2",
+          "T3"
+        ]
+      },
+      "expected": {
+        "requeue": [
+          "T4",
+          "T5"
+        ]
+      }
+    },
+    {
+      "id": "COMP-D01",
+      "input": {
+        "total": 100,
+        "approvedExcluded": 10,
+        "evaluated": 60
+      },
+      "expected": {
+        "numerator": 60,
+        "denominator": 90
+      }
+    },
+    {
+      "id": "COMP-D03",
+      "input": {
+        "total": 0,
+        "evaluated": 0
+      },
+      "expected": {
+        "rate": null
+      }
+    },
+    {
+      "id": "EQ-D02",
+      "input": {
+        "sameStimulus": true,
+        "sameCheckpoint": false
+      },
+      "expected": {
+        "classification": "partial_overlap",
+        "autoMerge": false
+      }
+    },
+    {
+      "id": "ORCH-D02",
+      "input": {
+        "tasks": [
+          {
+            "id": "T1",
+            "state": "blocked"
+          },
+          {
+            "id": "T2",
+            "state": "queued",
+            "dependsOn": [
+              "T1"
+            ]
+          },
+          {
+            "id": "T3",
+            "state": "queued",
+            "dependsOn": []
+          }
+        ]
+      },
+      "expected": {
+        "ready": [
+          "T3"
+        ],
+        "blocked": [
+          "T1",
+          "T2"
+        ]
+      }
+    },
+    {
+      "id": "ORCH-D03",
+      "input": {
+        "currentLease": "L2",
+        "responseLease": "L1"
+      },
+      "expected": {
+        "commit": false
+      }
+    },
+    {
+      "id": "PROV-D02",
+      "input": {
+        "allowExternal": true,
+        "allowed": [
+          "ART-A"
+        ],
+        "requested": [
+          "ART-A",
+          "ART-B"
+        ]
+      },
+      "expected": {
+        "send": false,
+        "status": "blocked"
+      }
+    },
+    {
+      "id": "QA-D01",
+      "input": {
+        "requiredRoles": [
+          "admission",
+          "hold",
+          "memory"
+        ],
+        "detectedRoles": [
+          "admission",
+          "hold"
+        ]
+      },
+      "expected": {
+        "numerator": 2,
+        "denominator": 3
+      }
+    },
+    {
+      "id": "QA-D02",
+      "input": {
+        "requiredRoles": [
+          "admission",
+          "hold"
+        ],
+        "detectedRoles": [
+          "admission",
+          "admission"
+        ]
+      },
+      "expected": {
+        "numerator": 1,
+        "denominator": 2
+      }
+    }
+  ],
+  "note": "固定期待値の試験契約。独立レビュー、runner、実モデル実行なし。"
+}

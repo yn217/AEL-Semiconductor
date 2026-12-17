@@ -1,0 +1,425 @@
+{
+  "version": "0.91",
+  "items": [
+    {
+      "id": "EXT-101",
+      "title": "設計意図・判断",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/design-intent-rule-contract.md"
+    },
+    {
+      "id": "EXT-102",
+      "title": "禁止事項・不変条件",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/design-intent-rule-contract.md"
+    },
+    {
+      "id": "EXT-103",
+      "title": "仕様変更整合",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/spec-change-consistency-contract.md"
+    },
+    {
+      "id": "EXT-104",
+      "title": "仕様RTL意味比較",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/spec-rtl-semantic-comparison-contract.md"
+    },
+    {
+      "id": "EXT-105",
+      "title": "暗黙仕様",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/implicit-specification-gap-contract.md"
+    },
+    {
+      "id": "EXT-106",
+      "title": "IP間矛盾",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ip-cross-consistency-contract.md"
+    },
+    {
+      "id": "EXT-107",
+      "title": "曖昧性",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/implicit-specification-gap-contract.md"
+    },
+    {
+      "id": "EXT-108",
+      "title": "半導体DSL",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/semiconductor-rule-dsl-contract.md"
+    },
+    {
+      "id": "EXT-109",
+      "title": "固有ルール",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/project-design-rule-contract.md"
+    },
+    {
+      "id": "EXT-110",
+      "title": "既存設計導入",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/legacy-design-onboarding-contract.md"
+    },
+    {
+      "id": "EXT-111",
+      "title": "Cycle契約",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/cycle-accurate-temporal-contract.md"
+    },
+    {
+      "id": "EXT-112",
+      "title": "信号有効条件",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/signal-validity-contract.md"
+    },
+    {
+      "id": "EXT-113",
+      "title": "Transactionライフサイクル",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/transaction-lifecycle-contract.md"
+    },
+    {
+      "id": "EXT-114",
+      "title": "Bit Mapping",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/bit-mapping-trace-contract.md"
+    },
+    {
+      "id": "EXT-115",
+      "title": "資源所有権",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/resource-ownership-contract.md"
+    },
+    {
+      "id": "EXT-116",
+      "title": "Backpressure",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/backpressure-propagation-contract.md"
+    },
+    {
+      "id": "EXT-117",
+      "title": "Deadlock/Livelock",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/deadlock-livelock-analysis-contract.md"
+    },
+    {
+      "id": "EXT-118",
+      "title": "構成差分",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/parameter-variant-exploration-contract.md"
+    },
+    {
+      "id": "EXT-119",
+      "title": "HW/FW整合",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/hw-fw-consistency-contract.md"
+    },
+    {
+      "id": "EXT-120",
+      "title": "IP再利用",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ip-reuse-product-variant-contract.md"
+    },
+    {
+      "id": "EXT-121",
+      "title": "設計空間探索",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/architecture-design-space-exploration-contract.md"
+    },
+    {
+      "id": "EXT-122",
+      "title": "帯域Latency",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/performance-model-execution-contract.md"
+    },
+    {
+      "id": "EXT-123",
+      "title": "クロック電力物理契約",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/clock-power-physical-consistency-contract.md"
+    },
+    {
+      "id": "EXT-124",
+      "title": "ECO",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/eco-change-impact-contract.md"
+    },
+    {
+      "id": "EXT-125",
+      "title": "IP統合",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ip-integration-review-contract.md"
+    },
+    {
+      "id": "EXT-126",
+      "title": "生成漏れ反証",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/verification-gap-refutation-contract.md"
+    },
+    {
+      "id": "EXT-127",
+      "title": "複数Cycle組合せ",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/multi-cycle-operation-exploration-contract.md"
+    },
+    {
+      "id": "EXT-128",
+      "title": "到達性",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/reachability-exclusion-contract.md"
+    },
+    {
+      "id": "EXT-129",
+      "title": "Checker正当性",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/checker-correctness-contract.md"
+    },
+    {
+      "id": "EXT-130",
+      "title": "実刺激一致",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/stimulus-conformance-contract.md"
+    },
+    {
+      "id": "EXT-131",
+      "title": "最小反例",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/counterexample-minimization-contract.md"
+    },
+    {
+      "id": "EXT-132",
+      "title": "不具合履歴",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/defect-knowledge-regression-contract.md"
+    },
+    {
+      "id": "EXT-133",
+      "title": "UVM/SVA変換",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/verification-code-generation-contract.md"
+    },
+    {
+      "id": "EXT-134",
+      "title": "Coverage差分",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/coverage-delta-analysis-contract.md"
+    },
+    {
+      "id": "EXT-135",
+      "title": "残留Transaction",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/residual-transaction-drain-contract.md"
+    },
+    {
+      "id": "EXT-136",
+      "title": "AIルール遵守",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-change-gate-contract.md"
+    },
+    {
+      "id": "EXT-137",
+      "title": "作業前契約",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-change-gate-contract.md"
+    },
+    {
+      "id": "EXT-138",
+      "title": "編集後強制検査",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-change-gate-contract.md"
+    },
+    {
+      "id": "EXT-139",
+      "title": "独立解釈比較",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/independent-interpretation-contract.md"
+    },
+    {
+      "id": "EXT-140",
+      "title": "長時間復旧",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/long-running-agent-recovery-contract.md"
+    },
+    {
+      "id": "EXT-141",
+      "title": "AI競合",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/parallel-agent-conflict-contract.md"
+    },
+    {
+      "id": "EXT-142",
+      "title": "却下案管理",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/design-intent-rule-contract.md"
+    },
+    {
+      "id": "EXT-143",
+      "title": "Context依存",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/context-dependency-contract.md"
+    },
+    {
+      "id": "EXT-144",
+      "title": "信頼性根拠",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-evidence-reliability-contract.md"
+    },
+    {
+      "id": "EXT-145",
+      "title": "決定論的検査",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/deterministic-check-engine-contract.md"
+    },
+    {
+      "id": "EXT-146",
+      "title": "増分RTL解析",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/incremental-rtl-analysis-contract.md"
+    },
+    {
+      "id": "EXT-147",
+      "title": "Graph高速探索",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/graph-fast-search-contract.md"
+    },
+    {
+      "id": "EXT-148",
+      "title": "組合せ高速化",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/combination-fast-exploration-contract.md"
+    },
+    {
+      "id": "EXT-149",
+      "title": "Project Worktree",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/project-worktree-contract.md"
+    },
+    {
+      "id": "EXT-150",
+      "title": "Plugin SDK",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/plugin-sdk-contract.md"
+    },
+    {
+      "id": "EXT-151",
+      "title": "テンプレートIPカタログ",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/template-ip-catalog-contract.md"
+    },
+    {
+      "id": "EXT-152",
+      "title": "EDA互換",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/eda-compatibility-contract.md"
+    },
+    {
+      "id": "EXT-153",
+      "title": "レビュー出力",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/review-export-contract.md"
+    },
+    {
+      "id": "EXT-154",
+      "title": "操作履歴",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/operation-history-contract.md"
+    },
+    {
+      "id": "EXT-155",
+      "title": "自動整合監査",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/continuous-consistency-audit-contract.md"
+    },
+    {
+      "id": "EXT-156",
+      "title": "AI判断・レビューGUI",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-157",
+      "title": "サブスクリプションAI連携",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-158",
+      "title": "AI質問・回答管理",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-159",
+      "title": "複数AI判断比較",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    },
+    {
+      "id": "EXT-160",
+      "title": "AI判断結果の鮮度・再評価",
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/ai-review-workbench-contract.md"
+    }
+  ]
+}

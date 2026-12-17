@@ -1,0 +1,96 @@
+{
+  "version": "0.92",
+  "scope": "Synthetic contract branch vectors, not proof of actual file durability or transaction atomicity.",
+  "cases": [
+    {
+      "id": "REC-01",
+      "intent": "no_intent",
+      "generation": "none",
+      "head": "base",
+      "indexReady": false,
+      "expected": "not_published"
+    },
+    {
+      "id": "REC-02",
+      "intent": "durable_intent",
+      "generation": "incomplete",
+      "head": "base",
+      "indexReady": false,
+      "expected": "discard_incomplete_no_success"
+    },
+    {
+      "id": "REC-03",
+      "intent": "durable_intent",
+      "generation": "verified",
+      "head": "base",
+      "indexReady": false,
+      "expected": "eligible_for_explicit_recovery_no_success_yet"
+    },
+    {
+      "id": "REC-04",
+      "intent": "durable_intent",
+      "generation": "verified",
+      "head": "ours",
+      "indexReady": false,
+      "expected": "published_rebuild_index_and_response"
+    },
+    {
+      "id": "REC-05",
+      "intent": "durable_intent",
+      "generation": "verified",
+      "head": "ours",
+      "indexReady": true,
+      "expected": "published_recover_same_response"
+    },
+    {
+      "id": "REC-06",
+      "intent": "durable_intent",
+      "generation": "verified",
+      "head": "other",
+      "indexReady": false,
+      "expected": "conflict_do_not_overwrite"
+    },
+    {
+      "id": "REC-07",
+      "intent": "durable_intent",
+      "generation": "incomplete",
+      "head": "ours",
+      "indexReady": false,
+      "expected": "integrity_error_do_not_claim_success"
+    }
+  ],
+  "retries": [
+    {
+      "id": "REQ-01",
+      "authorized": true,
+      "sameActor": true,
+      "sameAction": true,
+      "sameDigest": true,
+      "expected": "replay_existing_response"
+    },
+    {
+      "id": "REQ-02",
+      "authorized": true,
+      "sameActor": false,
+      "sameAction": true,
+      "sameDigest": true,
+      "expected": "deny_without_cached_response"
+    },
+    {
+      "id": "REQ-03",
+      "authorized": false,
+      "sameActor": true,
+      "sameAction": true,
+      "sameDigest": true,
+      "expected": "deny_without_cached_response"
+    },
+    {
+      "id": "REQ-04",
+      "authorized": true,
+      "sameActor": true,
+      "sameAction": false,
+      "sameDigest": false,
+      "expected": "conflict"
+    }
+  ]
+}

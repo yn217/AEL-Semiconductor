@@ -1,0 +1,269 @@
+{
+  "version": "0.60",
+  "note": "4 scalar margin, 4 power reduction, 4 simple unique-event order checks in JS isolate; no actual EDA.",
+  "margins": [
+    {
+      "op": "min",
+      "limit": 800,
+      "value": 750,
+      "match": true,
+      "expected": -50
+    },
+    {
+      "op": "max",
+      "limit": 5,
+      "value": 4,
+      "match": true,
+      "expected": 1
+    },
+    {
+      "op": "min",
+      "limit": 800,
+      "value": 900,
+      "match": false,
+      "expected": null
+    },
+    {
+      "op": "max",
+      "limit": 5,
+      "value": 5,
+      "match": true,
+      "expected": 0
+    }
+  ],
+  "power": [
+    {
+      "base": 10,
+      "next": 6,
+      "match": true,
+      "expected": 0.4
+    },
+    {
+      "base": 0,
+      "next": 0,
+      "match": true,
+      "expected": null
+    },
+    {
+      "base": 10,
+      "next": 6,
+      "match": false,
+      "expected": null
+    },
+    {
+      "base": 10,
+      "next": 12,
+      "match": true,
+      "expected": -0.2
+    }
+  ],
+  "order": [
+    {
+      "events": [
+        "iso",
+        "off",
+        "restore",
+        "open"
+      ],
+      "expected": true
+    },
+    {
+      "events": [
+        "off",
+        "iso",
+        "restore",
+        "open"
+      ],
+      "expected": false
+    },
+    {
+      "events": [
+        "iso",
+        "off",
+        "open",
+        "restore"
+      ],
+      "expected": false
+    },
+    {
+      "events": [
+        "iso",
+        "off",
+        "open"
+      ],
+      "expected": null
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "CPP-D1",
+      "description": "mesh topology",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D2",
+      "description": "generated clock ratio",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D3",
+      "description": "same frequency async",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D4",
+      "description": "ICG test enable",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D5",
+      "description": "clock restart",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D6",
+      "description": "clock mux",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D7",
+      "description": "stage1 fanout",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D8",
+      "description": "Gray skew",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D9",
+      "description": "reset stopped clock",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D10",
+      "description": "MTBF missing",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D11",
+      "description": "waiver expired",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D12",
+      "description": "selector unresolved",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D13",
+      "description": "exception overreach",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D14",
+      "description": "multicycle hold",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D15",
+      "description": "unconstrained endpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D16",
+      "description": "setup hold separation",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D17",
+      "description": "corner missing",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D18",
+      "description": "stage mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D19",
+      "description": "mapping flatten",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D20",
+      "description": "guard exclusive order",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D21",
+      "description": "isolation supply",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D22",
+      "description": "retention validity",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D23",
+      "description": "level shifter",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D24",
+      "description": "always on",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D25",
+      "description": "inflight unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D26",
+      "description": "power X propagation",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D27",
+      "description": "activity mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D28",
+      "description": "hierarchy double count",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D29",
+      "description": "energy zero completion",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D30",
+      "description": "DBU conversion",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D31",
+      "description": "macro orientation",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D32",
+      "description": "route RC",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D33",
+      "description": "IR EM",
+      "status": "not_run"
+    },
+    {
+      "id": "CPP-D34",
+      "description": "stale evidence",
+      "status": "not_run"
+    }
+  ]
+}

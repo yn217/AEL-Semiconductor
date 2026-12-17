@@ -1,0 +1,342 @@
+{
+  "version": "0.65",
+  "note": "5 occupancy BFS, 3 finite terminal path cases, 6 simplified exclusion gate cases checked in JS isolate. No actual RTL, solver or independent proof. Gate checks assume other required proof checks satisfied.",
+  "bfsCases": [
+    {
+      "bound": 0,
+      "target": 0,
+      "expectedDepth": 0,
+      "reachable": [
+        0
+      ]
+    },
+    {
+      "bound": 3,
+      "target": 4,
+      "expectedDepth": null,
+      "reachable": [
+        0,
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "bound": 7,
+      "target": 8,
+      "expectedDepth": null,
+      "reachable": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ]
+    },
+    {
+      "bound": 8,
+      "target": 8,
+      "expectedDepth": 8,
+      "reachable": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    },
+    {
+      "bound": 10,
+      "target": 9,
+      "expectedDepth": null,
+      "reachable": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ]
+    }
+  ],
+  "terminalCases": [
+    {
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "bound": 2,
+      "target": 1,
+      "expectedDepth": 1
+    },
+    {
+      "edges": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "bound": 1,
+      "target": 2,
+      "expectedDepth": null
+    },
+    {
+      "edges": [],
+      "bound": 3,
+      "target": 0,
+      "expectedDepth": 0
+    }
+  ],
+  "exclusion": [
+    {
+      "status": "unreachable_proven_scoped",
+      "layer": "spec_model",
+      "assumptions": true,
+      "review": true,
+      "current": true,
+      "applicable": false,
+      "expected": true
+    },
+    {
+      "status": "bounded_no_witness",
+      "layer": "spec_model",
+      "assumptions": true,
+      "review": true,
+      "current": true,
+      "applicable": false,
+      "expected": false
+    },
+    {
+      "status": "unreachable_proven_scoped",
+      "layer": "rtl_model",
+      "assumptions": true,
+      "review": true,
+      "current": true,
+      "applicable": false,
+      "expected": false
+    },
+    {
+      "status": "unreachable_proven_scoped",
+      "layer": "spec_model",
+      "assumptions": false,
+      "review": true,
+      "current": true,
+      "applicable": false,
+      "expected": false
+    },
+    {
+      "status": "unreachable_proven_scoped",
+      "layer": "spec_model",
+      "assumptions": true,
+      "review": true,
+      "current": false,
+      "applicable": false,
+      "expected": false
+    },
+    {
+      "status": "unreachable_proven_scoped",
+      "layer": "spec_model",
+      "assumptions": true,
+      "review": true,
+      "current": true,
+      "applicable": true,
+      "expected": false
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "REACH-D1",
+      "description": "initial contradiction",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D2",
+      "description": "environment overconstraint",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D3",
+      "description": "reset edge convention",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D4",
+      "description": "warm reset",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D5",
+      "description": "arbitrary seed",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D6",
+      "description": "history monitor",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D7",
+      "description": "phase target",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D8",
+      "description": "four state unsupported",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D9",
+      "description": "clock domain unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D10",
+      "description": "nondeterministic successor",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D11",
+      "description": "unknown transition",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D12",
+      "description": "hash collision",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D13",
+      "description": "frontier budget",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D14",
+      "description": "fixed point complete",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D15",
+      "description": "shortest layer incomplete",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D16",
+      "description": "incremental BMC",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D17",
+      "description": "unknown shorter depth",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D18",
+      "description": "inductive invariant base",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D19",
+      "description": "inductive step",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D20",
+      "description": "target exclusion",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D21",
+      "description": "external proof trust",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D22",
+      "description": "overapprox mapping",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D23",
+      "description": "spurious witness",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D24",
+      "description": "underapprox UNSAT",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D25",
+      "description": "data abstraction",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D26",
+      "description": "witness replay",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D27",
+      "description": "RTL model mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D28",
+      "description": "prohibited stimulus",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D29",
+      "description": "approval missing",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D30",
+      "description": "waiver expiry",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D31",
+      "description": "dependency stale",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D32",
+      "description": "cursor replay",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D33",
+      "description": "late worker",
+      "status": "not_run"
+    },
+    {
+      "id": "REACH-D34",
+      "description": "UI distinct axes",
+      "status": "not_run"
+    }
+  ]
+}

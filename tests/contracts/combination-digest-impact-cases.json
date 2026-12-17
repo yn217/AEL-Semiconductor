@@ -1,0 +1,186 @@
+{
+  "version": "0.30",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "DIG-01",
+      "input": "title/ownerのみ変更",
+      "expected": "meaning同一、record変更",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-02",
+      "input": "object key順変更",
+      "expected": "canonical同一",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-03",
+      "input": "nullと欠損",
+      "expected": "区別",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-04",
+      "input": "未対応surrogate",
+      "expected": "拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-05",
+      "input": "安全整数範囲外のJSON数値",
+      "expected": "拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-06",
+      "input": "sourceAnchorRefs順変更",
+      "expected": "meaning同一",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-07",
+      "input": "期待値変更",
+      "expected": "case ID維持、evaluation変更",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-08",
+      "input": "partition意味変更",
+      "expected": "置換必要、旧承認失効",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-09",
+      "input": "clock edge変更",
+      "expected": "依存case再評価",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-10",
+      "input": "resource座標変更",
+      "expected": "依存case再評価",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-11",
+      "input": "observable幅変更",
+      "expected": "型再検査",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-12",
+      "input": "一意anchor位置移動",
+      "expected": "意味維持可能",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-13",
+      "input": "anchor複製で曖昧",
+      "expected": "digest null、blocked",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-14",
+      "input": "依存辺削除",
+      "expected": "旧逆辺から影響検出",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-15",
+      "input": "一般依存循環",
+      "expected": "有限閉包",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-16",
+      "input": "Review履歴循環",
+      "expected": "REV-002",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-17",
+      "input": "未承認Assessment追加",
+      "expected": "有効評価維持",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-18",
+      "input": "有効Assessment変更",
+      "expected": "evaluation変更",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-19",
+      "input": "Assessment自身のscope参照",
+      "expected": "自己依存なし",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-20",
+      "input": "別profile非依存変更",
+      "expected": "現行維持",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-21",
+      "input": "checker変更",
+      "expected": "証跡stale、仕様評価独立",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-22",
+      "input": "探索上限超過",
+      "expected": "complete=false、確定digestなし",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-23",
+      "input": "旧digestで承認",
+      "expected": "409",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-24",
+      "input": "評価器版変更",
+      "expected": "evaluation変更",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-25",
+      "input": "Plan予算変更",
+      "expected": "新run候補、旧履歴保持",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-26",
+      "input": "GapAction追加",
+      "expected": "Gap scope自己変更なし",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-27",
+      "input": "必須資料未取得",
+      "expected": "unknown、除外なし",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-28",
+      "input": "差分索引と全再構築",
+      "expected": "同一結果",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-29",
+      "input": "同じ変更原因から複数経路",
+      "expected": "対象重複なし、原因保持",
+      "status": "not_run"
+    },
+    {
+      "id": "DIG-30",
+      "input": "正本の非集合配列順変更",
+      "expected": "保守的再確認",
+      "status": "not_run"
+    }
+  ]
+}

@@ -1,0 +1,765 @@
+{
+  "version": "0.69",
+  "note": "24 synthetic hand-authored decision cases checked in JS isolate. Only scalar closure and conservative conjunction of already-resolved facts; no semantic solver, actual issue history, RTL, authority checks or DB. eligible is not closed; exception_review and not_applicable_candidate are not approvals.",
+  "cases": [
+    {
+      "id": "DEF01",
+      "mode": "closure",
+      "description": "all closure gates satisfied",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "eligible"
+    },
+    {
+      "id": "DEF02",
+      "mode": "closure",
+      "description": "fix commit but no original reproduction",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": false,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF03",
+      "mode": "closure",
+      "description": "fix target not replayed",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": false,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF04",
+      "mode": "closure",
+      "description": "stimulus absent",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "unknown",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF05",
+      "mode": "closure",
+      "description": "checker validity unknown",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "unknown",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF06",
+      "mode": "closure",
+      "description": "required pointer checkpoint missing",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "not_run"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF07",
+      "mode": "closure",
+      "description": "required regression FAIL",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "fail",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF08",
+      "mode": "closure",
+      "description": "escape action incomplete",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "pending",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF09",
+      "mode": "closure",
+      "description": "horizontal review action incomplete",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "pending"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF10",
+      "mode": "closure",
+      "description": "current digest changed",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": false,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "stale"
+    },
+    {
+      "id": "DEF11",
+      "mode": "closure",
+      "description": "cause unknown",
+      "input": {
+        "cause": "unknown",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF12",
+      "mode": "closure",
+      "description": "approved exceptional unresolved cause",
+      "input": {
+        "cause": "exception_approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "exception_review"
+    },
+    {
+      "id": "DEF13",
+      "mode": "closure",
+      "description": "review missing",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "pending",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF14",
+      "mode": "closure",
+      "description": "empty checkpoint array",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": false
+      },
+      "expected": "blocked"
+    },
+    {
+      "id": "DEF15",
+      "mode": "closure",
+      "description": "new occurrence after previous closure",
+      "input": {
+        "cause": "approved",
+        "scopeCurrent": true,
+        "originalReproduced": true,
+        "fixTargetChecked": true,
+        "stimulus": "matched",
+        "checker": "approved",
+        "requiredCheckpoints": [
+          "pass",
+          "pass"
+        ],
+        "actions": [
+          "done",
+          "done"
+        ],
+        "impactRegression": "pass",
+        "escapeAction": "done",
+        "review": "approved",
+        "newOccurrence": true
+      },
+      "expected": "reopen_candidate"
+    },
+    {
+      "id": "DEF16",
+      "mode": "applicability",
+      "description": "mechanism matches target specification",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": true,
+        "facts": [
+          "true",
+          "true"
+        ]
+      },
+      "expected": "applicable_candidate"
+    },
+    {
+      "id": "DEF17",
+      "mode": "applicability",
+      "description": "explicit allowed bypass opposite source",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": true,
+        "facts": [
+          "true",
+          "false"
+        ]
+      },
+      "expected": "not_applicable_candidate"
+    },
+    {
+      "id": "DEF18",
+      "mode": "applicability",
+      "description": "missing priority fact",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": true,
+        "facts": [
+          "true",
+          "unknown"
+        ]
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "DEF19",
+      "mode": "applicability",
+      "description": "conflicting specification facts",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": true,
+        "facts": [
+          "false",
+          "conflict"
+        ]
+      },
+      "expected": "conflict"
+    },
+    {
+      "id": "DEF20",
+      "mode": "applicability",
+      "description": "unauthorized lesson",
+      "input": {
+        "access": false,
+        "current": true,
+        "approvedLesson": true,
+        "facts": [
+          "true",
+          "true"
+        ]
+      },
+      "expected": "access_denied"
+    },
+    {
+      "id": "DEF21",
+      "mode": "applicability",
+      "description": "target revision changed",
+      "input": {
+        "access": true,
+        "current": false,
+        "approvedLesson": true,
+        "facts": [
+          "true",
+          "true"
+        ]
+      },
+      "expected": "stale"
+    },
+    {
+      "id": "DEF22",
+      "mode": "applicability",
+      "description": "lesson still candidate",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": false,
+        "facts": [
+          "true",
+          "true"
+        ]
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "DEF23",
+      "mode": "applicability",
+      "description": "empty predicates cannot prove applicability",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": true,
+        "facts": []
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "DEF24",
+      "mode": "applicability",
+      "description": "false plus unknown, no short circuit in conservative policy",
+      "input": {
+        "access": true,
+        "current": true,
+        "approvedLesson": true,
+        "facts": [
+          "false",
+          "unknown"
+        ]
+      },
+      "expected": "unknown"
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "DEF01",
+      "status": "eligible"
+    },
+    {
+      "id": "DEF02",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF03",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF04",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF05",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF06",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF07",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF08",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF09",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF10",
+      "status": "stale"
+    },
+    {
+      "id": "DEF11",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF12",
+      "status": "exception_review"
+    },
+    {
+      "id": "DEF13",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF14",
+      "status": "blocked"
+    },
+    {
+      "id": "DEF15",
+      "status": "reopen_candidate"
+    },
+    {
+      "id": "DEF16",
+      "status": "applicable_candidate"
+    },
+    {
+      "id": "DEF17",
+      "status": "not_applicable_candidate"
+    },
+    {
+      "id": "DEF18",
+      "status": "unknown"
+    },
+    {
+      "id": "DEF19",
+      "status": "conflict"
+    },
+    {
+      "id": "DEF20",
+      "status": "access_denied"
+    },
+    {
+      "id": "DEF21",
+      "status": "stale"
+    },
+    {
+      "id": "DEF22",
+      "status": "unknown"
+    },
+    {
+      "id": "DEF23",
+      "status": "unknown"
+    },
+    {
+      "id": "DEF24",
+      "status": "unknown"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "DEF-D1",
+      "description": "namespace external ID imports",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D2",
+      "description": "duplicate digest conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D3",
+      "description": "alias cycle",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D4",
+      "description": "duplicate proposal does not close source",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D5",
+      "description": "different cause same symptom",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D6",
+      "description": "same cause distinct occurrence",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D7",
+      "description": "revision CAS",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D8",
+      "description": "append-only correction",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D9",
+      "description": "reopen new occurrence evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D10",
+      "description": "reproduction signature matching",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D11",
+      "description": "original trace immutable",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D12",
+      "description": "baseline vs fix manifests",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D13",
+      "description": "waiver expiry and exception",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D14",
+      "description": "partial closure actions",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D15",
+      "description": "horizontal inventory incomplete",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D16",
+      "description": "IP overlay divergence",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D17",
+      "description": "unknown denominator",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D18",
+      "description": "lesson revision invalidation",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D19",
+      "description": "target snapshot change",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D20",
+      "description": "evidence access isolation",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D21",
+      "description": "cross-project redaction",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D22",
+      "description": "semantic mapping to obligations",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D23",
+      "description": "no automatic NA approval",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D24",
+      "description": "new profile regression rerun",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D25",
+      "description": "real issue tracker import",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D26",
+      "description": "actual RTL and independent oracle",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D27",
+      "description": "GUI timeline and matrix",
+      "status": "not_run"
+    },
+    {
+      "id": "DEF-D28",
+      "description": "DB recovery",
+      "status": "not_run"
+    }
+  ]
+}

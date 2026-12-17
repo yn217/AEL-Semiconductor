@@ -1,0 +1,3052 @@
+{
+  "version": "0.99b",
+  "status": "candidate-not-approved",
+  "baselineCommit": "a8fbc796f8fc65eaf8e70b5f0f0bde86ca19aeeb",
+  "baseMatrix": "docs/readiness-trace-matrix.json",
+  "baseResult": "tests/readiness/readiness-trace-baseline-result.json",
+  "sourceBlobs": {
+    "docs/01-product-requirements.md": "e004b5c7fefd19abd3bebc52db1c9dd23917e9c4",
+    "docs/07-workbench-interaction-detail.md": "0522201560299f103fc649cda760850ba9575f9b",
+    "docs/33-decision-table-workbench.md": "0c6f0c50a7ab3f58880066131c7adaa63bdedd04",
+    "docs/34-operation-combination-workbench.md": "49ae21e3e4225facf04b42298ac71ceb5246027f",
+    "docs/35-operation-extraction-and-exploration.md": "c70fdb32e50c26c04c1e07ce45bba7dd35e8a023",
+    "docs/36-specification-gap-review-workbench.md": "688f6d635734c0a8856026a0f52723a9bde2bf2d",
+    "docs/combination-api-storage-contract.md": "61cee57534c203eade5e8e57a137419834acacd5",
+    "docs/combination-digest-impact-contract.md": "eb625606633e2f9e15bbde8d16955dd3e3b3bd29",
+    "docs/combination-identity-review-contract.md": "807f9a95ff560980931fa274eeaade4c6b47b8e0",
+    "docs/combination-record-contract.md": "aa16bfaf7ca68e39f80daf71e10907cdd16b4d3c",
+    "docs/condition-partition-exploration-contract.md": "dee433147614bbebc2b340e8401a746dd033c77e",
+    "docs/readiness-trace-matrix.json": "a2944bfa89abba2a936f0a864606fa3e6ff1bf9d",
+    "tests/readiness/readiness-trace-baseline-result.json": "122e06c6334fc7b580ddd250b8879159b190643e",
+    "tools/validate_readiness_trace.py": "5c7e6f72f8e83e16eec8e0e1554a400a29c3648b"
+  },
+  "scopeNote": "33〜36本文から導いた明示義務ID候補。受入宣言そのものを一次根拠にせず、既存正本・v0.99a台帳を変更しない。全100章/拡張仕様の全文監査ではない。",
+  "obligations": [
+    {
+      "id": "CAND-DT-001",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "評価前にID・軸・partition・参照の構造整合性を検査し、不正表を評価しない。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 59,
+          "endLine": 64,
+          "excerptSha256": "7e24ac9dd37049332e4ba0e48f27edf141d3dc0013edc0bcb5cdfea388cec884",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-D01",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "不明partition・重複・空軸の拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "有効な2軸・各partitionを登録し決定ケースを生成。",
+        "negative": "重複ID、未知partition、空軸をそれぞれ拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-002",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "期待の型と根拠を保持し、数値0、false、hold、明示未定義、unknown、dont_care、X/Z、承認済み除外を別扱いにする。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 24,
+          "endLine": 24,
+          "excerptSha256": "68988d77b3034cc9a59f8d0924bf63744227bbb8327483c5ad0d6408e1f0a9ff",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 60,
+          "endLine": 62,
+          "excerptSha256": "c7172b1a2ea4d6783f28bd344d851f834901751372d833336588b1288637e296",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-record-contract.md",
+          "startLine": 15,
+          "endLine": 16,
+          "excerptSha256": "c4ecdcd63252101c55a2c60843fd4d03e9629beb7ae72980b79707218bf34a6e",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-04",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "0・保持・未定義・X/Z表示の区別"
+        },
+        {
+          "id": "DT-D02",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "literal 0/false/hold/undefined区別"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-022",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同一表の各期待種別・状態を比較する。",
+        "negative": "0/falseを空欄に変換、無根拠hold/dont_care、X/Zを対象外に変換した場合を検出。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-003",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "出力単位に仕様候補を照合し、検索未確定・確認済み欠落・競合・優先根拠を区別する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 29,
+          "endLine": 37,
+          "excerptSha256": "77896c240906ae232ceb65262fd9127e9e357a6834dca61fc83ba3453d4368a6",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 66,
+          "endLine": 67,
+          "excerptSha256": "bd00575435390fb8bf33d60150dbc6b2f793cfa1958c6ea96611492e7dd69e84",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-02",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "隔離fixtureで期待欠落・競合を表示"
+        },
+        {
+          "id": "DT-D03",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "無根拠順位で競合を解消しない"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-026",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "隔離fixtureに規則削除と異なる承認済みliteralを入れ別の診断を確認。",
+        "negative": "優先根拠なし・同順位の異値を自動確定しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-004",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "同一条件行内の各observableに独立した期待・根拠・義務・実装link・実行状態を保持する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 23,
+          "endLine": 24,
+          "excerptSha256": "2087adcb666e2ea553a956af28d0a94c2626c949440f9af48f4464229f318d9e",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 37,
+          "endLine": 37,
+          "excerptSha256": "bc2118f489dde5410248a21b36e2208979378575539b89fbf5df17b726662337",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 61,
+          "endLine": 68,
+          "excerptSha256": "99bd612ab2f4aca2a085ed8690cb62f2f177cce76467523b7952f90c00bb29a1",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-03",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "出力セル毎の根拠と検証状態"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-019",
+        "REM-026",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "一つの行の3出力へ defined/未リンク/未定義の混在を設定。",
+        "negative": "行全体の単一PASS/FAIL色で各不足を上書きしない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-005",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "行と出力セルから原文・RTL・パタンに逆引きし、選択snapshot/profileの文脈を維持する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 11,
+          "endLine": 14,
+          "excerptSha256": "3709e68b53e5799c5fea6959e0259daffec5372412cd38ec1596bce17fa1bba8",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 64,
+          "endLine": 64,
+          "excerptSha256": "89130ee122fcb9ffe895898116ed8a2725ea34f24268deb250ad8d9f27c90eb6",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 70,
+          "endLine": 70,
+          "excerptSha256": "6bd275408b166cc43d9e546ff835db819b2e5de5b0fb6e6b0d5498ecb54d4fb1",
+          "role": "primary"
+        },
+        {
+          "path": "docs/07-workbench-interaction-detail.md",
+          "startLine": 35,
+          "endLine": 42,
+          "excerptSha256": "81160aa8e1187882d4853c8921ab32293172a319e9c2e16bae325cd6e88177f0",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-05",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "行/セルから原文逆引き、版固定"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-019",
+        "REM-022",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同じ信号名が別版にあるfixtureで選択中のspanを開く。",
+        "negative": "旧版または別profileのlinkを現行のspanへ無断接続しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-006",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "条件・期待・根拠の変更でケース差分と再評価要否を示し、旧承認・旧証跡を現行の評価に混ぜない。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 24,
+          "endLine": 24,
+          "excerptSha256": "68988d77b3034cc9a59f8d0924bf63744227bbb8327483c5ad0d6408e1f0a9ff",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 65,
+          "endLine": 68,
+          "excerptSha256": "7f8a12f1c6a1cad51710d3df6d23e4fed1e904f24e392c3a0f5e5d058f5bda55",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-digest-impact-contract.md",
+          "startLine": 62,
+          "endLine": 70,
+          "excerptSha256": "2c82d77470f6accd86db9184413cd31048ca8355f6f0bd9e4c3a4d52d2677708",
+          "role": "support"
+        },
+        {
+          "path": "docs/combination-digest-impact-contract.md",
+          "startLine": 78,
+          "endLine": 78,
+          "excerptSha256": "135491e6ed44fc2e92a19d568fa2d7492397cfa028718b6cb5df6fad1c05c9bc",
+          "role": "support"
+        },
+        {
+          "path": "docs/combination-record-contract.md",
+          "startLine": 20,
+          "endLine": 22,
+          "excerptSha256": "c12656d781ad1e46739a0ab7ed8c87642cdaf75421976e2c6cd05914437a060a",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-06",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "条件追加の差分と旧承認失効"
+        },
+        {
+          "id": "DT-D07",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "版変更でstale"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-020",
+        "REM-022",
+        "REM-030",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "partition追加と期待変更を分け、新規/要再評価/旧版を提示。",
+        "negative": "画面順だけの変化を意味変更とせず、意味変更時に旧承認を自動継承しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-007",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "有限直積は遅延列挙し、件数・中断・未評価範囲・再開cursorを保持する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 40,
+          "endLine": 40,
+          "excerptSha256": "6bf44cc74697a2cf1a835c2660e1d5646fb8ff165f3f99522710fdc7016a4ae3",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 65,
+          "endLine": 65,
+          "excerptSha256": "881cf80aad57ebb7bd423761e4ac6197828cae54a44c5d79e1ef075125960ef7",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 18,
+          "endLine": 21,
+          "excerptSha256": "75da21520378b01c64516b138e415272d42cd8ad656a0522c87426bbada2bf98",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-07",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "中断・部分評価・未生成を表示"
+        },
+        {
+          "id": "DT-D08",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "中断再開時欠落・重複なし"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "ページ境界で停止し、再開後のcase集合を独立全列挙と照合。",
+        "negative": "未評価をPASS、重複を新規、失敗時のcursor進行として数えない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-008",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "caseの意味IDは不変のtable/profile/axis/partitionに基づき、UI表示順・snapshot・期待値から分離する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 23,
+          "endLine": 23,
+          "excerptSha256": "451d2346987ed01599d9e7c26eb10f9bd188336b493efaa8651b864bed353cee",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 65,
+          "endLine": 65,
+          "excerptSha256": "881cf80aad57ebb7bd423761e4ac6197828cae54a44c5d79e1ef075125960ef7",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-identity-review-contract.md",
+          "startLine": 3,
+          "endLine": 3,
+          "excerptSha256": "c21bf50abd5ce1b5ae659efe11b9ee7004eb770934fcfcd97b46a7aa85ec2949",
+          "role": "support"
+        },
+        {
+          "path": "docs/combination-record-contract.md",
+          "startLine": 20,
+          "endLine": 22,
+          "excerptSha256": "c12656d781ad1e46739a0ab7ed8c87642cdaf75421976e2c6cd05914437a060a",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-D04",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "行順変更で意味ID保持"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-020",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同じ選択の軸/表示順だけを変えID一致を検査。",
+        "negative": "partitionの意味を変え旧IDを再利用しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-009",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "刺激合法性・適用性・到達性を独立保持し、禁止刺激でも拒否期待のあるケースを残す。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 35,
+          "endLine": 35,
+          "excerptSha256": "9df45073ffe496ec0eedc82271d1144c7464302385710d0018a1e3f9e2f083e0",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 40,
+          "endLine": 40,
+          "excerptSha256": "6bf44cc74697a2cf1a835c2660e1d5646fb8ff165f3f99522710fdc7016a4ae3",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 62,
+          "endLine": 62,
+          "excerptSha256": "fa0d0548aab10ad167758c38954349b236c7de5a4adefebb3ab0419b09a04295",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-D05",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "禁止刺激の拒否期待を除外しない"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-026",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "禁止入力が到達可能で拒否が仕様化されたケースを列挙。",
+        "negative": "禁止または到達不能だけを承認済み対象外に変換しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-010",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "FIFO default profileで正常12行とreset前占有状態別12行を保持し、受付・占有期待を独立oracleに照合する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 42,
+          "endLine": 44,
+          "excerptSha256": "8518bd76c2a67e1fd081d25edeaf86602efecd08d8a6798d8f67605ccb7b2755",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-01",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "12/24行を独立oracle、reset前占有状態を保持"
+        },
+        {
+          "id": "DT-D06",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "固定24行独立oracle照合"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-021",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "0/4/8のpre occupancy、wr/rd、rstの24組合せを比較。",
+        "negative": "reset4行への縮約や実RTL由来期待への置換を拒否。受付表のみでmemory/pointer/順序の合格としない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-DT-011",
+      "family": "DT",
+      "kind": "derived-obligation-candidate",
+      "obligation": "不足フィルタ・2軸行列・キーボードによるセル操作とフィルタ対象全行の安全なCSV出力を提供する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 11,
+          "endLine": 15,
+          "excerptSha256": "72e39e378607c416851f8d0b19b01699cdc0ab0693bed99cae3524c7e735d1ec",
+          "role": "primary"
+        },
+        {
+          "path": "docs/33-decision-table-workbench.md",
+          "startLine": 70,
+          "endLine": 70,
+          "excerptSha256": "6bd275408b166cc43d9e546ff835db819b2e5de5b0fb6e6b0d5498ecb54d4fb1",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "DT-AT-08",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "マトリクス/不足表示/keyboard/CSVの実ブラウザ"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-022",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "フィルタ、キーボード移動、根拠表示、CSV件数を実browserで確認。",
+        "negative": "非表示セルの誤選択、無告知の部分CSV、式注入を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-001",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "決定表とは別に動作関係タブ・ペア行列・条件と期待のシナリオ一覧を提供する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 4,
+          "endLine": 7,
+          "excerptSha256": "cae4be22f5407d3a8780f8f72d5b903061c7250420af52c07249b69f10b9c73b",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 23,
+          "endLine": 31,
+          "excerptSha256": "6b6a40baa1ec5781fccc37988b292598397657464118bda29d290df995dd5ec9",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 33,
+          "endLine": 45,
+          "excerptSha256": "42fe4c18398d281288f86e2762fa86bd1620b4b4e491d51e1d367ab46daad5ae",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-01",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "同時/前後/重複/中断のビュー"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同時/前後/重複/中断タブで同じoperation選択を切替。",
+        "negative": "単一の真理値表または全体PASS色だけに縮退しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-002",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "同期FIFOのFull同edge受付とread受理後の次edge writeを別ケースとして保持し、pre/sample/postに整合させる。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 50,
+          "endLine": 51,
+          "excerptSha256": "c520f4301b72a3d96e9b56e61c352fa6bd5801e59eabfc5b97b8b7fc0014815f",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 60,
+          "endLine": 61,
+          "excerptSha256": "a824d339f4a5f6be6ba5fcf512046fe38c1b7e1d81f5f364b4f4478e0402bd79",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 69,
+          "endLine": 79,
+          "excerptSha256": "f31db15116cf919e0d32f72a778de1fbddcf728ca428b03c81da513f6e251db7",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-02",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "Full同edgeと次edgeを区別"
+        },
+        {
+          "id": "OPC-D05",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "Full同時/次edgeを区別"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "Full同時の8→7と次edgeの7→8を原文と比較。",
+        "negative": "同edgeでwriterも受理、同じpre状態を次edgeに流用しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-003",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "L2 MSHRのmerge/refill同時とfree/allocation同時を資源/状態/時点別ケースとして扱う。",
+      "scope": "LATER",
+      "targetStages": [
+        "M5"
+      ],
+      "scopeBoundary": "M5の評価例に限定。現行ドラフトと実RTLの承認は別途。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 81,
+          "endLine": 88,
+          "excerptSha256": "8b32c327cade88ee756457161e9b249a1322f0a1faf44ec06e718ff9061b2a0d",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-03",
+          "scope": "LATER",
+          "targetStages": [
+            "M5"
+          ],
+          "scopeNote": "L2 MSHRの実fixtureはM5"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-049"
+      ],
+      "proposedEvidence": {
+        "positive": "登録済みM5 MSHR fixtureで同一entryとFREEなしの期待を独立比較。",
+        "negative": "同じedgeで解放されたentryを根拠なく再利用しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-004",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "AXIのWLAST提示と受理、NoCのtail stallとpop/credit消費を独立イベントとして扱う。",
+      "scope": "LATER",
+      "targetStages": [
+        "M3",
+        "M5"
+      ],
+      "scopeBoundary": "AXI詳細M3、NoC実fixture M5。MVPの一般VALID/accept区別は別候補。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 6,
+          "endLine": 6,
+          "excerptSha256": "fb369c430dde98defbf86daa342354e30052b1921a576466ff0c11da2087b7e9",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 81,
+          "endLine": 96,
+          "excerptSha256": "c30efc1abab5c1445e8427ba725295e406fcc62369d23b4f30521d8e166b85f7",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-04",
+          "scope": "LATER",
+          "targetStages": [
+            "M3",
+            "M5"
+          ],
+          "scopeNote": "AXIの詳細はM3、NoCはM5"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-037",
+        "REM-050"
+      ],
+      "proposedEvidence": {
+        "positive": "各fixtureでVALID提示中のstallとhandshake受理を比較。",
+        "negative": "READY未成立でowner解放やcredit消費を進めない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-005",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "同一operationの別occurrence・transactionの同一性・資源同一/相違・順序逆転を独立表現する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 12,
+          "endLine": 21,
+          "excerptSha256": "0274b7a790019a69347afe77ea0fffa926599e8603cb1b35ece49c6f419fd40a",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 24,
+          "endLine": 30,
+          "excerptSha256": "d081e3637523b32e8cbd57af77842e8f9912dab1379fb97ed98fc77088ffbd89",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 149,
+          "endLine": 152,
+          "excerptSha256": "74a9c33744e60b7a64461886f522f148a24c40183e9b2b2cf65181fd4c158891",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-05",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "同一動作・異transaction/異資源/順序"
+        },
+        {
+          "id": "OPC-D02",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "同一動作の異transaction対角"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-023",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "A×Aで別transaction、同一/異資源、A→B/B→Aを表示。",
+        "negative": "対角削除、label名で異資源と断定、方向逆転の統合を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-006",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "受理・副作用・完了の期待を個別評価し、未定義候補・競合・未割当を区別して隔離fixtureでレビューする。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 45,
+          "endLine": 45,
+          "excerptSha256": "8ab35a63d7015f1edb010abc46f7be2c18e7fd8a396580a8f786319648007bc4",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 101,
+          "endLine": 105,
+          "excerptSha256": "fd010596d2a94103f06e4f7089a24f87760e81d5a86341f2516eaaa0cb7e523b",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 110,
+          "endLine": 120,
+          "excerptSha256": "f949478ab5121936fc1f5f4313517834de0993882fdcf45358b9d9dc59589a1e",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-06",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "隔離fixtureの未定義/競合、非破壊"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "期待欠落と優先規則競合を含む隔離ケースで出力別診断。",
+        "negative": "原文を無断変更、候補を人確認なしに確定、FAILを欠落と混同しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-007",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "期待checkpointから仕様・RTL・検証パタン・SVA/Checkerの根拠と状態に移動できるようにする。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 31,
+          "endLine": 31,
+          "excerptSha256": "e0ecd1f1c4a7be349bac531d0abedf17359eec016b463a7a266ba86516674064",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 41,
+          "endLine": 49,
+          "excerptSha256": "3cebf284c62cd7344db82b5ce0736c5cee653ae6bf353109bed747f88623705c",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 120,
+          "endLine": 120,
+          "excerptSha256": "6d3e8e6b3fdbc9a97fe9786a13b88f6142302c8d92f5803e45a9efc7f71c3bbe",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-07",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "期待セルから原文・RTL・パタン・SVA"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "1caseの複数checkpointから異なる根拠へ遷移し戻る。",
+        "negative": "候補だけの範囲を承認済みと表示、架空spanへ移動しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-008",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "手動登録の3occurrence以上を表示し、未登録・未選択の高次範囲や探索上限を別に残す。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2手動登録・表示のみ。自動高次探索はM3、AI候補生成はM4。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 30,
+          "endLine": 30,
+          "excerptSha256": "7e0b7e4c30b9639c07c272c821388bd609dadd49ed9bb0a1e20510a9e726a85a",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 103,
+          "endLine": 105,
+          "excerptSha256": "6ddc1de6683e050347dd41fcd7d0a0a67ee124acb580773152aa60d04276a53f",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 147,
+          "endLine": 147,
+          "excerptSha256": "8332efe8f8ade02e550903aba91a3b2a3c14d607e906b9c945ff8facabff8aaf",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-08",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "手動3動作以上と未探索範囲。自動高次探索はM3以降"
+        },
+        {
+          "id": "OPC-D06",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "3動作以上の手動登録と未探索高次範囲。自動生成は後続"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "A/B/resetの3occurrenceを登録し未展開範囲も表示。",
+        "negative": "pairwise網羅から3以上の全域完了を主張しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-009",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "非同期domain間は局所edgeおよび因果/時間窓で表し、関係未確定ならunknownにする。",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeBoundary": "M3異domain詳細解析。M2のsame_edge誤登録拒否は別候補。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 47,
+          "endLine": 54,
+          "excerptSha256": "8c5dcbee06cdff03399d374283f1925663ce6bfdea274737191d3fa88a2603d4",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 104,
+          "endLine": 104,
+          "excerptSha256": "d15c4f8125ff8664687886e04a72f465f4ca04820b7bccf3b4d7bba971e1ff80",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-09",
+          "scope": "LATER",
+          "targetStages": [
+            "M3"
+          ],
+          "scopeNote": "非同期domainの詳細探索はM3（誤same_edge拒否はOPC-D03でM2）"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-035",
+        "REM-036"
+      ],
+      "proposedEvidence": {
+        "positive": "異domainで同期関係未定義と因果定義ありを別表示。",
+        "negative": "ローカルcycle番号一致だけで同時成立と判断しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-010",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "関係別の仕様定義・計画・実装link・実行・鮮度を独立集計し、未登録セルを対象外とみなさない。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 105,
+          "endLine": 105,
+          "excerptSha256": "3d475c575262a5faf742138d41c964ee51a35747c0308d33d9b1eaa38768976b",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 118,
+          "endLine": 120,
+          "excerptSha256": "e0c3e5765acb8886b539247bf32b5f999b92a88077bbb0eb44a71a00420358fc",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 152,
+          "endLine": 152,
+          "excerptSha256": "b2f2f4e5470138e52e1496997e19174d6c822ebee7ddf832e4d32e856aeb638f",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-10",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "未実施/旧版/FAIL/計画不足の分離"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "旧版PASS、現行FAIL、未実施、未定義、未割当が共存する行列を表示。",
+        "negative": "旧版PASSを現行成功に算入、空セルをNAとしない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-011",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "操作行列とシーケンスのフィルタ・選択・比較への復帰を一貫させ、受入で求めるCSV/JSON出力範囲を明示する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 23,
+          "endLine": 31,
+          "excerptSha256": "6b6a40baa1ec5781fccc37988b292598397657464118bda29d290df995dd5ec9",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 152,
+          "endLine": 152,
+          "excerptSha256": "b2f2f4e5470138e52e1496997e19174d6c822ebee7ddf832e4d32e856aeb638f",
+          "role": "primary"
+        },
+        {
+          "path": "docs/07-workbench-interaction-detail.md",
+          "startLine": 17,
+          "endLine": 17,
+          "excerptSha256": "00e4ef791c7d09ec0d3aa59a183d0a2539a422e71d1f40d55f1b8a57cbbc7d95",
+          "role": "support"
+        },
+        {
+          "path": "docs/07-workbench-interaction-detail.md",
+          "startLine": 71,
+          "endLine": 71,
+          "excerptSha256": "21294dddf66375a337dcd13be375bc33a85dd1a6c7f9293e62d3a28c3887bea2",
+          "role": "support"
+        },
+        {
+          "path": "docs/01-product-requirements.md",
+          "startLine": 45,
+          "endLine": 45,
+          "excerptSha256": "4fc1d6f182831c463ba7cd23884cec02708a783383667769936267f9d510e7e5",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-AT-11",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "実ブラウザ、keyboard/CSV/JSON"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "全体/不足フィルタ、キーボード、復帰、CSV/JSON出力の実browser照合。",
+        "negative": "選択消失、exportの無告知件数差を検出。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-012",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "same_edgeの単純対称ペアのみ参照を共通化し、方向付きbeforeの順序は維持する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 24,
+          "endLine": 24,
+          "excerptSha256": "7f3faafe9ffdec618efd43023aa71de4e5d6835ffe725e1020c8ecebc481cee9",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 149,
+          "endLine": 150,
+          "excerptSha256": "61c61e37cf03a630c79dbd6d09536ddac251e57573a900c83e2be7e592f77c06",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-identity-review-contract.md",
+          "startLine": 5,
+          "endLine": 10,
+          "excerptSha256": "323fbee431ddebe6464ed1b2f116e66c865ec31b958a09b527a6cef4cdb76982",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-D01",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "same_edgeのみ対称、beforeは別"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-023",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "A/BとB/Aの同edge参照一致、before逆順の相違を確認。",
+        "negative": "追加interval・高次・未解決資源を自動統合しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-013",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "M2ではsame_edgeを単一domainかつoffset=0に限定して異domainの誤登録を拒否する。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2の構造検査のみ。非同期因果探索はM3。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 25,
+          "endLine": 25,
+          "excerptSha256": "9a040db4b62b73815a5c369178a15347e918c48212a7250e48d3433c5b5a4bdd",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 147,
+          "endLine": 147,
+          "excerptSha256": "8332efe8f8ade02e550903aba91a3b2a3c14d607e906b9c945ff8facabff8aaf",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-record-contract.md",
+          "startLine": 18,
+          "endLine": 18,
+          "excerptSha256": "7d800c500fee67f67dafa3cb64aa8941a8ca38b9399ed49949306c838b96e29b",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-D03",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "異domain same_edgeの誤登録拒否のみ。非同期詳細探索はM3"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-023",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同domain同edgeを受理、異domain同edgeを入力。",
+        "negative": "異domainのedge番号一致を妥当なsame_edgeとして受理しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-014",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "時間relationのoffset境界と局所step順を検査し、beforeの正遅延とsame_edgeを区別する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 127,
+          "endLine": 129,
+          "excerptSha256": "931098464a088d8a5d8a93a938341e693d239240093ac6ae580440745e0ab791",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 147,
+          "endLine": 148,
+          "excerptSha256": "f719207531d497f70726f3589392a9240dd2e22a8b67b0692d682cb1d87de15c",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 152,
+          "endLine": 152,
+          "excerptSha256": "b2f2f4e5470138e52e1496997e19174d6c822ebee7ddf832e4d32e856aeb638f",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-D04",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "offset逆転拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-024",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "before min=1/max=2の関係を登録。",
+        "negative": "min>max、負offset、before遅延0、逆転stepの無断補正を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-015",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "VALID提示・受理・開始・完了のphaseを刺激・期待の別配列で表現する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 6,
+          "endLine": 6,
+          "excerptSha256": "fb369c430dde98defbf86daa342354e30052b1921a576466ff0c11da2087b7e9",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 13,
+          "endLine": 13,
+          "excerptSha256": "39fe41df96c6725a36f098f0b57c8a00b11de04c9c23fda3f3e3dc4e0ac795bd",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 48,
+          "endLine": 49,
+          "excerptSha256": "bcb794d0eb03f4c814d3bf303071b66288d8bb9ee955b343abe367ac162aadcb",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-D07",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "VALID提示とaccept区別"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-024",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "VALID=1/READY=0とhandshake成立edgeを比較。",
+        "negative": "VALIDのみで受理、期待レーンを実測に偽装しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-OPC-016",
+      "family": "OPC",
+      "kind": "derived-obligation-candidate",
+      "obligation": "期待未定義と仕様上の0/保持を区別し、根拠不足を個別checkpointの診断として残す。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 45,
+          "endLine": 45,
+          "excerptSha256": "8ab35a63d7015f1edb010abc46f7be2c18e7fd8a396580a8f786319648007bc4",
+          "role": "primary"
+        },
+        {
+          "path": "docs/34-operation-combination-workbench.md",
+          "startLine": 54,
+          "endLine": 54,
+          "excerptSha256": "fae03a5224992018ed525a8c79cdfcc55fd5f17d40a4ecebd14f7a331aa28c7d",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "OPC-D08",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "期待未定義を0に変換しない"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-018",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同caseに未定義期待と明示0を登録。",
+        "negative": "空欄を0/保持に補完しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-001",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "固定カタログの単純同時多重集合・方向付き列の骨格数を正確に導出し、展開ケース数とは区別する。",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeBoundary": "M3自動骨格生成。M2の手動有限列挙とは別。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 15,
+          "endLine": 18,
+          "excerptSha256": "707eb16f2e2fbdfab2519c0a00186c51656a8b1bb9401577c26d7af83842215a",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 20,
+          "endLine": 24,
+          "excerptSha256": "3605acaf62dcaa90fc71977a86d60d69585871916439223d40366ac48e07d2ef",
+          "role": "primary"
+        },
+        {
+          "path": "docs/condition-partition-exploration-contract.md",
+          "startLine": 10,
+          "endLine": 13,
+          "excerptSha256": "315a878284af781c09975eec07cc0943821caa60a05614951fa30478d6aaa2f2",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-01",
+          "scope": "LATER",
+          "targetStages": [
+            "M3"
+          ],
+          "scopeNote": "自動55/100/220骨格・三つ組生成はM3"
+        },
+        {
+          "id": "EXP-D01",
+          "scope": "LATER",
+          "targetStages": [
+            "M3"
+          ],
+          "scopeNote": "自動骨格55/100/220の全生成はM3"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-035"
+      ],
+      "proposedEvidence": {
+        "positive": "10種の55/100/220を独立組合せoracleと比較。",
+        "negative": "順序付き/対称を混同、高次骨格数から全ケース実行完了を主張しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-002",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "AIによる候補抽出/レビュー作業の中断時も永続queueの未処理対象・cursor・失敗状態を保持する。",
+      "scope": "LATER",
+      "targetStages": [
+        "M4"
+      ],
+      "scopeBoundary": "M4のAI queue。M2有限列挙の停止は別候補。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 35,
+          "endLine": 39,
+          "excerptSha256": "307b7a04f4d3b91e0ad851723606f1da4644cca5df3ee856ff1d76558194f337",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-02",
+          "scope": "LATER",
+          "targetStages": [
+            "M4"
+          ],
+          "scopeNote": "AI 50件停止と未処理queueはM4"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-042"
+      ],
+      "proposedEvidence": {
+        "positive": "50件を超えるAI対象で停止し、残数を再読込。",
+        "negative": "モデルが出力終了しただけで全対象処理済みにしない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-003",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "手動有限カタログの同時対称だけを正規化し、順序逆転・資源関係・transactionを別対象に保つ。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2の限定canonical候補・手動確認。自動phase/資源・時間探索はM3。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 17,
+          "endLine": 18,
+          "excerptSha256": "cd446896ed6dacb7276afc628284b9e6e785f7aa1f18ef110826f10e2d8782bf",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 58,
+          "endLine": 58,
+          "excerptSha256": "aadd0d94f9a10821f98899856683697707bb2180c3e267f94acec5a362f11cf8",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-identity-review-contract.md",
+          "startLine": 5,
+          "endLine": 10,
+          "excerptSha256": "323fbee431ddebe6464ed1b2f116e66c865ec31b958a09b527a6cef4cdb76982",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-03",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "有限手動範囲の同時対称のみ統合。高次自動解析は後続"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同時対称と方向付き、same/distinct資源を比較。",
+        "negative": "根拠のない同一性統合・複雑高次の自動同値判定を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-004",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "有限列挙のtarget保存とcursor更新を同じ作業DB transactionにし、障害時にまとめてrollbackする。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2有限列挙。正本FS公開とは別のtransaction。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 23,
+          "endLine": 23,
+          "excerptSha256": "00d67734038e79308c35a116c30cd508eb6d99913caad1af82fcaf6a71688992",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 38,
+          "endLine": 38,
+          "excerptSha256": "ce7e7b106fe8dca86487e1c2374f865a5837b051502a0631727f25df2a8cba91",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 59,
+          "endLine": 59,
+          "excerptSha256": "23af30b5138fb9dd52d4b31ad0fe9e6ae4b8097e79aa5f463e074d38685fd5f5",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 15,
+          "endLine": 18,
+          "excerptSha256": "e9403e579ddbcb826fd1cdf1265a95cfdd864e447100fa10feb0a52bd7f1e423",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-04",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限列挙のcursor・再起動・lease。AI queueの実行はM4"
+        },
+        {
+          "id": "EXP-D03",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限列挙保存障害、cursor進行なし"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "登録前後の故障点を注入、再起動後のcase集合/cursorを照合。",
+        "negative": "保存失敗後にcursorだけ進みtargetが消えないことを確認。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-005",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "plan revisionとtargetKeyの一意性・同一内容を照合し再送/再開を冪等にする。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2有限target。AI workerの自動実行はM4。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 38,
+          "endLine": 38,
+          "excerptSha256": "ce7e7b106fe8dca86487e1c2374f865a5837b051502a0631727f25df2a8cba91",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 59,
+          "endLine": 59,
+          "excerptSha256": "23af30b5138fb9dd52d4b31ad0fe9e6ae4b8097e79aa5f463e074d38685fd5f5",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 18,
+          "endLine": 18,
+          "excerptSha256": "1def42d1d6defb2af232d1c711865d47f43ad1b2e281ebe3014c4aee4ccc8061",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-04",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限列挙のcursor・再起動・lease。AI queueの実行はM4"
+        },
+        {
+          "id": "EXP-D04",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限targetの二重登録拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同一ページを再送して一意target件数が不変。",
+        "negative": "同key異内容を無条件に無視せず異常にする。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-006",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "leaseの期限とfencing tokenを確認し、失効workerの遅延commitが後継attemptを上書きしないようにする。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2有限worker契約。実並列workerの技術選定・lease長は未決。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 38,
+          "endLine": 38,
+          "excerptSha256": "ce7e7b106fe8dca86487e1c2374f865a5837b051502a0631727f25df2a8cba91",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 60,
+          "endLine": 60,
+          "excerptSha256": "128104da72bd56ec3658f17545d88e6e4202b8416d496fa6798f3567a4570dcd",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 19,
+          "endLine": 20,
+          "excerptSha256": "488e837b33b5e14a867a5ae0b6d46b0bcc95d7c1f4b1c613127fb91129e40154",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-04",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限列挙のcursor・再起動・lease。AI queueの実行はM4"
+        },
+        {
+          "id": "EXP-D07",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限列挙のlease失効worker遅延commit拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "失効後に再取得し新tokenで保存、旧tokenで遅延保存。",
+        "negative": "失効済みattemptの出力が現行結果に反映されない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-007",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "入力・profile・plan版を固定し、仕様変更時は新planへ差分を引継ぎ旧cursor/評価を現行に混ぜない。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2有限plan。高度な意味差分・自動探索は後続。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 15,
+          "endLine": 16,
+          "excerptSha256": "b47a38a4c29194950c544b450a2430033b16114567e097835ccd1053be620f9d",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 28,
+          "endLine": 28,
+          "excerptSha256": "6a968e0562e3be849fc964c83b317f7ec5830027fca0c8b9d662d4f0e8242578",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 58,
+          "endLine": 60,
+          "excerptSha256": "64a0f33e137599e65e5bab538f2107b92f5fc805e503aa155cf4aab763e34c10",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 15,
+          "endLine": 16,
+          "excerptSha256": "ff38910073ca5c2d7dbed9a9e5efd7647e35a43a54f18fc49fc180fc1a51f5f9",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-05",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限planの版と旧結果stale。高度な差分探索は後続"
+        },
+        {
+          "id": "EXP-D06",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "M2有限plan版変更と旧cursor拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-020",
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "入力変更で新revision、旧run履歴とstaleを表示。",
+        "negative": "旧版cursorの再利用、旧承認の自動継承を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-008",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "solverの充足/矛盾/不明/timeout、証明bound・仮定・witnessを区別し、到達性は状態遷移モデルを要求する。",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeBoundary": "M3型付き評価・solver・有界探索。MVPでは実装必須にしない。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 30,
+          "endLine": 33,
+          "excerptSha256": "ce811c9e8a9995c824686381e42b2fdaac78faa4a90726e782d03eb310f374a2",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-06",
+          "scope": "LATER",
+          "targetStages": [
+            "M3"
+          ],
+          "scopeNote": "SAT/UNSAT/UNKNOWN/TIMEOUTと境界はM3"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-034"
+      ],
+      "proposedEvidence": {
+        "positive": "SAT/UNSAT/UNKNOWN/TIMEOUTを同じモデルscopeで評価。",
+        "negative": "bounded UNSATを非有界証明、条件SATを実回路到達性としない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-009",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "AI抽出のSourceUnit棚卸しでは未取得・未解析・曖昧な箇所を未処理/要確認として保持する。",
+      "scope": "LATER",
+      "targetStages": [
+        "M4"
+      ],
+      "scopeBoundary": "M4 AI棚卸し・抽出。一般の仕様根拠確認はM2にも適用。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 6,
+          "endLine": 12,
+          "excerptSha256": "cda9acac2c124ab2e95aea46edefbf4da8f60346f13e2525320440604cb91c98",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-07",
+          "scope": "LATER",
+          "targetStages": [
+            "M4"
+          ],
+          "scopeNote": "AI SourceUnit全取得の完了判定はM4"
+        }
+      ],
+      "devRefs": [],
+      "remRefs": [
+        "REM-041"
+      ],
+      "proposedEvidence": {
+        "positive": "参照先1件未取得の文書集合を処理し未処理を残す。",
+        "negative": "処理済unit数と全Operation発見済みを混同しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-010",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "高次領域と予算・未展開cursorを可視化し、優先順位を除外条件として使用しない。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2手動有限範囲の未探索表示。自動高次探索はM3。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 16,
+          "endLine": 16,
+          "excerptSha256": "1ffc6a297df98b9d8177ff14dd09f40d7b5e10b5440448c3261b2e9803d66ad7",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 23,
+          "endLine": 24,
+          "excerptSha256": "c3baee9ef2a2d18e10ee442d2aaa7c5006fa5a7674dbf71c484763da20e9dc09",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 41,
+          "endLine": 43,
+          "excerptSha256": "244022c8a7bd6882d70f678961c9ca966d08629db2dabd1b6ca261aba9d77b19",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-08",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "未探索3動作以上の表示。自動三つ組生成はM3"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "maxArity=2で3以上の未選択を明示。",
+        "negative": "ペア生成完了で高次を探索済みとみなさない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-011",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "原文由来とRTL由来の候補を分離し、原文根拠のない期待を仕様承認済みにしない。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2手動登録・レビュー。AI抽出はM4。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 8,
+          "endLine": 8,
+          "excerptSha256": "c4cf8ff4a157a8dbf4af7f4c1d2001da02f3d7119cf383205cc7433e2d05eed7",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 25,
+          "endLine": 26,
+          "excerptSha256": "6723df843fa3a9bf92551c3157c56a4b685cf054a5d984774ed4ff869ed1410d",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 43,
+          "endLine": 43,
+          "excerptSha256": "45f2ae05121568eabe5ef00ea44084532842a14cd791a669f3f359965986b75b",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-09",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "手動M2でもRTL由来期待を仕様根拠として承認しない"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-026",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "RTLにのみ値更新式が存在するケースで根拠未確認を表示。",
+        "negative": "実RTL値で欠落した仕様期待を埋めて承認しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-012",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "有限runの予算停止・blocked・failedと未処理数を保存し、依存のない対象を継続させる。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2有限手動列挙の管理。AI自律queueはM4。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 38,
+          "endLine": 39,
+          "excerptSha256": "c08598ceb7cf01002d3eb37c0c25b8902340877dedf2c22eaeb08d1fe2e2e081",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 61,
+          "endLine": 61,
+          "excerptSha256": "2cb69a33835d520c88c3d5f88e87a3d85b5c0659a5ed070ce667af294dda58b5",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-AT-10",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "決定論的有限手動列挙の停止/未処理。AI自動作業はM4"
+        },
+        {
+          "id": "EXP-D02",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "120対象の有限手動列挙を50件で停止、70件残す。AIの実行不要"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "120対象を50で停止し残70、別target失敗でも独立targetを処理。",
+        "negative": "空queue・予算終了・失敗済recordを評価/レビュー完了としない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-EXP-013",
+      "family": "EXP",
+      "kind": "derived-obligation-candidate",
+      "obligation": "有限軸の直積の分母・ordinalを任意精度で計算し、大規模件数は遅延展開する。",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "M2有限件数計算とページングのみ。巨大空間全列挙の性能保証ではない。",
+      "sources": [
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 23,
+          "endLine": 23,
+          "excerptSha256": "00d67734038e79308c35a116c30cd508eb6d99913caad1af82fcaf6a71688992",
+          "role": "primary"
+        },
+        {
+          "path": "docs/35-operation-extraction-and-exploration.md",
+          "startLine": 59,
+          "endLine": 59,
+          "excerptSha256": "23af30b5138fb9dd52d4b31ad0fe9e6ae4b8097e79aa5f463e074d38685fd5f5",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "EXP-D05",
+          "scope": "MVP_PARTIAL",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "任意精度分母計算のみ。2^54件を一括列挙しない"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "2^54以上の分母と隣接ordinalを10進文字列で正確に照合。",
+        "negative": "JS number丸め、全件一括配列、未知分母を0扱いすることを拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-001",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "仕様未定義の確認済み状態と根拠未確認候補を分け、実在する原文span/検索範囲を閲覧する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 9,
+          "endLine": 9,
+          "excerptSha256": "cca3a7231a20d7c7531c4f8d2fe283cd65be0148a915fa730f1e031b005bf866",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 12,
+          "endLine": 15,
+          "excerptSha256": "499c0f8b778ff2c304981e99c2ca1c9049dd7bb7c061099701b6a990cfca5d37",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 18,
+          "endLine": 19,
+          "excerptSha256": "0ff6c4cce52b7acad6ba26841b7171ef3abdb7b4e446b23c63a1f8033fc54542",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-01",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "未定義候補と根拠未確認、原文ジャンプ"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "検索済み欠落、未取得資料あり、実在複数根拠を比較。",
+        "negative": "根拠のない架空spanや自動確定を作らない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-002",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "競合規則の双方の原文と優先規則の根拠を比較し、優先未定義なら期待を確定しない。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 14,
+          "endLine": 14,
+          "excerptSha256": "bc87f855ac9f82ac49ea99966c35a0f7a7aca57f51e0d71d80bd25bf24e38f10",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 20,
+          "endLine": 20,
+          "excerptSha256": "29b53d6d56cea3c15c16360282365120b29bf359a50cccb6c93f5abcc9ec3c78",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-02",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "競合規則比較、優先なしでは期待未決"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "互いに異なる2規則を並べ、根拠なしを表示。",
+        "negative": "任意の順位を付けて競合を解消しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-003",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "修正案はbase snapshot/旧digest/差分を持つdraftであり、明示承認とGitレビューまで正本を変更しない。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 4,
+          "endLine": 4,
+          "excerptSha256": "5d12aa6e7514c2c104af348ce4108fb91d855cb064e92c512fcdf0bc469a90a4",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 22,
+          "endLine": 22,
+          "excerptSha256": "595d8b0e90450d273f476294e0b8106a20da67e30682bab7c53cd9df20b022cf",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 26,
+          "endLine": 28,
+          "excerptSha256": "9b33a2b819d56dfbd141f014c88e98bdf76dc940b7693e982963fd183aba0229",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 45,
+          "endLine": 45,
+          "excerptSha256": "e1104e1440a22df46807c06ae3f588d8d9603e05f398ba5ea23d6d7d484f0012",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 7,
+          "endLine": 10,
+          "excerptSha256": "8e004ea1697e97c857ef701102beca0a0199d5660a7871ec944c72c09376d080",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-03",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "修正案の原文自動反映禁止"
+        },
+        {
+          "id": "GREV-D07",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "変更案で原文digest不変"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "修正案作成前後の原文digest一致、draft保管を比較。",
+        "negative": "draft作成だけでoriginを書換え、未決値を補完しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-004",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "旧snapshot/revisionの変更要求は競合として扱い、再評価/差分確認まで現行のresolveを拒否する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 24,
+          "endLine": 24,
+          "excerptSha256": "ff88b6139896a73ff7b5598e47576c1848949f5f1935664a4c3b06ed3d5f3066",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 27,
+          "endLine": 27,
+          "excerptSha256": "fc1f1a04d93a787111ae636c8da86b70b2d9c5c45d88737d104a6bf5a471b9b4",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 44,
+          "endLine": 45,
+          "excerptSha256": "b264ba3f1d22e183134849bfafcf48fc7566db2999679ac1934d984c31a12fd6",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 8,
+          "endLine": 10,
+          "excerptSha256": "9d2121ebec96a6612dc55806be2c22197ababdb6a160a6ab43bb3466db188a7b",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-04",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "snapshot競合と再レビュー"
+        },
+        {
+          "id": "GREV-D04",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "旧snapshot拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "base snapshot更新後の旧案編集を試し競合応答と入力保持を確認。",
+        "negative": "古い案を現行に無断適用、旧版PASSの現行化を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-005",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "一つの仕様期待の変更を関連するOperation/Case/Requirement/Obligation/Pattern/RTL/SVAへ追跡し、直接と推定の影響を分離する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 22,
+          "endLine": 24,
+          "excerptSha256": "7fe27918062aa2ff6c48b02e76dfb79248211c002aa3a62d62911e41fffbd56d",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 26,
+          "endLine": 28,
+          "excerptSha256": "9b33a2b819d56dfbd141f014c88e98bdf76dc940b7693e982963fd183aba0229",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-05",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "修正影響の複数義務/パタン"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "Full同時受付の変更案に対するpointer/memory/既存パタンの複数影響を提示。",
+        "negative": "候補影響を承認済み影響に変換、正本の自動変更をしない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-006",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "仕様診断の解消、実装修正、検証計画、実行結果を独立させる。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 30,
+          "endLine": 31,
+          "excerptSha256": "7e391c43df25dcca16ba72bbde4dd1bfd8ae1ee67b2b32a6a15033a67cbb59f1",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 44,
+          "endLine": 44,
+          "excerptSha256": "37cd0cc8bd74671deb3dc5a7eecfa2afbf3003443608b395baa30ba5d5ab5133",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-06",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "仕様解決後も実装・検証不足保持"
+        },
+        {
+          "id": "GREV-D05",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "仕様解決とRTL/検証不足を分離"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "仕様gapをresolveした状態でRTL未対応とパタン未実施を残す。",
+        "negative": "resolvedを検証PASSへ一括変換しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-007",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "gap一覧のフィルタ・原文位置・選択・独立scrollを保持し、keyboardと戻る操作で比較に復帰する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 12,
+          "endLine": 15,
+          "excerptSha256": "499c0f8b778ff2c304981e99c2ca1c9049dd7bb7c061099701b6a990cfca5d37",
+          "role": "primary"
+        },
+        {
+          "path": "docs/07-workbench-interaction-detail.md",
+          "startLine": 17,
+          "endLine": 17,
+          "excerptSha256": "00e4ef791c7d09ec0d3aa59a183d0a2539a422e71d1f40d55f1b8a57cbbc7d95",
+          "role": "support"
+        },
+        {
+          "path": "docs/07-workbench-interaction-detail.md",
+          "startLine": 71,
+          "endLine": 71,
+          "excerptSha256": "21294dddf66375a337dcd13be375bc33a85dd1a6c7f9293e62d3a28c3887bea2",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-AT-07",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "実ブラウザのkeyboard、filter、履歴"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "gap選択、filter変更、keyboard移動、比較から戻る操作を実browserで確認。",
+        "negative": "候補がfilterで消えた際に別gapへ無言選択しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-008",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "候補からconfirmed/rejectedへの操作と、確定後の処置・現行再評価を段階分離し、承認済み遷移だけを反映する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 9,
+          "endLine": 9,
+          "excerptSha256": "cca3a7231a20d7c7531c4f8d2fe283cd65be0148a915fa730f1e031b005bf866",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 43,
+          "endLine": 45,
+          "excerptSha256": "5e4240f726d946bb0a78f2890e1f20ea135b050c08c69a2cff9dfd1f6c2fd566",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-record-contract.md",
+          "startLine": 24,
+          "endLine": 25,
+          "excerptSha256": "8fb77d22d8e26d6303b627df800f3d810c9fc51ea37d30ef47388d095bed2c95",
+          "role": "support"
+        },
+        {
+          "path": "docs/combination-identity-review-contract.md",
+          "startLine": 12,
+          "endLine": 13,
+          "excerptSha256": "324da722ec0012923da832e743b26d6ce39bd1108b263b72963d0832fb1555e4",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-D01",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "候補から直接resolved拒否"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "確認→draft→recheck→現行診断解消でresolveを評価。",
+        "negative": "candidateから直接resolved、未承認action・履歴書換えを拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-009",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "未取得資料がある仕様未定義判断には検索範囲を限定し、全仕様の欠落と断定しない。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 19,
+          "endLine": 19,
+          "excerptSha256": "3428b0f0fea603ca76aafb2f69f48103434c2b14ac3a5ddd9586c75de3c74c79",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 43,
+          "endLine": 43,
+          "excerptSha256": "a1467ed1f6b49282c60bbdbe3b65841492d78e4c23e896d81d90761b633c740f",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-D02",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "資料不足は限定範囲の確認"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "missingUnitRefsを保持した限定確認を表示。",
+        "negative": "資料欠落時に完全検索済み・全仕様未定義と確定しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-010",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "同じgap revision・head・digestに対する承認操作をCASで競合検査し、履歴を追記する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 43,
+          "endLine": 45,
+          "excerptSha256": "5e4240f726d946bb0a78f2890e1f20ea135b050c08c69a2cff9dfd1f6c2fd566",
+          "role": "primary"
+        },
+        {
+          "path": "docs/combination-api-storage-contract.md",
+          "startLine": 9,
+          "endLine": 10,
+          "excerptSha256": "4bbd9f6fd847638153e8d35de723edab5a48d10791df9dbef51b5c684a769c64",
+          "role": "support"
+        },
+        {
+          "path": "docs/combination-identity-review-contract.md",
+          "startLine": 12,
+          "endLine": 13,
+          "excerptSha256": "324da722ec0012923da832e743b26d6ce39bd1108b263b72963d0832fb1555e4",
+          "role": "support"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-D03",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "同時承認の後着409"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "同一baseの先着承認後に後着を試す。",
+        "negative": "後着409、旧head上書き・分岐の自動採択を拒否。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    },
+    {
+      "id": "CAND-GREV-011",
+      "family": "GREV",
+      "kind": "derived-obligation-candidate",
+      "obligation": "accepted_riskを明示承認と理由付きの処置として保存し、仕様充足・検証PASSと分離する。",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeBoundary": "MVPの既存範囲内。正式型・契約の承認は別途必要。",
+      "sources": [
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 9,
+          "endLine": 9,
+          "excerptSha256": "cca3a7231a20d7c7531c4f8d2fe283cd65be0148a915fa730f1e031b005bf866",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 31,
+          "endLine": 31,
+          "excerptSha256": "87427e5de03c3a79d144e107783255a13ea48f73a189400328b193101d262baf",
+          "role": "primary"
+        },
+        {
+          "path": "docs/36-specification-gap-review-workbench.md",
+          "startLine": 44,
+          "endLine": 44,
+          "excerptSha256": "37cd0cc8bd74671deb3dc5a7eecfa2afbf3003443608b395baa30ba5d5ab5133",
+          "role": "primary"
+        }
+      ],
+      "acceptanceLinks": [
+        {
+          "id": "GREV-D06",
+          "scope": "MVP",
+          "targetStages": [
+            "MVP"
+          ],
+          "scopeNote": "accepted_risk非PASS"
+        }
+      ],
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-028",
+        "REM-031"
+      ],
+      "proposedEvidence": {
+        "positive": "accepted_riskの件数と現行PASS分母/判定を別表示。",
+        "negative": "リスク受容をPASSや無条件対象外に変換しない。"
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run"
+    }
+  ]
+}

@@ -1,0 +1,226 @@
+{
+  "version": "0.21",
+  "status": "design-contract-not-executed",
+  "note": "ブラウザ受入用の操作契約。製品実装・実行なし。M2と後続を区別。",
+  "cases": [
+    {
+      "id": "SYNC-D01",
+      "stage": "M2",
+      "actions": [
+        "select A token=1",
+        "select B token=2",
+        "receive B token=2",
+        "receive A token=1"
+      ],
+      "assert": {
+        "activeSelection": "B",
+        "discardedTokens": [
+          1
+        ]
+      }
+    },
+    {
+      "id": "SYNC-D02",
+      "stage": "M2",
+      "initial": {
+        "rightFollow": "off",
+        "rightScroll": 300
+      },
+      "actions": [
+        "select new requirement in left"
+      ],
+      "assert": {
+        "rightScroll": 300,
+        "rightTabUnchanged": true,
+        "traceBarUpdated": true
+      }
+    },
+    {
+      "id": "SYNC-D03",
+      "stage": "M2",
+      "initial": {
+        "rightPinned": true
+      },
+      "actions": [
+        "select requirement linked to different artifact"
+      ],
+      "assert": {
+        "pinnedTabUnchanged": true
+      }
+    },
+    {
+      "id": "SYNC-D04",
+      "stage": "M2",
+      "actions": [
+        "user select",
+        "programmatic reveal"
+      ],
+      "assert": {
+        "userSelectionEvents": 1
+      }
+    },
+    {
+      "id": "SYNC-D05",
+      "stage": "M2",
+      "actions": [
+        "swap",
+        "maximize",
+        "restore",
+        "swap"
+      ],
+      "assert": {
+        "originalTabs": true,
+        "originalScroll": true,
+        "originalRatio": true
+      }
+    },
+    {
+      "id": "SYNC-D06",
+      "stage": "M2",
+      "actions": [
+        "request trace snapshot A",
+        "switch snapshot B",
+        "receive A"
+      ],
+      "assert": {
+        "oldResponseApplied": false
+      }
+    },
+    {
+      "id": "CODE-D01",
+      "stage": "M1/M2",
+      "input": {
+        "text": "// 日本語😀\r\nassign y = a;\r\n",
+        "target": "y"
+      },
+      "assert": {
+        "roundTripExact": true
+      }
+    },
+    {
+      "id": "PAT-D03",
+      "stage": "M2",
+      "initial": {
+        "step": "ST-01",
+        "checkpointRef": "ST-01"
+      },
+      "actions": [
+        "delete ST-01"
+      ],
+      "assert": {
+        "deleteWithoutResolution": false
+      }
+    },
+    {
+      "id": "COVUI-D02",
+      "stage": "M2",
+      "input": {
+        "currentPass": 1,
+        "stalePass": 1,
+        "syntheticPass": 1
+      },
+      "assert": {
+        "currentPassCount": 1
+      }
+    },
+    {
+      "id": "LAY-D05",
+      "stage": "M2",
+      "input": {
+        "savedState": "invalid-json"
+      },
+      "assert": {
+        "safeDefaults": true,
+        "sourceUnchanged": true
+      }
+    },
+    {
+      "id": "ED-D04",
+      "stage": "later",
+      "input": {
+        "baseDigest": "old",
+        "currentDigest": "new"
+      },
+      "actions": [
+        "submit draft"
+      ],
+      "assert": {
+        "conflict": true,
+        "sourceUnchanged": true
+      }
+    },
+    {
+      "id": "GRAPH-D01",
+      "stage": "later",
+      "input": {
+        "edges": [
+          [
+            "A",
+            "B"
+          ],
+          [
+            "B",
+            "A"
+          ]
+        ]
+      },
+      "assert": {
+        "nodeCount": 2,
+        "edgeCount": 2,
+        "terminates": true
+      }
+    },
+    {
+      "id": "FSMUI-D02",
+      "stage": "later",
+      "actions": [
+        "move state node"
+      ],
+      "assert": {
+        "semanticDigestUnchanged": true
+      }
+    },
+    {
+      "id": "TIME-D02",
+      "stage": "later",
+      "input": {
+        "events": [
+          {
+            "domain": "a",
+            "edge": 5
+          },
+          {
+            "domain": "b",
+            "edge": 5
+          }
+        ]
+      },
+      "assert": {
+        "sameTimeInferred": false
+      }
+    },
+    {
+      "id": "FLOW-D06",
+      "stage": "later",
+      "actions": [
+        "select signal path",
+        "clear overlay"
+      ],
+      "assert": {
+        "baseDiagramUnchanged": true
+      }
+    },
+    {
+      "id": "A11Y-D03",
+      "stage": "M2",
+      "actions": [
+        "compositionstart",
+        "keyboard shortcut",
+        "compositionend"
+      ],
+      "assert": {
+        "commandDuringComposition": false
+      }
+    }
+  ]
+}

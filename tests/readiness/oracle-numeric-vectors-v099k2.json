@@ -1,0 +1,210 @@
+{
+  "version": "0.99k.2",
+  "status": "candidate_not_run",
+  "cases": [
+    {
+      "caseId": "NUM-V01",
+      "operator": "INTEGER_ADD",
+      "input": {
+        "mode": "SAT",
+        "a": "127",
+        "b": "1",
+        "width": 8,
+        "signed": true
+      },
+      "expected": {
+        "value": "127"
+      }
+    },
+    {
+      "caseId": "NUM-V02",
+      "operator": "INTEGER_ADD",
+      "input": {
+        "mode": "WRAP",
+        "a": "127",
+        "b": "1",
+        "width": 8,
+        "signed": true
+      },
+      "expected": {
+        "value": "-128"
+      }
+    },
+    {
+      "caseId": "NUM-V03",
+      "operator": "INTEGER_ADD",
+      "input": {
+        "mode": "SAT",
+        "a": "-128",
+        "b": "-1",
+        "width": 8,
+        "signed": true
+      },
+      "expected": {
+        "value": "-128"
+      }
+    },
+    {
+      "caseId": "NUM-V04",
+      "operator": "INTEGER_ADD",
+      "input": {
+        "mode": "WRAP",
+        "a": "7",
+        "b": "1",
+        "width": 4,
+        "signed": true
+      },
+      "expected": {
+        "value": "-8"
+      }
+    },
+    {
+      "caseId": "NUM-V05",
+      "operator": "ROUND",
+      "input": {
+        "mode": "RNE",
+        "value": "2.5"
+      },
+      "expected": {
+        "value": "2"
+      }
+    },
+    {
+      "caseId": "NUM-V06",
+      "operator": "ROUND",
+      "input": {
+        "mode": "RNE",
+        "value": "3.5"
+      },
+      "expected": {
+        "value": "4"
+      }
+    },
+    {
+      "caseId": "NUM-V07",
+      "operator": "ROUND",
+      "input": {
+        "mode": "RNE",
+        "value": "-2.5"
+      },
+      "expected": {
+        "value": "-2"
+      }
+    },
+    {
+      "caseId": "NUM-V08",
+      "operator": "ROUND",
+      "input": {
+        "mode": "RNE",
+        "value": "-3.5"
+      },
+      "expected": {
+        "value": "-4"
+      }
+    },
+    {
+      "caseId": "NUM-V09",
+      "operator": "ABS",
+      "input": {
+        "expected": "0",
+        "actual": "0",
+        "atol": "0"
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "NUM-V10",
+      "operator": "ABS",
+      "input": {
+        "expected": "0",
+        "actual": "1",
+        "atol": "0"
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "VALUE_MISMATCH"
+      }
+    },
+    {
+      "caseId": "NUM-V11",
+      "operator": "REL",
+      "input": {
+        "expected": "0",
+        "actual": "0",
+        "rtol": "0.1"
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "ZERO_POLICY_UNDEFINED"
+      }
+    },
+    {
+      "caseId": "NUM-V12",
+      "operator": "NUMERIC_EXACT",
+      "input": {
+        "expected": "NaN",
+        "actual": "NaN"
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "SPECIAL_VALUE_POLICY_UNDEFINED"
+      }
+    },
+    {
+      "caseId": "NUM-V13",
+      "operator": "ULP",
+      "input": {
+        "format": "FP16",
+        "expected": "3c00",
+        "actual": "3c01",
+        "maxUlp": 1
+      },
+      "expected": {
+        "verdict": "PASS",
+        "diagnostic": null
+      }
+    },
+    {
+      "caseId": "NUM-V14",
+      "operator": "ULP",
+      "input": {
+        "format": "FP16",
+        "expected": "3c00",
+        "actual": "3c01",
+        "maxUlp": 0
+      },
+      "expected": {
+        "verdict": "FAIL",
+        "diagnostic": "VALUE_MISMATCH"
+      }
+    },
+    {
+      "caseId": "NUM-V15",
+      "operator": "ABS",
+      "input": {
+        "expected": "1",
+        "actual": "1",
+        "atol": "-1"
+      },
+      "expected": {
+        "verdict": "ERROR",
+        "diagnostic": "INVALID_TOLERANCE"
+      }
+    },
+    {
+      "caseId": "NUM-V16",
+      "operator": "NUMERIC_EXACT",
+      "input": {
+        "expected": null,
+        "actual": "0"
+      },
+      "expected": {
+        "verdict": "UNKNOWN",
+        "diagnostic": "SPEC_GAP"
+      }
+    }
+  ]
+}

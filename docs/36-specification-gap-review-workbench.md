@@ -1,0 +1,52 @@
+# 36 仕様漏れレビュー・修正影響 Workbench v0.10
+
+## 1. 目的
+33〜35で発見した不足を、仕様作成者と検証担当が原文を比較して解決する。単なるIssue一覧ではなく、条件・期待・根拠・影響・修正案を一体表示。M2は手動レビューとdraft、M3以降に探索連携、M4にAI修正候補。正本の自動変更は禁止。
+
+## 2. GapRecord契約案
+{id,kind,caseRefs,expectationRefs,requirementRefs,sourceAnchors,searchScope,reason,assumptions,snapshotId,profileId,reviewState,disposition,proposalRefs,impactRefs,history}
+kind: missing_expected, ambiguous_condition, conflicting_rules, missing_priority, missing_side_effect, missing_timing, missing_recovery, missing_plan, missing_implementation_link, missing_evidence, incomplete_search。
+reviewState: candidate/confirmed/rejected/stale。disposition: open/needs_input/draft_ready/awaiting_change/recheck/resolved/accepted_risk。confirmedは人の判断。accepted_riskは仕様充足やPASSではない。検索範囲不足と仕様未定義を混同しない。複数診断は同じcaseへ関連付け、統合時に元IDを残す。
+
+## 3. 画面構成
+上部: IP/階層/profile/snapshot、診断種別、担当、状態、検索。件数は候補/確定/未判定/解決を別表示。
+左ペイン: Gap一覧と条件マトリクス。選択したcaseの初期状態、動作、phase、時間、資源、期待ごとの不足を表示。
+中央・右: 通常の左右比較Viewerを再利用。左に仕様原文（複数根拠をタブ/連続範囲で表示）、右にRTL/検証パタン/修正案/タイミングを切替。原文がない場合は検索範囲と未取得資料を表示し架空のspanを作らない。
+下部ドロワー: 反証、関連case、変更影響、レビュー履歴。常時全トレース線を描かない。発光なし、低彩度、色と文字の併用。選択とスクロールを保持しマトリクスへ戻れる。
+
+## 4. レビュー操作
+- 「根拠を追加」: 実在する原文spanを選び、一般規則からの導出なら条件・推論を記録。
+- 「仕様未定義を確認」: 検索範囲、対象期待、未取得資料の有無を確認。未取得がある場合は限定範囲での判断と明記。
+- 「仕様矛盾を確認」: 競合する規則を左右表示。優先順位の根拠を選択。根拠がなければ自動選択禁止。
+- 「対象外/到達不能」: 適用範囲と根拠、承認者を要求。禁止刺激の拒否義務を消さない。
+- 「修正案作成」: 原文への差分、追加条件、期待、時点、例外、影響caseをdraft化。未決値はTBD。
+- 「検証パタン案作成」: 承認済み期待を使い刺激、観測、時点、checker、義務参照を生成。未定義期待は設計判断待ち。
+- 「再評価」: 新snapshotで同じcaseと影響範囲を評価。旧版PASSは現行合格にしない。
+
+## 5. 修正案と影響
+Proposalにはbase snapshot、対象artifact、anchor、旧文digest、差分、理由、対象gap、影響するOperation/Case/Requirement/Obligation/Pattern/RTL/SVA/Diagram/Timingを保持。変更先が複数文書なら一括レビュー単位を設ける。影響リンクは直接/推定を区別。正本への反映は明示承認とGitレビュー、競合時は再ベース。変更後は索引更新、条件再展開、期待再評価、旧承認の有効性確認、必要な再検証を行う。
+例: FIFO Full同時read/writeでwriteも許容する変更案は既存仕様の変更であり単なる漏れ修正ではない。受付式、occupancy、pointer、memory、同時アクセス、データ順序、既存パタンに影響する。既存REQ-FIFO-003/007を無断で変更しない。
+
+## 6. 終了条件
+gapをresolvedにできるのは、根拠追加/正本変更/承認済み対象外等の処置が現行版で確認され、当該診断が解消した場合。仕様修正済みとRTL修正済み、検証計画済み、検証PASSは独立。修正によって新しい不足が生じた場合は別gapを作成し関連付ける。候補の一括却下や件数減少を品質指標にしない。
+
+## 7. 受入
+GREV-AT-01: 未定義候補と根拠未確認を別表示し、原文へ双方向ジャンプ。
+GREV-AT-02: 競合規則を左右比較し、優先順位なしで期待を決定しない。
+GREV-AT-03: 仕様修正案が正本に自動反映されない。
+GREV-AT-04: snapshot変更で旧案の競合を検出し再レビュー。
+GREV-AT-05: 一つの期待の修正から複数義務・パタンへの影響を表示。
+GREV-AT-06: 仕様解決済みでもRTL/検証未対応を残す。
+GREV-AT-07: キーボード、フィルタ、戻る操作、原文位置保持を実ブラウザで確認。
+
+## 8. M2レビュー状態機械・書込詳細（v0.18）
+GapRecordはid,revision,kind,caseRefs,expectationRefs,requirementRefs,sourceAnchorRefs,searchScope,reason,snapshotId,profileId,reviewState,disposition,history[]。searchScopeはartifactRefs, inspectedUnitRefs, missingUnitRefs, queryTextを持つ。未取得資料があれば限定範囲の確認と明示し全仕様欠落とは断定しない。historyはappend-only、actorId,action,baseRevision,at,reason,previousState,nextStateを保存。
+状態遷移: candidate→confirmed/rejected（人の操作）、confirmed/rejected→stale（根拠版変更）、stale→candidate（再評価）。confirmedのdispositionはopen→needs_input/draft_ready/awaiting_change→recheck→resolved。accepted_riskは明示承認と理由必須、PASSには数えない。rejectedは理由と反証根拠必須。resolvedには現行snapshotでの再評価参照と診断解消が必須。旧履歴を削除しない。
+追加APIの操作はexpectedRevision、expectedSnapshotId、profileIdを必須とし（保存draftのbaseSnapshotIdは由来情報）、競合は409、権限不足403、参照不正422。候補の生成は承認を伴わない。修正案は既存Proposal契約を再利用し、原文差分と旧digestを保存。M2では手動の直接影響リンクを表示し、推定影響は候補として区別。正本変更は既存Gitレビュー手順。
+GREV-D01 候補から直接resolvedを拒否。GREV-D02 不足資料ありの確認は限定範囲。GREV-D03 同時承認の後着を409。GREV-D04 旧snapshotの解決を拒否。GREV-D05 仕様解決後もRTL/検証不足を残す。GREV-D06 accepted_riskをPASSにしない。GREV-D07 変更案を作成しても原文digest不変。
+
+## v0.26 追加型の統一候補
+[組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
+
+## v0.28 承認遷移候補
+[ケース同一性・Gap承認遷移](combination-identity-review-contract.md) の表を追加型の実装候補に使用。旧Review履歴は保持。正式統合未済。

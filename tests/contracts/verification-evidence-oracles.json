@@ -1,0 +1,144 @@
+{
+  "version": "0.23",
+  "status": "spec-derived-not-executed",
+  "note": "固定期待値。独立レビューとrunner未実施。",
+  "cases": [
+    {
+      "id": "VPD-D02",
+      "input": {
+        "depth": 8,
+        "preOccupancy": 8,
+        "rst_n": 1,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 1,
+        "postOccupancy": 7
+      }
+    },
+    {
+      "id": "VPD-D03",
+      "input": {
+        "mandatory": [
+          "pass",
+          "pass",
+          "pass",
+          "not_run"
+        ]
+      },
+      "expected": {
+        "patternStatus": "incomplete"
+      }
+    },
+    {
+      "id": "FCOV-D02",
+      "input": {
+        "normalBins": 5,
+        "covered": 3,
+        "zero": 1,
+        "notCollected": 1,
+        "ignore": 1
+      },
+      "expected": {
+        "denominator": 5,
+        "covered": 3,
+        "unmeasured": 1,
+        "finalRate": null
+      }
+    },
+    {
+      "id": "FCOV-D03",
+      "input": {
+        "atLeast": 2,
+        "hitCount": 1
+      },
+      "expected": {
+        "covered": false
+      }
+    },
+    {
+      "id": "SVA-D01",
+      "input": {
+        "antecedentSingleCycle": true,
+        "antecedentEdge": 5
+      },
+      "expected": {
+        "overlappedConsequentEdge": 5,
+        "nonoverlappedConsequentEdge": 6
+      }
+    },
+    {
+      "id": "FORM-D01",
+      "input": {
+        "normalizedStatus": "bounded_no_cex",
+        "depth": 32,
+        "requiredScope": "unbounded"
+      },
+      "expected": {
+        "gate": "incomplete"
+      }
+    },
+    {
+      "id": "WAVE-D01",
+      "input": {
+        "a": {
+          "tick": "1",
+          "unit": "ns"
+        },
+        "b": {
+          "tick": "1000",
+          "unit": "ps"
+        }
+      },
+      "expected": {
+        "equalAbsoluteTime": true
+      }
+    },
+    {
+      "id": "REG-D02",
+      "input": {
+        "attempts": [
+          {
+            "id": "A1",
+            "checkpoint": "fail"
+          },
+          {
+            "id": "A2",
+            "retryOf": "A1",
+            "checkpoint": "pass"
+          }
+        ]
+      },
+      "expected": {
+        "historicalFailCount": 1,
+        "attemptCount": 2,
+        "latestCheckpoint": "pass"
+      }
+    },
+    {
+      "id": "WVR-D01",
+      "input": {
+        "now": "2026-12-15T00:00:00Z",
+        "expiresAt": "2026-12-15T00:00:00Z"
+      },
+      "expected": {
+        "valid": false
+      }
+    },
+    {
+      "id": "SIGN-D01",
+      "input": {
+        "exitCode": 0,
+        "mandatoryCheckpointStatuses": [
+          "pass",
+          "not_run"
+        ]
+      },
+      "expected": {
+        "gate": "incomplete"
+      }
+    }
+  ]
+}

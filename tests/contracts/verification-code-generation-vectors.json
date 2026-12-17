@@ -1,0 +1,862 @@
+{
+  "version": "0.70",
+  "note": "24 fixed synthetic string/diagnostic cases verified in JS isolate; only predetermined fixture signal names and sampled bit predicates. Generated strings are uncompiled, no verification of SV semantics, real UVM/SVA, coverage, independently approved bindings or code-generation engine.",
+  "cases": [
+    {
+      "id": "GEN01",
+      "description": "full simultaneous write rejection",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "generated",
+      "expectedText": "assert property (@(posedge clk) (rst_n && full && wr_en && rd_en) |-> !wr_accept);"
+    },
+    {
+      "id": "GEN02",
+      "description": "full simultaneous read acceptance",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "rd_accept",
+        "negate": false,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "generated",
+      "expectedText": "assert property (@(posedge clk) (rst_n && full && wr_en && rd_en) |-> rd_accept);"
+    },
+    {
+      "id": "GEN03",
+      "description": "next sampled edge not same edge",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 1,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "generated",
+      "expectedText": "assert property (@(posedge clk) (rst_n && full && wr_en && rd_en) |=> !wr_accept);"
+    },
+    {
+      "id": "GEN04",
+      "description": "single antecedent",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rd_en"
+        ],
+        "consequent": "rd_valid",
+        "negate": false,
+        "phase": "sampled",
+        "offset": 1,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "generated",
+      "expectedText": "assert property (@(posedge clk) (rd_en) |=> rd_valid);"
+    },
+    {
+      "id": "GEN05",
+      "description": "same sample cover distinct from assert",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": null,
+        "negate": false,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "cover"
+      },
+      "expectedStatus": "generated",
+      "expectedText": "cover property (@(posedge clk) (rst_n && full && wr_en && rd_en));"
+    },
+    {
+      "id": "GEN06",
+      "description": "post unsupported",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "post_update",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN07",
+      "description": "pre is not silently sampled",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "pre_sample",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN08",
+      "description": "multi-edge unsupported",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 2,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN09",
+      "description": "unapproved bind",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": false,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "needs_input",
+      "expectedText": null
+    },
+    {
+      "id": "GEN10",
+      "description": "TBD source",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": false,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "needs_input",
+      "expectedText": null
+    },
+    {
+      "id": "GEN11",
+      "description": "four state contract unsupported",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": false,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN12",
+      "description": "unapproved reset policy",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "disable_iff",
+        "kind": "assert"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN13",
+      "description": "no antecedent",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    },
+    {
+      "id": "GEN14",
+      "description": "unknown signal",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "missing",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "needs_input",
+      "expectedText": null
+    },
+    {
+      "id": "GEN15",
+      "description": "injecting syntax in clock",
+      "plan": {
+        "clock": "clk); $finish;",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    },
+    {
+      "id": "GEN16",
+      "description": "unknown clock",
+      "plan": {
+        "clock": "other_clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "needs_input",
+      "expectedText": null
+    },
+    {
+      "id": "GEN17",
+      "description": "stale manifest",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": false,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "stale",
+      "expectedText": null
+    },
+    {
+      "id": "GEN18",
+      "description": "assert to assume unsupported",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assume"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN19",
+      "description": "cover cannot silently ignore a consequent",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "cover"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    },
+    {
+      "id": "GEN20",
+      "description": "negative offset",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": -1,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    },
+    {
+      "id": "GEN21",
+      "description": "duplicate antecedent rejected",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "rst_n"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    },
+    {
+      "id": "GEN22",
+      "description": "invalid identifier literal",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "wr_en || rd_en"
+        ],
+        "consequent": "wr_accept",
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    },
+    {
+      "id": "GEN23",
+      "description": "cover next sample unsupported",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": null,
+        "negate": false,
+        "phase": "sampled",
+        "offset": 1,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "cover"
+      },
+      "expectedStatus": "unsupported",
+      "expectedText": null
+    },
+    {
+      "id": "GEN24",
+      "description": "missing consequent",
+      "plan": {
+        "clock": "clk",
+        "antecedent": [
+          "rst_n",
+          "full",
+          "wr_en",
+          "rd_en"
+        ],
+        "consequent": null,
+        "negate": true,
+        "phase": "sampled",
+        "offset": 0,
+        "knownTwoState": true,
+        "bindingApproved": true,
+        "sourceApproved": true,
+        "current": true,
+        "resetPolicy": "explicit_guard",
+        "kind": "assert"
+      },
+      "expectedStatus": "invalid",
+      "expectedText": null
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "GEN01",
+      "status": "generated",
+      "text": "assert property (@(posedge clk) (rst_n && full && wr_en && rd_en) |-> !wr_accept);"
+    },
+    {
+      "id": "GEN02",
+      "status": "generated",
+      "text": "assert property (@(posedge clk) (rst_n && full && wr_en && rd_en) |-> rd_accept);"
+    },
+    {
+      "id": "GEN03",
+      "status": "generated",
+      "text": "assert property (@(posedge clk) (rst_n && full && wr_en && rd_en) |=> !wr_accept);"
+    },
+    {
+      "id": "GEN04",
+      "status": "generated",
+      "text": "assert property (@(posedge clk) (rd_en) |=> rd_valid);"
+    },
+    {
+      "id": "GEN05",
+      "status": "generated",
+      "text": "cover property (@(posedge clk) (rst_n && full && wr_en && rd_en));"
+    },
+    {
+      "id": "GEN06",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN07",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN08",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN09",
+      "status": "needs_input",
+      "text": null
+    },
+    {
+      "id": "GEN10",
+      "status": "needs_input",
+      "text": null
+    },
+    {
+      "id": "GEN11",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN12",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN13",
+      "status": "invalid",
+      "text": null
+    },
+    {
+      "id": "GEN14",
+      "status": "needs_input",
+      "text": null
+    },
+    {
+      "id": "GEN15",
+      "status": "invalid",
+      "text": null
+    },
+    {
+      "id": "GEN16",
+      "status": "needs_input",
+      "text": null
+    },
+    {
+      "id": "GEN17",
+      "status": "stale",
+      "text": null
+    },
+    {
+      "id": "GEN18",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN19",
+      "status": "invalid",
+      "text": null
+    },
+    {
+      "id": "GEN20",
+      "status": "invalid",
+      "text": null
+    },
+    {
+      "id": "GEN21",
+      "status": "invalid",
+      "text": null
+    },
+    {
+      "id": "GEN22",
+      "status": "invalid",
+      "text": null
+    },
+    {
+      "id": "GEN23",
+      "status": "unsupported",
+      "text": null
+    },
+    {
+      "id": "GEN24",
+      "status": "invalid",
+      "text": null
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "VGEN-D1",
+      "description": "typed bit width and signedness",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D2",
+      "description": "pre to sampled binding proof",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D3",
+      "description": "post to next sample equivalence",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D4",
+      "description": "reset post observation",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D5",
+      "description": "asynchronous abort semantics",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D6",
+      "description": "past history guard",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D7",
+      "description": "sequence endpoint",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D8",
+      "description": "variable delay",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D9",
+      "description": "qualified edges",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D10",
+      "description": "CDC schedule",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D11",
+      "description": "UVM adapter binding",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D12",
+      "description": "factory override resolution",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D13",
+      "description": "parallel driver same edge",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D14",
+      "description": "randomize failure",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D15",
+      "description": "reset prefix full reachability",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D16",
+      "description": "real stimulus monitoring",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D17",
+      "description": "scoreboard independent expected state",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D18",
+      "description": "transaction epoch",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D19",
+      "description": "drain termination",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D20",
+      "description": "functional coverage cross and bin",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D21",
+      "description": "negative stimulus retention",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D22",
+      "description": "source map reverse extraction",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D23",
+      "description": "SV parser and compile",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D24",
+      "description": "actual SVA normal and mutation replay",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D25",
+      "description": "UVM real compile and run",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D26",
+      "description": "stale generated code",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D27",
+      "description": "draft path collision",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D28",
+      "description": "independent review",
+      "status": "not_run"
+    },
+    {
+      "id": "VGEN-D29",
+      "description": "GUI source sync",
+      "status": "not_run"
+    }
+  ]
+}

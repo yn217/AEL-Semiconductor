@@ -1,0 +1,180 @@
+{
+  "version": "0.27",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "API-C01",
+      "input": "GET list without snapshot",
+      "expected": "400",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C02",
+      "input": "snapshot exists but profile differs",
+      "expected": "409",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C03",
+      "input": "cursor reused with another filter or endpoint",
+      "expected": "400",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C04",
+      "input": "limit=201",
+      "expected": "400",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C05",
+      "input": "unindexed valid case",
+      "expected": "503",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C06",
+      "input": "valid empty complete scope",
+      "expected": "200 empty, complete=true where applicable",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C07",
+      "input": "partial decision table",
+      "expected": "200 complete=false and diagnostics, total null unless known",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C08",
+      "input": "stale write expectedSnapshotId",
+      "expected": "409 no mutation",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C09",
+      "input": "same requestId and same canonical request",
+      "expected": "original committed response, no duplicate",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C10",
+      "input": "same requestId different request digest",
+      "expected": "409",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C11",
+      "input": "GapAction draft",
+      "expected": "no derived approval change",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C12",
+      "input": "same_edge mirrored A/B",
+      "expected": "one canonical cell; unique case count once",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C13",
+      "input": "three occurrences in two pair cells",
+      "expected": "uniqueCaseCount counts distinct case IDs globally",
+      "status": "not_run"
+    },
+    {
+      "id": "API-C14",
+      "input": "unauthenticated session",
+      "expected": "401",
+      "status": "not_run"
+    },
+    {
+      "id": "DB-C01",
+      "input": "orphan case/table reference",
+      "expected": "FK failure",
+      "status": "not_run"
+    },
+    {
+      "id": "DB-C02",
+      "input": "ordinal 2,10,9007199254740992",
+      "expected": "numeric order by length then text",
+      "status": "not_run"
+    },
+    {
+      "id": "DB-C03",
+      "input": "same case ID within same table snapshot",
+      "expected": "unique violation",
+      "status": "not_run"
+    },
+    {
+      "id": "DB-C04",
+      "input": "different snapshot for same entity",
+      "expected": "isolated rows",
+      "status": "not_run"
+    },
+    {
+      "id": "DB-C05",
+      "input": "rebuild derived index",
+      "expected": "durable queue unchanged",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C01",
+      "input": "abort transaction after item insert before cursor update",
+      "expected": "neither persisted",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C02",
+      "input": "lease expired and reassigned then old response",
+      "expected": "CAS rejects old token",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C03",
+      "input": "pause while worker running",
+      "expected": "pausing until drain, no new claim",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C04",
+      "input": "budget 50 of 120",
+      "expected": "partial and remaining 70",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C05",
+      "input": "snapshot changes",
+      "expected": "stale run, no new work on current",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C06",
+      "input": "completed enumeration but unknown evaluations",
+      "expected": "evaluationComplete=false",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C07",
+      "input": "attempt log on retry",
+      "expected": "old attempt preserved",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C08",
+      "input": "cancel then resume",
+      "expected": "409; new plan revision required",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C09",
+      "input": "same run start repeated with new request ID",
+      "expected": "409; no duplicate run",
+      "status": "not_run"
+    },
+    {
+      "id": "Q-C10",
+      "input": "unavailable pinned snapshot after restart",
+      "expected": "stale with diagnostic, no fabricated output",
+      "status": "not_run"
+    }
+  ]
+}

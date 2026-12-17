@@ -57,3 +57,6 @@ GET /api/v1/tasks/rtl/jobs/{jobId}?snapshot=...&progress=1 は候補本文を含
 ### RTL 設計単位一覧
 
 `GET /api/v1/sv-outline` は `artifact`、`hash`、`start`、`size` を必須とする。設計単位を原文順に最大100件返す。位置は1始まりの行・Unicode列で、同名moduleも別項目として保持する。境界索引は構文・接続の証明を含まない。未対応構文や版不一致は409、取得枠不足は429を返す。
+
+## v0.27 追加機械契約候補
+[組合せAPI・永続化契約](combination-api-storage-contract.md) は隔離候補。既存API/DDLを変更せず追加path・派生索引・別作業DB・CASを定義。正式統合はREV-02Bでレビュー。

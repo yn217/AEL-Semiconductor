@@ -1,0 +1,290 @@
+{
+  "version": "0.99e",
+  "baseline": "e2c9448db8dcef8f5629c131e573ba9288fac589",
+  "scope": "check_*.py and check_*.mjs under tests/contracts; runtime/dependency hints require verification",
+  "contractFileCount": 114,
+  "runners": [
+    {
+      "path": "tests/contracts/check_ai_evidence_reliability.mjs",
+      "blob": "cebec43bcae38f81705f9f9e8159702b6bee3392",
+      "argv": [
+        "node",
+        "tests/contracts/check_ai_evidence_reliability.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_clock.mjs",
+      "blob": "50045480a78cd81db884538a1b5e6c962e25d182",
+      "argv": [
+        "node",
+        "tests/contracts/check_async_fifo_clock.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_events.mjs",
+      "blob": "3fddc35bf36ee4abe12e9e331619647e5f6b40ed",
+      "argv": [
+        "node",
+        "tests/contracts/check_async_fifo_events.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_combination_fast_exploration.mjs",
+      "blob": "29d22d457482dc773fadf747befdd0542f5d60d9",
+      "argv": [
+        "node",
+        "tests/contracts/check_combination_fast_exploration.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_combination_identity.mjs",
+      "blob": "412470d4de476e8d56ed832e3da9e6226aac96ca",
+      "argv": [
+        "node",
+        "tests/contracts/check_combination_identity.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_combination_schema.py",
+      "blob": "26addd4fede7a6f10492cb1fd0cc5937018b7503",
+      "argv": [
+        "python3",
+        "tests/contracts/check_combination_schema.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [
+        "jsonschema"
+      ],
+      "dependencyClosure": "unverified",
+      "classification": "candidate_schema",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_combination_storage.py",
+      "blob": "1e89d21dac5e6ac3fd2fafdc3705bee6eacb16b4",
+      "argv": [
+        "python3",
+        "tests/contracts/check_combination_storage.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_context_dependency.mjs",
+      "blob": "56df3be67a45f113680853bc96e0731ff699427f",
+      "argv": [
+        "node",
+        "tests/contracts/check_context_dependency.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_deterministic_check_engine.mjs",
+      "blob": "b20720b5ae216677769405e5b55807be99d42c02",
+      "argv": [
+        "node",
+        "tests/contracts/check_deterministic_check_engine.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_fifo_oracle_sequences.mjs",
+      "blob": "969ae239a3cd964cc21eeebed74a3f750ec6404f",
+      "argv": [
+        "node",
+        "tests/contracts/check_fifo_oracle_sequences.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_graph_fast_search.mjs",
+      "blob": "801a0dc17aa4cf51b1fa955a02e2db54bcae2bcc",
+      "argv": [
+        "node",
+        "tests/contracts/check_graph_fast_search.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_incremental_rtl_analysis.mjs",
+      "blob": "7b68ed59756745fc56d086dfff8a104e99e0c0fa",
+      "argv": [
+        "node",
+        "tests/contracts/check_incremental_rtl_analysis.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_m2_error_ui.py",
+      "blob": "9be774566e5dde51b0f04862ec401cc7705e2736",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_error_ui.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_m2_migration_rehearsal.py",
+      "blob": "6c77cb693ba60ea3d52b990a752aa5c1e08eb5cd",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_migration_rehearsal.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_m2_request_registry.py",
+      "blob": "6b85f521f27f5a4920395a303e5299d8a1cc357b",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_request_registry.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_m2_typed_storage.py",
+      "blob": "4916737640f74781f34c46d28de7ab7b9c8a7e55",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_typed_storage.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_m2_work_effect_receipt.py",
+      "blob": "edcc96b8d7ff6176895203f60d637352d922a7bb",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_work_effect_receipt.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_partition_exploration.mjs",
+      "blob": "ff5a5e5f93d73ec2cf3e9257e0c45b04b2c63a02",
+      "argv": [
+        "node",
+        "tests/contracts/check_partition_exploration.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_pattern_reduction.mjs",
+      "blob": "51d2cc32bdba8da53275e859304eed725f824ef3",
+      "argv": [
+        "node",
+        "tests/contracts/check_pattern_reduction.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    },
+    {
+      "path": "tests/contracts/check_review_export.mjs",
+      "blob": "c1ed2fdba46fcf63e38a55267d5656884b873ff2",
+      "argv": [
+        "node",
+        "tests/contracts/check_review_export.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "unverified",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false
+    }
+  ]
+}

@@ -1,0 +1,521 @@
+{
+  "version": "0.99f",
+  "baseline": "e2c9448db8dcef8f5629c131e573ba9288fac589",
+  "scope": "direct source literal dependencies; transitive and runtime closure unverified",
+  "runners": [
+    {
+      "path": "tests/contracts/check_ai_evidence_reliability.mjs",
+      "blob": "cebec43bcae38f81705f9f9e8159702b6bee3392",
+      "argv": [
+        "node",
+        "tests/contracts/check_ai_evidence_reliability.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/ai-evidence-reliability-vectors.json",
+          "blob": "0789d75b4e07f7be9abad07c412cb804b8f93941"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_clock.mjs",
+      "blob": "50045480a78cd81db884538a1b5e6c962e25d182",
+      "argv": [
+        "node",
+        "tests/contracts/check_async_fifo_clock.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/async-fifo-clock-vectors.json",
+          "blob": "cd72b9a54266312cd72edb02fe4bd0d5116d2427"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_events.mjs",
+      "blob": "3fddc35bf36ee4abe12e9e331619647e5f6b40ed",
+      "argv": [
+        "node",
+        "tests/contracts/check_async_fifo_events.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/async-fifo-event-vectors.json",
+          "blob": "de2a538b73a4d2b08e005d4cb05b896dc06007d8"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_fast_exploration.mjs",
+      "blob": "29d22d457482dc773fadf747befdd0542f5d60d9",
+      "argv": [
+        "node",
+        "tests/contracts/check_combination_fast_exploration.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/combination-fast-exploration-vectors.json",
+          "blob": "88175437bc458018b73326402f71fa851202202f"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_identity.mjs",
+      "blob": "412470d4de476e8d56ed832e3da9e6226aac96ca",
+      "argv": [
+        "node",
+        "tests/contracts/check_combination_identity.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/reference/combination_identity.mjs",
+          "blob": "669e9b44f28f8d0287a0bedc4c32a1cd1427e16e"
+        },
+        {
+          "path": "tests/contracts/combination-identity-vectors.json",
+          "blob": "89f09f6a0f2aa3eb752f22fa9e53e9d05c33290d"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_schema.py",
+      "blob": "26addd4fede7a6f10492cb1fd0cc5937018b7503",
+      "argv": [
+        "python3",
+        "tests/contracts/check_combination_schema.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [
+        "jsonschema"
+      ],
+      "dependencyClosure": "direct_static_only",
+      "classification": "candidate_schema",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "schemas/combination-record-candidate.schema.json",
+          "blob": "e9b2bc15320489c70ed1587c6c936c85aafdf511"
+        },
+        {
+          "path": "tests/contracts/combination-schema-cases.json",
+          "blob": "b8792ec04f22e1c3bb9c5866e4aee93ed197a0bc"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_combination_storage.py",
+      "blob": "1e89d21dac5e6ac3fd2fafdc3705bee6eacb16b4",
+      "argv": [
+        "python3",
+        "tests/contracts/check_combination_storage.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "db/index-v1.sql",
+          "blob": "7f3cf99f67d739cf4d2c2c1e65e9a2635dfd7684"
+        },
+        {
+          "path": "db/combination-index-candidate.sql",
+          "blob": "e6055d9126f3c1dc3c54543e8d6f9b01c30d683f"
+        },
+        {
+          "path": "db/combination-work-state-candidate.sql",
+          "blob": "b3a48e3c400b352dea5e420f5d5b2544b15f86c3"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_context_dependency.mjs",
+      "blob": "56df3be67a45f113680853bc96e0731ff699427f",
+      "argv": [
+        "node",
+        "tests/contracts/check_context_dependency.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/context-dependency-vectors.json",
+          "blob": "8e0bac3818a4f7a65f7360de8ab0b8120b868648"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_deterministic_check_engine.mjs",
+      "blob": "b20720b5ae216677769405e5b55807be99d42c02",
+      "argv": [
+        "node",
+        "tests/contracts/check_deterministic_check_engine.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/deterministic-check-engine-vectors.json",
+          "blob": "c772ea1ea28d23bd1220674b28c67616117fac45"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_fifo_oracle_sequences.mjs",
+      "blob": "969ae239a3cd964cc21eeebed74a3f750ec6404f",
+      "argv": [
+        "node",
+        "tests/contracts/check_fifo_oracle_sequences.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/fifo-oracle-sequences.json",
+          "blob": "27063a81b0edb5e7a290a7e8c51702ad6b355df0"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_graph_fast_search.mjs",
+      "blob": "801a0dc17aa4cf51b1fa955a02e2db54bcae2bcc",
+      "argv": [
+        "node",
+        "tests/contracts/check_graph_fast_search.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/graph-fast-search-vectors.json",
+          "blob": "c3901d85e3a9f58d2c2d54b00b1815c9b87431a7"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_incremental_rtl_analysis.mjs",
+      "blob": "7b68ed59756745fc56d086dfff8a104e99e0c0fa",
+      "argv": [
+        "node",
+        "tests/contracts/check_incremental_rtl_analysis.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/incremental-rtl-analysis-vectors.json",
+          "blob": "8e4f956f7cf8436a527db5b602c70158679b82ab"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_m2_error_ui.py",
+      "blob": "9be774566e5dde51b0f04862ec401cc7705e2736",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_error_ui.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "api/openapi.json",
+          "blob": "0b8982c7ab04af0ea7077be68167c9653eb9438b"
+        },
+        {
+          "path": "api/combination-openapi-candidate.json",
+          "blob": "e28ccc86dd14c2e54c340a4c055cc6ffc168f875"
+        },
+        {
+          "path": "tests/contracts/m2-error-catalog.json",
+          "blob": "7204678ed0eae1298ce1f51c03ae5e239762315d"
+        },
+        {
+          "path": "tests/contracts/m2-error-ui-vectors.json",
+          "blob": "114caa1e8ffc4864f55a36bd0aad16d9f37980ea"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_m2_migration_rehearsal.py",
+      "blob": "6c77cb693ba60ea3d52b990a752aa5c1e08eb5cd",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_migration_rehearsal.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "db/combination-work-state-candidate.sql",
+          "blob": "b3a48e3c400b352dea5e420f5d5b2544b15f86c3"
+        },
+        {
+          "path": "db/combination-work-scope-candidate.sql",
+          "blob": "ec2689fec15f27999d84bbe23936e32e7ab6238a"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_m2_request_registry.py",
+      "blob": "6b85f521f27f5a4920395a303e5299d8a1cc357b",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_request_registry.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "db/m2-request-registry-candidate.sql",
+          "blob": "3c8f8279e31d210dc42ca3041019f56f13a43b1c"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_m2_typed_storage.py",
+      "blob": "4916737640f74781f34c46d28de7ab7b9c8a7e55",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_typed_storage.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "db/index-v1.sql",
+          "blob": "7f3cf99f67d739cf4d2c2c1e65e9a2635dfd7684"
+        },
+        {
+          "path": "db/combination-index-typed-candidate.sql",
+          "blob": "312d7b5d5bc953cdc524519f3a2a3fb0c1b80a09"
+        },
+        {
+          "path": "db/combination-index-candidate.sql",
+          "blob": "e6055d9126f3c1dc3c54543e8d6f9b01c30d683f"
+        },
+        {
+          "path": "db/combination-work-scope-candidate.sql",
+          "blob": "ec2689fec15f27999d84bbe23936e32e7ab6238a"
+        },
+        {
+          "path": "db/combination-work-state-candidate.sql",
+          "blob": "b3a48e3c400b352dea5e420f5d5b2544b15f86c3"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_m2_work_effect_receipt.py",
+      "blob": "edcc96b8d7ff6176895203f60d637352d922a7bb",
+      "argv": [
+        "python3",
+        "tests/contracts/check_m2_work_effect_receipt.py"
+      ],
+      "runtime": "Python 3",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "candidate_sqlite",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "db/combination-work-scope-candidate.sql",
+          "blob": "ec2689fec15f27999d84bbe23936e32e7ab6238a"
+        },
+        {
+          "path": "db/m2-work-effect-receipt-candidate.sql",
+          "blob": "9e1bd7192694f5de6e309dd9e63457fd3e9602c1"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_partition_exploration.mjs",
+      "blob": "ff5a5e5f93d73ec2cf3e9257e0c45b04b2c63a02",
+      "argv": [
+        "node",
+        "tests/contracts/check_partition_exploration.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/partition-exploration-vectors.json",
+          "blob": "ded9990f93881ce0a89560797fc9d2b014852e8d"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_pattern_reduction.mjs",
+      "blob": "51d2cc32bdba8da53275e859304eed725f824ef3",
+      "argv": [
+        "node",
+        "tests/contracts/check_pattern_reduction.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/pattern-reduction-vectors.json",
+          "blob": "7f4b5dfaab78f7871090729f5c193e2f518fcba3"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    },
+    {
+      "path": "tests/contracts/check_review_export.mjs",
+      "blob": "c1ed2fdba46fcf63e38a55267d5656884b873ff2",
+      "argv": [
+        "node",
+        "tests/contracts/check_review_export.mjs"
+      ],
+      "runtime": "Node.js",
+      "externalDependencies": [],
+      "dependencyClosure": "direct_static_only",
+      "classification": "reference_calculation",
+      "executionStatus": "not_run",
+      "productAcceptance": false,
+      "inputs": [
+        {
+          "path": "tests/contracts/review-export-vectors.json",
+          "blob": "50539505d54fd049a6771e030dee3b52c5953156"
+        }
+      ],
+      "dependsOnRunners": [],
+      "timeoutMs": 120000,
+      "outputContract": "legacy_process_only"
+    }
+  ]
+}

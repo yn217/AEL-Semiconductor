@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Baseline runner plan candidate v0.99i",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": "0.99f"
+    },
+    "baseline": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "scope": {
+      "type": "string",
+      "minLength": 1
+    },
+    "runners": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+          },
+          "blob": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "argv": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "prefixItems": [
+              {
+                "enum": [
+                  "node",
+                  "python3"
+                ]
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+              }
+            ]
+          },
+          "runtime": {
+            "enum": [
+              "Node.js",
+              "Python 3"
+            ]
+          },
+          "externalDependencies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true
+          },
+          "dependencyClosure": {
+            "const": "direct_static_only"
+          },
+          "classification": {
+            "enum": [
+              "reference_calculation",
+              "candidate_schema",
+              "candidate_sqlite"
+            ]
+          },
+          "executionStatus": {
+            "const": "not_run"
+          },
+          "productAcceptance": {
+            "const": false
+          },
+          "inputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+                },
+                "blob": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{40}$"
+                }
+              },
+              "required": [
+                "path",
+                "blob"
+              ],
+              "additionalProperties": false
+            },
+            "uniqueItems": true
+          },
+          "dependsOnRunners": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$"
+            },
+            "uniqueItems": true
+          },
+          "timeoutMs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 120000
+          },
+          "outputContract": {
+            "const": "legacy_process_only"
+          }
+        },
+        "required": [
+          "path",
+          "blob",
+          "argv",
+          "runtime",
+          "externalDependencies",
+          "dependencyClosure",
+          "classification",
+          "executionStatus",
+          "productAcceptance",
+          "inputs",
+          "dependsOnRunners",
+          "timeoutMs",
+          "outputContract"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "baseline",
+    "scope",
+    "runners"
+  ],
+  "additionalProperties": false
+}

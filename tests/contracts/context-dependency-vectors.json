@@ -1,0 +1,1539 @@
+{
+  "version": "0.76",
+  "scope": "Synthetic normalized graph, manifest flags, normalized payload and cache inputs; not real retrieval, tokenization or provider security. Gate cases represent claim-bearing candidate output.",
+  "cases": [
+    {
+      "id": "CTX-C01",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "common",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            },
+            {
+              "to": "exception",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "common": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        },
+        "exception": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "common",
+          "exception",
+          "req"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C02",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "common",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            },
+            {
+              "to": "exception",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "common": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "common",
+          "exception",
+          "req"
+        ],
+        "issues": [
+          "missing"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C03",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "term",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "term": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "req",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "req",
+          "term"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C04",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "branch",
+              "kind": "conditional",
+              "resolution": "resolved",
+              "active": true
+            }
+          ]
+        },
+        "branch": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "branch",
+          "req"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C05",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "branch",
+              "kind": "conditional",
+              "resolution": "resolved",
+              "active": false,
+              "inactiveEvidence": true
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "req"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C06",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "branch",
+              "kind": "conditional",
+              "resolution": "resolved",
+              "active": false
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "req"
+        ],
+        "issues": [
+          "applicability_unknown"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C07",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "branch",
+              "kind": "conditional",
+              "resolution": "resolved"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "req"
+        ],
+        "issues": [
+          "applicability_unknown"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C08",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "def",
+              "kind": "mandatory",
+              "resolution": "ambiguous"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "req"
+        ],
+        "issues": [
+          "unresolved"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C09",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "instance-b",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "instance-b": {
+          "scope": "P2",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "instance-b",
+          "req"
+        ],
+        "issues": [
+          "stale"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C10",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "private",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "private": {
+          "scope": "P1",
+          "allowed": false,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "private",
+          "req"
+        ],
+        "issues": [
+          "denied"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C11",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "notes",
+              "kind": "optional",
+              "resolution": "resolved"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "req"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C12",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "notes",
+              "kind": "optional",
+              "resolution": "resolved"
+            },
+            {
+              "to": "common",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "common": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "notes",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "notes": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "common",
+          "notes",
+          "req"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C13",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "frontier": true,
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "req"
+        ],
+        "issues": [
+          "frontier"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C14",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "r1",
+        "r2"
+      ],
+      "nodes": {
+        "r1": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "common",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "r2": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "common",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "common": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "closure_complete",
+        "required": [
+          "common",
+          "r1",
+          "r2"
+        ],
+        "issues": []
+      }
+    },
+    {
+      "id": "CTX-C15",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "one",
+              "kind": "mandatory",
+              "resolution": "unsupported"
+            },
+            {
+              "to": "secret",
+              "kind": "mandatory",
+              "resolution": "resolved"
+            }
+          ]
+        },
+        "secret": {
+          "scope": "P1",
+          "allowed": false,
+          "edges": []
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "req",
+          "secret"
+        ],
+        "issues": [
+          "denied",
+          "unresolved"
+        ]
+      }
+    },
+    {
+      "id": "CTX-C16",
+      "kind": "closure",
+      "scope": "P1",
+      "roots": [
+        "req"
+      ],
+      "nodes": {
+        "req": {
+          "scope": "P1",
+          "allowed": true,
+          "edges": [
+            {
+              "to": "alias",
+              "kind": "mandatory",
+              "resolution": "missing"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "state": "incomplete",
+        "required": [
+          "req"
+        ],
+        "issues": [
+          "unresolved"
+        ]
+      }
+    },
+    {
+      "id": "CTX-G01",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "eligible_candidate"
+    },
+    {
+      "id": "CTX-G02",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": false,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "forbidden"
+    },
+    {
+      "id": "CTX-G03",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        },
+        {
+          "id": "tool-result",
+          "scope": "P1",
+          "allowed": false,
+          "rep": "raw",
+          "digest": "T1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "forbidden"
+    },
+    {
+      "id": "CTX-G04",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        },
+        {
+          "id": "other-answer",
+          "scope": "P1",
+          "allowed": true,
+          "otherLane": true,
+          "rep": "summary",
+          "digest": "O1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "forbidden"
+    },
+    {
+      "id": "CTX-G05",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M2",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "stale"
+    },
+    {
+      "id": "CTX-G06",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P2",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "stale"
+    },
+    {
+      "id": "CTX-G07",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P2",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "stale"
+    },
+    {
+      "id": "CTX-G08",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "incomplete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "needs_input"
+    },
+    {
+      "id": "CTX-G09",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 101,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "needs_input"
+    },
+    {
+      "id": "CTX-G10",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 100,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "eligible_candidate"
+    },
+    {
+      "id": "CTX-G11",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "needs_input"
+    },
+    {
+      "id": "CTX-G12",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "summary",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "needs_input"
+    },
+    {
+      "id": "CTX-G13",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": false,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "context_delivery_unverified"
+    },
+    {
+      "id": "CTX-G14",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "unprovided",
+          "digest": "U1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "CTX-G15",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R0",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "CTX-G16",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": false
+        }
+      ],
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "CTX-G17",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "req",
+          "digest": "R1",
+          "exact": true,
+          "spanValid": true
+        }
+      ],
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "CTX-G18",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        },
+        {
+          "id": "summary",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "summary",
+          "digest": "S1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [
+        {
+          "id": "summary",
+          "digest": "S1",
+          "spanValid": true,
+          "exact": true
+        }
+      ],
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "CTX-G19",
+      "kind": "gate",
+      "scope": "P1",
+      "outputScope": "P1",
+      "requestAuthorized": true,
+      "manifest": "M1",
+      "liveManifest": "M1",
+      "units": [
+        {
+          "id": "req",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "R1"
+        },
+        {
+          "id": "exception",
+          "scope": "P1",
+          "allowed": true,
+          "rep": "raw",
+          "digest": "E1"
+        }
+      ],
+      "closure": "closure_complete",
+      "serializedTokens": 90,
+      "inputBudget": 100,
+      "required": [
+        "req",
+        "exception"
+      ],
+      "rawRequired": [
+        "req",
+        "exception"
+      ],
+      "deliveryVerified": true,
+      "citations": [],
+      "expected": "invalid_reference"
+    },
+    {
+      "id": "CTX-R01",
+      "kind": "reuse",
+      "authorized": true,
+      "manifestInput": "I1",
+      "liveInput": "I1",
+      "impactKnown": true,
+      "dependencyChanged": false,
+      "searchScopeChanged": false,
+      "expected": "reuse_candidate"
+    },
+    {
+      "id": "CTX-R02",
+      "kind": "reuse",
+      "authorized": false,
+      "manifestInput": "I1",
+      "liveInput": "I1",
+      "impactKnown": true,
+      "dependencyChanged": false,
+      "searchScopeChanged": false,
+      "expected": "forbidden"
+    },
+    {
+      "id": "CTX-R03",
+      "kind": "reuse",
+      "authorized": true,
+      "manifestInput": "I1",
+      "liveInput": "I2",
+      "impactKnown": true,
+      "dependencyChanged": false,
+      "searchScopeChanged": false,
+      "expected": "stale"
+    },
+    {
+      "id": "CTX-R04",
+      "kind": "reuse",
+      "authorized": true,
+      "manifestInput": "I1",
+      "liveInput": "I1",
+      "impactKnown": true,
+      "dependencyChanged": true,
+      "searchScopeChanged": false,
+      "expected": "stale"
+    },
+    {
+      "id": "CTX-R05",
+      "kind": "reuse",
+      "authorized": true,
+      "manifestInput": "I1",
+      "liveInput": "I1",
+      "impactKnown": true,
+      "dependencyChanged": false,
+      "searchScopeChanged": true,
+      "expected": "stale"
+    },
+    {
+      "id": "CTX-R06",
+      "kind": "reuse",
+      "authorized": true,
+      "manifestInput": "I1",
+      "liveInput": "I1",
+      "impactKnown": false,
+      "dependencyChanged": false,
+      "searchScopeChanged": false,
+      "expected": "unknown"
+    }
+  ]
+}

@@ -1,0 +1,285 @@
+{
+  "version": "0.59",
+  "note": "3 ideal outstanding bounds, 4 nearest-rank percentile and 4 scalar FIFO transition checks in JS isolate; no actual simulator.",
+  "outstanding": [
+    {
+      "n": 8,
+      "b": 64,
+      "ns": 100,
+      "link": 32,
+      "expected": 5.12
+    },
+    {
+      "n": 64,
+      "b": 64,
+      "ns": 100,
+      "link": 32,
+      "expected": 32
+    },
+    {
+      "n": 1,
+      "b": 64,
+      "ns": 100,
+      "link": 32,
+      "expected": 0.64
+    }
+  ],
+  "percentile": [
+    {
+      "samples": [
+        1,
+        2,
+        3,
+        100
+      ],
+      "p": 0.99,
+      "expected": 100
+    },
+    {
+      "samples": [
+        1,
+        2,
+        3,
+        100
+      ],
+      "p": 0.5,
+      "expected": 2
+    },
+    {
+      "samples": [],
+      "p": 0.99,
+      "expected": null
+    },
+    {
+      "samples": [
+        9,
+        1,
+        5
+      ],
+      "p": 1,
+      "expected": 9
+    }
+  ],
+  "fifo": [
+    {
+      "pre": 4,
+      "cap": 4,
+      "push": 1,
+      "pop": 1,
+      "reuse": false,
+      "expected": [
+        0,
+        1,
+        3
+      ]
+    },
+    {
+      "pre": 4,
+      "cap": 4,
+      "push": 1,
+      "pop": 1,
+      "reuse": true,
+      "expected": [
+        1,
+        1,
+        4
+      ]
+    },
+    {
+      "pre": 0,
+      "cap": 4,
+      "push": 1,
+      "pop": 1,
+      "reuse": false,
+      "expected": [
+        1,
+        0,
+        1
+      ]
+    },
+    {
+      "pre": 2,
+      "cap": 4,
+      "push": 1,
+      "pop": 1,
+      "reuse": false,
+      "expected": [
+        1,
+        1,
+        2
+      ]
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "PM-D1",
+      "description": "rational clock grid",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D2",
+      "description": "same tick atomic",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D3",
+      "description": "clock stop",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D4",
+      "description": "reset collision",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D5",
+      "description": "ready DAG",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D6",
+      "description": "ready cycle",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D7",
+      "description": "idle skip",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D8",
+      "description": "pipeline II",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D9",
+      "description": "pipeline stall",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D10",
+      "description": "arbiter grant not accept",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D11",
+      "description": "credit reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D12",
+      "description": "link overhead",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D13",
+      "description": "DRAM row hit",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D14",
+      "description": "DRAM refresh",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D15",
+      "description": "bank conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D16",
+      "description": "read write turnaround",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D17",
+      "description": "cache merge",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D18",
+      "description": "eviction",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D19",
+      "description": "NoC contention",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D20",
+      "description": "open loop",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D21",
+      "description": "closed loop",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D22",
+      "description": "warmup state",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D23",
+      "description": "window boundary",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D24",
+      "description": "cohort drain",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D25",
+      "description": "censored latency",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D26",
+      "description": "occupancy integral",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D27",
+      "description": "stall union",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D28",
+      "description": "Little law assumptions",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D29",
+      "description": "zero measured error",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D30",
+      "description": "independent calibration",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D31",
+      "description": "checkpoint replay",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D32",
+      "description": "budget partial",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D33",
+      "description": "stale model",
+      "status": "not_run"
+    },
+    {
+      "id": "PM-D34",
+      "description": "trace chunk",
+      "status": "not_run"
+    }
+  ]
+}

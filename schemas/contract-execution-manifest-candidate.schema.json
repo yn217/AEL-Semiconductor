@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sealed contract execution evidence candidate v0.99j",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "0.99j"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attemptId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "runnerId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "baselineCommit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "runnerBlob": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "planDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "inputManifestDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "environmentDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "oracleDigest": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "isolationProfileId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "argv": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "cwd": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "seed": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "startedAt": {
+      "anyOf": [
+        {
+          "type": "string",
+          "format": "date-time"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "endedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "durationMs": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "terminationReason": {
+      "enum": [
+        "normal_exit",
+        "nonzero_exit",
+        "timeout",
+        "cancelled",
+        "infra_error",
+        "blocked",
+        "output_limit",
+        "abandoned"
+      ]
+    },
+    "exitCode": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "truncated": {
+      "type": "boolean"
+    },
+    "executionStatus": {
+      "enum": [
+        "completed",
+        "blocked",
+        "timeout",
+        "cancelled",
+        "infra_error",
+        "abandoned"
+      ]
+    },
+    "evidenceClass": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4",
+        "L5"
+      ]
+    },
+    "executionMode": {
+      "enum": [
+        "investigation",
+        "qualified"
+      ]
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "role": {
+            "enum": [
+              "stdout",
+              "stderr",
+              "case_results",
+              "output",
+              "redacted_log"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "byteLength": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "visibility": {
+            "enum": [
+              "restricted",
+              "reviewable"
+            ]
+          }
+        },
+        "required": [
+          "artifactId",
+          "role",
+          "sha256",
+          "byteLength",
+          "complete",
+          "visibility"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "manifestDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "runId",
+    "attemptId",
+    "runnerId",
+    "baselineCommit",
+    "runnerBlob",
+    "planDigest",
+    "inputManifestDigest",
+    "environmentDigest",
+    "oracleDigest",
+    "isolationProfileId",
+    "argv",
+    "cwd",
+    "timeoutMs",
+    "seed",
+    "startedAt",
+    "endedAt",
+    "durationMs",
+    "terminationReason",
+    "exitCode",
+    "truncated",
+    "executionStatus",
+    "evidenceClass",
+    "executionMode",
+    "artifacts",
+    "manifestDigest"
+  ],
+  "additionalProperties": false
+}

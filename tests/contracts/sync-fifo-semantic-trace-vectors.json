@@ -1,0 +1,543 @@
+{
+  "version": "STR-13-draft-1",
+  "status": "candidate_not_independently_reviewed",
+  "profile": "default",
+  "parameters": {
+    "WIDTH": 32,
+    "DEPTH": 8
+  },
+  "files": [
+    {
+      "path": "examples/sync_fifo/specs/fifo.md",
+      "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139"
+    },
+    {
+      "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+      "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d"
+    },
+    {
+      "path": "examples/sync_fifo/verif/fifo_sva.sv",
+      "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f"
+    },
+    {
+      "path": "examples/sync_fifo/sael.project.yaml",
+      "blobSha": "5d5d6b6188009e6e53ebd8b280c5d2009f043b59"
+    }
+  ],
+  "cases": [
+    {
+      "id": "F01",
+      "requirementId": "REQ-FIFO-007",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 2991,
+        "byteEnd": 3017,
+        "quote": "wr_accept = wr_en && !full"
+      },
+      "requiredRoles": [
+        {
+          "role": "acceptance",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 833,
+            "byteEnd": 876,
+            "quote": "assign wr_accept = rst_n && wr_en && !full;"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 879,
+          "byteEnd": 923,
+          "quote": "assign rd_accept = rst_n && rd_en && !empty;"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1188,
+          "byteEnd": 1224,
+          "quote": "a_full_simultaneous: assert property"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "F02",
+      "requirementId": "REQ-FIFO-007",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 3020,
+        "byteEnd": 3047,
+        "quote": "rd_accept = rd_en && !empty"
+      },
+      "requiredRoles": [
+        {
+          "role": "acceptance",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 879,
+            "byteEnd": 923,
+            "quote": "assign rd_accept = rst_n && rd_en && !empty;"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 833,
+          "byteEnd": 876,
+          "quote": "assign wr_accept = rst_n && wr_en && !full;"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1309,
+          "byteEnd": 1346,
+          "quote": "a_empty_simultaneous: assert property"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "F03",
+      "requirementId": "REQ-FIFO-002",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 2195,
+        "byteEnd": 2316,
+        "quote": "pre[n]でemptyの場合、rd_enが1でもreadを受理せず、read pointerを更新しない（reset edgeを除く）。"
+      },
+      "requiredRoles": [
+        {
+          "role": "condition",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 797,
+            "byteEnd": 830,
+            "quote": "assign empty = (occupancy == '0);"
+          }
+        },
+        {
+          "role": "acceptance",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 879,
+            "byteEnd": 923,
+            "quote": "assign rd_accept = rst_n && rd_en && !empty;"
+          }
+        },
+        {
+          "role": "state_update",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1459,
+            "byteEnd": 1557,
+            "quote": "if (rd_accept) begin\n        rd_data <= mem[rd_ptr];\n        rd_ptr <= next_ptr(rd_ptr);\n      end"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1233,
+          "byteEnd": 1260,
+          "quote": "wr_ptr <= next_ptr(wr_ptr);"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 748,
+          "byteEnd": 779,
+          "quote": "a_empty_reject: assert property"
+        },
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 937,
+          "byteEnd": 965,
+          "quote": "a_read_hold: assert property"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "F04",
+      "requirementId": "REQ-FIFO-003",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 2446,
+        "byteEnd": 2564,
+        "quote": "未受理writeではwrite pointerを更新せず、格納済みmemoryに書き込まない（reset edgeを除く）。"
+      },
+      "requiredRoles": [
+        {
+          "role": "acceptance",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 833,
+            "byteEnd": 876,
+            "quote": "assign wr_accept = rst_n && wr_en && !full;"
+          }
+        },
+        {
+          "role": "storage",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1167,
+            "byteEnd": 1268,
+            "quote": "end else if (wr_accept) begin\n      mem[wr_ptr] <= wr_data;\n      wr_ptr <= next_ptr(wr_ptr);\n    end"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1520,
+          "byteEnd": 1547,
+          "quote": "rd_ptr <= next_ptr(rd_ptr);"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 843,
+          "byteEnd": 872,
+          "quote": "a_write_hold: assert property"
+        },
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1088,
+          "byteEnd": 1115,
+          "quote": "a_mem_hold: assert property"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "F05",
+      "requirementId": "REQ-FIFO-004",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 2737,
+        "byteEnd": 2800,
+        "quote": "occupancyの次値は現値 + write受理数 - read受理数。"
+      },
+      "requiredRoles": [
+        {
+          "role": "state_update",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1690,
+            "byteEnd": 1876,
+            "quote": "case ({wr_accept, rd_accept})\n        2'b10: occupancy <= occupancy + OCC_W'(1);\n        2'b01: occupancy <= occupancy - OCC_W'(1);\n        default: occupancy <= occupancy;\n      endcase"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1648,
+          "byteEnd": 1664,
+          "quote": "occupancy <= '0;"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1432,
+          "byteEnd": 1461,
+          "quote": "a_occ_update: assert property"
+        }
+      ],
+      "limitations": [
+        "範囲不変条件の証明は別"
+      ]
+    },
+    {
+      "id": "F06",
+      "requirementId": "REQ-FIFO-006",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 3579,
+        "byteEnd": 3650,
+        "quote": "受理時に対応pointerを1増加し、DEPTH-1から0へwrapする。"
+      },
+      "requiredRoles": [
+        {
+          "role": "datapath",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1007,
+            "byteEnd": 1062,
+            "quote": "return (ptr == PTR_W'(DEPTH-1)) ? '0 : ptr + PTR_W'(1);"
+          }
+        },
+        {
+          "role": "state_update",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1233,
+            "byteEnd": 1260,
+            "quote": "wr_ptr <= next_ptr(wr_ptr);"
+          }
+        },
+        {
+          "role": "state_update",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1520,
+            "byteEnd": 1547,
+            "quote": "rd_ptr <= next_ptr(rd_ptr);"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1430,
+          "byteEnd": 1452,
+          "quote": "rd_valid <= rd_accept;"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1851,
+          "byteEnd": 1880,
+          "quote": "a_write_wrap: assert property"
+        },
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1970,
+          "byteEnd": 1998,
+          "quote": "a_read_wrap: assert property"
+        }
+      ],
+      "limitations": [
+        "受付guardはF03/F04参照"
+      ]
+    },
+    {
+      "id": "F07",
+      "requirementId": "REQ-FIFO-008",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 3910,
+        "byteEnd": 3991,
+        "quote": "read非受理時はpost[n]でrd_valid=0、rd_dataは保持（resetを除く）。"
+      },
+      "requiredRoles": [
+        {
+          "role": "output",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1430,
+            "byteEnd": 1452,
+            "quote": "rd_valid <= rd_accept;"
+          }
+        },
+        {
+          "role": "condition",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1459,
+            "byteEnd": 1557,
+            "quote": "if (rd_accept) begin\n        rd_data <= mem[rd_ptr];\n        rd_ptr <= next_ptr(rd_ptr);\n      end"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1203,
+          "byteEnd": 1226,
+          "quote": "mem[wr_ptr] <= wr_data;"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 2088,
+          "byteEnd": 2117,
+          "quote": "a_read_valid: assert property"
+        },
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 2181,
+          "byteEnd": 2214,
+          "quote": "a_read_data_hold: assert property"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "F08",
+      "requirementId": "REQ-FIFO-005",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 4139,
+        "byteEnd": 4232,
+        "quote": "rst_n=0のedgeでoccupancy、read/write pointer、rd_valid、rd_dataを0へ初期化する。"
+      },
+      "requiredRoles": [
+        {
+          "role": "reset",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1125,
+            "byteEnd": 1162,
+            "quote": "if (!rst_n) begin\n      wr_ptr <= '0;"
+          }
+        },
+        {
+          "role": "reset",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1322,
+            "byteEnd": 1404,
+            "quote": "if (!rst_n) begin\n      rd_ptr <= '0;\n      rd_valid <= 1'b0;\n      rd_data <= '0;"
+          }
+        },
+        {
+          "role": "reset",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1624,
+            "byteEnd": 1664,
+            "quote": "if (!rst_n) begin\n      occupancy <= '0;"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1430,
+          "byteEnd": 1452,
+          "quote": "rd_valid <= rd_accept;"
+        }
+      ],
+      "verificationCandidates": [
+        {
+          "path": "examples/sync_fifo/verif/fifo_sva.sv",
+          "blobSha": "d5c41b6da811c0cfa0204ee290fb5934fed40f8f",
+          "byteStart": 1594,
+          "byteEnd": 1618,
+          "quote": "a_reset: assert property"
+        }
+      ],
+      "limitations": []
+    },
+    {
+      "id": "F09",
+      "requirementId": "REQ-FIFO-001",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "blobSha": "6697688090dfb4860d4275ef4239bf72201f9139",
+        "byteStart": 1905,
+        "byteEnd": 2034,
+        "quote": "受理されたwriteデータは、resetによる廃棄がない限り、受理されたreadに対してFIFO順で応答する。"
+      },
+      "requiredRoles": [
+        {
+          "role": "storage",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1203,
+            "byteEnd": 1226,
+            "quote": "mem[wr_ptr] <= wr_data;"
+          }
+        },
+        {
+          "role": "output",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1488,
+            "byteEnd": 1511,
+            "quote": "rd_data <= mem[rd_ptr];"
+          }
+        },
+        {
+          "role": "state_update",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1233,
+            "byteEnd": 1260,
+            "quote": "wr_ptr <= next_ptr(wr_ptr);"
+          }
+        },
+        {
+          "role": "state_update",
+          "span": {
+            "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+            "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+            "byteStart": 1520,
+            "byteEnd": 1547,
+            "quote": "rd_ptr <= next_ptr(rd_ptr);"
+          }
+        }
+      ],
+      "negativeFragments": [
+        {
+          "path": "examples/sync_fifo/rtl/sync_fifo.sv",
+          "blobSha": "3254d770d8d82feb02afb41cbb6c45b16496254d",
+          "byteStart": 1430,
+          "byteEnd": 1452,
+          "quote": "rd_valid <= rd_accept;"
+        }
+      ],
+      "verificationCandidates": [],
+      "limitations": [
+        "構造候補のみ。FIFO順序の独立scoreboard証拠なし。guard/wrap/resetも必要。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,295 @@
+{
+  "version": "0.92",
+  "stageDecision": "candidate_pending_review",
+  "baselineCommit": "7794e275acccb62e94406dcdbbaa3fbe88060471",
+  "entries": [
+    {
+      "id": "DT-AT-01",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-02",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-03",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-04",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-05",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-06",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-07",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "DT-AT-08",
+      "source": "docs/33-decision-table-workbench.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-01",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-02",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-03",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M5",
+      "target": null,
+      "scope": "l2_mshr_fixture",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-04",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M3/M5",
+      "target": null,
+      "scope": "axi_noc_fixtures",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-05",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-06",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-07",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-08",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "manual_only",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-09",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M3",
+      "target": null,
+      "scope": "multi_domain",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-10",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "OPC-AT-11",
+      "source": "docs/34-operation-combination-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-01",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "manual_only",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-02",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M4",
+      "target": null,
+      "scope": "ai_worker",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-03",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-04",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-05",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-06",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M3",
+      "target": null,
+      "scope": "solver",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-07",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "manual_only",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-08",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "manual_only",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-09",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "EXP-AT-10",
+      "source": "docs/35-operation-extraction-and-exploration.md",
+      "stage": "M2",
+      "target": "DEV-019",
+      "scope": "manual_only",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-01",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-02",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-03",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-04",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-05",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-06",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    },
+    {
+      "id": "GREV-AT-07",
+      "source": "docs/36-specification-gap-review-workbench.md",
+      "stage": "M2",
+      "target": "DEV-020",
+      "scope": "full",
+      "verification": "not_run"
+    }
+  ]
+}

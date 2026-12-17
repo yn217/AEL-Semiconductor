@@ -99,3 +99,6 @@ VP-AT-06: 証跡再取込が冪等、競合や欠損は検出。
 EvidenceRun の任意フィールド `coverageMeasurements` に、要求 ID、測定名、coverage 成果物 ID、contentHash、covered/total の bin 数を記録できる。成果物は run の artifacts に登録し、測定時の内容ハッシュを照合する。測定値は取り込み元の報告値で、SAEL は EDA の bin 集計を再実行しない。
 
 現行入力に一致する real/imported run のみ表示する。synthetic、stale、無効な測定は集計しない。分母ゼロは N/A。複数 run は合算せず、実行の PASS 判定にも使用しない。Workbench の検証表から測定名と run を確認できる。試験は `python tests/test_evidence.py` と `python tests/viewer_functional_coverage.py`。
+
+## v0.31 検証義務抽出・網羅性台帳
+[詳細仕様](verification-obligation-discovery-contract.md)。 原文棚卸し、17観点ID、条件分割、永続キュー、独立レビュー、分母と完了ゲートを定義。候補契約、正式統合・試験未済。

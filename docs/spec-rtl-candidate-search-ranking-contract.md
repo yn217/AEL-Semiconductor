@@ -1,0 +1,24 @@
+# STR-04 仕様・RTL関連候補探索とランキング（候補）
+[STR-01](spec-rtl-semantic-trace-contract.md)、[STR-02](spec-semantic-ir-contract.md)、[STR-03](rtl-semantic-dependency-index-contract.md)を補足。検索順位は関連性の仮説であり実装正当性・承認・確率ではない。
+## 1 入出力
+Query={snapshotId,profileId,atomId,role,termRefs,guard,effects,timing,scopeHints,budget}。Candidate={candidateId,atomId,fragmentRefs,dependencyPaths,role,profileId,featureValues,score,contradictions,unknowns,origin,indexDigest}。正本spanのない候補は未解決として別表示。snapshot/profile不一致は現行候補から除外。未解析領域を検索済みにしない。
+## 2 多経路検索
+A 明示REQタグ、B 承認済み用語辞書とalias、C identifier分割・日本語英語対訳・全文索引、D AST role/型/演算子、E read/write/control依存slice、F 階層port/instance/parameter、G AI意味検索（任意）。各経路の候補をunionし、同一profile・fragment集合・roleで重複排除し根拠を併合。名前一致なしでもD/E/Fで探索可能。AIが返すpath/行は索引で検証し架空span拒否。AIなしでもA–Fを利用可能。
+## 3 用語対応
+TermBinding={termId,symbolRefs,scope,profile,relation,approvalRef}。例「受付」→rd_accept、「読み出し要求」→rd_en、「空」→empty。要求と受理、fullとalmost_full、active lowとactive highを混同しない。辞書候補は未承認、同名別scopeは別候補。略語展開・snake/camel分割は検索用のみ、正本identifier変更禁止。
+## 4 順位
+候補初期重み（未校正）: role適合25、意味式/動作適合25、依存経路20、用語対応15、階層/構成10、時点5。各featureは0/0.5/1またはunknown。score=sum(w*f)でunknownは0寄与、別にknownWeightを表示し欠測を再正規化しない。明示矛盾は別フラグとし通常候補と要確認候補を分離、隠さない。タグやAI confidenceのみで高順位にしない。安定順はscore降順→knownWeight降順→canonical fragment key昇順。異なるrole間のscoreを充足率として集約しない。重み・辞書・索引・アルゴリズム版を保存。
+## 5 意味照合
+guard/effect/timingを個別比較。論理式は型・幅・符号・4値・適用条件を保持。交換可能な演算の正規化は意味保存が確認できる場合のみ。構文類似は等価証明でない。例「空でない時Read受付」対 rd_en && !empty はrd_enの追加条件を原文の適用範囲と照合。full優先、reset優先、追加maskは反証候補。未知条件はunknown、RTLから仕様を補完しない。
+## 6 複数箇所の候補
+guard定義、guard利用、データ代入、状態更新、clock/resetをrole別に束ねる。必須role集合と不足を表示。異なるmoduleでもport接続とprofileを根拠にbundle化。無関係な高score断片の直積禁止。AND必須/OR代替はSTR-01に従う。候補束は個別scoreと欠落を保持し平均で不足を隠さない。
+## 7 探索予算
+初期候補: 各経路200件、union最大1000件、詳細表示20件、bundle最大50件、依存探索はSTR-03上限。安定順と打切り理由、経路別件数、未探索frontierを返す。上限到達は未実装の証明でない。追加探索・scope拡大は明示操作。非同期cancelとselection token、snapshot照合。既存承認済みリンクは検索順位で置換しない。
+## 8 AI連携
+サブスクリプションAIへの手動export/importまたは対応adapterを任意利用。対象原文、候補span、profile、質問、入力digest、回答、出所、日時を保持。AIに正本変更・自動承認を許さない。外部送信は明示確認、機密情報の範囲制御。AI停止時も決定的検索を維持。
+## 9 GUI
+仕様確認→関連付けgroup→候補探索。原文/RTLを主表示、右下dockに直接候補/依存経路/矛盾/未探索をタブ分類。候補行にrole、path、行、根拠、score内訳、未確定事項。選択時のみ関連線最大3本。複数候補は明示選択案（既存契約との差は正式採否事項）。逆引き・pin・履歴・上下比較維持。承認は別操作。
+## 10 評価
+独立goldは要求atomごとに必須span集合、代替集合、負例、profile、曖昧理由を固定。Recall@K、Precision@K、MRR、必須role完全取得率、誤scope率、打切り率、p95検索時間を別計測。未確定goldは分母から除外し件数報告。学習/重み調整と評価fixtureを分離。FIFO/AXI/CDC/Cache/NoCで評価、数値合格閾値はSTR-07で決定。
+## 11 受入候補
+STR4-01 タグ、02 alias、03 日英用語、04 名前不一致、05 同名別scope、06 role不一致、07 4値/符号、08 追加条件、09 reset優先、10 複数span、11 階層bundle、12 profile除外、13 重複併合、14 unknown重み、15 安定tie、16 打切り、17 cancel、18 AI架空span拒否、19 AIなし検索、20 旧承認維持、21 逆引き、22 GUI根拠、23 gold評価、24 未探索と未実装区別。固定fixture・正式schema/API/DDL・実装・試験未済。

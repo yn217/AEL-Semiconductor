@@ -1,0 +1,174 @@
+{
+  "version": "0.28",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "CAT-D01",
+      "input": "同clock名・異domain ID",
+      "expected": "別domain、共通edge推定禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D02",
+      "input": "同資源refと同座標の別label",
+      "expected": "同一資源",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D03",
+      "input": "bank 0とbank 1",
+      "expected": "異資源",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D04",
+      "input": "座標欠落または範囲外",
+      "expected": "未解決または参照エラー",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D05",
+      "input": "4bit型に5bit literal",
+      "expected": "型不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D06",
+      "input": "2-stateに10xz",
+      "expected": "型不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D07",
+      "input": "post禁止のobservableをpost参照",
+      "expected": "時点不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D08",
+      "input": "同名別instance",
+      "expected": "別observable",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D09",
+      "input": "未承認assessment",
+      "expected": "現行状態変更なし",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D10",
+      "input": "forbiddenとunreachableのみ承認",
+      "expected": "適用分母から除外しない",
+      "status": "not_run"
+    },
+    {
+      "id": "CAT-D11",
+      "input": "scopeDigest変更",
+      "expected": "旧assessment無効",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D01",
+      "input": "decision axes B=Q,A=P",
+      "expected": "canonical [\"DT\",\"default\",[[\"A\",\"P\"],[\"B\",\"Q\"]]]",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D02",
+      "input": "軸表示順反転",
+      "expected": "同一DC-ID",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D03",
+      "input": "同時2occurrence順反転",
+      "expected": "同一semanticKey",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D04",
+      "input": "before方向反転と対応edge反転",
+      "expected": "別semanticKey",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D05",
+      "input": "局所IDとtransaction/resource label改名のみ",
+      "expected": "同一semanticKey",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D06",
+      "input": "資源座標変更",
+      "expected": "別semanticKey",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D07",
+      "input": "期待値のみ変更",
+      "expected": "同じcase IDとsemanticKey、異evaluationDigest",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D08",
+      "input": "3occurrence",
+      "expected": "semanticKey=null、手動レビュー",
+      "status": "not_run"
+    },
+    {
+      "id": "ID-D09",
+      "input": "未知資源binding",
+      "expected": "semanticKey=null",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D01",
+      "input": "candidateからresolve",
+      "expected": "422",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D02",
+      "input": "未承認confirm",
+      "expected": "candidate/open維持",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D03",
+      "input": "有効confirm→draft_ready→recheck→resolve",
+      "expected": "現行診断解消時confirmed/resolved",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D04",
+      "input": "recheck旧snapshot",
+      "expected": "409または無効",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D05",
+      "input": "同じheadへの同時承認",
+      "expected": "後着409",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D06",
+      "input": "accept_risk",
+      "expected": "confirmed/accepted_risk、PASSなし",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D07",
+      "input": "rejectedのreopen",
+      "expected": "candidate/open",
+      "status": "not_run"
+    },
+    {
+      "id": "GAP-D08",
+      "input": "gap意味変更",
+      "expected": "stale、履歴保持",
+      "status": "not_run"
+    }
+  ]
+}

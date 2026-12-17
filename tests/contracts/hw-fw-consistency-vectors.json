@@ -1,0 +1,244 @@
+{
+  "version": "0.56",
+  "note": "Eight synthetic accepted-write single-bit W1C and two two-bit RMW effect cases checked in JS isolate. No actual FW or RTL.",
+  "vectors": [
+    {
+      "old": 1,
+      "data": 1,
+      "lane": 1,
+      "set": 0,
+      "policy": "unknown",
+      "expected": 0
+    },
+    {
+      "old": 1,
+      "data": 0,
+      "lane": 1,
+      "set": 0,
+      "policy": "unknown",
+      "expected": 1
+    },
+    {
+      "old": 1,
+      "data": 1,
+      "lane": 0,
+      "set": 0,
+      "policy": "unknown",
+      "expected": 1
+    },
+    {
+      "old": 0,
+      "data": 1,
+      "lane": 1,
+      "set": 1,
+      "policy": "set",
+      "expected": 1
+    },
+    {
+      "old": 1,
+      "data": 1,
+      "lane": 1,
+      "set": 1,
+      "policy": "clear",
+      "expected": 0
+    },
+    {
+      "old": 1,
+      "data": 1,
+      "lane": 1,
+      "set": 1,
+      "policy": "unknown",
+      "expected": null
+    },
+    {
+      "old": 0,
+      "data": 0,
+      "lane": 1,
+      "set": 1,
+      "policy": "unknown",
+      "expected": 1
+    },
+    {
+      "old": 0,
+      "data": 1,
+      "lane": 0,
+      "set": 1,
+      "policy": "unknown",
+      "expected": 1
+    }
+  ],
+  "rmw": [
+    {
+      "old": 3,
+      "data": 3,
+      "expected": 0
+    },
+    {
+      "old": 3,
+      "data": 1,
+      "expected": 2
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "HFW-D1",
+      "description": "header offset mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D2",
+      "description": "mask mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D3",
+      "description": "signed shift",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D4",
+      "description": "ABI padding",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D5",
+      "description": "bitfield layout",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D6",
+      "description": "macro unresolved",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D7",
+      "description": "profile mismatch",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D8",
+      "description": "address translation",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D9",
+      "description": "alias",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D10",
+      "description": "endianness lane",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D11",
+      "description": "misaligned access",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D12",
+      "description": "error side effect",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D13",
+      "description": "RO write",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D14",
+      "description": "RC read timing",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D15",
+      "description": "mixed RW W1C",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D16",
+      "description": "reset collision",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D17",
+      "description": "lock",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D18",
+      "description": "shadow commit",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D19",
+      "description": "posted write",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D20",
+      "description": "barrier scope",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D21",
+      "description": "volatile ordering",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D22",
+      "description": "readback guarantee",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D23",
+      "description": "ISR interleave",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D24",
+      "description": "poll timeout",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D25",
+      "description": "clock stopped",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D26",
+      "description": "mask pending",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D27",
+      "description": "unmask IRQ",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D28",
+      "description": "level reassert",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D29",
+      "description": "DMA cache maintenance",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D30",
+      "description": "buffer early reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D31",
+      "description": "stale evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "HFW-D32",
+      "description": "unknown reserved",
+      "status": "not_run"
+    }
+  ]
+}

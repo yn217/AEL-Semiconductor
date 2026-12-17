@@ -1,0 +1,4748 @@
+{
+  "version": "0.99-trace-a",
+  "status": "candidate-not-approved",
+  "baselineCommit": "42a70ba63be2878ca0f3a9266b8b749454333973",
+  "sourceBlobs": {
+    "AGENTS.md": "d3fef20134cefcaae2377a3e5cef551d4a3354cd",
+    "docs/01-product-requirements.md": "e004b5c7fefd19abd3bebc52db1c9dd23917e9c4",
+    "docs/03-workbench.md": "409d734741efba8082266e5ac1b665e3fe1c916f",
+    "docs/05-acceptance.md": "303238d5c225ea4323bbb71afc7210c2c56b46ed",
+    "docs/11-mvp-implementation-plan.md": "ccc2162d9c81706e7a2716ab6d32ba6ed1a0c2b7",
+    "docs/33-decision-table-workbench.md": "0c6f0c50a7ab3f58880066131c7adaa63bdedd04",
+    "docs/34-operation-combination-workbench.md": "49ae21e3e4225facf04b42298ac71ceb5246027f",
+    "docs/35-operation-extraction-and-exploration.md": "c70fdb32e50c26c04c1e07ce45bba7dd35e8a023",
+    "docs/36-specification-gap-review-workbench.md": "688f6d635734c0a8856026a0f52723a9bde2bf2d",
+    "docs/specification-cross-review-round1.md": "0ca7d2583571d93dc7501fe97ef7ca8448d52a1a",
+    "docs/unified-implementation-task-contract.md": "0561a74bec85e2cec30ab4389932a107c9e655ef",
+    "docs/implementation-readiness-gate.md": "fe6c6fb7f290f07242e15cf878fb5aa42f384116",
+    "examples/sync_fifo/specs/fifo.md": "6697688090dfb4860d4275ef4239bf72201f9139",
+    "tests/contracts/remaining-work.json": "2ef3445e6b646b84fac90b3ca2a853f044fc6704"
+  },
+  "scopeNote": "限定宣言抽出: 01/03/05/11/33–36・同期FIFO正本・REM台帳。意味上の完全性、全仕様、独立承認、実行合格を保証しない。候補mappingの根拠はv0.97/REV-04。",
+  "requirements": [
+    {
+      "id": "PRD-001",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 23
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-008"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-009"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-021"
+      ],
+      "coverageNote": "連続原文の章・表・段落、変換・原文非改変の詳細試験は別途"
+    },
+    {
+      "id": "PRD-002",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 24
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-007",
+        "DEV-012",
+        "DEV-015"
+      ],
+      "remRefs": [
+        "REM-008",
+        "REM-014",
+        "REM-030"
+      ],
+      "acceptanceRefs": [
+        "AT-017",
+        "AT-018",
+        "AT-027"
+      ],
+      "coverageNote": "ID/版/適用範囲/責任者/状態の各fieldを正式型と照合"
+    },
+    {
+      "id": "PRD-003",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 25
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-006",
+        "DEV-010",
+        "DEV-014",
+        "DEV-016"
+      ],
+      "remRefs": [
+        "REM-007",
+        "REM-011",
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-003",
+        "AT-004",
+        "AT-005",
+        "AT-011",
+        "AT-014",
+        "AT-030"
+      ],
+      "coverageNote": "多対多とcoverage定義の全関係型に専用検査が必要"
+    },
+    {
+      "id": "PRD-004",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 26
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-004",
+        "DEV-005",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-006",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-002",
+        "AT-006",
+        "AT-007"
+      ],
+      "coverageNote": "仕様/RTL双方向と精密範囲"
+    },
+    {
+      "id": "PRD-005",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 27
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-003"
+      ],
+      "coverageNote": "同一リンク内の非連続範囲も照合"
+    },
+    {
+      "id": "PRD-006",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 28
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-003",
+        "AT-005"
+      ],
+      "coverageNote": "role別理由の表示まで確認"
+    },
+    {
+      "id": "PRD-007",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 29
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-009",
+        "DEV-010"
+      ],
+      "remRefs": [
+        "REM-010",
+        "REM-011"
+      ],
+      "acceptanceRefs": [
+        "AT-008",
+        "AT-009",
+        "AT-010"
+      ],
+      "coverageNote": "行挿入追随、曖昧時停止、誤ジャンプ拒否"
+    },
+    {
+      "id": "PRD-008",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 30
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-010",
+        "DEV-014",
+        "DEV-015"
+      ],
+      "remRefs": [
+        "REM-011",
+        "REM-028",
+        "REM-030"
+      ],
+      "acceptanceRefs": [
+        "AT-009",
+        "AT-010",
+        "AT-011",
+        "AT-012",
+        "AT-027"
+      ],
+      "coverageNote": "候補/承認/変更後要レビュー/欠損の独立状態"
+    },
+    {
+      "id": "PRD-009",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 31
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-014",
+        "DEV-016"
+      ],
+      "remRefs": [
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-014",
+        "AT-015",
+        "AT-016",
+        "AT-026",
+        "AT-030"
+      ],
+      "coverageNote": "結果・実装・link・coverage独立集計の追加確認必要"
+    },
+    {
+      "id": "PRD-010",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 32
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-016"
+      ],
+      "remRefs": [
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-014",
+        "AT-015",
+        "AT-016",
+        "AT-030"
+      ],
+      "coverageNote": "時刻/ツール/出所のfield単位の受入は追加要確認"
+    },
+    {
+      "id": "PRD-011",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 33
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-010",
+        "DEV-015"
+      ],
+      "remRefs": [
+        "REM-011",
+        "REM-030"
+      ],
+      "acceptanceRefs": [
+        "AT-008",
+        "AT-009",
+        "AT-027",
+        "GREV-AT-05"
+      ],
+      "coverageNote": "仕様/RTL/パタン変更毎の影響範囲を確認"
+    },
+    {
+      "id": "PRD-012",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 34
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-011",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-013",
+        "REM-031"
+      ],
+      "acceptanceRefs": [
+        "AT-011",
+        "AT-013",
+        "AT-017",
+        "AT-025"
+      ],
+      "coverageNote": "オフライン決定論、CI実行基盤は別証拠"
+    },
+    {
+      "id": "PRD-013",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 35
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-014",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-022",
+        "REM-026",
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-011",
+        "AT-014",
+        "AT-019",
+        "AT-026",
+        "DT-AT-08"
+      ],
+      "coverageNote": "検索/絞込、未割当と未実行・NAを区別"
+    },
+    {
+      "id": "PRD-014",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 36
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-015",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030"
+      ],
+      "acceptanceRefs": [
+        "AT-012",
+        "AT-018",
+        "AT-027",
+        "GREV-AT-03",
+        "GREV-AT-04"
+      ],
+      "coverageNote": "差分レビューと無断承認禁止"
+    },
+    {
+      "id": "PRD-015",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 37
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-001",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-001",
+        "REM-002",
+        "REM-031"
+      ],
+      "acceptanceRefs": [
+        "AT-020",
+        "AT-025"
+      ],
+      "coverageNote": "loopback/外部非送信、実環境の安全証跡要"
+    },
+    {
+      "id": "PRD-016",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 38
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "devRefs": [],
+      "remRefs": [
+        "REM-053"
+      ],
+      "acceptanceRefs": [],
+      "coverageNote": "DOCX/PDF後続。ページ/spanとOCR確認"
+    },
+    {
+      "id": "PRD-017",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 39
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "devRefs": [],
+      "remRefs": [
+        "REM-032"
+      ],
+      "acceptanceRefs": [
+        "AT-029"
+      ],
+      "coverageNote": "elaboration階層・parameter解決後続"
+    },
+    {
+      "id": "PRD-018",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 40
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "devRefs": [],
+      "remRefs": [
+        "REM-046",
+        "REM-047",
+        "REM-048"
+      ],
+      "acceptanceRefs": [
+        "AT-028"
+      ],
+      "coverageNote": "M4図面波形連携"
+    },
+    {
+      "id": "PRD-019",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 41
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "devRefs": [
+        "DEV-006",
+        "DEV-009"
+      ],
+      "remRefs": [
+        "REM-007",
+        "REM-010"
+      ],
+      "acceptanceRefs": [
+        "AT-004",
+        "AT-005",
+        "AT-008",
+        "AT-010"
+      ],
+      "coverageNote": "SVA MVP、UVM class/sequence/covergroup等はM3 REM-038"
+    },
+    {
+      "id": "PRD-020",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 42
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "devRefs": [],
+      "remRefs": [
+        "REM-038",
+        "REM-040",
+        "REM-052",
+        "REM-053"
+      ],
+      "acceptanceRefs": [],
+      "coverageNote": "EDA証跡アダプターはM3/M5段階。MVPではなし"
+    },
+    {
+      "id": "PRD-021",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 43
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "devRefs": [
+        "DEV-014",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-022",
+        "REM-026",
+        "REM-027",
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-026",
+        "DT-AT-02",
+        "DT-D05",
+        "GREV-AT-06"
+      ],
+      "coverageNote": "適用表・手動漏れ候補M2、AIパタン生成M4 REM-042"
+    },
+    {
+      "id": "PRD-022",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 44
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "devRefs": [],
+      "remRefs": [
+        "REM-048"
+      ],
+      "acceptanceRefs": [],
+      "coverageNote": "MCP後続M4"
+    },
+    {
+      "id": "PRD-023",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 45
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "devRefs": [
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-022",
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-08",
+        "OPC-AT-11"
+      ],
+      "coverageNote": "M2 CSV/JSON、HTML/Markdown出力全体は段階要決定"
+    },
+    {
+      "id": "PRD-024",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 46
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-001",
+        "DEV-015",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-001",
+        "REM-027",
+        "REM-030",
+        "REM-031"
+      ],
+      "acceptanceRefs": [
+        "AT-018",
+        "AT-020",
+        "GREV-AT-03",
+        "GREV-D07"
+      ],
+      "coverageNote": "正本非破壊、既存project導入の実操作再現は別途"
+    },
+    {
+      "id": "UI-001",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 6
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "devRefs": [
+        "DEV-002",
+        "DEV-005",
+        "DEV-006",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-003",
+        "REM-006",
+        "REM-007",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-002",
+        "AT-004",
+        "AT-022"
+      ],
+      "coverageNote": "既定左右2paneとMVP対応artifact、UVM/図/波形は後続。左右交換の専用試験必要"
+    },
+    {
+      "id": "UI-002",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 7
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-004",
+        "DEV-005",
+        "DEV-008"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-006",
+        "REM-009"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-006",
+        "AT-021"
+      ],
+      "coverageNote": "連続文脈、独立scroll、全文の正確なspan"
+    },
+    {
+      "id": "UI-003",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 8
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-002"
+      ],
+      "remRefs": [
+        "REM-003"
+      ],
+      "acceptanceRefs": [
+        "AT-022"
+      ],
+      "coverageNote": "寸法・45:55・resize/double clickとminの実ブラウザ確認"
+    },
+    {
+      "id": "UI-004",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 9
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-002",
+        "DEV-006"
+      ],
+      "remRefs": [
+        "REM-003",
+        "REM-007"
+      ],
+      "acceptanceRefs": [
+        "AT-022"
+      ],
+      "coverageNote": "drawer既定閉、本文圧迫なし。専用操作証拠が必要"
+    },
+    {
+      "id": "UI-005",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 10
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-002",
+        "DEV-004"
+      ],
+      "remRefs": [
+        "REM-003",
+        "REM-005"
+      ],
+      "acceptanceRefs": [
+        "AT-019",
+        "AT-022"
+      ],
+      "coverageNote": "狭幅切替・選択保持"
+    },
+    {
+      "id": "UI-006",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 11
+      },
+      "priority": "SHOULD",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "SCOPE_UNDECIDED",
+      "devRefs": [
+        "DEV-002"
+      ],
+      "remRefs": [
+        "REM-003"
+      ],
+      "acceptanceRefs": [
+        "AT-022"
+      ],
+      "coverageNote": "READY-01: SHOULD 3pane提供段階が未決。AT022だけで3pane合格不可"
+    },
+    {
+      "id": "UI-010",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 33
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-004",
+        "DEV-005",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-006",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-003",
+        "AT-007"
+      ],
+      "coverageNote": "READY-02: 承認済み直接リンク自動移動と全件表示、候補のみchooserの試験追加"
+    },
+    {
+      "id": "UI-011",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 34
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-010"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-011"
+      ],
+      "acceptanceRefs": [
+        "AT-002",
+        "AT-003"
+      ],
+      "coverageNote": "RTL逆引き、複数要求一覧、hoverでジャンプしない"
+    },
+    {
+      "id": "UI-012",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 35
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-006"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-007"
+      ],
+      "acceptanceRefs": [
+        "AT-003",
+        "AT-023"
+      ],
+      "coverageNote": "非連続範囲の番号・role・移動・同時強調"
+    },
+    {
+      "id": "UI-013",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 36
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-008",
+        "DEV-009"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-009",
+        "REM-010"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-002",
+        "AT-021"
+      ],
+      "coverageNote": "式/識別子/セル精密span、行全体のみ禁止"
+    },
+    {
+      "id": "UI-014",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 37
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-002",
+        "DEV-005"
+      ],
+      "remRefs": [
+        "REM-003",
+        "REM-006"
+      ],
+      "acceptanceRefs": [
+        "AT-003",
+        "AT-022"
+      ],
+      "coverageNote": "選択時リンクバー、オプション3本上限の専用試験必要"
+    },
+    {
+      "id": "UI-015",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 38
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-004",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-006"
+      ],
+      "coverageNote": "Follow/独立scroll"
+    },
+    {
+      "id": "UI-016",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 39
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-004",
+        "DEV-010",
+        "DEV-012"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-011",
+        "REM-014"
+      ],
+      "acceptanceRefs": [
+        "AT-007",
+        "AT-010",
+        "AT-024"
+      ],
+      "coverageNote": "旧応答破棄・非再発火・未解決時誤ジャンプ拒否"
+    },
+    {
+      "id": "UI-017",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 40
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-005",
+        "DEV-006",
+        "DEV-010"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-007",
+        "REM-011"
+      ],
+      "acceptanceRefs": [
+        "AT-003",
+        "AT-009",
+        "AT-012"
+      ],
+      "coverageNote": "間接経路・role/版/候補/staleの全field確認"
+    },
+    {
+      "id": "UI-018",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 41
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-010",
+        "DEV-012",
+        "DEV-013"
+      ],
+      "remRefs": [
+        "REM-011",
+        "REM-014",
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-010",
+        "AT-014",
+        "AT-024",
+        "AT-030"
+      ],
+      "coverageNote": "空状態の理由ごとの表示は追加試験"
+    },
+    {
+      "id": "UI-019",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 42
+      },
+      "priority": "MUST",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-015",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030"
+      ],
+      "acceptanceRefs": [
+        "AT-012",
+        "AT-018",
+        "GREV-AT-03",
+        "GREV-D07"
+      ],
+      "coverageNote": "draft保存・別操作承認・非破壊"
+    },
+    {
+      "id": "REQ-FIFO-001",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 30
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "OPC-AT-02",
+        "OPC-D05"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-001-01/006-01; データ順序は受付表のみで証明不可"
+    },
+    {
+      "id": "REQ-FIFO-002",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 34
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "DT-D06"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-002-01/007-01; read pointer保持を別観測"
+    },
+    {
+      "id": "REQ-FIFO-003",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 38
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "DT-D06",
+        "OPC-AT-02"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-003-01/02/03; memory write抑止/ptr保持を別checker"
+    },
+    {
+      "id": "REQ-FIFO-004",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 42
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "DT-D06"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-004-01; occupancy更新・境界実測"
+    },
+    {
+      "id": "REQ-FIFO-007",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 46
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "DT-D06",
+        "OPC-AT-02",
+        "OPC-D05"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。REQ-FIFO-007 12正常行とreset 12行、同edge優先"
+    },
+    {
+      "id": "REQ-FIFO-006",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 64
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-006-01; wrap順序は24行受付表だけでは未充足"
+    },
+    {
+      "id": "REQ-FIFO-008",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 68
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "OPC-AT-02"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-008-01; rd_valid/dataの登録edge・非受理保持"
+    },
+    {
+      "id": "REQ-FIFO-005",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 74
+      },
+      "priority": "FIXTURE",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "DT-D06",
+        "OPC-AT-08"
+      ],
+      "coverageNote": "DEV003独立DUT oracleが別途必須。VP-FIFO-005-01/02; reset前3状態、pointer/data/valid、旧データ無効"
+    }
+  ],
+  "acceptance": [
+    {
+      "id": "AT-001",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 35
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-005",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-002",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 36
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-005",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-003",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 37
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-005",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-004",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 38
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-006",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-007",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-005",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 39
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-006",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-007",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-006",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 40
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-004",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-007",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 41
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-004",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-008",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 42
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-009",
+        "DEV-010",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-010",
+        "REM-011",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-009",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 43
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-009",
+        "DEV-010",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-010",
+        "REM-011",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-010",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 44
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-009",
+        "DEV-010",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-010",
+        "REM-011",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-011",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 45
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-010",
+        "DEV-011",
+        "DEV-014",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-011",
+        "REM-012",
+        "REM-013",
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-012",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-014",
+        "DEV-015",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-028",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-013",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 47
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-011",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-013",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-014",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 48
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-014",
+        "DEV-016",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-015",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 49
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-016",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-016",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 50
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-016",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-017",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 51
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-007",
+        "DEV-011",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-008",
+        "REM-013",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-018",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 52
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-012",
+        "DEV-015",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-014",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-019",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 53
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-004",
+        "DEV-013",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-005",
+        "REM-029",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-020",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 54
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-021",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 55
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-005",
+        "DEV-008",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-006",
+        "REM-009",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-022",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 56
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-002",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-003",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-023",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 57
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-002",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-003",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-024",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 58
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-010",
+        "DEV-012",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-012",
+        "REM-014",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-025",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 59
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-011",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-013",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-026",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 60
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-014",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-027",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 61
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-010",
+        "DEV-015",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-011",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "AT-028",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M4"
+      ],
+      "scopeNote": "既存図面/波形への選択同期・版照合はM4",
+      "devRefs": [],
+      "remRefs": [
+        "REM-046",
+        "REM-047",
+        "REM-048"
+      ]
+    },
+    {
+      "id": "AT-029",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 63
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeNote": "elaboration後のparameter別instanceはM3",
+      "devRefs": [],
+      "remRefs": [
+        "REM-032"
+      ]
+    },
+    {
+      "id": "AT-030",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 64
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "05 §3の合格条件全体。MVP総合E2Eで再確認。",
+      "devRefs": [
+        "DEV-016",
+        "DEV-017"
+      ],
+      "remRefs": [
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-01",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 48
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "12/24行を独立oracle、reset前占有状態を保持",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-021",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-02",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 49
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "隔離fixtureで期待欠落・競合を表示",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-026",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-03",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 50
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "出力セル毎の根拠と検証状態",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-019",
+        "REM-026",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-04",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 51
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "0・保持・未定義・X/Z表示の区別",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-022",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-05",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 52
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "行/セルから原文逆引き、版固定",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-019",
+        "REM-022",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-06",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 53
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "条件追加の差分と旧承認失効",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-020",
+        "REM-022",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-07",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 54
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "中断・部分評価・未生成を表示",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-AT-08",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 55
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "マトリクス/不足表示/keyboard/CSVの実ブラウザ",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-022",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D01",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "不明partition・重複・空軸の拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D02",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "literal 0/false/hold/undefined区別",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-022",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D03",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "無根拠順位で競合を解消しない",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-026",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D04",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "行順変更で意味ID保持",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-020",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D05",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "禁止刺激の拒否期待を除外しない",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-026",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D06",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "固定24行独立oracle照合",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-021",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D07",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "版変更でstale",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-020",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "DT-D08",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "中断再開時欠落・重複なし",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-01",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 133
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "同時/前後/重複/中断のビュー",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-02",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 134
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "Full同edgeと次edgeを区別",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-03",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 135
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M5"
+      ],
+      "scopeNote": "L2 MSHRの実fixtureはM5",
+      "devRefs": [],
+      "remRefs": [
+        "REM-049"
+      ]
+    },
+    {
+      "id": "OPC-AT-04",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 136
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M3",
+        "M5"
+      ],
+      "scopeNote": "AXIの詳細はM3、NoCはM5",
+      "devRefs": [],
+      "remRefs": [
+        "REM-037",
+        "REM-050"
+      ]
+    },
+    {
+      "id": "OPC-AT-05",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 137
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "同一動作・異transaction/異資源/順序",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-06",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 138
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "隔離fixtureの未定義/競合、非破壊",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-07",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 139
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "期待セルから原文・RTL・パタン・SVA",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-08",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 140
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "手動3動作以上と未探索範囲。自動高次探索はM3以降",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-09",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 141
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeNote": "非同期domainの詳細探索はM3（誤same_edge拒否はOPC-D03でM2）",
+      "devRefs": [],
+      "remRefs": [
+        "REM-035",
+        "REM-036"
+      ]
+    },
+    {
+      "id": "OPC-AT-10",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 142
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "未実施/旧版/FAIL/計画不足の分離",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-AT-11",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 143
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "実ブラウザ、keyboard/CSV/JSON",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D01",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "same_edgeのみ対称、beforeは別",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-023",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D02",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "同一動作の異transaction対角",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-023",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D03",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "異domain same_edgeの誤登録拒否のみ。非同期詳細探索はM3",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-023",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D04",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "offset逆転拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D05",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "Full同時/次edgeを区別",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D06",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "3動作以上の手動登録と未探索高次範囲。自動生成は後続",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-023",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D07",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "VALID提示とaccept区別",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-024",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "OPC-D08",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "期待未定義を0に変換しない",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-017",
+        "REM-018",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-AT-01",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeNote": "自動55/100/220骨格・三つ組生成はM3",
+      "devRefs": [],
+      "remRefs": [
+        "REM-035"
+      ]
+    },
+    {
+      "id": "EXP-AT-02",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 47
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M4"
+      ],
+      "scopeNote": "AI 50件停止と未処理queueはM4",
+      "devRefs": [],
+      "remRefs": [
+        "REM-042"
+      ]
+    },
+    {
+      "id": "EXP-AT-03",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 48
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "有限手動範囲の同時対称のみ統合。高次自動解析は後続",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-016",
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-AT-04",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 49
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "M2有限列挙のcursor・再起動・lease。AI queueの実行はM4",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-AT-05",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 50
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "M2有限planの版と旧結果stale。高度な差分探索は後続",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-020",
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-AT-06",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 51
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeNote": "SAT/UNSAT/UNKNOWN/TIMEOUTと境界はM3",
+      "devRefs": [],
+      "remRefs": [
+        "REM-034"
+      ]
+    },
+    {
+      "id": "EXP-AT-07",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 52
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M4"
+      ],
+      "scopeNote": "AI SourceUnit全取得の完了判定はM4",
+      "devRefs": [],
+      "remRefs": [
+        "REM-041"
+      ]
+    },
+    {
+      "id": "EXP-AT-08",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 53
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "未探索3動作以上の表示。自動三つ組生成はM3",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-AT-09",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 54
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "手動M2でもRTL由来期待を仕様根拠として承認しない",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-026",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-AT-10",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 55
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "決定論的有限手動列挙の停止/未処理。AI自動作業はM4",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-D01",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "LATER",
+      "targetStages": [
+        "M3"
+      ],
+      "scopeNote": "自動骨格55/100/220の全生成はM3",
+      "devRefs": [],
+      "remRefs": [
+        "REM-035"
+      ]
+    },
+    {
+      "id": "EXP-D02",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "120対象の有限手動列挙を50件で停止、70件残す。AIの実行不要",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-D03",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "M2有限列挙保存障害、cursor進行なし",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-D04",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "M2有限targetの二重登録拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-D05",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "任意精度分母計算のみ。2^54件を一括列挙しない",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-D06",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "M2有限plan版変更と旧cursor拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-020",
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "EXP-D07",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP_PARTIAL",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "M2有限列挙のlease失効worker遅延commit拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-019"
+      ],
+      "remRefs": [
+        "REM-025",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-01",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 34
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "未定義候補と根拠未確認、原文ジャンプ",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-02",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 35
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "競合規則比較、優先なしでは期待未決",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-03",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 36
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "修正案の原文自動反映禁止",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-04",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 37
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "snapshot競合と再レビュー",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-05",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 38
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "修正影響の複数義務/パタン",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-06",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 39
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "仕様解決後も実装・検証不足保持",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-AT-07",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 40
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "実ブラウザのkeyboard、filter、履歴",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D01",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "候補から直接resolved拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D02",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "資料不足は限定範囲の確認",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-027",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D03",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "同時承認の後着409",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D04",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "旧snapshot拒否",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-030",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D05",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "仕様解決とRTL/検証不足を分離",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D06",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "accepted_risk非PASS",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-018",
+        "REM-028",
+        "REM-031"
+      ]
+    },
+    {
+      "id": "GREV-D07",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "scope": "MVP",
+      "targetStages": [
+        "MVP"
+      ],
+      "scopeNote": "変更案で原文digest不変",
+      "devRefs": [
+        "DEV-017",
+        "DEV-020"
+      ],
+      "remRefs": [
+        "REM-027",
+        "REM-031"
+      ]
+    }
+  ],
+  "devTasks": [
+    {
+      "id": "DEV-001",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 9
+      },
+      "dependsOn": [],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-001",
+        "REM-002"
+      ],
+      "acceptanceRefs": [],
+      "otherEvidence": "SP01–12: 技術スパイクの実環境・版・ライセンス・起動・解析の証拠"
+    },
+    {
+      "id": "DEV-002",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 10
+      },
+      "dependsOn": [],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-003"
+      ],
+      "acceptanceRefs": [
+        "AT-022",
+        "AT-023"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-003",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 11
+      },
+      "dependsOn": [],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-004",
+        "REM-015",
+        "REM-021"
+      ],
+      "acceptanceRefs": [],
+      "otherEvidence": "22/12パタン、24行決定表、独立span、MUT-01〜12の層別実証拠"
+    },
+    {
+      "id": "DEV-004",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 12
+      },
+      "dependsOn": [
+        "DEV-002",
+        "DEV-003"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-005"
+      ],
+      "acceptanceRefs": [
+        "AT-006",
+        "AT-007",
+        "AT-019"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-005",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 13
+      },
+      "dependsOn": [
+        "DEV-002",
+        "DEV-003",
+        "DEV-004"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-006"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-002",
+        "AT-003",
+        "AT-021"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-006",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 14
+      },
+      "dependsOn": [
+        "DEV-005"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-007"
+      ],
+      "acceptanceRefs": [
+        "AT-004",
+        "AT-005"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-007",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 15
+      },
+      "dependsOn": [
+        "DEV-001",
+        "DEV-003"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-008"
+      ],
+      "acceptanceRefs": [
+        "AT-017"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-008",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 16
+      },
+      "dependsOn": [
+        "DEV-001",
+        "DEV-007"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-009"
+      ],
+      "acceptanceRefs": [
+        "AT-021"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-009",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 17
+      },
+      "dependsOn": [
+        "DEV-001",
+        "DEV-007"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-010"
+      ],
+      "acceptanceRefs": [
+        "AT-008",
+        "AT-009",
+        "AT-010"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-010",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 18
+      },
+      "dependsOn": [
+        "DEV-008",
+        "DEV-009"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-011",
+        "REM-012"
+      ],
+      "acceptanceRefs": [
+        "AT-008",
+        "AT-009",
+        "AT-010",
+        "AT-011",
+        "AT-024",
+        "AT-027"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-011",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 19
+      },
+      "dependsOn": [
+        "DEV-007",
+        "DEV-010"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-013"
+      ],
+      "acceptanceRefs": [
+        "AT-011",
+        "AT-013",
+        "AT-017",
+        "AT-025"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-012",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 20
+      },
+      "dependsOn": [
+        "DEV-010",
+        "DEV-011"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-014"
+      ],
+      "acceptanceRefs": [
+        "AT-018",
+        "AT-024"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-013",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 21
+      },
+      "dependsOn": [
+        "DEV-006",
+        "DEV-012"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-029"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-002",
+        "AT-003",
+        "AT-004",
+        "AT-005",
+        "AT-006",
+        "AT-007",
+        "AT-019"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-014",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 22
+      },
+      "dependsOn": [
+        "DEV-013"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-011",
+        "AT-012",
+        "AT-014",
+        "AT-026"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-015",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 23
+      },
+      "dependsOn": [
+        "DEV-012",
+        "DEV-013"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-027",
+        "REM-030"
+      ],
+      "acceptanceRefs": [
+        "AT-012",
+        "AT-018",
+        "AT-027"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-016",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 24
+      },
+      "dependsOn": [
+        "DEV-007",
+        "DEV-011"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-028"
+      ],
+      "acceptanceRefs": [
+        "AT-014",
+        "AT-015",
+        "AT-016",
+        "AT-030"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-017",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 25
+      },
+      "dependsOn": [
+        "DEV-013",
+        "DEV-014",
+        "DEV-015",
+        "DEV-016",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-031"
+      ],
+      "acceptanceRefs": [
+        "AT-001",
+        "AT-002",
+        "AT-003",
+        "AT-004",
+        "AT-005",
+        "AT-006",
+        "AT-007",
+        "AT-008",
+        "AT-009",
+        "AT-010",
+        "AT-011",
+        "AT-012",
+        "AT-013",
+        "AT-014",
+        "AT-015",
+        "AT-016",
+        "AT-017",
+        "AT-018",
+        "AT-019",
+        "AT-020",
+        "AT-021",
+        "AT-022",
+        "AT-023",
+        "AT-024",
+        "AT-025",
+        "AT-026",
+        "AT-027",
+        "AT-030",
+        "DT-AT-01",
+        "DT-AT-02",
+        "DT-AT-03",
+        "DT-AT-04",
+        "DT-AT-05",
+        "DT-AT-06",
+        "DT-AT-07",
+        "DT-AT-08",
+        "DT-D01",
+        "DT-D02",
+        "DT-D03",
+        "DT-D04",
+        "DT-D05",
+        "DT-D06",
+        "DT-D07",
+        "DT-D08",
+        "OPC-AT-01",
+        "OPC-AT-02",
+        "OPC-AT-05",
+        "OPC-AT-06",
+        "OPC-AT-07",
+        "OPC-AT-08",
+        "OPC-AT-10",
+        "OPC-AT-11",
+        "OPC-D01",
+        "OPC-D02",
+        "OPC-D03",
+        "OPC-D04",
+        "OPC-D05",
+        "OPC-D06",
+        "OPC-D07",
+        "OPC-D08",
+        "EXP-AT-03",
+        "EXP-AT-04",
+        "EXP-AT-05",
+        "EXP-AT-08",
+        "EXP-AT-09",
+        "EXP-AT-10",
+        "EXP-D02",
+        "EXP-D03",
+        "EXP-D04",
+        "EXP-D05",
+        "EXP-D06",
+        "EXP-D07",
+        "GREV-AT-01",
+        "GREV-AT-02",
+        "GREV-AT-03",
+        "GREV-AT-04",
+        "GREV-AT-05",
+        "GREV-AT-06",
+        "GREV-AT-07",
+        "GREV-D01",
+        "GREV-D02",
+        "GREV-D03",
+        "GREV-D04",
+        "GREV-D05",
+        "GREV-D06",
+        "GREV-D07"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-018",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 26
+      },
+      "dependsOn": [
+        "DEV-017",
+        "DEV-019",
+        "DEV-020"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-031"
+      ],
+      "acceptanceRefs": [],
+      "otherEvidence": "11 §2 の新規/既存project再現導入、制限事項・障害対処の証拠"
+    },
+    {
+      "id": "DEV-019",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 27
+      },
+      "dependsOn": [
+        "DEV-007",
+        "DEV-013",
+        "DEV-014"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-016",
+        "REM-019",
+        "REM-020",
+        "REM-021",
+        "REM-022",
+        "REM-025",
+        "REM-026"
+      ],
+      "acceptanceRefs": [
+        "DT-AT-01",
+        "DT-AT-02",
+        "DT-AT-03",
+        "DT-AT-04",
+        "DT-AT-05",
+        "DT-AT-06",
+        "DT-AT-07",
+        "DT-AT-08",
+        "DT-D01",
+        "DT-D02",
+        "DT-D03",
+        "DT-D04",
+        "DT-D05",
+        "DT-D06",
+        "DT-D07",
+        "DT-D08",
+        "EXP-AT-03",
+        "EXP-AT-04",
+        "EXP-AT-05",
+        "EXP-AT-08",
+        "EXP-AT-09",
+        "EXP-AT-10",
+        "EXP-D02",
+        "EXP-D03",
+        "EXP-D04",
+        "EXP-D05",
+        "EXP-D06",
+        "EXP-D07"
+      ],
+      "otherEvidence": ""
+    },
+    {
+      "id": "DEV-020",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 28
+      },
+      "dependsOn": [
+        "DEV-019",
+        "DEV-015"
+      ],
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "remRefs": [
+        "REM-017",
+        "REM-018",
+        "REM-023",
+        "REM-024",
+        "REM-027"
+      ],
+      "acceptanceRefs": [
+        "OPC-AT-01",
+        "OPC-AT-02",
+        "OPC-AT-05",
+        "OPC-AT-06",
+        "OPC-AT-07",
+        "OPC-AT-08",
+        "OPC-AT-10",
+        "OPC-AT-11",
+        "OPC-D01",
+        "OPC-D02",
+        "OPC-D03",
+        "OPC-D04",
+        "OPC-D05",
+        "OPC-D06",
+        "OPC-D07",
+        "OPC-D08",
+        "GREV-AT-01",
+        "GREV-AT-02",
+        "GREV-AT-03",
+        "GREV-AT-04",
+        "GREV-AT-05",
+        "GREV-AT-06",
+        "GREV-AT-07",
+        "GREV-D01",
+        "GREV-D02",
+        "GREV-D03",
+        "GREV-D04",
+        "GREV-D05",
+        "GREV-D06",
+        "GREV-D07"
+      ],
+      "otherEvidence": ""
+    }
+  ],
+  "remaining": [
+    {
+      "id": "REM-001",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/0"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-001"
+      ]
+    },
+    {
+      "id": "REM-002",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/1"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-001"
+      ]
+    },
+    {
+      "id": "REM-003",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/2"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-002"
+      ]
+    },
+    {
+      "id": "REM-004",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/3"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-003"
+      ]
+    },
+    {
+      "id": "REM-005",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/4"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-004"
+      ]
+    },
+    {
+      "id": "REM-006",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/5"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-005"
+      ]
+    },
+    {
+      "id": "REM-007",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/6"
+      },
+      "stage": "M0",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-006"
+      ]
+    },
+    {
+      "id": "REM-008",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/7"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-007"
+      ]
+    },
+    {
+      "id": "REM-009",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/8"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-008"
+      ]
+    },
+    {
+      "id": "REM-010",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/9"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-009"
+      ]
+    },
+    {
+      "id": "REM-011",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/10"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-010"
+      ]
+    },
+    {
+      "id": "REM-012",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/11"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-010"
+      ]
+    },
+    {
+      "id": "REM-013",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/12"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-011"
+      ]
+    },
+    {
+      "id": "REM-014",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/13"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-012"
+      ]
+    },
+    {
+      "id": "REM-015",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/14"
+      },
+      "stage": "M1",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-003"
+      ]
+    },
+    {
+      "id": "REM-016",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/15"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-017",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/16"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-020"
+      ]
+    },
+    {
+      "id": "REM-018",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/17"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-020"
+      ]
+    },
+    {
+      "id": "REM-019",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/18"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-020",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/19"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-021",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/20"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-003",
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-022",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/21"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-023",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/22"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-020"
+      ]
+    },
+    {
+      "id": "REM-024",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/23"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-020"
+      ]
+    },
+    {
+      "id": "REM-025",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/24"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-026",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/25"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-019"
+      ]
+    },
+    {
+      "id": "REM-027",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/26"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-015",
+        "DEV-020"
+      ]
+    },
+    {
+      "id": "REM-028",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/27"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-014",
+        "DEV-016"
+      ]
+    },
+    {
+      "id": "REM-029",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/28"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-013"
+      ]
+    },
+    {
+      "id": "REM-030",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/29"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-015"
+      ]
+    },
+    {
+      "id": "REM-031",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/30"
+      },
+      "stage": "M2",
+      "priority": "P0",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": [
+        "DEV-017",
+        "DEV-018"
+      ]
+    },
+    {
+      "id": "REM-032",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/31"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-033",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/32"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-034",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/33"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-035",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/34"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-036",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/35"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-037",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/36"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-038",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/37"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-039",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/38"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-040",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/39"
+      },
+      "stage": "M3",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-041",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/40"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-042",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/41"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-043",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/42"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-044",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/43"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-045",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/44"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-046",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/45"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-047",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/46"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-048",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/47"
+      },
+      "stage": "M4",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-049",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/48"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-050",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/49"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-051",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/50"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-052",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/51"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-053",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/52"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-054",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/53"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    },
+    {
+      "id": "REM-055",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/54"
+      },
+      "stage": "M5",
+      "priority": "P1",
+      "sourceStatus": "open",
+      "reviewState": "unreviewed",
+      "verdict": "not_run",
+      "devRefs": []
+    }
+  ]
+}

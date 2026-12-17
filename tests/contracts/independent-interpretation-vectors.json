@@ -1,0 +1,1576 @@
+{
+  "version": "0.73",
+  "note": "25 hand-authored synthetic reconciliation cases tested in JS isolate. Finite enumerated rows with prevalidated flags, one primary status plus union and commonMissing, not actual AI results, access audit, full semantic solver or independent gold. Agreement is not approval.",
+  "cases": [
+    {
+      "id": "IND01",
+      "description": "same interpretation not automatic approval",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "agreement_candidate",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND02",
+      "description": "full bypass expectation contradicts",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "expectation_conflict",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND03",
+      "description": "overlap but unequal permitted sets",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0,
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "expectation_difference",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND04",
+      "description": "condition omitted by one",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ],
+          "M": [
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "condition_difference",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND05",
+      "description": "different sampling phase",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "post_update",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "time_difference",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND06",
+      "description": "different observable",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "ra",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "observable_difference",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND07",
+      "description": "assumption mismatch",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E2",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "assumption_difference",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND08",
+      "description": "applicability mismatch",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": false,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "applicability_difference",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND09",
+      "description": "one sided finding retained",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "one_sided_finding",
+        "union": [
+          "g1"
+        ],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND10",
+      "description": "each flags different issue",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g2"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "finding_difference",
+        "union": [
+          "g1",
+          "g2"
+        ],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND11",
+      "description": "duplicate findings only count once",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1",
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "agreement_candidate",
+        "union": [
+          "g1"
+        ],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND12",
+      "description": "both omit memory checkpoint",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept",
+        "memory"
+      ],
+      "expected": {
+        "status": "agreement_candidate",
+        "union": [],
+        "commonMissing": [
+          "memory"
+        ]
+      }
+    },
+    {
+      "id": "IND13",
+      "description": "one lane misses memory checkpoint",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept",
+          "memory"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept",
+        "memory"
+      ],
+      "expected": {
+        "status": "agreement_candidate",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND14",
+      "description": "lane missing",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": null,
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "incomplete",
+        "union": [],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND15",
+      "description": "partial lane with valid finding",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": false,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g2"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "incomplete",
+        "union": [
+          "g1",
+          "g2"
+        ],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND16",
+      "description": "invalid anchor record",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": false,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "fake"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "incomplete",
+        "union": [
+          "g1"
+        ],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND17",
+      "description": "blind leakage",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": false,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "independence_unverified",
+        "union": [],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND18",
+      "description": "different source manifest",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D2",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "context_difference",
+        "union": [],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND19",
+      "description": "stale target scope",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "old",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "stale",
+        "union": [],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND20",
+      "description": "both empty rows cannot establish agreement",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {},
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {},
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "unknown",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND21",
+      "description": "empty permitted value set is not ordinary expectation",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": []
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "unknown",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND22",
+      "description": "set canonicalization",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0,
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            1,
+            0,
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "agreement_candidate",
+        "union": [],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND23",
+      "description": "conflict and one-sided finding both retained",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [
+          "g1"
+        ],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": true,
+        "rows": {
+          "F": [
+            1
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "expectation_conflict",
+        "union": [
+          "g1"
+        ],
+        "commonMissing": []
+      }
+    },
+    {
+      "id": "IND24",
+      "description": "both lanes absent",
+      "a": null,
+      "b": null,
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "incomplete",
+        "union": [],
+        "commonMissing": null
+      }
+    },
+    {
+      "id": "IND25",
+      "description": "both exclude target only candidate",
+      "a": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": false,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "b": {
+        "scope": "S",
+        "source": "D",
+        "blind": true,
+        "valid": true,
+        "complete": true,
+        "assumptions": "E",
+        "phase": "sampled",
+        "observable": "wa",
+        "applicable": false,
+        "rows": {
+          "F": [
+            0
+          ]
+        },
+        "findings": [],
+        "covered": [
+          "accept"
+        ]
+      },
+      "required": [
+        "accept"
+      ],
+      "expected": {
+        "status": "not_applicable_candidate",
+        "union": [],
+        "commonMissing": []
+      }
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "IND01",
+      "status": "agreement_candidate",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND02",
+      "status": "expectation_conflict",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND03",
+      "status": "expectation_difference",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND04",
+      "status": "condition_difference",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND05",
+      "status": "time_difference",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND06",
+      "status": "observable_difference",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND07",
+      "status": "assumption_difference",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND08",
+      "status": "applicability_difference",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND09",
+      "status": "one_sided_finding",
+      "union": [
+        "g1"
+      ],
+      "commonMissing": []
+    },
+    {
+      "id": "IND10",
+      "status": "finding_difference",
+      "union": [
+        "g1",
+        "g2"
+      ],
+      "commonMissing": []
+    },
+    {
+      "id": "IND11",
+      "status": "agreement_candidate",
+      "union": [
+        "g1"
+      ],
+      "commonMissing": []
+    },
+    {
+      "id": "IND12",
+      "status": "agreement_candidate",
+      "union": [],
+      "commonMissing": [
+        "memory"
+      ]
+    },
+    {
+      "id": "IND13",
+      "status": "agreement_candidate",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND14",
+      "status": "incomplete",
+      "union": [],
+      "commonMissing": null
+    },
+    {
+      "id": "IND15",
+      "status": "incomplete",
+      "union": [
+        "g1",
+        "g2"
+      ],
+      "commonMissing": null
+    },
+    {
+      "id": "IND16",
+      "status": "incomplete",
+      "union": [
+        "g1"
+      ],
+      "commonMissing": null
+    },
+    {
+      "id": "IND17",
+      "status": "independence_unverified",
+      "union": [],
+      "commonMissing": null
+    },
+    {
+      "id": "IND18",
+      "status": "context_difference",
+      "union": [],
+      "commonMissing": null
+    },
+    {
+      "id": "IND19",
+      "status": "stale",
+      "union": [],
+      "commonMissing": null
+    },
+    {
+      "id": "IND20",
+      "status": "unknown",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND21",
+      "status": "unknown",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND22",
+      "status": "agreement_candidate",
+      "union": [],
+      "commonMissing": []
+    },
+    {
+      "id": "IND23",
+      "status": "expectation_conflict",
+      "union": [
+        "g1"
+      ],
+      "commonMissing": []
+    },
+    {
+      "id": "IND24",
+      "status": "incomplete",
+      "union": [],
+      "commonMissing": null
+    },
+    {
+      "id": "IND25",
+      "status": "not_applicable_candidate",
+      "union": [],
+      "commonMissing": []
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "IND-D1",
+      "description": "external provider blind access isolation",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D2",
+      "description": "shared memory leakage",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D3",
+      "description": "tool result leakage",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D4",
+      "description": "gold leakage",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D5",
+      "description": "scope inventory complete",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D6",
+      "description": "source span verification",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D7",
+      "description": "indirect prompt injection isolation",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D8",
+      "description": "model version missing",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D9",
+      "description": "typed expression equivalence",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D10",
+      "description": "SAT condition overlap",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D11",
+      "description": "contradictory assumptions",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D12",
+      "description": "reachable witness",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D13",
+      "description": "multiple alternatives per key",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D14",
+      "description": "partial response rescheduling",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D15",
+      "description": "budget overshoot",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D16",
+      "description": "retry distinct session",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D17",
+      "description": "lease delayed result",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D18",
+      "description": "cache separation",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D19",
+      "description": "human decision digest",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D20",
+      "description": "common gap with generated partition",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D21",
+      "description": "third lane blind then rebuttal",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D22",
+      "description": "independent gold accuracy",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D23",
+      "description": "actual AI runs",
+      "status": "not_run"
+    },
+    {
+      "id": "IND-D24",
+      "description": "GUI and persistence",
+      "status": "not_run"
+    }
+  ]
+}

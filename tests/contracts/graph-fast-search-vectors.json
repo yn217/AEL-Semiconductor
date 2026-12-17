@@ -1,0 +1,2447 @@
+{
+  "version": "0.80",
+  "scope": "Synthetic normalized structural graph, exact bit segments with bounded hop count and independent per-bit oracle, unconstrained directed shortest distances, normalized cache/cursor flags. Not real RTL, SAT or persisted traversal.",
+  "cases": [
+    {
+      "id": "GF-S01",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S02",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S03",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "c",
+      "target": "a",
+      "direction": "reverse",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e2",
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "GF-S04",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "c",
+      "target": "a",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S05",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "control",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S06",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "control",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data",
+        "control"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S07",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "ff",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S08",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "ff",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": false,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S09",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "ff",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": false,
+      "stopCDC": true,
+      "maxCrossings": 0,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S10",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "cdc",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S11",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "cdc",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": false,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S12",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "conservative",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "possible_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S13",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "a0",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "conservative",
+          "guard": true
+        },
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S14",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "unknown",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "possible_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S15",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": false
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S16",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": "unknown"
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "possible_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S17",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": false,
+      "requireNonempty": true,
+      "expected": {
+        "status": "unknown",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S18",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": false,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "e2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S19",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 1,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S20",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 1,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "partial",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S21",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "back",
+          "from": "b",
+          "to": "a",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "a",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "e1",
+          "back"
+        ]
+      }
+    },
+    {
+      "id": "GF-S22",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "back",
+          "from": "b",
+          "to": "a",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S23",
+      "kind": "structure",
+      "nodes": [
+        "I1.sig",
+        "I2.sig",
+        "out"
+      ],
+      "edges": [
+        {
+          "id": "p",
+          "from": "I1.sig",
+          "to": "out",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "I2.sig",
+      "target": "out",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S24",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "seq",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "ff",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "comb",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "ff2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "ff",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": false,
+      "stopCDC": true,
+      "maxCrossings": 1,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "comb",
+          "ff2"
+        ]
+      }
+    },
+    {
+      "id": "GF-S25",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "bad",
+          "from": "a",
+          "to": "missing",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "unknown",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-B01",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            4
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B02",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 2,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 8,
+          "n": 4,
+          "reverse": true
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            10,
+            12
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B03",
+      "kind": "bitCheck",
+      "source": "c",
+      "target": "a",
+      "direction": "reverse",
+      "lo": 10,
+      "hi": 12,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 8,
+          "n": 4,
+          "reverse": true
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            2
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B04",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 4,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B05",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 4,
+          "n": 4,
+          "reverse": false
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 5,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            2
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B06",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 2,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 4,
+          "n": 4,
+          "reverse": true
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 4,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            2,
+            4
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B07",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 2,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": true
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": true
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            2
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B08",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "s": 2,
+          "t": 4,
+          "n": 2,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            2
+          ],
+          [
+            4,
+            6
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B09",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 1,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 1,
+          "reverse": false
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 2,
+          "n": 1,
+          "reverse": false
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 4,
+          "n": 1,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            1
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            4,
+            5
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B10",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        },
+        {
+          "from": "a",
+          "to": "b",
+          "s": 2,
+          "t": 6,
+          "n": 2,
+          "reverse": false
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 6,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            2
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B11",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 1,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B12",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        },
+        {
+          "from": "b",
+          "to": "a",
+          "s": 0,
+          "t": 0,
+          "n": 4,
+          "reverse": false
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 2,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            2
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B13",
+      "kind": "bitCheck",
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "lo": 0,
+      "hi": 4,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "s": 2,
+          "t": 2,
+          "n": 2,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            4
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B14",
+      "kind": "bitCheck",
+      "source": "c",
+      "target": "a",
+      "direction": "reverse",
+      "lo": 0,
+      "hi": 2,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "c",
+          "s": 0,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        },
+        {
+          "from": "a",
+          "to": "c",
+          "s": 2,
+          "t": 0,
+          "n": 2,
+          "reverse": false
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            0,
+            4
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-B15",
+      "kind": "bitCheck",
+      "source": "c",
+      "target": "a",
+      "direction": "reverse",
+      "lo": 5,
+      "hi": 7,
+      "depth": 4,
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "s": 0,
+          "t": 10,
+          "n": 4,
+          "reverse": false
+        },
+        {
+          "from": "b",
+          "to": "c",
+          "s": 12,
+          "t": 5,
+          "n": 2,
+          "reverse": true
+        }
+      ],
+      "expected": {
+        "ranges": [
+          [
+            2,
+            4
+          ]
+        ],
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D01",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "source": "a",
+      "target": "c",
+      "expected": {
+        "distance": 2,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D02",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ],
+        [
+          "a",
+          "c"
+        ]
+      ],
+      "source": "a",
+      "target": "c",
+      "expected": {
+        "distance": 1,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D03",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ]
+      ],
+      "source": "a",
+      "target": "c",
+      "expected": {
+        "distance": null,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D04",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "source": "c",
+      "target": "a",
+      "expected": {
+        "distance": null,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D05",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "source": "a",
+      "target": "a",
+      "expected": {
+        "distance": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D06",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "a",
+          "c"
+        ],
+        [
+          "a",
+          "d"
+        ],
+        [
+          "b",
+          "e"
+        ],
+        [
+          "c",
+          "e"
+        ],
+        [
+          "e",
+          "f"
+        ],
+        [
+          "d",
+          "f"
+        ]
+      ],
+      "source": "a",
+      "target": "f",
+      "expected": {
+        "distance": 2,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D07",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ],
+        [
+          "c",
+          "d"
+        ],
+        [
+          "d",
+          "e"
+        ],
+        [
+          "c",
+          "b"
+        ]
+      ],
+      "source": "a",
+      "target": "e",
+      "expected": {
+        "distance": 4,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D08",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "d"
+        ],
+        [
+          "a",
+          "c"
+        ],
+        [
+          "c",
+          "d"
+        ]
+      ],
+      "source": "a",
+      "target": "d",
+      "expected": {
+        "distance": 2,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-D09",
+      "kind": "shortest",
+      "nodes": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g"
+      ],
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "c"
+        ],
+        [
+          "c",
+          "d"
+        ],
+        [
+          "d",
+          "g"
+        ],
+        [
+          "a",
+          "e"
+        ],
+        [
+          "e",
+          "f"
+        ],
+        [
+          "f",
+          "g"
+        ]
+      ],
+      "source": "a",
+      "target": "g",
+      "expected": {
+        "distance": 3,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "GF-C01",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "reuse_candidate"
+    },
+    {
+      "id": "GF-C02",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G2",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "stale"
+    },
+    {
+      "id": "GF-C03",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S2",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "stale"
+    },
+    {
+      "id": "GF-C04",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q2",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "stale"
+    },
+    {
+      "id": "GF-C05",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E2",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "stale"
+    },
+    {
+      "id": "GF-C06",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": false,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "GF-C07",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": true,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "GF-C08",
+      "kind": "cache",
+      "authorized": false,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "forbidden"
+    },
+    {
+      "id": "GF-C09",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": false,
+      "state": "partial",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "GF-C10",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": true,
+      "state": "partial",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": true,
+      "expected": "resume_candidate"
+    },
+    {
+      "id": "GF-C11",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": true,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "new",
+      "frontierSaved": true,
+      "expected": "stale"
+    },
+    {
+      "id": "GF-C12",
+      "kind": "cache",
+      "authorized": true,
+      "snapshot": "S",
+      "currentSnapshot": "S",
+      "graph": "G",
+      "currentGraph": "G",
+      "query": "Q",
+      "currentQuery": "Q",
+      "engine": "E",
+      "currentEngine": "E",
+      "impactKnown": true,
+      "frontierChanged": false,
+      "isCursor": true,
+      "state": "no_path_scoped",
+      "token": "T",
+      "selectionToken": "T",
+      "frontierSaved": false,
+      "expected": "recompute"
+    },
+    {
+      "id": "GF-S26",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "a",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 0,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": false,
+      "expected": {
+        "status": "exact_path",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S27",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c"
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "e2",
+          "from": "b",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "a",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 0,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": true,
+      "expected": {
+        "status": "no_path_scoped",
+        "path": []
+      }
+    },
+    {
+      "id": "GF-S28",
+      "kind": "structure",
+      "nodes": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "edges": [
+        {
+          "id": "possible",
+          "from": "a",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "conservative",
+          "guard": true
+        },
+        {
+          "id": "one",
+          "from": "a",
+          "to": "b",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "two",
+          "from": "b",
+          "to": "d",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        },
+        {
+          "id": "three",
+          "from": "d",
+          "to": "c",
+          "kind": "data",
+          "boundary": "comb",
+          "certainty": "exact",
+          "guard": true
+        }
+      ],
+      "source": "a",
+      "target": "c",
+      "direction": "forward",
+      "kinds": [
+        "data"
+      ],
+      "stopFF": true,
+      "stopCDC": true,
+      "maxCrossings": 8,
+      "depth": 8,
+      "edgeBudget": 100,
+      "complete": true,
+      "requireNonempty": false,
+      "expected": {
+        "status": "exact_path",
+        "path": [
+          "one",
+          "two",
+          "three"
+        ]
+      }
+    }
+  ]
+}

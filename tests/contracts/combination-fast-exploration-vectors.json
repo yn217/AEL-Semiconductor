@@ -1,0 +1,1362 @@
+{
+  "version": "0.81",
+  "scope": "Synthetic fixed finite radix, Boolean clauses, approved interval flags, t-wise on binary choices, occupancy/previous-write monitor toy, prevalidated reduction flags. Not real solver, full FIFO, POR proof or persistent work ledger.",
+  "cases": [
+    {
+      "id": "CF-O01",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3",
+        "4"
+      ],
+      "expected": {
+        "state": "count",
+        "total": "24"
+      }
+    },
+    {
+      "id": "CF-O02",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3",
+        "4"
+      ],
+      "ordinal": "0",
+      "prefixLength": 0,
+      "expected": {
+        "state": "ok",
+        "total": "24",
+        "tuple": [
+          "0",
+          "0",
+          "0"
+        ],
+        "rank": "0",
+        "range": [
+          "0",
+          "24"
+        ]
+      }
+    },
+    {
+      "id": "CF-O03",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3",
+        "4"
+      ],
+      "ordinal": "23",
+      "prefixLength": 2,
+      "expected": {
+        "state": "ok",
+        "total": "24",
+        "tuple": [
+          "1",
+          "2",
+          "3"
+        ],
+        "rank": "23",
+        "range": [
+          "20",
+          "24"
+        ]
+      }
+    },
+    {
+      "id": "CF-O04",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3",
+        "4"
+      ],
+      "ordinal": "17",
+      "prefixLength": 1,
+      "expected": {
+        "state": "ok",
+        "total": "24",
+        "tuple": [
+          "1",
+          "1",
+          "1"
+        ],
+        "rank": "17",
+        "range": [
+          "12",
+          "24"
+        ]
+      }
+    },
+    {
+      "id": "CF-O05",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3",
+        "4"
+      ],
+      "ordinal": "17",
+      "prefixLength": 3,
+      "expected": {
+        "state": "ok",
+        "total": "24",
+        "tuple": [
+          "1",
+          "1",
+          "1"
+        ],
+        "rank": "17",
+        "range": [
+          "17",
+          "18"
+        ]
+      }
+    },
+    {
+      "id": "CF-O06",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "0",
+        "5"
+      ],
+      "ordinal": "0",
+      "expected": {
+        "state": "out_of_range",
+        "total": "0"
+      }
+    },
+    {
+      "id": "CF-O07",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3",
+        "4"
+      ],
+      "ordinal": "24",
+      "expected": {
+        "state": "out_of_range",
+        "total": "24"
+      }
+    },
+    {
+      "id": "CF-O08",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3"
+      ],
+      "ordinal": "-1",
+      "expected": {
+        "state": "out_of_range",
+        "total": "6"
+      }
+    },
+    {
+      "id": "CF-O09",
+      "kind": "ordinal",
+      "radices": [
+        "9007199254740992",
+        "8"
+      ],
+      "ordinal": "72057594037927935",
+      "prefixLength": 1,
+      "expected": {
+        "state": "ok",
+        "total": "72057594037927936",
+        "tuple": [
+          "9007199254740991",
+          "7"
+        ],
+        "rank": "72057594037927935",
+        "range": [
+          "72057594037927928",
+          "72057594037927936"
+        ]
+      }
+    },
+    {
+      "id": "CF-O10",
+      "kind": "ordinal",
+      "radices": [
+        "-1",
+        "2"
+      ],
+      "expected": {
+        "state": "invalid"
+      }
+    },
+    {
+      "id": "CF-O11",
+      "kind": "ordinal",
+      "radices": [
+        "2",
+        "3"
+      ],
+      "ordinal": "1",
+      "prefixLength": 3,
+      "expected": {
+        "state": "invalid"
+      }
+    },
+    {
+      "id": "CF-P01",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [],
+      "budget": 100,
+      "expected": {
+        "state": "complete",
+        "solutions": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "pruned": 0,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P02",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          1
+        ]
+      ],
+      "budget": 100,
+      "expected": {
+        "state": "complete",
+        "solutions": [
+          4,
+          5,
+          6,
+          7
+        ],
+        "pruned": 4,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P03",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          1
+        ],
+        [
+          -1
+        ]
+      ],
+      "budget": 100,
+      "expected": {
+        "state": "empty_or_inconsistent",
+        "solutions": [],
+        "pruned": 8,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P04",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          1,
+          2
+        ]
+      ],
+      "budget": 100,
+      "expected": {
+        "state": "complete",
+        "solutions": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "pruned": 2,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P05",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          -1,
+          -2,
+          -3
+        ]
+      ],
+      "budget": 100,
+      "expected": {
+        "state": "complete",
+        "solutions": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "pruned": 1,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P06",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          1
+        ]
+      ],
+      "budget": 1,
+      "expected": {
+        "state": "partial",
+        "solutions": [],
+        "pruned": 0,
+        "pending": 8,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P07",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          1
+        ]
+      ],
+      "budget": 2,
+      "expected": {
+        "state": "partial",
+        "solutions": [],
+        "pruned": 4,
+        "pending": 4,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P08",
+      "kind": "prune",
+      "n": 2,
+      "clauses": [],
+      "budget": 3,
+      "expected": {
+        "state": "partial",
+        "solutions": [
+          0
+        ],
+        "pruned": 0,
+        "pending": 3,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P09",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        []
+      ],
+      "budget": 100,
+      "expected": {
+        "state": "empty_or_inconsistent",
+        "solutions": [],
+        "pruned": 8,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P10",
+      "kind": "prune",
+      "n": 2,
+      "clauses": [
+        [
+          1,
+          2
+        ],
+        [
+          -1,
+          -2
+        ]
+      ],
+      "budget": 100,
+      "expected": {
+        "state": "complete",
+        "solutions": [
+          1,
+          2
+        ],
+        "pruned": 2,
+        "pending": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-P11",
+      "kind": "prune",
+      "n": 3,
+      "clauses": [
+        [
+          1
+        ]
+      ],
+      "budget": 0,
+      "expected": {
+        "state": "partial",
+        "solutions": [],
+        "pruned": 0,
+        "pending": 8,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-G01",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "4",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        },
+        {
+          "start": "4",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "no_gap_scoped",
+        "gaps": []
+      }
+    },
+    {
+      "id": "CF-G02",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "4",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        },
+        {
+          "start": "5",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "gap_candidate",
+        "gaps": [
+          [
+            "4",
+            "5"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-G03",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "5",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        },
+        {
+          "start": "3",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "no_gap_scoped",
+        "gaps": []
+      }
+    },
+    {
+      "id": "CF-G04",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "8",
+          "approved": false,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "gap_candidate",
+        "gaps": [
+          [
+            "0",
+            "8"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-G05",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP2",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "gap_candidate",
+        "gaps": [
+          [
+            "0",
+            "8"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-G06",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "sample"
+        }
+      ],
+      "expected": {
+        "status": "gap_candidate",
+        "gaps": [
+          [
+            "0",
+            "8"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-G07",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S2",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "stale",
+        "gaps": []
+      }
+    },
+    {
+      "id": "CF-G08",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": false,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "unknown",
+        "gaps": []
+      }
+    },
+    {
+      "id": "CF-G09",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": false,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "4",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "provisional_gap",
+        "gaps": [
+          [
+            "4",
+            "8"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-G10",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "0"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "8",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "empty_or_inconsistent",
+        "gaps": []
+      }
+    },
+    {
+      "id": "CF-G11",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "8"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "-4",
+          "end": "1",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        },
+        {
+          "start": "7",
+          "end": "12",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "gap_candidate",
+        "gaps": [
+          [
+            "1",
+            "7"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-G12",
+      "kind": "gap",
+      "scope": "S1",
+      "patternScope": "S1",
+      "domain": [
+        "0",
+        "9007199254740994"
+      ],
+      "checkpoint": "CP1",
+      "phase": "post",
+      "complete": true,
+      "coverage": [
+        {
+          "start": "0",
+          "end": "9007199254740992",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        },
+        {
+          "start": "9007199254740993",
+          "end": "9007199254740994",
+          "approved": true,
+          "checkpoint": "CP1",
+          "phase": "post"
+        }
+      ],
+      "expected": {
+        "status": "gap_candidate",
+        "gaps": [
+          [
+            "9007199254740992",
+            "9007199254740993"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "CF-T01",
+      "kind": "twise",
+      "n": 3,
+      "t": 2,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "expected": {
+        "tCovered": 12,
+        "tTotal": 12,
+        "fullCovered": 7,
+        "fullTotal": 8
+      }
+    },
+    {
+      "id": "CF-T02",
+      "kind": "twise",
+      "n": 3,
+      "t": 3,
+      "selected": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "expected": {
+        "tCovered": 7,
+        "tTotal": 8,
+        "fullCovered": 7,
+        "fullTotal": 8
+      }
+    },
+    {
+      "id": "CF-T03",
+      "kind": "twise",
+      "n": 3,
+      "t": 2,
+      "selected": [
+        0,
+        7
+      ],
+      "expected": {
+        "tCovered": 6,
+        "tTotal": 12,
+        "fullCovered": 2,
+        "fullTotal": 8
+      }
+    },
+    {
+      "id": "CF-T04",
+      "kind": "twise",
+      "n": 2,
+      "t": 1,
+      "selected": [
+        0,
+        3,
+        3
+      ],
+      "expected": {
+        "tCovered": 4,
+        "tTotal": 4,
+        "fullCovered": 2,
+        "fullTotal": 4
+      }
+    },
+    {
+      "id": "CF-T05",
+      "kind": "twise",
+      "n": 2,
+      "t": 2,
+      "selected": [],
+      "expected": {
+        "tCovered": 0,
+        "tTotal": 4,
+        "fullCovered": 0,
+        "fullTotal": 4
+      }
+    },
+    {
+      "id": "CF-Q01",
+      "kind": "sequence",
+      "capacity": 2,
+      "initial": 0,
+      "h": 2,
+      "events": [
+        "W",
+        "R"
+      ],
+      "expected": {
+        "represented": 4,
+        "states": 3,
+        "hits": 1,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-Q02",
+      "kind": "sequence",
+      "capacity": 1,
+      "initial": 0,
+      "h": 2,
+      "events": [
+        "W",
+        "R"
+      ],
+      "expected": {
+        "represented": 4,
+        "states": 3,
+        "hits": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-Q03",
+      "kind": "sequence",
+      "capacity": 2,
+      "initial": 0,
+      "h": 0,
+      "events": [
+        "W",
+        "R"
+      ],
+      "expected": {
+        "represented": 1,
+        "states": 1,
+        "hits": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-Q04",
+      "kind": "sequence",
+      "capacity": 2,
+      "initial": 2,
+      "h": 1,
+      "events": [
+        "WR"
+      ],
+      "expected": {
+        "represented": 1,
+        "states": 1,
+        "hits": 0,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-Q05",
+      "kind": "sequence",
+      "capacity": 2,
+      "initial": 0,
+      "h": 2,
+      "events": [
+        "W",
+        "Z"
+      ],
+      "expected": {
+        "represented": 4,
+        "states": 3,
+        "hits": 1,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-Q06",
+      "kind": "sequence",
+      "capacity": 3,
+      "initial": 0,
+      "h": 2,
+      "events": [
+        "W",
+        "R",
+        "WR",
+        "Z"
+      ],
+      "expected": {
+        "represented": 16,
+        "states": 4,
+        "hits": 4,
+        "oracleEqual": true
+      }
+    },
+    {
+      "id": "CF-R01",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "prune_candidate"
+    },
+    {
+      "id": "CF-R02",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S2",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "stale"
+    },
+    {
+      "id": "CF-R03",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": false,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R04",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": false,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R05",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": false,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R06",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": false,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R07",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "rtl_model",
+      "refusalFamilyRetained": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R08",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": false,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R09",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": false,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "prefix_unsat",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R10",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "symmetry",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "priorityPreserved": true,
+      "mappingValidated": true,
+      "expected": "representative_candidate"
+    },
+    {
+      "id": "CF-R11",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "symmetry",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "priorityPreserved": false,
+      "mappingValidated": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R12",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "por",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "independent": true,
+      "intermediatePreserved": true,
+      "livenessScopeKnown": true,
+      "expected": "representative_candidate"
+    },
+    {
+      "id": "CF-R13",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "por",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "independent": true,
+      "intermediatePreserved": false,
+      "livenessScopeKnown": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R14",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "por",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "independent": true,
+      "intermediatePreserved": true,
+      "livenessScopeKnown": false,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R15",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "state_merge",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "pendingPreserved": true,
+      "historyPreserved": true,
+      "remainingBoundMatch": true,
+      "expected": "representative_candidate"
+    },
+    {
+      "id": "CF-R16",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "state_merge",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "pendingPreserved": true,
+      "historyPreserved": false,
+      "remainingBoundMatch": true,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R17",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "state_merge",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "pendingPreserved": true,
+      "historyPreserved": true,
+      "remainingBoundMatch": false,
+      "expected": "keep_all"
+    },
+    {
+      "id": "CF-R18",
+      "kind": "reduction",
+      "scope": "S1",
+      "proofScope": "S1",
+      "approvedAssumptions": true,
+      "proofValidated": true,
+      "nonemptyBase": true,
+      "preservesObligations": true,
+      "preservesObservations": true,
+      "preservesIdentity": true,
+      "preservesTime": true,
+      "kindOfReduction": "state_merge",
+      "monotone": true,
+      "source": "spec_model",
+      "refusalFamilyRetained": true,
+      "pendingPreserved": false,
+      "historyPreserved": true,
+      "remainingBoundMatch": true,
+      "expected": "keep_all"
+    }
+  ]
+}

@@ -1,0 +1,158 @@
+{
+  "version": "0.93",
+  "baselineCommit": "af34c13082a46422ddf59a4a08509a7ae60292bf",
+  "stage": "candidate",
+  "canonical": "schemas/record.schema.json",
+  "candidateSchema": "schemas/combination-record-candidate.schema.json",
+  "candidateApi": "api/combination-openapi-candidate.json",
+  "derivedDb": "db/combination-index-candidate.sql",
+  "durableDb": "db/combination-work-state-candidate.sql",
+  "kinds": [
+    {
+      "kind": "DecisionTable",
+      "schemaDef": "decisionTable",
+      "openApiDef": "Comb_decisionTable",
+      "openApiPath": "/api/v1/decision-tables",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record",
+        "comb_table"
+      ]
+    },
+    {
+      "kind": "OperationDefinition",
+      "schemaDef": "operation",
+      "openApiDef": "Comb_operation",
+      "openApiPath": "/api/v1/operations",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record",
+        "comb_operation"
+      ]
+    },
+    {
+      "kind": "InteractionCase",
+      "schemaDef": "interaction",
+      "openApiDef": "Comb_interaction",
+      "openApiPath": "/api/v1/interaction-cases",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record",
+        "comb_interaction",
+        "comb_occurrence",
+        "comb_pair"
+      ]
+    },
+    {
+      "kind": "ExplorationPlan",
+      "schemaDef": "plan",
+      "openApiDef": "Comb_plan",
+      "openApiPath": "/api/v1/exploration-plans/{id}",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record"
+      ]
+    },
+    {
+      "kind": "GapRecord",
+      "schemaDef": "gap",
+      "openApiDef": "Comb_gap",
+      "openApiPath": "/api/v1/gaps/{id}",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record",
+        "comb_gap"
+      ]
+    },
+    {
+      "kind": "GapAction",
+      "schemaDef": "gapAction",
+      "openApiDef": "Comb_gapAction",
+      "openApiPath": "/api/v1/gaps/{id}/actions",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record"
+      ]
+    },
+    {
+      "kind": "DomainDefinition",
+      "schemaDef": "domain",
+      "openApiDef": "Comb_domain",
+      "openApiPath": "/api/v1/combination/catalog",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record"
+      ]
+    },
+    {
+      "kind": "ResourceDefinition",
+      "schemaDef": "resource",
+      "openApiDef": "Comb_resource",
+      "openApiPath": "/api/v1/combination/catalog",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record"
+      ]
+    },
+    {
+      "kind": "ObservableDefinition",
+      "schemaDef": "observable",
+      "openApiDef": "Comb_observable",
+      "openApiPath": "/api/v1/combination/catalog",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record"
+      ]
+    },
+    {
+      "kind": "CaseAssessment",
+      "schemaDef": "assessment",
+      "openApiDef": "Comb_assessment",
+      "openApiPath": "/api/v1/combination/catalog",
+      "storageOwner": "candidate_source_sidecar",
+      "derivedTables": [
+        "comb_record"
+      ]
+    }
+  ],
+  "nonSource": [
+    {
+      "schemaDef": "caseEvaluation",
+      "openApiDef": "Comb_caseEvaluation",
+      "owner": "derived_index",
+      "tables": [
+        "comb_case",
+        "comb_case_cell"
+      ]
+    },
+    {
+      "openApiDef": "CombMatrixCell",
+      "owner": "derived_index",
+      "tables": [
+        "comb_pair"
+      ]
+    },
+    {
+      "openApiDef": "CombGapView",
+      "owner": "derived_index",
+      "tables": [
+        "comb_gap"
+      ]
+    },
+    {
+      "openApiDef": "CombPlanView",
+      "owner": "projection_over_source_and_durable_run",
+      "tables": [
+        "exploration_run",
+        "exploration_item",
+        "exploration_attempt"
+      ]
+    },
+    {
+      "owner": "durable_run_request",
+      "tables": [
+        "work_request"
+      ]
+    }
+  ]
+}

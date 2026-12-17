@@ -1,0 +1,2586 @@
+{
+  "version": "0.79",
+  "scope": "Synthetic normalized dependency keys and old/new edge union; prevalidated cache/publish flags; toy ordered-dependency numeric DAG. Not real frontend, source mapping, DB publication, or RTL semantics.",
+  "cases": [
+    {
+      "id": "INC-I01",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [
+        "file"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "index",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I02",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [
+        "ast"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I03",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [
+        "other"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "other"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I04",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I05",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [],
+      "complete": false,
+      "capability": true,
+      "expected": {
+        "state": "full_reanalysis",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "index",
+          "other",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I06",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": false,
+      "expected": {
+        "state": "full_reanalysis",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "index",
+          "other",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I07",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [
+        "unknown_key"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "full_reanalysis",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "index",
+          "other",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I08",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ],
+        [
+          "other",
+          "ast"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I09",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I10",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other",
+        "header2"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ],
+        [
+          "header2",
+          "pp"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "header2",
+          "index",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I11",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index",
+          "pp"
+        ],
+        "retired": [
+          "file"
+        ]
+      }
+    },
+    {
+      "id": "INC-I12",
+      "kind": "invalidation",
+      "oldKeys": [
+        "lookup:include",
+        "pp",
+        "ast",
+        "unrelated"
+      ],
+      "newKeys": [
+        "lookup:include",
+        "pp",
+        "ast",
+        "unrelated",
+        "header2"
+      ],
+      "oldEdges": [
+        [
+          "lookup:include",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ]
+      ],
+      "newEdges": [
+        [
+          "lookup:include",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "header2",
+          "pp"
+        ]
+      ],
+      "changes": [
+        "lookup:include"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "header2",
+          "lookup:include",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I13",
+      "kind": "invalidation",
+      "oldKeys": [
+        "lookup:pkg",
+        "u",
+        "instance",
+        "other"
+      ],
+      "newKeys": [
+        "lookup:pkg",
+        "u",
+        "instance",
+        "other",
+        "typedef"
+      ],
+      "oldEdges": [
+        [
+          "lookup:pkg",
+          "u"
+        ],
+        [
+          "u",
+          "instance"
+        ]
+      ],
+      "newEdges": [
+        [
+          "lookup:pkg",
+          "u"
+        ],
+        [
+          "u",
+          "instance"
+        ],
+        [
+          "typedef",
+          "u"
+        ]
+      ],
+      "changes": [
+        "lookup:pkg"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "instance",
+          "lookup:pkg",
+          "typedef",
+          "u"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I14",
+      "kind": "invalidation",
+      "oldKeys": [
+        "def",
+        "P1:inst8",
+        "P2:inst16",
+        "P2:check"
+      ],
+      "newKeys": [
+        "def",
+        "P1:inst8",
+        "P2:inst16",
+        "P2:check"
+      ],
+      "oldEdges": [
+        [
+          "def",
+          "P1:inst8"
+        ],
+        [
+          "def",
+          "P2:inst16"
+        ],
+        [
+          "P2:inst16",
+          "P2:check"
+        ]
+      ],
+      "newEdges": [
+        [
+          "def",
+          "P1:inst8"
+        ],
+        [
+          "def",
+          "P2:inst16"
+        ],
+        [
+          "P2:inst16",
+          "P2:check"
+        ]
+      ],
+      "changes": [
+        "P1:inst8"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "P1:inst8"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I15",
+      "kind": "invalidation",
+      "oldKeys": [
+        "def",
+        "P1:inst8",
+        "P2:inst16",
+        "P2:check"
+      ],
+      "newKeys": [
+        "def",
+        "P1:inst8",
+        "P2:inst16",
+        "P2:check"
+      ],
+      "oldEdges": [
+        [
+          "def",
+          "P1:inst8"
+        ],
+        [
+          "def",
+          "P2:inst16"
+        ],
+        [
+          "P2:inst16",
+          "P2:check"
+        ]
+      ],
+      "newEdges": [
+        [
+          "def",
+          "P1:inst8"
+        ],
+        [
+          "def",
+          "P2:inst16"
+        ],
+        [
+          "P2:inst16",
+          "P2:check"
+        ]
+      ],
+      "changes": [
+        "def"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "P1:inst8",
+          "P2:check",
+          "P2:inst16",
+          "def"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I16",
+      "kind": "invalidation",
+      "oldKeys": [
+        "gen",
+        "oldInst",
+        "parent",
+        "bind",
+        "other"
+      ],
+      "newKeys": [
+        "gen",
+        "newInst",
+        "parent",
+        "bind",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "gen",
+          "oldInst"
+        ],
+        [
+          "oldInst",
+          "parent"
+        ],
+        [
+          "oldInst",
+          "bind"
+        ]
+      ],
+      "newEdges": [
+        [
+          "gen",
+          "newInst"
+        ],
+        [
+          "newInst",
+          "parent"
+        ],
+        [
+          "newInst",
+          "bind"
+        ]
+      ],
+      "changes": [
+        "gen"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "bind",
+          "gen",
+          "newInst",
+          "parent"
+        ],
+        "retired": [
+          "oldInst"
+        ]
+      }
+    },
+    {
+      "id": "INC-I17",
+      "kind": "invalidation",
+      "oldKeys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "newKeys": [
+        "a",
+        "b",
+        "c"
+      ],
+      "oldEdges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "newEdges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ],
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "changes": [
+        "a"
+      ],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "a",
+          "b",
+          "c"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-I18",
+      "kind": "invalidation",
+      "oldKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "newKeys": [
+        "file",
+        "pp",
+        "ast",
+        "elab",
+        "index",
+        "other"
+      ],
+      "oldEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ]
+      ],
+      "newEdges": [
+        [
+          "file",
+          "pp"
+        ],
+        [
+          "pp",
+          "ast"
+        ],
+        [
+          "ast",
+          "elab"
+        ],
+        [
+          "elab",
+          "index"
+        ],
+        [
+          "missing",
+          "ast"
+        ]
+      ],
+      "changes": [],
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "full_reanalysis",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "index",
+          "other",
+          "pp"
+        ],
+        "retired": []
+      }
+    },
+    {
+      "id": "INC-R01",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "reuse_candidate_rebind"
+    },
+    {
+      "id": "INC-R02",
+      "kind": "reuse",
+      "authorized": false,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "forbidden"
+    },
+    {
+      "id": "INC-R03",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "different_instance",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R04",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E2",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R05",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I2",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R06",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L3",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R07",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R2",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "reuse_semantic_rebind"
+    },
+    {
+      "id": "INC-R08",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R2",
+      "cachedRaw": "R1",
+      "semanticVerified": false,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R09",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R2",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": false,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R10",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": false,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R11",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L0",
+      "cachedStage": "L0",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R2",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R12",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": false,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R13",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "partial",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R14",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": true,
+      "closureComplete": false,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-R15",
+      "kind": "reuse",
+      "authorized": true,
+      "capability": false,
+      "closureComplete": true,
+      "artifactVerified": true,
+      "quality": "complete",
+      "stage": "L2",
+      "cachedStage": "L2",
+      "scope": "S1",
+      "cachedScope": "S1",
+      "engine": "E1",
+      "cachedEngine": "E1",
+      "input": "I1",
+      "cachedInput": "I1",
+      "raw": "R1",
+      "cachedRaw": "R1",
+      "semanticVerified": true,
+      "currentMapVerified": true,
+      "expected": "recompute"
+    },
+    {
+      "id": "INC-P01",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "publish_complete"
+    },
+    {
+      "id": "INC-P02",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "old",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "stale"
+    },
+    {
+      "id": "INC-P03",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S3",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "stale"
+    },
+    {
+      "id": "INC-P04",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S3",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "stale"
+    },
+    {
+      "id": "INC-P05",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": true,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "reject"
+    },
+    {
+      "id": "INC-P06",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": true,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "reject"
+    },
+    {
+      "id": "INC-P07",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": false,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "reject"
+    },
+    {
+      "id": "INC-P08",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": false,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "hold"
+    },
+    {
+      "id": "INC-P09",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": false,
+      "partialAllowed": true,
+      "partialScopesExplicit": true,
+      "expected": "publish_partial"
+    },
+    {
+      "id": "INC-P10",
+      "kind": "publish",
+      "authorized": true,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": false,
+      "partialAllowed": true,
+      "partialScopesExplicit": false,
+      "expected": "hold"
+    },
+    {
+      "id": "INC-P11",
+      "kind": "publish",
+      "authorized": false,
+      "lease": "L1",
+      "liveLease": "L1",
+      "target": "S2",
+      "actualManifest": "S2",
+      "base": "S1",
+      "liveBase": "S1",
+      "canceled": false,
+      "failed": false,
+      "artifactsVerified": true,
+      "closureComplete": true,
+      "requiredStagesComplete": true,
+      "partialAllowed": false,
+      "partialScopesExplicit": false,
+      "expected": "forbidden"
+    },
+    {
+      "id": "INC-D01",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 4,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "index"
+        ],
+        "retired": [],
+        "reused": [
+          "independent"
+        ],
+        "equal": true,
+        "values": {
+          "ast": 5,
+          "elab": 6,
+          "file": 4,
+          "independent": 7,
+          "index": 6
+        }
+      }
+    },
+    {
+      "id": "INC-D02",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [],
+        "retired": [],
+        "reused": [
+          "ast",
+          "elab",
+          "file",
+          "independent",
+          "index"
+        ],
+        "equal": true,
+        "values": {
+          "ast": 3,
+          "elab": 4,
+          "file": 2,
+          "independent": 7,
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "INC-D03",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 8,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "independent"
+        ],
+        "retired": [],
+        "reused": [
+          "ast",
+          "elab",
+          "file",
+          "index"
+        ],
+        "equal": true,
+        "values": {
+          "ast": 3,
+          "elab": 4,
+          "file": 2,
+          "independent": 8,
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "INC-D04",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file",
+            "newPkg"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        },
+        "newPkg": {
+          "value": 3,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index",
+          "newPkg"
+        ],
+        "retired": [],
+        "reused": [
+          "file",
+          "independent"
+        ],
+        "equal": true,
+        "values": {
+          "ast": 9,
+          "elab": 10,
+          "file": 2,
+          "independent": 7,
+          "index": 10,
+          "newPkg": 3
+        }
+      }
+    },
+    {
+      "id": "INC-D05",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "ast": {
+          "value": 1,
+          "deps": []
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index"
+        ],
+        "retired": [
+          "file"
+        ],
+        "reused": [
+          "independent"
+        ],
+        "equal": true,
+        "values": {
+          "ast": 1,
+          "elab": 2,
+          "independent": 7,
+          "index": 2
+        }
+      }
+    },
+    {
+      "id": "INC-D06",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "independent",
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "ast",
+          "elab",
+          "index"
+        ],
+        "retired": [],
+        "reused": [
+          "file",
+          "independent"
+        ],
+        "equal": true,
+        "values": {
+          "ast": 12,
+          "elab": 13,
+          "file": 2,
+          "independent": 7,
+          "index": 13
+        }
+      }
+    },
+    {
+      "id": "INC-D07",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 4,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": false,
+      "capability": true,
+      "expected": {
+        "state": "full_reanalysis",
+        "affected": [
+          "ast",
+          "elab",
+          "file",
+          "independent",
+          "index"
+        ],
+        "retired": [],
+        "reused": [],
+        "equal": true,
+        "values": {
+          "ast": 5,
+          "elab": 6,
+          "file": 4,
+          "independent": 7,
+          "index": 6
+        }
+      }
+    },
+    {
+      "id": "INC-D08",
+      "kind": "incremental",
+      "old": {
+        "a": {
+          "value": 2,
+          "deps": []
+        },
+        "b": {
+          "value": 3,
+          "deps": []
+        },
+        "x": {
+          "value": 1,
+          "deps": [
+            "a",
+            "b"
+          ]
+        },
+        "y": {
+          "value": 1,
+          "deps": [
+            "x"
+          ]
+        }
+      },
+      "next": {
+        "a": {
+          "value": 2,
+          "deps": []
+        },
+        "b": {
+          "value": 3,
+          "deps": []
+        },
+        "x": {
+          "value": 1,
+          "deps": [
+            "b",
+            "a"
+          ]
+        },
+        "y": {
+          "value": 1,
+          "deps": [
+            "x"
+          ]
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "x",
+          "y"
+        ],
+        "retired": [],
+        "reused": [
+          "a",
+          "b"
+        ],
+        "equal": true,
+        "values": {
+          "a": 2,
+          "b": 3,
+          "x": 8,
+          "y": 9
+        }
+      }
+    },
+    {
+      "id": "INC-D09",
+      "kind": "incremental",
+      "old": {
+        "a": {
+          "value": 2,
+          "deps": []
+        },
+        "b": {
+          "value": 3,
+          "deps": []
+        },
+        "x": {
+          "value": 1,
+          "deps": [
+            "a",
+            "b"
+          ]
+        },
+        "y": {
+          "value": 1,
+          "deps": [
+            "x"
+          ]
+        }
+      },
+      "next": {
+        "a": {
+          "value": 2,
+          "deps": []
+        },
+        "b": {
+          "value": 3,
+          "deps": []
+        },
+        "x": {
+          "value": 1,
+          "deps": [
+            "a",
+            "a",
+            "b"
+          ]
+        },
+        "y": {
+          "value": 1,
+          "deps": [
+            "x"
+          ]
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "closure_complete",
+        "affected": [
+          "x",
+          "y"
+        ],
+        "retired": [],
+        "reused": [
+          "a",
+          "b"
+        ],
+        "equal": true,
+        "values": {
+          "a": 2,
+          "b": 3,
+          "x": 16,
+          "y": 17
+        }
+      }
+    },
+    {
+      "id": "INC-D10",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "missing"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "invalid_dag"
+      }
+    },
+    {
+      "id": "INC-D11",
+      "kind": "incremental",
+      "old": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "file"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "next": {
+        "file": {
+          "value": 2,
+          "deps": []
+        },
+        "ast": {
+          "value": 1,
+          "deps": [
+            "index"
+          ]
+        },
+        "elab": {
+          "value": 1,
+          "deps": [
+            "ast"
+          ]
+        },
+        "index": {
+          "value": 0,
+          "deps": [
+            "elab"
+          ]
+        },
+        "independent": {
+          "value": 7,
+          "deps": []
+        }
+      },
+      "complete": true,
+      "capability": true,
+      "expected": {
+        "state": "invalid_dag"
+      }
+    }
+  ]
+}

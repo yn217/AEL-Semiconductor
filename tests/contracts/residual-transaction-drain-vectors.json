@@ -1,0 +1,813 @@
+{
+  "version": "0.72",
+  "note": "26 synthetic scalar decision cases checked in JS isolate. One already-resolved transaction/holder post snapshot or a single VC update, no actual ledger/event extraction, multi-transaction/CDC, RTL or independent oracle. Retention/epoch/deadline facts supplied as inputs.",
+  "cases": [
+    {
+      "id": "RES01",
+      "description": "legal B stall no finite deadline",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "pending"
+    },
+    {
+      "id": "RES02",
+      "description": "completion and release same edge",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 0,
+        "edge": 4,
+        "releaseDue": 4,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "pass"
+    },
+    {
+      "id": "RES03",
+      "description": "completion but owner remains at required post",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": 4,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "resource_leak"
+    },
+    {
+      "id": "RES04",
+      "description": "delayed release still in window",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": 5,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "pending"
+    },
+    {
+      "id": "RES05",
+      "description": "release deadline not defined",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "RES06",
+      "description": "terminal deadline reached, still pending",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": 4,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "missing_terminal"
+    },
+    {
+      "id": "RES07",
+      "description": "terminal deadline future",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": 5,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "pending"
+    },
+    {
+      "id": "RES08",
+      "description": "required post unobserved",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": false,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": 4,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "RES09",
+      "description": "unknown initial ledger",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": false,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "RES10",
+      "description": "old epoch response with confirmed identity",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": true,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "old_epoch_response"
+    },
+    {
+      "id": "RES11",
+      "description": "epoch cannot be resolved",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": false,
+        "oldEpochResponse": true,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "RES12",
+      "description": "authorized abort, release complete",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 0,
+        "edge": 4,
+        "releaseDue": 4,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": true,
+        "abortAllowed": true
+      },
+      "expected": "aborted"
+    },
+    {
+      "id": "RES13",
+      "description": "unauthorized abort",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 0,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": true,
+        "abortAllowed": false
+      },
+      "expected": "invalid_abort"
+    },
+    {
+      "id": "RES14",
+      "description": "authorized abort but resource leak",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": 4,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": true,
+        "abortAllowed": true
+      },
+      "expected": "resource_leak"
+    },
+    {
+      "id": "RES15",
+      "description": "drain completed and empty",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 0,
+        "edge": 4,
+        "releaseDue": 4,
+        "terminalDue": null,
+        "drain": true,
+        "admissionStopped": true,
+        "drainDue": 4,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "quiescent_scoped"
+    },
+    {
+      "id": "RES16",
+      "description": "drain incomplete with no finite deadline",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": true,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "pending"
+    },
+    {
+      "id": "RES17",
+      "description": "drain deadline reached pending",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": true,
+        "admissionStopped": true,
+        "drainDue": 4,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "drain_incomplete"
+    },
+    {
+      "id": "RES18",
+      "description": "new admission not confirmed stopped",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": true,
+        "admissionStopped": false,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "unknown"
+    },
+    {
+      "id": "RES19",
+      "description": "approved retention not a leak",
+      "mode": "residual",
+      "input": {
+        "current": true,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": true,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": true,
+        "admissionStopped": true,
+        "drainDue": 4,
+        "retentionAllowed": true,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "quiescent_scoped"
+    },
+    {
+      "id": "RES20",
+      "description": "stale evidence",
+      "mode": "residual",
+      "input": {
+        "current": false,
+        "observed": true,
+        "initialKnown": true,
+        "terminal": false,
+        "holders": 1,
+        "edge": 4,
+        "releaseDue": null,
+        "terminalDue": null,
+        "drain": false,
+        "admissionStopped": true,
+        "drainDue": null,
+        "retentionAllowed": false,
+        "epochKnown": true,
+        "oldEpochResponse": false,
+        "aborted": false,
+        "abortAllowed": false
+      },
+      "expected": "stale"
+    },
+    {
+      "id": "RES21",
+      "description": "credit outstanding after send is legal",
+      "mode": "credit",
+      "input": {
+        "capacity": 4,
+        "pre": 4,
+        "sent": 1,
+        "returned": 0,
+        "observedPost": 3,
+        "known": true
+      },
+      "expected": "credit_consistent"
+    },
+    {
+      "id": "RES22",
+      "description": "credit update mismatch",
+      "mode": "credit",
+      "input": {
+        "capacity": 4,
+        "pre": 4,
+        "sent": 1,
+        "returned": 0,
+        "observedPost": 4,
+        "known": true
+      },
+      "expected": "credit_mismatch"
+    },
+    {
+      "id": "RES23",
+      "description": "zero credit cannot send even with return",
+      "mode": "credit",
+      "input": {
+        "capacity": 4,
+        "pre": 0,
+        "sent": 1,
+        "returned": 1,
+        "observedPost": 0,
+        "known": true
+      },
+      "expected": "forbidden_send"
+    },
+    {
+      "id": "RES24",
+      "description": "return at full without send is environment violation",
+      "mode": "credit",
+      "input": {
+        "capacity": 4,
+        "pre": 4,
+        "sent": 0,
+        "returned": 1,
+        "observedPost": 4,
+        "known": true
+      },
+      "expected": "environment_violation"
+    },
+    {
+      "id": "RES25",
+      "description": "return and send at intermediate occupancy",
+      "mode": "credit",
+      "input": {
+        "capacity": 4,
+        "pre": 2,
+        "sent": 1,
+        "returned": 1,
+        "observedPost": 2,
+        "known": true
+      },
+      "expected": "credit_consistent"
+    },
+    {
+      "id": "RES26",
+      "description": "missing credit observation",
+      "mode": "credit",
+      "input": {
+        "capacity": 4,
+        "pre": 4,
+        "sent": 1,
+        "returned": 0,
+        "observedPost": null,
+        "known": false
+      },
+      "expected": "unknown"
+    }
+  ],
+  "referenceResults": [
+    {
+      "id": "RES01",
+      "status": "pending"
+    },
+    {
+      "id": "RES02",
+      "status": "pass"
+    },
+    {
+      "id": "RES03",
+      "status": "resource_leak"
+    },
+    {
+      "id": "RES04",
+      "status": "pending"
+    },
+    {
+      "id": "RES05",
+      "status": "unknown"
+    },
+    {
+      "id": "RES06",
+      "status": "missing_terminal"
+    },
+    {
+      "id": "RES07",
+      "status": "pending"
+    },
+    {
+      "id": "RES08",
+      "status": "unknown"
+    },
+    {
+      "id": "RES09",
+      "status": "unknown"
+    },
+    {
+      "id": "RES10",
+      "status": "old_epoch_response"
+    },
+    {
+      "id": "RES11",
+      "status": "unknown"
+    },
+    {
+      "id": "RES12",
+      "status": "aborted"
+    },
+    {
+      "id": "RES13",
+      "status": "invalid_abort"
+    },
+    {
+      "id": "RES14",
+      "status": "resource_leak"
+    },
+    {
+      "id": "RES15",
+      "status": "quiescent_scoped"
+    },
+    {
+      "id": "RES16",
+      "status": "pending"
+    },
+    {
+      "id": "RES17",
+      "status": "drain_incomplete"
+    },
+    {
+      "id": "RES18",
+      "status": "unknown"
+    },
+    {
+      "id": "RES19",
+      "status": "quiescent_scoped"
+    },
+    {
+      "id": "RES20",
+      "status": "stale"
+    },
+    {
+      "id": "RES21",
+      "status": "credit_consistent"
+    },
+    {
+      "id": "RES22",
+      "status": "credit_mismatch"
+    },
+    {
+      "id": "RES23",
+      "status": "forbidden_send"
+    },
+    {
+      "id": "RES24",
+      "status": "environment_violation"
+    },
+    {
+      "id": "RES25",
+      "status": "credit_consistent"
+    },
+    {
+      "id": "RES26",
+      "status": "unknown"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "RES-D1",
+      "description": "multi-transaction identity conservation",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D2",
+      "description": "same ID outstanding",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D3",
+      "description": "duplicate response",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D4",
+      "description": "unaccepted response",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D5",
+      "description": "parent child separate ledger",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D6",
+      "description": "two MSHR waiter release",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D7",
+      "description": "same edge merge/refill",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D8",
+      "description": "allocation generation reuse",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D9",
+      "description": "shared resource and reservation cancel",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D10",
+      "description": "multi VC debt",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D11",
+      "description": "credit downstream in flight",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D12",
+      "description": "qualified edge bounds",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D13",
+      "description": "pre/sample/post actual wave",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D14",
+      "description": "clock stop",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D15",
+      "description": "CDC",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D16",
+      "description": "drain admission exception child request",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D17",
+      "description": "watchdog versus design deadline",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D18",
+      "description": "TB scoreboard forced clear",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D19",
+      "description": "partial reset retain",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D20",
+      "description": "unknown reset policy",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D21",
+      "description": "old epoch correlation",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D22",
+      "description": "full trace reconstruction",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D23",
+      "description": "known fail plus missing evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D24",
+      "description": "actual UVM drain phase",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D25",
+      "description": "actual RTL check",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D26",
+      "description": "independent oracle",
+      "status": "not_run"
+    },
+    {
+      "id": "RES-D27",
+      "description": "GUI and checkpoint persistence",
+      "status": "not_run"
+    }
+  ]
+}

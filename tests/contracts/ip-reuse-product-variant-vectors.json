@@ -1,0 +1,261 @@
+{
+  "version": "0.57",
+  "note": "Seven scalar three-way comparisons and three graph closure cases checked in JS isolate; no real multi-repository or compatibility engine.",
+  "vectors": [
+    {
+      "id": "IP-E1",
+      "base": 8,
+      "incoming": 12,
+      "local": 8,
+      "expected": "take_new"
+    },
+    {
+      "id": "IP-E2",
+      "base": 8,
+      "incoming": 8,
+      "local": 16,
+      "expected": "keep_local"
+    },
+    {
+      "id": "IP-E3",
+      "base": 8,
+      "incoming": 16,
+      "local": 16,
+      "expected": "same"
+    },
+    {
+      "id": "IP-E4",
+      "base": 8,
+      "incoming": 12,
+      "local": 16,
+      "expected": "conflict"
+    },
+    {
+      "id": "IP-E5",
+      "base": null,
+      "incoming": 0,
+      "local": null,
+      "expected": "take_new"
+    },
+    {
+      "id": "IP-E6",
+      "base": 0,
+      "incoming": null,
+      "local": 1,
+      "expected": "conflict"
+    },
+    {
+      "id": "IP-E7",
+      "base": 8,
+      "incoming": 8,
+      "local": 8,
+      "expected": "unchanged"
+    }
+  ],
+  "graphs": [
+    {
+      "start": "ip",
+      "edges": [
+        [
+          "ip",
+          "x"
+        ],
+        [
+          "x",
+          "test"
+        ],
+        [
+          "ip",
+          "y"
+        ]
+      ],
+      "expected": [
+        "ip",
+        "test",
+        "x",
+        "y"
+      ]
+    },
+    {
+      "start": "a",
+      "edges": [
+        [
+          "a",
+          "b"
+        ],
+        [
+          "b",
+          "a"
+        ]
+      ],
+      "expected": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "start": "a",
+      "edges": [
+        [
+          "b",
+          "c"
+        ]
+      ],
+      "expected": [
+        "a"
+      ]
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "IP-D1",
+      "description": "release digest collision",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D2",
+      "description": "floating branch",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D3",
+      "description": "transitive lock",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D4",
+      "description": "dependency cycle",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D5",
+      "description": "same module name",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D6",
+      "description": "two versions",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D7",
+      "description": "overlay forbidden",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D8",
+      "description": "deactivate approval",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D9",
+      "description": "missing vs null",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D10",
+      "description": "parent child conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D11",
+      "description": "delete modify",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D12",
+      "description": "cross field constraint",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D13",
+      "description": "stale base",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D14",
+      "description": "port width",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D15",
+      "description": "new mandatory input",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D16",
+      "description": "stronger assumption",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D17",
+      "description": "latency change",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D18",
+      "description": "reset change",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D19",
+      "description": "FW ABI",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D20",
+      "description": "pin old release",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D21",
+      "description": "before after graph union",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D22",
+      "description": "unknown dependency",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D23",
+      "description": "CAS conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D24",
+      "description": "partial rollout",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D25",
+      "description": "pattern specialization",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D26",
+      "description": "evidence scope",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D27",
+      "description": "integration obligation",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D28",
+      "description": "blackbox evidence",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D29",
+      "description": "catalog access",
+      "status": "not_run"
+    },
+    {
+      "id": "IP-D30",
+      "description": "cache isolation",
+      "status": "not_run"
+    }
+  ]
+}

@@ -1,0 +1,170 @@
+{
+  "version": "0.48",
+  "note": "Six simplified provenance classification vectors checked in JS isolate only",
+  "vectors": [
+    {
+      "id": "IMPORT-E1",
+      "origin": "document",
+      "sourceResolved": true,
+      "runMatched": true,
+      "expected": "candidate"
+    },
+    {
+      "id": "IMPORT-E2",
+      "origin": "rtl",
+      "sourceResolved": true,
+      "runMatched": true,
+      "expected": "candidate"
+    },
+    {
+      "id": "IMPORT-E3",
+      "origin": "evidence",
+      "sourceResolved": true,
+      "runMatched": false,
+      "expected": "unverified"
+    },
+    {
+      "id": "IMPORT-E4",
+      "origin": "evidence",
+      "sourceResolved": true,
+      "runMatched": true,
+      "expected": "candidate"
+    },
+    {
+      "id": "IMPORT-E5",
+      "origin": "rtl",
+      "sourceResolved": false,
+      "runMatched": true,
+      "expected": "blocked"
+    },
+    {
+      "id": "IMPORT-E6",
+      "origin": "document",
+      "sourceResolved": false,
+      "runMatched": true,
+      "expected": "blocked"
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "IMPORT-D1",
+      "description": "original hash unchanged",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D2",
+      "description": "root escape",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D3",
+      "description": "symlink",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D4",
+      "description": "file changed during hash",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D5",
+      "description": "unsupported format",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D6",
+      "description": "filelist order",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D7",
+      "description": "macro scope",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D8",
+      "description": "unresolved environment",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D9",
+      "description": "profile isolation",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D10",
+      "description": "L1 not L3",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D11",
+      "description": "encrypted IP",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D12",
+      "description": "UVM runtime unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D13",
+      "description": "SVA vacuity",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D14",
+      "description": "Excel PASS unverified",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D15",
+      "description": "duplicate import",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D16",
+      "description": "changed digest revision",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D17",
+      "description": "ID collision",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D18",
+      "description": "partial publish",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D19",
+      "description": "CAS conflict",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D20",
+      "description": "resume cursor",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D21",
+      "description": "external send off",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D22",
+      "description": "AI auto approval rejected",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D23",
+      "description": "unknown inventory denominator",
+      "status": "not_run"
+    },
+    {
+      "id": "IMPORT-D24",
+      "description": "stale evidence",
+      "status": "not_run"
+    }
+  ]
+}

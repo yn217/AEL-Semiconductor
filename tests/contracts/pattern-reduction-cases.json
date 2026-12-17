@@ -1,0 +1,149 @@
+{
+  "version": "0.33",
+  "cases": [
+    {
+      "id": "RED-01",
+      "input": "同刺激・異checkpoint",
+      "expected": "統合不可",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-02",
+      "input": "条件包含のみ",
+      "expected": "パタン包含未確定",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-03",
+      "input": "逆順before",
+      "expected": "別項目",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-04",
+      "input": "異profile",
+      "expected": "無断統合不可",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-05",
+      "input": "異観測時点",
+      "expected": "別項目",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-06",
+      "input": "乱数1回",
+      "expected": "全域証明不可",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-07",
+      "input": "空刺激集合",
+      "expected": "診断",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-08",
+      "input": "solver timeout",
+      "expected": "unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-09",
+      "input": "仮定矛盾",
+      "expected": "完了不可",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-10",
+      "input": "未承認対応",
+      "expected": "削減集合から除外",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-11",
+      "input": "未充足義務",
+      "expected": "承認不可",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-12",
+      "input": "必須パタン",
+      "expected": "保持",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-13",
+      "input": "旧digest承認",
+      "expected": "CAS拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-14",
+      "input": "統合後旧証跡",
+      "expected": "履歴保持",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-15",
+      "input": "正常対照FAIL",
+      "expected": "実験無効",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-16",
+      "input": "変異compile失敗",
+      "expected": "invalid",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-17",
+      "input": "意図したchecker FAIL",
+      "expected": "killed",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-18",
+      "input": "等価変異未承認",
+      "expected": "未判定",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-19",
+      "input": "削減後検出喪失",
+      "expected": "承認停止",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-20",
+      "input": "分母0",
+      "expected": "null",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-21",
+      "input": "未実行",
+      "expected": "null",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-22",
+      "input": "仕様変異とRTL変異",
+      "expected": "別集計",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-23",
+      "input": "正本への変異",
+      "expected": "禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "RED-24",
+      "input": "greedy非最適",
+      "expected": "最適保証なし",
+      "status": "not_run"
+    }
+  ]
+}

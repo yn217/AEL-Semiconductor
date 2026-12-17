@@ -1,0 +1,616 @@
+{
+  "version": "0.25",
+  "baselineCommit": "35ea3d9a491f19eb9d5b04dd533567b5a24058d4",
+  "baselineTree": "9107902b2e3b855eccf87006aec92715b3791ab0",
+  "documents": [
+    {
+      "document": "docs/01-product-requirements.md",
+      "gitBlobSha": "e004b5c7fefd19abd3bebc52db1c9dd23917e9c4",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/02-trace-model.md",
+      "gitBlobSha": "45d140463e3c66400ea1123cc8b50b80b6f978e0",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/03-workbench.md",
+      "gitBlobSha": "409d734741efba8082266e5ac1b665e3fe1c916f",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/04-architecture.md",
+      "gitBlobSha": "017c6ec523b99f97f1acf4c6e1c3f5287f626c62",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/05-acceptance.md",
+      "gitBlobSha": "303238d5c225ea4323bbb71afc7210c2c56b46ed",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/06-viewer-wireframes.md",
+      "gitBlobSha": "ef91a4acf4df5730f01bac8671da6981e2bd0e1e",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/07-workbench-interaction-detail.md",
+      "gitBlobSha": "0522201560299f103fc649cda760850ba9575f9b",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/08-specification-authoring.md",
+      "gitBlobSha": "e62a22a3f12511d89575794feedf239c26e77837",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/09-verification-planning.md",
+      "gitBlobSha": "68c6f41f90c53a2354e9fdacd662c9e72a5e26c1",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/10-link-resolution-and-impact.md",
+      "gitBlobSha": "98dbf3c8fd532dafd3cae2212cd351599e86da0b",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/11-mvp-implementation-plan.md",
+      "gitBlobSha": "ccc2162d9c81706e7a2716ab6d32ba6ed1a0c2b7",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/12-semiconductor-language.md",
+      "gitBlobSha": "2f74fb01fd0a2c06bf01386e31d755c8a1293cad",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/13-sv-ingestion-contract.md",
+      "gitBlobSha": "5f90d372fe4a1a870fc7ef0caa5be9476d8c1173",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/14-ai-harness.md",
+      "gitBlobSha": "e879951034f2562c4fabc120a473d6d71a0f4cb5",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/15-hardware-verification-library.md",
+      "gitBlobSha": "2c1b844eb4ddddef08c890f8435e8940435e8ca1",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/16-document-import-and-viewer.md",
+      "gitBlobSha": "704c6f682124c375a99ab6f4752a282734cf7a82",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/17-diagram-timing-and-diff-viewer.md",
+      "gitBlobSha": "16515d682b4721451f2e949a346bfedf548fd841",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/18-project-and-team-operation.md",
+      "gitBlobSha": "477d170164d31f7c810aa1b58faf8b06d56ae0bd",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/19-schema-contract.md",
+      "gitBlobSha": "b1badd2015916ee220d8fd7ab6f514902fe012fb",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/20-api-index-cli-contract.md",
+      "gitBlobSha": "32ef465b0bfcfb1959a754b7456c0d78400ee1c8",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/21-workbench-component-contract.md",
+      "gitBlobSha": "a44947c01f0d1b99aef4d87d8bfdc5f36e0d77b0",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/22-fixture-test-oracles.md",
+      "gitBlobSha": "448a47c78d45325c60dc3a252c4bae3a7e12fe3a",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/23-workbench-visual-system.md",
+      "gitBlobSha": "529ddea710f0616f39df352d5425a8e383d2d510",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/24-verification-completeness-algorithm.md",
+      "gitBlobSha": "9627a0d082ab5b1890b66f54f70c31c95404a610",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/25-eda-constraints-and-evidence.md",
+      "gitBlobSha": "3680000276216003f10b40facec6858e27df6a47",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/26-evaluation-and-authoring-review.md",
+      "gitBlobSha": "b9edac77451cd093616e9939aef5f23260cfdafc",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/27-browser-workbench-runtime.md",
+      "gitBlobSha": "4ca50798b90128d19188425fe55c1b04d02b163f",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/28-search-and-snapshot-engine.md",
+      "gitBlobSha": "1ac5323e85abc0891f9db81a12ae56a6c1d58a8c",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/29-browser-comparison-workflows.md",
+      "gitBlobSha": "fe5b455e5161eeb1f093470e1aa9ec4e2929c3e6",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/30-link-review-and-diff-detail.md",
+      "gitBlobSha": "7463e7a2b7b636655fe086015404432c533a1646",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/31-evaluation-ip-fixtures.md",
+      "gitBlobSha": "c8a99aded2d595b612fa396be5b9eeb365aed78d",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/32-installation-and-operations.md",
+      "gitBlobSha": "79b57aac818b819363f787f47b662e2159c64b35",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/33-decision-table-workbench.md",
+      "gitBlobSha": "432bb04d60cb2a057a048f386f57462552e7043e",
+      "reviewState": "focused_review_partial"
+    },
+    {
+      "document": "docs/34-operation-combination-workbench.md",
+      "gitBlobSha": "6f33bf4d1a90894db604026319f3e57b1197db22",
+      "reviewState": "focused_review_partial"
+    },
+    {
+      "document": "docs/35-operation-extraction-and-exploration.md",
+      "gitBlobSha": "a304718ce2bbbfbc5eb7053cf1f2817b9cfb38ee",
+      "reviewState": "focused_review_partial"
+    },
+    {
+      "document": "docs/36-specification-gap-review-workbench.md",
+      "gitBlobSha": "5d0fc6786d6f2ba0f9d5303da112b696a63a7275",
+      "reviewState": "focused_review_partial"
+    },
+    {
+      "document": "docs/37-register-map-workbench.md",
+      "gitBlobSha": "32dde7226fa4645fd41b18f508b04a624863e8a1",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/38-datapath-numeric-contract.md",
+      "gitBlobSha": "96311178d1c93b87a105460eefc215fbcf139a0e",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/39-interface-contract-workbench.md",
+      "gitBlobSha": "10db89119cd2db3ef7ae4cd24951d218d5e9193a",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/40-clock-reset-domain-workbench.md",
+      "gitBlobSha": "fef276b9db9819e51277b92a563f248aef8316ed",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/41-fsm-contract.md",
+      "gitBlobSha": "430833032772b973b203002bb239569be4c64bfd",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/42-memory-contract.md",
+      "gitBlobSha": "b4ba6f68fef693c8284b93200f11acbbe53a2914",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/43-arbitration-contract.md",
+      "gitBlobSha": "8677aea9416d0efbd5ddbfd0df1901cbde5c01dd",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/44-configuration-contract.md",
+      "gitBlobSha": "da2334805ae1867f00635073877fd0a6879d8a30",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/45-interrupt-contract.md",
+      "gitBlobSha": "15165a076e0319487736e7220556e0ffc4de148d",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/46-ras-contract.md",
+      "gitBlobSha": "9824cbe2a2939917de32c9b34435a1035e7a30c2",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/47-power-contract.md",
+      "gitBlobSha": "537d18cc6ff3ca9e88c033c446c9ee3bcba104a8",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/48-performance-contract.md",
+      "gitBlobSha": "9a468cdea3447dc002f8abdeb5743a1319c65f94",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/49-dft-contract.md",
+      "gitBlobSha": "98a8985325ed24cfeb9f648f87dfd972af674c4f",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/50-address-space-contract.md",
+      "gitBlobSha": "f8d6ea3d0f146a6e8e42508ff581089a5ade33a0",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/51-transaction-ordering-contract.md",
+      "gitBlobSha": "c4e4cc1a489fa822e95831702074c7649c00a873",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/52-coherency-contract.md",
+      "gitBlobSha": "763ccb02e9a44bb33f95cb158a9e023c53df260d",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/53-chiplet-contract.md",
+      "gitBlobSha": "f79376c6201071a319123c1b7b3497e0e1e83d68",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/54-soc-consistency-contract.md",
+      "gitBlobSha": "d0fcb7a20a5fb2679b15ae4c59b1a7b8cd8976ef",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/55-uvm-environment.md",
+      "gitBlobSha": "d7b1011e86643930ab17bf370351aea1453143ba",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/56-verification-pattern-detail.md",
+      "gitBlobSha": "18a4aca05cad024e52ec7a023e6b868175fc90d5",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/57-functional-coverage.md",
+      "gitBlobSha": "058996bdf32680ebe63c5b4072aac07363a39969",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/58-code-coverage.md",
+      "gitBlobSha": "7c0754d720cfbef411ba973e88d33a2426837c7d",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/59-sva-assertion.md",
+      "gitBlobSha": "d762a1bf413acbca8a7e45e2420694431597467a",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/60-formal-verification.md",
+      "gitBlobSha": "eadaf5ac188c18094eb5ff7e373638963217e7a6",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/61-waveform-analysis.md",
+      "gitBlobSha": "7b3ba71567bcc2ac87d2202811bf90e24f933648",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/62-failure-analysis.md",
+      "gitBlobSha": "9fbf31222323d28d0a3c336ecdf6d9830eed0e79",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/63-regression-management.md",
+      "gitBlobSha": "03907b7b207ad62eb7764ce246e42814d2868c6c",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/64-reference-model-scoreboard.md",
+      "gitBlobSha": "65c75b43a9c942950092be0cd106635d59e2f591",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/65-verification-waiver.md",
+      "gitBlobSha": "d37e1b32998ed952c481c2ba88729bc64c031d25",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/66-verification-signoff.md",
+      "gitBlobSha": "b6f87f0b41ac417b7dc392476b0031b1934482b4",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/67-spec-editor.md",
+      "gitBlobSha": "05cd15bb62914484cf3734f1f0a74e5bec8d6624",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/68-pattern-editor.md",
+      "gitBlobSha": "725fcfd3ceb28e0e079ed2911bbc7789c4384c40",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/69-rtl-viewer.md",
+      "gitBlobSha": "b9fc3baf40ea7bbbe762f55856d04a4c524f6e1f",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/70-multi-pane.md",
+      "gitBlobSha": "5160af66680b1cf90398b85b20f20f0baf9e532d",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/71-trace-graph.md",
+      "gitBlobSha": "975252e03bb0e87c7d08e0921c384bca6a024544",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/72-coverage-dashboard.md",
+      "gitBlobSha": "ba7a220980cee91fe829af5ee2561f3ce35e8048",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/73-fsm-editor.md",
+      "gitBlobSha": "6a97701ed5bae63572146a047d83d81a079c681a",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/74-transaction-timeline.md",
+      "gitBlobSha": "a20a45a109fcef2a4f2fca95d77f21b575ad8e72",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/75-signal-dataflow.md",
+      "gitBlobSha": "4eaca8dd29effd5584ebcbbcfe73501fce806f9c",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/76-review-comments.md",
+      "gitBlobSha": "1ff71672deae7e8b061145c63fd82097eae64d89",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/77-workspace-layout.md",
+      "gitBlobSha": "9c33fe9c7d0f928adb2074e8fced9d7f2a60fb80",
+      "reviewState": "focused_review_partial"
+    },
+    {
+      "document": "docs/78-accessibility.md",
+      "gitBlobSha": "3b235edf6cb55476d8ab8b32439789772b09fe89",
+      "reviewState": "focused_review_partial"
+    },
+    {
+      "document": "docs/79-ai-spec-authoring.md",
+      "gitBlobSha": "2d3c9523202704a1efa12354e1b884535709ad23",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/80-ai-spec-review.md",
+      "gitBlobSha": "d52d14cc4fb21bfc83a68726d51429e809488701",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/81-ai-verification-generation.md",
+      "gitBlobSha": "4b896c5fed8d60d1e736a498e950c7779cc561d7",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/82-verification-equivalence.md",
+      "gitBlobSha": "9a27962e5842080b25e1388d5784bc9b55b10238",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/83-spec-completeness.md",
+      "gitBlobSha": "a72192cae239ce247d30c7063e38633a1a843f5d",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/84-rtl-intent-extraction.md",
+      "gitBlobSha": "d48bc382842a0ae31bd791a8ab055beace0e1f7e",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/85-agent-orchestration.md",
+      "gitBlobSha": "3851469bb16ebc7d414e00c7f5d99e667fe1a11b",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/86-ai-context-management.md",
+      "gitBlobSha": "20cef06470150312f977e80de55c106c70cdedcb",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/87-ai-provider-adapter.md",
+      "gitBlobSha": "344083c9d35a65df4fc827ac54094d98de0cc639",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/88-ai-quality-regression.md",
+      "gitBlobSha": "82df93b6d86c6af5bf1e7cd1c86aa424f9ca6e82",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/89-semiconductor-ir.md",
+      "gitBlobSha": "9d046b5acc26ebfaa31d50ad04ffdeba14ff20b6",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/90-expression-engine.md",
+      "gitBlobSha": "08ba7897ba8a653733663bdd55c6ec2caf9e2118",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/91-solver-reachability.md",
+      "gitBlobSha": "04292d10c852224e56dafe4540ab6aebf3d753ec",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/92-elaborated-design.md",
+      "gitBlobSha": "1dac43934e60dfd4eb081f768412d5af28584a68",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/93-eda-adapter.md",
+      "gitBlobSha": "1679c2c9b4ba8643a2c19fe4c3539269f88f28c2",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/94-schema-migration.md",
+      "gitBlobSha": "0ebba0ffd35d86bb23cf7cd0377e0959fd77cbd1",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/95-external-integration.md",
+      "gitBlobSha": "cb2084a513c3d997cee5269c46c8fd03b5307486",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/96-performance-scale.md",
+      "gitBlobSha": "7d49ba3a3a66bff8bf5b080ecdee70797f8d5c19",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/97-security-confidentiality.md",
+      "gitBlobSha": "8641a26fe76934dd874e7fe17e6d0551518aa2a5",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/98-backup-recovery.md",
+      "gitBlobSha": "bac10824a501ef8998a7377982b0ca9859efdbbb",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/99-soc-evaluation-fixture.md",
+      "gitBlobSha": "f1e1405d4798aa2ffc0264950f3818da55f4a9ab",
+      "reviewState": "not_reviewed_this_cycle"
+    },
+    {
+      "document": "docs/100-product-integration-acceptance.md",
+      "gitBlobSha": "f621d84c5e83cad3d7e9a021bd35009297a4c216",
+      "reviewState": "not_reviewed_this_cycle"
+    }
+  ],
+  "findings": [
+    {
+      "id": "XREV-001",
+      "scope": "20,33–36,combination-api-detail",
+      "issue": "GET query名がsnapshot/profileとsnapshotId/profileIdで混在",
+      "resolution": "既存OpenAPIのsnapshot/profileを追加APIでも使用。応答と内部型はsnapshotId/profileId",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-002",
+      "scope": "20,36,combination-api-detail",
+      "issue": "書込baseSnapshotIdとexpectedSnapshotIdが混在",
+      "resolution": "APIはexpectedSnapshotId/profileId、追加操作はexpectedRevision、保存済みdraftのbaseSnapshotIdは由来情報",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-003",
+      "scope": "20,35,combination-api-detail",
+      "issue": "一覧500と200・UI100の上限が混在",
+      "resolution": "既存API最大500を維持、組合せ追加API最大200、初期要求100、列挙batchは別上限200案",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-004",
+      "scope": "03,78",
+      "issue": "次/前のF8とF4が競合",
+      "resolution": "03を維持しF8/Shift+F8。衝突時設定変更可",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-005",
+      "scope": "03,77",
+      "issue": "divider double-clickの50:50と45:55復帰が競合",
+      "resolution": "03の均等を維持、初期値45:55とは区別",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-006",
+      "scope": "33,34,35,36",
+      "issue": "禁止・到達不能・適用外をDT-07で混同",
+      "resolution": "DT-07は承認済み除外のみ。禁止刺激への拒否期待を維持",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-007",
+      "scope": "33 §10",
+      "issue": "単一の明示期待をdefinedとする規則がundefined/unknownを巻き込む",
+      "resolution": "expectation kindとspecificationStateを区別。明示undefinedはレビュー済み根拠が必要、unknownは未判定",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-008",
+      "scope": "34 §10/12",
+      "issue": "型名・field・after/during・step参照が二重定義",
+      "resolution": "実装契約レビューで一つの型に統一。step ID、初期条件、時点、instanceとprofileを明示。afterはbeforeの逆向き表示候補",
+      "status": "open_contract"
+    },
+    {
+      "id": "XREV-009",
+      "scope": "35 §9/10,11",
+      "issue": "M2有限列挙とM3/M4自動抽出・探索の試験境界が不明",
+      "resolution": "段階対応表を作成。高次手動登録と自動探索を分離",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-010",
+      "scope": "36 §2/8,19",
+      "issue": "GapRecordの埋込履歴とReview正本が競合し得る",
+      "resolution": "履歴から導出する状態と承認正本の統一、正式schema/書込契約レビュー待ち",
+      "status": "open_contract"
+    },
+    {
+      "id": "XREV-011",
+      "scope": "24,implementation-readiness-backlog",
+      "issue": "GAP-01〜10が検証診断と監査IDで重複",
+      "resolution": "監査側を名前空間 readiness:GAP-xx として扱い、診断IDとして使用禁止",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-012",
+      "scope": "README,specification-backlog",
+      "issue": "詳細化後もREADME v0.17、41〜100が初稿表示",
+      "resolution": "v0.25へ表示更新、詳細設計案と確定を区別",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-013",
+      "scope": "03,77",
+      "issue": "狭幅時の明示単pane切替が後続扱い",
+      "resolution": "03のMUSTを維持。360px×2が収まらない場合の明示切替はMVPに必要",
+      "status": "aligned_design"
+    },
+    {
+      "id": "XREV-014",
+      "scope": "33 §10,19",
+      "issue": "reviewStateが入力値のまま承認済みと扱われる懸念",
+      "resolution": "有効なReviewから導出、入力の自己申告だけで承認しない。拡張型とReview対象の正式契約は未確定",
+      "status": "open_contract"
+    },
+    {
+      "id": "XREV-015",
+      "scope": "34 §12,35 §4",
+      "issue": "期待変更をcase IDへ含めるか、意味IDの保持範囲が曖昧",
+      "resolution": "条件・動作・観測対象/時点をidentity、期待値と根拠は評価digest候補。具体canonical vectorはREV-02で確定",
+      "status": "open_contract"
+    }
+  ],
+  "fullReviewComplete": false,
+  "executionStatus": "not_run"
+}

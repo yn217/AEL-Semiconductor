@@ -1,0 +1,147 @@
+{
+  "version": "0.33",
+  "vectors": [
+    {
+      "u": [
+        "A",
+        "B",
+        "C"
+      ],
+      "p": [
+        {
+          "id": "P1",
+          "cost": 2,
+          "covers": [
+            "A",
+            "B"
+          ]
+        },
+        {
+          "id": "P2",
+          "cost": 1,
+          "covers": [
+            "C"
+          ]
+        },
+        {
+          "id": "P3",
+          "cost": 4,
+          "covers": [
+            "A",
+            "B",
+            "C"
+          ]
+        }
+      ],
+      "m": [],
+      "expected": {
+        "selected": [
+          "P1",
+          "P2"
+        ],
+        "remaining": []
+      }
+    },
+    {
+      "u": [
+        "A",
+        "B"
+      ],
+      "p": [
+        {
+          "id": "P2",
+          "cost": 1,
+          "covers": [
+            "A"
+          ]
+        },
+        {
+          "id": "P1",
+          "cost": 1,
+          "covers": [
+            "A"
+          ]
+        }
+      ],
+      "m": [],
+      "expected": {
+        "selected": [
+          "P1"
+        ],
+        "remaining": [
+          "B"
+        ]
+      }
+    },
+    {
+      "u": [
+        "A"
+      ],
+      "p": [
+        {
+          "id": "P1",
+          "cost": 1,
+          "covers": [
+            "A"
+          ]
+        },
+        {
+          "id": "P2",
+          "cost": 9,
+          "covers": [
+            "A"
+          ]
+        }
+      ],
+      "m": [
+        "P2"
+      ],
+      "expected": {
+        "selected": [
+          "P2"
+        ],
+        "remaining": []
+      }
+    },
+    {
+      "u": [],
+      "p": [],
+      "m": [],
+      "expected": {
+        "selected": [],
+        "remaining": []
+      }
+    },
+    {
+      "u": [
+        "A",
+        "B"
+      ],
+      "p": [
+        {
+          "id": "P1",
+          "cost": 1,
+          "covers": [
+            "A",
+            "A"
+          ]
+        },
+        {
+          "id": "P2",
+          "cost": 1,
+          "covers": [
+            "A",
+            "B"
+          ]
+        }
+      ],
+      "m": [],
+      "expected": {
+        "selected": [
+          "P2"
+        ],
+        "remaining": []
+      }
+    }
+  ]
+}

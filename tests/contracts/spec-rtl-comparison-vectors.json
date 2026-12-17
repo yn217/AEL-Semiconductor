@@ -1,0 +1,242 @@
+{
+  "version": "0.45",
+  "note": "Synthetic local W acceptance truth table only; sent means WRITE phase eligibility, not historical AW alone. No RTL or solver executed.",
+  "vectors": [
+    {
+      "sent": false,
+      "owner": false,
+      "valid": false,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": false,
+      "valid": false,
+      "ready": true,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": false,
+      "valid": true,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": false,
+      "valid": true,
+      "ready": true,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": true,
+      "valid": false,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": true,
+      "valid": false,
+      "ready": true,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": true,
+      "valid": true,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": false,
+      "owner": true,
+      "valid": true,
+      "ready": true,
+      "expected": false,
+      "mutant": true,
+      "diff": true
+    },
+    {
+      "sent": true,
+      "owner": false,
+      "valid": false,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": false,
+      "valid": false,
+      "ready": true,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": false,
+      "valid": true,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": false,
+      "valid": true,
+      "ready": true,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": true,
+      "valid": false,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": true,
+      "valid": false,
+      "ready": true,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": true,
+      "valid": true,
+      "ready": false,
+      "expected": false,
+      "mutant": false,
+      "diff": false
+    },
+    {
+      "sent": true,
+      "owner": true,
+      "valid": true,
+      "ready": true,
+      "expected": true,
+      "mutant": true,
+      "diff": false
+    }
+  ],
+  "additionalCases": [
+    {
+      "id": "SRC-D1",
+      "description": "WLAST stall",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D2",
+      "description": "B前AW受付",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D3",
+      "description": "mapping幅不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D4",
+      "description": "異domain",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D5",
+      "description": "blackbox",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D6",
+      "description": "空R自明包含拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D7",
+      "description": "許容選択差",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D8",
+      "description": "未定義とdont care",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D9",
+      "description": "環境違反",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D10",
+      "description": "局所SATと到達性",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D11",
+      "description": "bounded UNSAT",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D12",
+      "description": "公平性仮定",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D13",
+      "description": "逆方向内部詳細",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D14",
+      "description": "未取得資料",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D15",
+      "description": "stale",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D16",
+      "description": "多対多対応",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D17",
+      "description": "非決定性",
+      "status": "not_run"
+    },
+    {
+      "id": "SRC-D18",
+      "description": "観測射影",
+      "status": "not_run"
+    }
+  ]
+}

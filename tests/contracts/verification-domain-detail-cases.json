@@ -1,0 +1,438 @@
+{
+  "version": "0.23",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "UVM-D01",
+      "document": "55-uvm-environment.md",
+      "assertion": "同classの2 instanceを別pathで表示",
+      "status": "not_run"
+    },
+    {
+      "id": "UVM-D02",
+      "document": "55-uvm-environment.md",
+      "assertion": "factory override後の実型と宣言型を別表示",
+      "status": "not_run"
+    },
+    {
+      "id": "UVM-D03",
+      "document": "55-uvm-environment.md",
+      "assertion": "静的config候補を実行時確定扱いしない",
+      "status": "not_run"
+    },
+    {
+      "id": "UVM-D04",
+      "document": "55-uvm-environment.md",
+      "assertion": "monitor接続欠落と取得不足を区別",
+      "status": "not_run"
+    },
+    {
+      "id": "UVM-D05",
+      "document": "55-uvm-environment.md",
+      "assertion": "checkerの比較箇所とsequence刺激を別リンク",
+      "status": "not_run"
+    },
+    {
+      "id": "UVM-D06",
+      "document": "55-uvm-environment.md",
+      "assertion": "異runのcomponent階層を混用しない",
+      "status": "not_run"
+    },
+    {
+      "id": "VPD-D01",
+      "document": "56-verification-pattern-detail.md",
+      "assertion": "Full readなしoccupancy=8保持",
+      "status": "not_run"
+    },
+    {
+      "id": "VPD-D02",
+      "document": "56-verification-pattern-detail.md",
+      "assertion": "Full同時readありoccupancy=7",
+      "status": "not_run"
+    },
+    {
+      "id": "VPD-D03",
+      "document": "56-verification-pattern-detail.md",
+      "assertion": "4必須checkpointのうち1未評価はincomplete",
+      "status": "not_run"
+    },
+    {
+      "id": "VPD-D04",
+      "document": "56-verification-pattern-detail.md",
+      "assertion": "依存循環・未知stepを拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "VPD-D05",
+      "document": "56-verification-pattern-detail.md",
+      "assertion": "repeat途中のみ評価を全回PASSにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "VPD-D06",
+      "document": "56-verification-pattern-detail.md",
+      "assertion": "期待TBDの承認を拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "FCOV-D01",
+      "document": "57-functional-coverage.md",
+      "assertion": "6セル中ignore1なら通常分母5",
+      "status": "not_run"
+    },
+    {
+      "id": "FCOV-D02",
+      "document": "57-functional-coverage.md",
+      "assertion": "3 covered/1 zero/1未計測は確定率なし",
+      "status": "not_run"
+    },
+    {
+      "id": "FCOV-D03",
+      "document": "57-functional-coverage.md",
+      "assertion": "atLeast=2でhit1は未達",
+      "status": "not_run"
+    },
+    {
+      "id": "FCOV-D04",
+      "document": "57-functional-coverage.md",
+      "assertion": "illegal hitを通常coveredに数えない",
+      "status": "not_run"
+    },
+    {
+      "id": "FCOV-D05",
+      "document": "57-functional-coverage.md",
+      "assertion": "coverage hitだけでcheckpoint PASSにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "FCOV-D06",
+      "document": "57-functional-coverage.md",
+      "assertion": "定義digest差のmerge拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "CCOV-D01",
+      "document": "58-code-coverage.md",
+      "assertion": "line100%でもbranch未達保持",
+      "status": "not_run"
+    },
+    {
+      "id": "CCOV-D02",
+      "document": "58-code-coverage.md",
+      "assertion": "異compileDigest merge拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "CCOV-D03",
+      "document": "58-code-coverage.md",
+      "assertion": "未計測とhit0区別",
+      "status": "not_run"
+    },
+    {
+      "id": "CCOV-D04",
+      "document": "58-code-coverage.md",
+      "assertion": "同run重複集計なし",
+      "status": "not_run"
+    },
+    {
+      "id": "CCOV-D05",
+      "document": "58-code-coverage.md",
+      "assertion": "範囲不明は架空ハイライトなし",
+      "status": "not_run"
+    },
+    {
+      "id": "CCOV-D06",
+      "document": "58-code-coverage.md",
+      "assertion": "metric間の平均禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "SVA-D01",
+      "document": "59-sva-assertion.md",
+      "assertion": "単一cycle Aの|->と|=>の時点差",
+      "status": "not_run"
+    },
+    {
+      "id": "SVA-D02",
+      "document": "59-sva-assertion.md",
+      "assertion": "attempt0をPASSにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "SVA-D03",
+      "document": "59-sva-assertion.md",
+      "assertion": "vacuousのみを非空虚成功にしない",
+      "status": "not_run"
+    },
+    {
+      "id": "SVA-D04",
+      "document": "59-sva-assertion.md",
+      "assertion": "pendingを未完として保持",
+      "status": "not_run"
+    },
+    {
+      "id": "SVA-D05",
+      "document": "59-sva-assertion.md",
+      "assertion": "assumeをassert結果と混同しない",
+      "status": "not_run"
+    },
+    {
+      "id": "SVA-D06",
+      "document": "59-sva-assertion.md",
+      "assertion": "bind先別instanceを区別",
+      "status": "not_run"
+    },
+    {
+      "id": "FORM-D01",
+      "document": "60-formal-verification.md",
+      "assertion": "depth32反例なしは非有界provenでない",
+      "status": "not_run"
+    },
+    {
+      "id": "FORM-D02",
+      "document": "60-formal-verification.md",
+      "assertion": "矛盾仮定の合格禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "FORM-D03",
+      "document": "60-formal-verification.md",
+      "assertion": "cover未到達とproofを独立表示",
+      "status": "not_run"
+    },
+    {
+      "id": "FORM-D04",
+      "document": "60-formal-verification.md",
+      "assertion": "blackbox範囲を表示",
+      "status": "not_run"
+    },
+    {
+      "id": "FORM-D05",
+      "document": "60-formal-verification.md",
+      "assertion": "timeoutを未判定とする",
+      "status": "not_run"
+    },
+    {
+      "id": "FORM-D06",
+      "document": "60-formal-verification.md",
+      "assertion": "formal反例をsim実測扱いしない",
+      "status": "not_run"
+    },
+    {
+      "id": "WAVE-D01",
+      "document": "61-waveform-analysis.md",
+      "assertion": "1nsと1000psの時刻一致",
+      "status": "not_run"
+    },
+    {
+      "id": "WAVE-D02",
+      "document": "61-waveform-analysis.md",
+      "assertion": "X/Zと0を区別",
+      "status": "not_run"
+    },
+    {
+      "id": "WAVE-D03",
+      "document": "61-waveform-analysis.md",
+      "assertion": "dump gapを直前値で埋めない",
+      "status": "not_run"
+    },
+    {
+      "id": "WAVE-D04",
+      "document": "61-waveform-analysis.md",
+      "assertion": "区間先頭の直前値を取得",
+      "status": "not_run"
+    },
+    {
+      "id": "WAVE-D05",
+      "document": "61-waveform-analysis.md",
+      "assertion": "同tickからregionを推定しない",
+      "status": "not_run"
+    },
+    {
+      "id": "WAVE-D06",
+      "document": "61-waveform-analysis.md",
+      "assertion": "非同期clockの同cycle誤同期なし",
+      "status": "not_run"
+    },
+    {
+      "id": "DBG-D01",
+      "document": "62-failure-analysis.md",
+      "assertion": "pointer不一致と後続scoreboard FAIL両方保持",
+      "status": "not_run"
+    },
+    {
+      "id": "DBG-D02",
+      "document": "62-failure-analysis.md",
+      "assertion": "先行時刻だけで原因確定しない",
+      "status": "not_run"
+    },
+    {
+      "id": "DBG-D03",
+      "document": "62-failure-analysis.md",
+      "assertion": "ログ欠落はmissingEvidence",
+      "status": "not_run"
+    },
+    {
+      "id": "DBG-D04",
+      "document": "62-failure-analysis.md",
+      "assertion": "異runの波形を混ぜない",
+      "status": "not_run"
+    },
+    {
+      "id": "DBG-D05",
+      "document": "62-failure-analysis.md",
+      "assertion": "checker誤りの候補も保持",
+      "status": "not_run"
+    },
+    {
+      "id": "DBG-D06",
+      "document": "62-failure-analysis.md",
+      "assertion": "修正後PASSで元FAILを消さない",
+      "status": "not_run"
+    },
+    {
+      "id": "REG-D01",
+      "document": "63-regression-management.md",
+      "assertion": "同seed異revisionは別run",
+      "status": "not_run"
+    },
+    {
+      "id": "REG-D02",
+      "document": "63-regression-management.md",
+      "assertion": "retry passでも初回fail保持",
+      "status": "not_run"
+    },
+    {
+      "id": "REG-D03",
+      "document": "63-regression-management.md",
+      "assertion": "manifest再取込冪等",
+      "status": "not_run"
+    },
+    {
+      "id": "REG-D04",
+      "document": "63-regression-management.md",
+      "assertion": "同runId異digest競合",
+      "status": "not_run"
+    },
+    {
+      "id": "REG-D05",
+      "document": "63-regression-management.md",
+      "assertion": "timeout/infra/test fail区別",
+      "status": "not_run"
+    },
+    {
+      "id": "REG-D06",
+      "document": "63-regression-management.md",
+      "assertion": "exit0だけでPASS禁止",
+      "status": "not_run"
+    },
+    {
+      "id": "SB-D01",
+      "document": "64-reference-model-scoreboard.md",
+      "assertion": "仮同ID順序保証で逆順違反",
+      "status": "not_run"
+    },
+    {
+      "id": "SB-D02",
+      "document": "64-reference-model-scoreboard.md",
+      "assertion": "仮異ID順序自由で逆順合法",
+      "status": "not_run"
+    },
+    {
+      "id": "SB-D03",
+      "document": "64-reference-model-scoreboard.md",
+      "assertion": "余分/重複応答を分離",
+      "status": "not_run"
+    },
+    {
+      "id": "SB-D04",
+      "document": "64-reference-model-scoreboard.md",
+      "assertion": "終了時未照合を欠落候補",
+      "status": "not_run"
+    },
+    {
+      "id": "SB-D05",
+      "document": "64-reference-model-scoreboard.md",
+      "assertion": "reset後epoch違いを誤照合しない",
+      "status": "not_run"
+    },
+    {
+      "id": "SB-D06",
+      "document": "64-reference-model-scoreboard.md",
+      "assertion": "DUT由来期待は独立oracleとしない",
+      "status": "not_run"
+    },
+    {
+      "id": "WVR-D01",
+      "document": "65-verification-waiver.md",
+      "assertion": "期限ちょうど到達で無効",
+      "status": "not_run"
+    },
+    {
+      "id": "WVR-D02",
+      "document": "65-verification-waiver.md",
+      "assertion": "別profileのwaiver拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "WVR-D03",
+      "document": "65-verification-waiver.md",
+      "assertion": "意味digest変更で再承認",
+      "status": "not_run"
+    },
+    {
+      "id": "WVR-D04",
+      "document": "65-verification-waiver.md",
+      "assertion": "既知FAILをPASSにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "WVR-D05",
+      "document": "65-verification-waiver.md",
+      "assertion": "tool制限を自動NAにしない",
+      "status": "not_run"
+    },
+    {
+      "id": "WVR-D06",
+      "document": "65-verification-waiver.md",
+      "assertion": "承認なし除外は分母に残る",
+      "status": "not_run"
+    },
+    {
+      "id": "SIGN-D01",
+      "document": "66-verification-signoff.md",
+      "assertion": "全test exit0でも未評価checkpointでincomplete",
+      "status": "not_run"
+    },
+    {
+      "id": "SIGN-D02",
+      "document": "66-verification-signoff.md",
+      "assertion": "必須gate failで合格不可",
+      "status": "not_run"
+    },
+    {
+      "id": "SIGN-D03",
+      "document": "66-verification-signoff.md",
+      "assertion": "未承認分母でincomplete",
+      "status": "not_run"
+    },
+    {
+      "id": "SIGN-D04",
+      "document": "66-verification-signoff.md",
+      "assertion": "旧版PASS/DEMO除外",
+      "status": "not_run"
+    },
+    {
+      "id": "SIGN-D05",
+      "document": "66-verification-signoff.md",
+      "assertion": "既知FAIL受容は別リスク",
+      "status": "not_run"
+    },
+    {
+      "id": "SIGN-D06",
+      "document": "66-verification-signoff.md",
+      "assertion": "版変更で旧signoffを現行扱いしない",
+      "status": "not_run"
+    }
+  ]
+}

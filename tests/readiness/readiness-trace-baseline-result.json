@@ -1,0 +1,131 @@
+{
+  "check": "readiness-trace-structure",
+  "structuralStatus": "PASS",
+  "formalReadiness": "NOT_READY",
+  "counts": {
+    "requirements": 48,
+    "acceptance": 96,
+    "devTasks": 20,
+    "remaining": 55
+  },
+  "acceptanceScopes": {
+    "LATER": 10,
+    "MVP": 71,
+    "MVP_PARTIAL": 15
+  },
+  "requirementScopes": {
+    "LATER": 5,
+    "MVP": 38,
+    "MVP_PARTIAL": 4,
+    "SCOPE_UNDECIDED": 1
+  },
+  "mappedMvpRemaining": 31,
+  "laterRemaining": 24,
+  "declaredSourceCount": 14,
+  "acceptanceWithoutExplicitRequirementBacklink": [
+    "DT-AT-03",
+    "DT-AT-04",
+    "DT-AT-05",
+    "DT-AT-06",
+    "DT-AT-07",
+    "DT-D01",
+    "DT-D02",
+    "DT-D03",
+    "DT-D04",
+    "DT-D07",
+    "DT-D08",
+    "EXP-AT-01",
+    "EXP-AT-02",
+    "EXP-AT-03",
+    "EXP-AT-04",
+    "EXP-AT-05",
+    "EXP-AT-06",
+    "EXP-AT-07",
+    "EXP-AT-08",
+    "EXP-AT-09",
+    "EXP-AT-10",
+    "EXP-D01",
+    "EXP-D02",
+    "EXP-D03",
+    "EXP-D04",
+    "EXP-D05",
+    "EXP-D06",
+    "EXP-D07",
+    "GREV-AT-01",
+    "GREV-AT-02",
+    "GREV-AT-07",
+    "GREV-D01",
+    "GREV-D02",
+    "GREV-D03",
+    "GREV-D04",
+    "GREV-D05",
+    "GREV-D06",
+    "OPC-AT-01",
+    "OPC-AT-03",
+    "OPC-AT-04",
+    "OPC-AT-05",
+    "OPC-AT-06",
+    "OPC-AT-07",
+    "OPC-AT-09",
+    "OPC-AT-10",
+    "OPC-D01",
+    "OPC-D02",
+    "OPC-D03",
+    "OPC-D04",
+    "OPC-D06",
+    "OPC-D07",
+    "OPC-D08"
+  ],
+  "waves": [
+    [
+      "DEV-001",
+      "DEV-002",
+      "DEV-003"
+    ],
+    [
+      "DEV-004",
+      "DEV-007"
+    ],
+    [
+      "DEV-005",
+      "DEV-008",
+      "DEV-009"
+    ],
+    [
+      "DEV-006",
+      "DEV-010"
+    ],
+    [
+      "DEV-011"
+    ],
+    [
+      "DEV-012",
+      "DEV-016"
+    ],
+    [
+      "DEV-013"
+    ],
+    [
+      "DEV-014",
+      "DEV-015"
+    ],
+    [
+      "DEV-019"
+    ],
+    [
+      "DEV-020"
+    ],
+    [
+      "DEV-017"
+    ],
+    [
+      "DEV-018"
+    ]
+  ],
+  "errors": [],
+  "warnings": [
+    "Bounded ID declaration parser only; other docs, narrative and semantics are not audited.",
+    "Mapping candidates are unapproved; coverage links are not evidence of test completeness or PASS.",
+    "Full R2 section/requirement review, independent approval and actual DUT/product tests remain open."
+  ]
+}

@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 1,
+  "status": "design-contract-not-executed",
+  "fixture": "sync_fifo",
+  "profile": "default",
+  "source": "examples/sync_fifo/specs/fifo.md",
+  "note": "仕様から導出した評価候補。承認・実行なし。独立oracle要確認。ケースごとの期待は既存義務との重複をレビュー。",
+  "cases": [
+    {
+      "id": "OPC-FIFO-01",
+      "initial": "Full (8)",
+      "operations": [
+        "Write request",
+        "Read request"
+      ],
+      "relation": "same_edge",
+      "requirements": [
+        "REQ-FIFO-003",
+        "REQ-FIFO-004",
+        "REQ-FIFO-007"
+      ],
+      "expected": "write拒否/read受理、8→7、write pointer保持",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-02",
+      "initial": "Full (8)",
+      "operations": [
+        "Read accept",
+        "Write accept"
+      ],
+      "relation": "before",
+      "requirements": [
+        "REQ-FIFO-003",
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "expected": "8→7→8、次edge write受理",
+      "cycles": [
+        {
+          "edge": 0,
+          "rst_n": 1,
+          "pre_occupancy": 8,
+          "wr_en": 1,
+          "rd_en": 1,
+          "wr_accept": 0,
+          "rd_accept": 1,
+          "post_occupancy": 7,
+          "post_rd_valid": 1
+        },
+        {
+          "edge": 1,
+          "rst_n": 1,
+          "pre_occupancy": 7,
+          "wr_en": 1,
+          "rd_en": 0,
+          "wr_accept": 1,
+          "rd_accept": 0,
+          "post_occupancy": 8,
+          "post_rd_valid": 0
+        }
+      ],
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-03",
+      "initial": "Empty (0)",
+      "operations": [
+        "Write request",
+        "Read request"
+      ],
+      "relation": "same_edge",
+      "requirements": [
+        "REQ-FIFO-002",
+        "REQ-FIFO-004",
+        "REQ-FIFO-007"
+      ],
+      "expected": "writeのみ受理、0→1",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-04",
+      "initial": "Empty (0)",
+      "operations": [
+        "Write accept",
+        "Read accept"
+      ],
+      "relation": "before",
+      "requirements": [
+        "REQ-FIFO-001",
+        "REQ-FIFO-002",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "expected": "0→1→0、書いたデータを登録応答",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-05",
+      "initial": "Middle",
+      "operations": [
+        "Read accept",
+        "Write accept"
+      ],
+      "relation": "same_edge",
+      "requirements": [
+        "REQ-FIFO-001",
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "expected": "両受理、旧先頭応答、occupancy不変",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-06",
+      "initial": "Full (8)",
+      "operations": [
+        "Repeated rejected write",
+        "Read accept",
+        "Write accept"
+      ],
+      "relation": "before",
+      "requirements": [
+        "REQ-FIFO-003",
+        "REQ-FIFO-004",
+        "REQ-FIFO-007"
+      ],
+      "expected": "拒否中pointer/data保持、Readの次edgeから空き利用",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-07",
+      "initial": "Middle",
+      "operations": [
+        "Read accept",
+        "Reset"
+      ],
+      "relation": "before",
+      "requirements": [
+        "REQ-FIFO-005",
+        "REQ-FIFO-008"
+      ],
+      "expected": "次edge resetでpost valid/data/pointers/occupancy=0",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-08",
+      "initial": "Middle",
+      "operations": [
+        "Write request",
+        "Read request",
+        "Reset"
+      ],
+      "relation": "same_edge",
+      "requirements": [
+        "REQ-FIFO-005"
+      ],
+      "expected": "両受付0、論理キュー廃棄",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    },
+    {
+      "id": "OPC-FIFO-09",
+      "initial": "wp=7, non-full, 2以上の空き",
+      "operations": [
+        "Write accept",
+        "Write accept"
+      ],
+      "relation": "before",
+      "requirements": [
+        "REQ-FIFO-001",
+        "REQ-FIFO-006",
+        "REQ-FIFO-007"
+      ],
+      "expected": "wp 7→0→1、順序維持",
+      "specificationState": "derived_candidate",
+      "verificationState": "not_assessed",
+      "executionState": "not_run"
+    }
+  ],
+  "negativeScenarios": [
+    {
+      "id": "OPC-MUT-01",
+      "mutation": "隔離した仕様規則集合から同時動作の特定期待を除去（他の一般規則でも導出不可となるよう独立fixtureを用意）",
+      "expected": "期待の不足候補を表示、現行正本不変"
+    },
+    {
+      "id": "OPC-MUT-02",
+      "mutation": "優先順位なしで競合する期待規則を追加",
+      "expected": "競合表示、期待値自動決定なし"
+    },
+    {
+      "id": "OPC-MUT-03",
+      "mutation": "前後関係のedgeを同edgeに誤変更",
+      "expected": "条件と期待の差を検出"
+    },
+    {
+      "id": "OPC-MUT-04",
+      "mutation": "探索深さ/時間を制限",
+      "expected": "未探索を明示、網羅済みとしない"
+    }
+  ]
+}

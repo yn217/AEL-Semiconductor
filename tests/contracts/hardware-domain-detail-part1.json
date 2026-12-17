@@ -1,0 +1,276 @@
+{
+  "version": "0.22",
+  "status": "design-contract-not-executed",
+  "cases": [
+    {
+      "id": "CSR-D01",
+      "document": "37-register-map-workbench.md",
+      "assertion": "W1C×HW set優先未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "CSR-D02",
+      "document": "37-register-map-workbench.md",
+      "assertion": "仮set優先 old=1,clear=1,set=1→1",
+      "status": "not_run"
+    },
+    {
+      "id": "CSR-D03",
+      "document": "37-register-map-workbench.md",
+      "assertion": "byte enable対象外writeは保持",
+      "status": "not_run"
+    },
+    {
+      "id": "CSR-D04",
+      "document": "37-register-map-workbench.md",
+      "assertion": "reset不明と0を区別",
+      "status": "not_run"
+    },
+    {
+      "id": "CSR-D05",
+      "document": "37-register-map-workbench.md",
+      "assertion": "明示aliasと偶発重複を区別",
+      "status": "not_run"
+    },
+    {
+      "id": "NUM-D01",
+      "document": "38-datapath-numeric-contract.md",
+      "assertion": "INT8 -128同士4積の和65536",
+      "status": "not_run"
+    },
+    {
+      "id": "NUM-D02",
+      "document": "38-datapath-numeric-contract.md",
+      "assertion": "nearest-even 3,5,-3,-5→2,2,-2,-2",
+      "status": "not_run"
+    },
+    {
+      "id": "NUM-D03",
+      "document": "38-datapath-numeric-contract.md",
+      "assertion": "仮INT8飽和128→127とwrap→-128",
+      "status": "not_run"
+    },
+    {
+      "id": "NUM-D04",
+      "document": "38-datapath-numeric-contract.md",
+      "assertion": "stall中tag/data保持",
+      "status": "not_run"
+    },
+    {
+      "id": "NUM-D05",
+      "document": "38-datapath-numeric-contract.md",
+      "assertion": "NaN規約未定義をunknown",
+      "status": "not_run"
+    },
+    {
+      "id": "IF-D01",
+      "document": "39-interface-contract-workbench.md",
+      "assertion": "仮RV規約 valid=1,ready=0は未受理",
+      "status": "not_run"
+    },
+    {
+      "id": "IF-D02",
+      "document": "39-interface-contract-workbench.md",
+      "assertion": "stall中payload変化不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "IF-D03",
+      "document": "39-interface-contract-workbench.md",
+      "assertion": "32→64変換規約欠落",
+      "status": "not_run"
+    },
+    {
+      "id": "IF-D04",
+      "document": "39-interface-contract-workbench.md",
+      "assertion": "同名別instance分離",
+      "status": "not_run"
+    },
+    {
+      "id": "IF-D05",
+      "document": "39-interface-contract-workbench.md",
+      "assertion": "domain不明は互換unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "CRD-D01",
+      "document": "40-clock-reset-domain-workbench.md",
+      "assertion": "同周波数asyncを保持",
+      "status": "not_run"
+    },
+    {
+      "id": "CRD-D02",
+      "document": "40-clock-reset-domain-workbench.md",
+      "assertion": "2/3段差の診断",
+      "status": "not_run"
+    },
+    {
+      "id": "CRD-D03",
+      "document": "40-clock-reset-domain-workbench.md",
+      "assertion": "pulse幅未記述で保証unknown",
+      "status": "not_run"
+    },
+    {
+      "id": "CRD-D04",
+      "document": "40-clock-reset-domain-workbench.md",
+      "assertion": "B停止中同期解除完了を推測しない",
+      "status": "not_run"
+    },
+    {
+      "id": "CRD-D05",
+      "document": "40-clock-reset-domain-workbench.md",
+      "assertion": "waiver期限・mode・版不一致",
+      "status": "not_run"
+    },
+    {
+      "id": "FSM-D01",
+      "document": "41-fsm-contract.md",
+      "assertion": "IDLE start×reset優先不足",
+      "status": "not_run"
+    },
+    {
+      "id": "FSM-D02",
+      "document": "41-fsm-contract.md",
+      "assertion": "保持未定義候補",
+      "status": "not_run"
+    },
+    {
+      "id": "FSM-D03",
+      "document": "41-fsm-contract.md",
+      "assertion": "重複符号拒否",
+      "status": "not_run"
+    },
+    {
+      "id": "FSM-D04",
+      "document": "41-fsm-contract.md",
+      "assertion": "到達不能と未判定を分離",
+      "status": "not_run"
+    },
+    {
+      "id": "FSM-D05",
+      "document": "41-fsm-contract.md",
+      "assertion": "自己遷移の副作用保持",
+      "status": "not_run"
+    },
+    {
+      "id": "MEM-D01",
+      "document": "42-memory-contract.md",
+      "assertion": "仮old-data old=0x12,new=0x34→read=0x12",
+      "status": "not_run"
+    },
+    {
+      "id": "MEM-D02",
+      "document": "42-memory-contract.md",
+      "assertion": "仮new-data→read=0x34",
+      "status": "not_run"
+    },
+    {
+      "id": "MEM-D03",
+      "document": "42-memory-contract.md",
+      "assertion": "no-changeは前回出力保持",
+      "status": "not_run"
+    },
+    {
+      "id": "MEM-D04",
+      "document": "42-memory-contract.md",
+      "assertion": "重複write優先不足",
+      "status": "not_run"
+    },
+    {
+      "id": "MEM-D05",
+      "document": "42-memory-contract.md",
+      "assertion": "異domain衝突時点未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "ARB-D01",
+      "document": "43-arbitration-contract.md",
+      "assertion": "3要求同時の選択根拠",
+      "status": "not_run"
+    },
+    {
+      "id": "ARB-D02",
+      "document": "43-arbitration-contract.md",
+      "assertion": "仮受理時更新でstall中pointer保持",
+      "status": "not_run"
+    },
+    {
+      "id": "ARB-D03",
+      "document": "43-arbitration-contract.md",
+      "assertion": "仮stall中owner保持",
+      "status": "not_run"
+    },
+    {
+      "id": "ARB-D04",
+      "document": "43-arbitration-contract.md",
+      "assertion": "lock解放境界",
+      "status": "not_run"
+    },
+    {
+      "id": "ARB-D05",
+      "document": "43-arbitration-contract.md",
+      "assertion": "公平性仮定不足",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-D01",
+      "document": "44-configuration-contract.md",
+      "assertion": "仮DEPTH=1 pointer幅1",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-D02",
+      "document": "44-configuration-contract.md",
+      "assertion": "DEPTH=3 pointer幅2",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-D03",
+      "document": "44-configuration-contract.md",
+      "assertion": "仮合法域>=1で0非法",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-D04",
+      "document": "44-configuration-contract.md",
+      "assertion": "合法未検証profileは未実施",
+      "status": "not_run"
+    },
+    {
+      "id": "CFG-D05",
+      "document": "44-configuration-contract.md",
+      "assertion": "依存式循環診断",
+      "status": "not_run"
+    },
+    {
+      "id": "IRQ-D01",
+      "document": "45-interrupt-contract.md",
+      "assertion": "仮通知のみmask中 pending=1,IRQ=0",
+      "status": "not_run"
+    },
+    {
+      "id": "IRQ-D02",
+      "document": "45-interrupt-contract.md",
+      "assertion": "unmask後pendingならIRQ=1",
+      "status": "not_run"
+    },
+    {
+      "id": "IRQ-D03",
+      "document": "45-interrupt-contract.md",
+      "assertion": "clear×set優先不足",
+      "status": "not_run"
+    },
+    {
+      "id": "IRQ-D04",
+      "document": "45-interrupt-contract.md",
+      "assertion": "level再通知未定義",
+      "status": "not_run"
+    },
+    {
+      "id": "IRQ-D05",
+      "document": "45-interrupt-contract.md",
+      "assertion": "他source pending保持",
+      "status": "not_run"
+    }
+  ]
+}
