@@ -8,3 +8,9 @@ blob一致→byte sliceとquote一致→profile確認→独立2名レビュー�
 M01 !empty反転、M02 full同時readでwrite許可、M03 未受付pointer更新、M04 occupancy同時受付加算、M05 wrap境界変更、M06 reset優先変更、M07 rd_valid遅延、M08 別module同名信号。実ファイル変異・コンパイル未実施。
 ## 残件
 原文冒頭のRTL/SVA未作成記述は現fixtureと不整合（READMEには作成済み）。今回は原文を変更せずblob固定。全原子・SHA256・SVA全式・独立gold・runner・実RTL試験は未完。
+
+## 引用検査と指標計算
+
+`python -B check_semantic_fixture.py tests/contracts/sync-fifo-semantic-trace-vectors.json` はcheckoutのGit blobと固定引用50範囲を照合する。引用一致は意味の正しさや独立レビューを証明しない。
+
+`semantic_trace_metrics.py` はSTR-07の厳密一致、IoU 0.8、順位、重複、代替束を計算する部品。profile、scope、kind、roleを含む入力を要求する。固定候補からのscope/kind解決、探索器接続、独立gold、IP別評価と実測は未完。対象試験は `python -B -m unittest discover -s tests -p test_semantic_trace_metrics.py` と `python -B -m unittest discover -s tests -p test_semantic_fixture.py`。
