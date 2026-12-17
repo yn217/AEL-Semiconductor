@@ -169,6 +169,12 @@ export function linkedColumnExcerpt(text,start,span,line,limit=512){
   return [chars.slice(0,from).join(''),chars.slice(from,to).join(''),chars.slice(to).join('')]
 }
 
+// Source spans use one-based columns and an exclusive end coordinate.
+export function spanTouchesLine(span,line){
+  return !!span&&line>=span.startLine&&line<=span.endLine&&
+    (line!==span.endLine||span.endColumn>1)
+}
+
 export function sourceWindowFirst(target,lines,page){
   const step=sourceWindowStep(page), lead=Math.floor((page-step)/2)
   return Math.max(1,Math.min(lines-page+1,Math.floor((target-1)/step)*step-lead))

@@ -70,3 +70,9 @@ assert.equal(reusableWindowRow(10,['a','b','c'],11,['b','c','d'],0),1)
 assert.equal(reusableWindowRow(10,['a','b','c'],11,['b','c','d'],2),-1)
 assert.equal(reusableWindowRow(10,['a','b','c'],9,['x','a','changed'],2),-1)
 console.log('Source window: PASS')
+import {spanTouchesLine} from '../viewer/source-window.mjs'
+const multiline={startLine:4,startColumn:8,endLine:7,endColumn:1}
+for(const [line,expected] of [[3,false],[4,true],[5,true],[6,true],[7,false],[8,false]]){
+  if(spanTouchesLine(multiline,line)!==expected)throw Error('Incorrect span intersection at '+line)
+}
+if(!spanTouchesLine({...multiline,endColumn:3},7))throw Error('Missing final partial line')

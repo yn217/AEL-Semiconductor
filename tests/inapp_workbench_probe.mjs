@@ -295,6 +295,11 @@ try{
   await waitFor(()=>cellDialog?.open&&cellDialog.textContent.includes('範囲 ·'),'Specification cell lookup')
   check(cellDialog.textContent.includes('選択範囲の関連'),'Specification cell related anchors')
   cellDialog.querySelector('header button').click()
+  window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:'ART-RTL',search:true,
+    span:{startLine:1,startColumn:1,endLine:3,endColumn:2}}}))
+  await waitFor(()=>find('#rtl [data-source-line="2"] mark'),'Multiline source jump')
+  check(!!find('#rtl [data-source-line="1"] mark')&&!!find('#rtl [data-source-line="3"] mark'),
+    'Multiline source jump highlights every intersecting line')
 
   }
   }

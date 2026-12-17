@@ -11,7 +11,7 @@ import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference} from 
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt} from './source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
@@ -277,7 +277,7 @@ async function showColumns(start){
             (s.startLine<columnLine||s.startColumn<start+4096)&&(s.endLine>columnLine||s.endColumn>start)
         })).map(a=>a.snapshot.span)
     }
-    if(searchHighlight?.artifact===columnFile.id&&searchHighlight.span.startLine===columnLine)
+    if(searchHighlight?.artifact===columnFile.id&&spanTouchesLine(searchHighlight.span,columnLine))
       spans.push(searchHighlight.span)
     if(controller.signal.aborted)return
     columnStart=start;columnNext=data.next
@@ -1996,7 +1996,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
     }
     const linked=matched.length>0
-    if(searchHighlight?.artifact===art&&searchHighlight.span.startLine===n)matched.push(searchHighlight.span)
+    if(searchHighlight?.artifact===art&&spanTouchesLine(searchHighlight.span,n))matched.push(searchHighlight.span)
     const rowClass=(markdown?'raw':'row')+(matched.length?' selected':'')+(mapped?' mapped':'')
     const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
       (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
