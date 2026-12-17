@@ -1,5 +1,6 @@
 """Opt-in cold lexer-context benchmark on a synthetic comment-heavy source."""
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import platform
@@ -17,7 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    samples = {'lineScan': [], 'blockSkip': []}
+    samples = {'lineScan': [], 'strideSkip': [], 'blockSkip': []}
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / 'comments.sv'
         with path.open('wb') as out:
@@ -29,16 +30,14 @@ def main():
             for mode in samples:
                 source = Source(path, stamp)
                 # Disable only the comment-block shortcut for the baseline.
-                context = patch('sv_lex_context.COMMENT_ONLY_BLOCK', re.compile(rb'(?!)')) if mode == 'lineScan' else None
-                if context:
-                    context.start()
-                try:
+                with ExitStack() as stack:
+                    if mode == 'lineScan':
+                        stack.enter_context(patch('sv_lex_context.COMMENT_ONLY_BLOCK', re.compile(rb'(?!)')))
+                    if mode == 'strideSkip':
+                        stack.enter_context(patch('source_index.SV_CONTEXT_LOOKAHEAD_BLOCKS', 1))
                     start = perf_counter()
                     result = source.sv_context(1_000_003)
                     samples[mode].append((perf_counter() - start) * 1000)
-                finally:
-                    if context:
-                        context.stop()
                 if result != {'block': False, 'string': False}:
                     raise AssertionError(result)
     report = dict(scope='synthetic cold context lookup; source indexing excluded',

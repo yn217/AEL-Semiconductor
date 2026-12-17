@@ -12,6 +12,7 @@ from functools import lru_cache
 from operator import itemgetter
 
 STRIDE = 256
+SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
 PAGE = 192
 LIMIT = 2**20
 OFFSET_CACHE_LIMIT = 8192
@@ -407,7 +408,7 @@ class Source:
 
     def sv_context(self, first):
         """Return display lexer state before a source line, using sparse checkpoints."""
-        from sv_lex_context import COMMENT_ONLY_BLOCK, SPECIAL, scan_line
+        from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, SPECIAL, scan_line
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
         with self._cache_lock:
@@ -425,8 +426,21 @@ class Source:
                     if size <= LIMIT:
                         offset = stream.tell()
                         raw = stream.read(size)
-                        if not SPECIAL.search(raw) or COMMENT_ONLY_BLOCK.fullmatch(raw):
-                            line += STRIDE
+                        comments_only = COMMENT_ONLY_BLOCK.fullmatch(raw)
+                        if not SPECIAL.search(raw) or comments_only:
+                            blocks = 1
+                            if comments_only:
+                                # Read a bounded look-ahead. Only advance over complete
+                                # strides proven to contain blank/line-comment rows.
+                                stop = min(block + SV_CONTEXT_LOOKAHEAD_BLOCKS, (first - 1) // STRIDE, len(self.offsets) - 1,
+                                           bisect_right(self.offsets, self.offsets[block] + LIMIT) - 1)
+                                if stop > block + 1:
+                                    extra = stream.read(self.offsets[stop] - self.offsets[block + 1])
+                                    unsafe = NON_COMMENT_LINE.search(extra)
+                                    end = unsafe.start() if unsafe else len(extra)
+                                    blocks += extra.count(b"\n", 0, end) // STRIDE
+                                    stream.seek(self.offsets[block + blocks])
+                            line += blocks * STRIDE
                             with self._cache_lock:
                                 self._sv_states[line] = state
                             continue

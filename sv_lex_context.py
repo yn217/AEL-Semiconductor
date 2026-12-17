@@ -6,6 +6,7 @@ SPACE = re.compile(rb'\s')
 # A complete block of blank lines and line comments cannot change the
 # incoming normal state. This fast path is only used outside strings/comments.
 COMMENT_ONLY_BLOCK = re.compile(rb'(?:[ \t]*(?://[^\r\n]*)?\r?\n)+')
+NON_COMMENT_LINE = re.compile(rb'(?m)^[ \t]*(?:[^ \t/\r\n]|/(?!/)|\r(?!\n))')
 
 
 def scan_line(stream, state):

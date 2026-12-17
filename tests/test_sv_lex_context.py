@@ -32,6 +32,19 @@ class SvContextTest(unittest.TestCase):
             self.assertEqual(source.sv_context(257), dict(block=True, string=False))
             self.assertEqual(source.sv_context(513), dict(block=False, string=False))
 
+    def test_lookahead_stops_before_code_and_multiline_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'mixed.sv'
+            path.write_bytes(b'// comment\n' * 900 + b'/* open\n' + b'// body\n' * 500 +
+                             b'*/\n' + b'// tail\n' * 900 + b'next\n')
+            stamp = version(path.stat())
+            fast, slow = Source(path, stamp), Source(path, stamp)
+            for line in (901, 902, 1025, 1402, 1403, 2203, 2303):
+                actual = fast.sv_context(line)
+                with patch('source_index.SV_CONTEXT_LOOKAHEAD_BLOCKS', 1):
+                    expected = slow.sv_context(line)
+                self.assertEqual(actual, expected, line)
+
     def test_comments_strings_identifiers_and_crlf(self):
         lines = [
             b'assign x = "/* not a comment */"; // /*\r\n',
