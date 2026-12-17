@@ -2910,6 +2910,19 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 else:
                     return self.send(encode(review_wire_page(model, window)))
+            if action == "trace-dock" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                    params = dict(pairs)
+                    start = params.get("start", "0")
+                    if (len(params) != len(pairs) or set(params) - {"start", "state"}
+                            or not start.isdecimal() or len(start) > 10):
+                        raise ValueError("Invalid trace dock page")
+                    return self.send(encode(index.trace_dock_page(key, int(start), params.get("state", "all"))))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid trace dock page")
             if action == "impact" and key:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
                 params = dict(pairs)

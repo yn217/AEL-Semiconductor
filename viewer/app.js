@@ -308,28 +308,10 @@ function requestVerificationRanges(id){
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
 const traceDock=setupTraceDock({
-  loadPage:async(id,start,signal)=>{
-    const response=await fetch(browse+'impact/'+id+'?start='+start,{signal})
+  loadPage:async(id,start,state,signal)=>{
+    const query=new URLSearchParams({start:String(start),state})
+    const response=await fetch(browse+'trace-dock/'+id+'?'+query,{signal})
     if(!response.ok)throw Error('関連付けページを取得できません。')
-    return response.json()
-  },
-  loadReasons:async(id,anchor,start,signal)=>{
-    if(!snapshot.windowed){
-      const items=[], owners=[id], seen=new Set(owners)
-      let total=0
-      for(const owner of owners){
-        for(const child of children.get(owner)||[])if(!seen.has(child)){seen.add(child);owners.push(child)}
-        for(const t of links(owner,'implemented_by'))for(const ref of t.anchors){
-          if(ref.anchorId!==anchor)continue
-          if(total>=start&&items.length<20)items.push({t,ref,node:db.get(t.from.id)||{id:t.from.id}})
-          total++
-        }
-      }
-      return {items,total}
-    }
-    const query=new URLSearchParams({anchor,start:String(start)})
-    const response=await fetch(browse+'impact-reasons/'+id+'?'+query,{signal})
-    if(!response.ok)throw Error('関連付けの根拠を取得できません。')
     return response.json()
   },
   jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{

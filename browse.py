@@ -67,6 +67,7 @@ class BrowseIndex:
         self.catalog = []
         self.links = defaultdict(list)
         self.impact_links = defaultdict(list)
+        self.implementation_review_links = defaultdict(list)
         self.non_implementation_links = defaultdict(list)
         self.verified_links = defaultdict(list)
         self.pattern_review_links = defaultdict(list)
@@ -119,6 +120,7 @@ class BrowseIndex:
         self.selection_weight = 0
         self.selection_jobs = {}
         self.impact_cache = OrderedDict()
+        self.dock_cursors = OrderedDict()
         self.verification_cache = OrderedDict()
         self.impact_builds = {}
         self.reason_pages = OrderedDict()
@@ -142,6 +144,8 @@ class BrowseIndex:
                 for anchor_id in {ref["anchorId"] for ref in row["anchors"]}:
                     self.traces_by_anchor[anchor_id].append(key)
                 self.links[src].append(row)
+                if row["relation"] == "implemented_by":
+                    self.implementation_review_links[src].append(row)
                 if (row["relation"] in ("implemented_by", "allocated_to")
                         and row["reviewState"] not in ("rejected", "stale")):
                     self.impact_links[src].append(row)
@@ -879,6 +883,64 @@ class BrowseIndex:
                         activeCount=impact["activeCount"], active=impact["representatives"],
                         followAnchor=impact["followAnchor"], previewAnchor=impact["previewAnchor"])
         return page
+
+    def trace_dock_page(self, rid, start=0, state="all"):
+        """Page review records, including inactive links, without changing follow ranges."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if not isinstance(start, int) or not 0 <= start <= 10**9 or state not in {
+                "all", "approved", "proposed", "stale", "rejected"}:
+            raise ValueError("Invalid trace dock page")
+
+        def entries(selected):
+            queue, seen = [rid], {rid}
+            for owner in queue:
+                for child in self.parents.get(owner, ()):
+                    if child not in seen:
+                        seen.add(child)
+                        queue.append(child)
+                for trace in self.implementation_review_links.get(owner, ()):
+                    if selected != "all" and trace["reviewState"] != selected:
+                        continue
+                    for ref in trace["anchors"]:
+                        yield owner, trace, ref
+
+        def count():
+            counts = dict.fromkeys(("all", "approved", "proposed", "stale", "rejected"), 0)
+            for _, trace, _ in entries("all"):
+                counts["all"] += 1
+                counts[trace["reviewState"]] += 1
+            return {"counts": counts}
+
+        total = self._cached_impact(("trace-dock-count", rid), count)["counts"][state]
+        from itertools import islice
+        key = (rid, state)
+        with self.impact_lock:
+            cursor = self.dock_cursors.get(key)
+            if cursor is None:
+                cursor = {"lock": Lock(), "position": 0, "iterator": None}
+                self.dock_cursors[key] = cursor
+            self.dock_cursors.move_to_end(key)
+            while len(self.dock_cursors) > 4:
+                self.dock_cursors.popitem(last=False)
+        with cursor["lock"]:
+            if cursor["iterator"] is None or start < cursor["position"]:
+                cursor.update(iterator=entries(state), position=0)
+            skip = start - cursor["position"]
+            try:
+                page = list(islice(cursor["iterator"], skip, skip + IMPACT_PAGE))
+            except BaseException:
+                cursor.update(iterator=None, position=0)
+                raise
+            cursor["position"] = start + len(page)
+        items = []
+        for owner, trace, ref in page:
+            anchor = self.anchors.get(ref["anchorId"])
+            compact = ({k: anchor[k] for k in ("id", "kind", "valid", "artifact", "snapshot")}
+                       if anchor else None)
+            items.append(dict(anchor=compact, ref=ref, owner=owner, trace={
+                k: trace.get(k) for k in ("id", "reviewState", "rationale")}))
+        return dict(items=items, total=total, offset=start)
 
     def _iter_reason_refs(self, rid, anchor):
         queue, visited = [rid], {rid}

@@ -3,35 +3,39 @@ import {test} from 'node:test'
 import {setupTraceDock} from '../viewer/trace-dock.mjs'
 
 class Element {
-  constructor(tag='div'){this.tag=tag;this.children=[];this.attributes={};this.hidden=false;this.value='all'}
+  constructor(){this.children=[];this.attributes={};this.hidden=false;this.value='all';this.elements={}}
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(...nodes){this.children=nodes}
   setAttribute(key,value){this.attributes[key]=value}
-  querySelector(key){return this.elements[key]??=(new Element(key))}
+  querySelector(key){return this.elements[key]??=(new Element())}
 }
 
-test('trace dock pages, filters, inspects and navigates',async()=>{
-  const dock=new Element();dock.elements={}
-  globalThis.document={getElementById:()=>dock,createElement:tag=>new Element(tag)}
-  const get=key=>dock.querySelector(key)
+test('dock requests global state pages and discards obsolete responses',async()=>{
+  const dock=new Element()
+  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  const get=key=>dock.querySelector(key), pending=[]
   get('[data-trace-body]').hidden=true
-  const anchor={id:'ANC-1',valid:true,artifact:'RTL',snapshot:{span:{startLine:4}}}
-  const ref={role:'guard'}, t={id:'TR-1',reviewState:'approved',rationale:'reviewed'}
-  const target={anchor,refs:[{ref,t,node:{id:'REQ-1'}}],count:1,allApproved:true,anyApproved:true}
-  let jumped=null, reviewed=null, requested=null
-  const render=setupTraceDock({loadPage:async()=>({targets:[target]}),
-    loadReasons:async(id,a,start)=>{requested=[id,a,start];return {items:target.refs,total:1}},
-    jump:(a,r)=>{jumped=[a.id,r.id]},review:id=>{reviewed=id}})
-  render({id:'REQ-1'},{targets:[target],targetCount:1})
+  let jumped,reviewed
+  const item={anchor:{valid:true,snapshot:{span:{startLine:4}}},owner:'REQ-1',
+    ref:{role:'guard'},trace:{id:'TR-1',reviewState:'stale',rationale:'changed'}}
+  const render=setupTraceDock({loadPage:(...args)=>new Promise(resolve=>pending.push({args,resolve})),
+    jump:(a,r)=>{jumped=[a,r]},review:id=>{reviewed=id}})
+  render({id:'REQ-1'})
+  assert.equal(pending.length,0)
+  get('[data-trace-toggle]').onclick()
+  get('[data-trace-filter]').value='stale'
+  const filtered=get('[data-trace-filter]').onchange()
+  assert.equal(pending[0].args[3].aborted,true)
+  assert.equal(pending[1].args[2],'stale')
+  pending[1].resolve({items:[item],total:101});await filtered
+  pending[0].resolve({items:[],total:0});await Promise.resolve()
   const row=get('tbody').children[0]
   row.children[1].children[0].onclick()
-  assert.deepEqual(jumped,['ANC-1','REQ-1'])
-  await row.children[0].children[0].onclick()
-  assert.deepEqual(requested,['REQ-1','ANC-1',0])
-  get('[data-trace-detail]').children[1].children[3].onclick()
+  assert.equal(jumped[1].id,'REQ-1')
+  row.children[0].children[0].onclick()
+  get('[data-trace-detail]').children[3].onclick()
   assert.equal(reviewed,'TR-1')
-  get('[data-trace-filter]').value='stale';get('[data-trace-filter]').onchange()
-  assert.equal(get('tbody').children[0].children[0].colSpan,4)
-  get('[data-trace-toggle]').onclick()
-  assert.equal(get('[data-trace-body]').hidden,false)
+  const next=get('[data-trace-next]').onclick()
+  assert.equal(pending[2].args[1],100)
+  pending[2].resolve({items:[],total:101});await next
 })
