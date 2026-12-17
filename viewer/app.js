@@ -1521,6 +1521,17 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     }
   }
   if(rows.length>page)rows=rows.slice(0,page)
+  // A table header may be the final row of this source window. Read the
+  // following window only when its first row can establish a table.
+  let markdownNextRow=''
+  if(!keep&&file.artifactKind==='spec'&&formattedMarkdown&&rows.length===page&&
+    rows.at(-1)?.includes('|')&&first+page<=file.lines){
+    try{
+      const nextUrl='/api/lines/'+art+'/'+file.hash+'/'+(first+page)
+      const next=pages.get(nextUrl)||((await sourceRows.read(nextUrl,controller.signal))?.rows||[])
+      if(next.length&&next[0].length<=4096)markdownNextRow=next[0]
+    }catch(error){if(controller.signal.aborted)return}
+  }
   // Show the fetched original while independent link metadata is pending.
   // Keep the existing window during scrolling and preserve-scroll updates.
   if(!keep&&!windowMove&&!savedScroll&&!controller.signal.aborted&&
@@ -1552,7 +1563,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   if(file.artifactKind==='spec'&&formattedMarkdown&&!fenced)
     fenced=markdownFenceRows(rows,first,fenceState)
   const tables=keep&&prior?.tables?prior.tables:file.artifactKind==='spec'&&formattedMarkdown?
-    markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set()):new Set()
+    markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set(),markdownNextRow):new Set()
   if(epochs.get(id)!==epoch||controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket)return
   const key=sourceWindowKey(art,file.hash,first,active,formattedMarkdown,selectedIndex,
     searchHighlight||truncated?.size)

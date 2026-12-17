@@ -51,14 +51,15 @@ function tableCells(text){
 }
 
 // Identify tables from their delimiter row, including GFM tables without outer pipes.
-export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()){
+export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set(),nextRow=''){
   const result=new Set()
   let active=previous.has(first-1)||previous.has(first)
   for(let i=0;i<rows.length;i++){
     const n=first+i, cells=tableCells(rows[i])
     if(fenced.has(n)||!cells.length){active=false;continue}
-    const next=i+1<rows.length&&!fenced.has(n+1)?tableCells(rows[i+1]):[]
-    const chars=Array.from(rows[i+1]||'')
+    const following=i+1<rows.length?rows[i+1]:nextRow
+    const next=!fenced.has(n+1)?tableCells(following):[]
+    const chars=Array.from(following||'')
     if(next.length===cells.length&&next.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join(''))))active=true
     if(active)result.add(n)
   }
