@@ -288,3 +288,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-02 仕様文章分解・意味IR
 [詳細契約](docs/spec-semantic-ir-contract.md)。条件式AST、効果、時点、例外、優先順位、原文位置、未定義診断、受入候補20件。候補・未実装・未実行。
+
+## STR-03 RTL構文・信号依存関係解析
+[詳細契約](docs/rtl-semantic-dependency-index-contract.md)。依存IR、制御・時間、階層、双方向slice、索引、GUI、受入候補24件。候補・未実装・未実行。
