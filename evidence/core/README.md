@@ -19,3 +19,9 @@ sv-context-batched.json は先読みを最大64 stride に拡張した後の同�
 ## RTL 式を含む計測
 
 sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --report .sael-cache/sv-context-rtl.json` の結果です。除算と行末コメントを含む100万行の合成RTLで、従来の走査の中央値は10888ms、一括処理は2273ms でした。文字列、エスケープ、ブロックコメント開始の可能性がある位置では従来の走査に戻ります。先読み範囲は状態変化の頻度に応じて調整します。実IPでの効果は未測定です。
+
+## UTF-8 検索
+
+`utf8-search-scale.json` は `python tests/utf8_search_scale.py --report .sael-cache/utf8-search-scale.json` の結果です。日本語コメント100万行と末尾の一致を含む合成ファイルを使用しました。索引構築を除く検索時間の3回の中央値は、テキスト走査4067ms、一括検索1168ms でした。両経路の一致位置も照合しています。実IPでの効果は未測定です。
+
+一括検索は一致のない範囲を最大4MiBずつ処理します。一致候補、単独CRなどは従来のテキスト走査に戻し、UTF-8文字とCRLFの境界を保持します。

@@ -1,0 +1,18 @@
+{
+  "scope": "synthetic UTF-8 literal search; indexing excluded",
+  "lines": 1000001,
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "rawMs": {
+    "textScan": [
+      3801.7481999704614,
+      4067.439700011164,
+      4368.937899998855
+    ],
+    "utf8Window": [
+      1243.7142000417225,
+      1100.7193999830633,
+      1168.4528000187129
+    ]
+  }
+}

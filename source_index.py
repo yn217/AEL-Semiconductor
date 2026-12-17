@@ -603,7 +603,7 @@ class Source:
                         if budget <= 0 and line <= self.lines else None)
 
     def _search_absent_page(self, term, line, column, cancel):
-        """Skip a bounded ASCII window only when the literal is definitely absent.
+        """Skip a bounded UTF-8 window only when the literal is definitely absent.
 
         A hit falls back to the normal preview and overlap handling. Keep a
         possible partial character and a CRLF boundary for the next page.
@@ -615,17 +615,17 @@ class Source:
         with self.path.open("rb") as stream:
             self.check(stream)
             stream.seek(offset)
-            chunks, carry, length = [], b"", 0
-            while length < LIMIT:
+            chunks, carry, length, budget = [], b"", 0, LIMIT
+            while length < budget:
                 if cancel is not None and cancel.is_set():
                     raise IndexCancelled("source search canceled")
-                chunk = stream.read(min(64 * 1024, LIMIT - length))
+                chunk = stream.read(min(64 * 1024, budget - length))
                 if not chunk:
                     break
-                # Preserve the Unicode character budget and decoding behavior
-                # of the normal reader for mixed-encoding windows.
                 if not chunk.isascii():
-                    return None
+                    # The text reader budgets Unicode characters. Allow up to
+                    # four UTF-8 bytes per character before choosing a cursor.
+                    budget = 4 * LIMIT
                 if needle in carry + chunk:
                     return None
                 chunks.append(chunk)
@@ -635,6 +635,9 @@ class Source:
             at_end = offset + length >= self.stamp[2]
             # Retain possible starts of a match crossing the page boundary.
             limit = len(raw) if at_end else max(0, len(raw) - len(needle) + 1)
+            # A byte boundary may split a UTF-8 character. Decode only complete
+            # characters and resume from the consumed byte offset. A UTF-8
+            # literal cannot begin inside another valid character.
             text, used = codecs.utf_8_decode(raw[:limit], "strict", at_end)
             if text.endswith("\r") and not at_end:
                 text, used = text[:-1], used - 1
@@ -642,6 +645,31 @@ class Source:
             # existing text reader for such files.
             if "\r" in text.replace("\r\n", ""):
                 return None
+            if not raw.isascii():
+                # Limit the same normalized character budget as the text
+                # reader, retaining an exact raw-byte cursor for CRLF.
+                if len(text.replace("\r\n", "\n")) > LIMIT:
+                    if "\r" not in text:
+                        text = text[:LIMIT]
+                        used = len(text.encode("utf8"))
+                        at_end = False
+                        # No CRLF conversion is needed for this window.
+                        lo = None
+                    else:
+                        lo = 0
+                    if lo is not None:
+                        hi = min(len(text), LIMIT + text.count("\r\n"))
+                        while lo < hi:
+                            mid = (lo + hi + 1) // 2
+                            if len(text[:mid].replace("\r\n", "\n")) <= LIMIT:
+                                lo = mid
+                            else:
+                                hi = mid - 1
+                        if text[lo-1:lo+1] == "\r\n":
+                            lo -= 1
+                        text = text[:lo]
+                        used = len(text.encode("utf8"))
+                        at_end = False
             text = text.replace("\r\n", "\n")
             self.check(stream)
         if at_end:

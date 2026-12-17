@@ -10,6 +10,34 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_utf8_absent_window_resumes_at_character_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes(("信" * 1400000 + "前後検索\r\n次の検索\r\n").encode("utf8"))
+            source = Source(path, version(path.stat()))
+            first = source.search_page("検索")
+            self.assertEqual(first["items"], [])
+            self.assertIsNotNone(first["next"])
+            second = source.search_page("検索", **first["next"])
+            self.assertEqual([(x["line"], x["column"]) for x in second["items"]],
+                             [(1, 1400003), (2, 3)])
+
+    def test_utf8_absent_window_matches_slow_search_coordinates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes(("日本語の行\r\n" * 60000 + "終端の信号\r\n").encode("utf8"))
+            fast = Source(path, version(path.stat()))
+            slow = Source(path, version(path.stat()))
+            slow._search_absent_page = lambda *args: None
+            def collect(source):
+                cursor, hits = dict(line=1, column=1), []
+                while cursor:
+                    page = source.search_page("信号", **cursor)
+                    hits.extend((item["line"], item["column"]) for item in page["items"])
+                    cursor = page["next"]
+                return hits
+            self.assertEqual(collect(fast), collect(slow))
+
     def test_ascii_skip_matches_text_reader_at_crlf_and_window_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"
