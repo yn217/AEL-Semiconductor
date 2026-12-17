@@ -315,3 +315,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## STR-11 OpenAPI候補
 [詳細契約](docs/spec-rtl-openapi-contract.md) / [OpenAPI 10 path候補](api/semantic-trace-openapi-candidate.json)。受入候補20件、限定初稿、validator未実行、正式統合未済。
+
+## STR-12 SQLite派生索引候補
+[詳細契約](docs/spec-rtl-sqlite-storage-contract.md) / [DDL候補](db/semantic-trace-index-candidate.sql)。10 table、6 index、受入候補26件。部分DDL、SQLite実行未済、正式統合未済。
