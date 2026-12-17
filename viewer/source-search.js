@@ -219,6 +219,18 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
               startColumn:item.column,endColumn:item.column+Array.from(term).length}}}))
         }
         results.append(button)
+        if(pane==='rtl'&&file.artifactKind==='rtl'){
+          const traceButton=document.createElement('button')
+          traceButton.type='button'
+          traceButton.textContent='同じ行の関連要求'
+          traceButton.onclick=()=>{
+            dialog.close()
+            window.dispatchEvent(new CustomEvent('sael:source-trace',{detail:{
+              artifact:file.id,hash:file.hash,line:item.line,column:item.column,
+              endColumn:item.column+Array.from(term).length}}))
+          }
+          results.append(traceButton)
+        }
       }
       status.textContent=file.path+' · '+page.items.length+' 件'+(cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor

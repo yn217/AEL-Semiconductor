@@ -28,6 +28,24 @@ try{
   check(inPanel('[data-cursor]').textContent.includes('=1'),'Manual tick value')
   inPanel('[data-prev-change]').click()
   check(inPanel('[data-tick]').value==='5','Previous change tick')
+  inPanel('[data-links] button').click()
+  await waitFor(()=>find('#source-search[open] [data-results] button'),'RTL search results')
+  const search=find('#source-search')
+  await waitFor(()=>[...search.querySelectorAll('[data-results] button')]
+    .some(b=>b.textContent.includes('assign rd_accept')),'RTL assignment')
+  const assignment=[...search.querySelectorAll('[data-results] button')]
+    .find(b=>b.textContent.includes('assign rd_accept'))
+  assignment.nextElementSibling.click()
+  await waitFor(()=>!panel.open&&!search.open,'return to workbench')
+  await waitFor(()=>find('#status button[data-id^="REQ-"]')||
+    find('#jump')?.value==='REQ-FIFO-002','linked requirements')
+  const owner=find('#status button[data-id^="REQ-"]')
+  if(owner){
+    const id=owner.dataset.id
+    owner.click()
+    await waitFor(()=>find('#jump')?.value===id,'selected requirement')
+  }
+  check(true,'Wave signal opens RTL trace to requirement')
   passed=true
 }catch(error){
   checks.push({check:error.message,passed:false})

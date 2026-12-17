@@ -186,6 +186,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl}){
   button.onclick=()=>{panel.show();$('context').textContent=requirement()||'';reset()}
   $('close').onclick=()=>panel.close()
   panel.onclose=stopPolling
+  window.addEventListener('sael:source-trace',()=>{if(panel.open)panel.close()})
   select.onchange=reset
   let debounce
   $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{

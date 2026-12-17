@@ -373,7 +373,7 @@ let rightKind='rtl'
 let navigation=0, pendingWindow=null, hitRequest=0, hitController=null
 const selectionLookup=createSelectionLookup()
 let hitAnchors=[], hitAnchorTotal=0, hitLine=0, hitArtifact='', hitAnchorPage=null,
-  hitAnchorOffset=0, hitOwnerOffset=0, hitLocalOwners=null
+  hitAnchorOffset=0, hitOwnerOffset=0, hitLocalOwners=null, hitFromSearch=false
 const hitAnchorPageSize=64, hitOwnerPageSize=100
 function append(map,key,value){
   if(!map.has(key))map.set(key,[])
@@ -593,7 +593,11 @@ async function showHitPage(){
 // screens, where the specification and comparison cannot both be visible.
 function chooseLinkedRequirement(target){
   const fromSpec=db.get(hitArtifact)?.artifactKind==='spec'
+  const fromSearch=hitFromSearch
+  if(fromSearch)preserveRTLScroll=true
+  hitFromSearch=false
   choose(target)
+  if(fromSearch&&matchMedia('(max-width: 900px)').matches)setMobilePane('spec')
   if(fromSpec&&matchMedia('(max-width: 900px)').matches)setMobilePane('right')
 }
 const byKind = k => records.filter(r=>r.kind===k)
@@ -1230,6 +1234,7 @@ function cycle(){
 function choose(r){
   workGuide.start()
   workGuide.discard()
+  hitFromSearch=false
   explicitRTL=null
   explicitTest=null
   lastAutoRTL=null
@@ -2884,6 +2889,7 @@ document.onclick=async e=>{
   const hit=e.target.closest('[data-hit]')
   if(hit){
     if(!window.getSelection().isCollapsed)return
+    hitFromSearch=false
     hitLine=Number(hit.dataset.line)
     hitArtifact=hit.dataset.artifact
     hitAnchorPage=snapshot.lazyAnchors?null:anchorsPageAt(spans.get(hitArtifact),hitLine,0,hitAnchorPageSize)
@@ -2961,6 +2967,29 @@ document.onclick=async e=>{
   else if(db.get(item?.artifact)?.artifactKind==='rtl')rightKind='rtl'
   render(item)
 }
+
+window.addEventListener('sael:source-trace',async event=>{
+  const {artifact,hash,line,column,endColumn}=event.detail||{}
+  const file=db.get(artifact)
+  if(file?.kind!=='Artifact'||file.artifactKind!=='rtl'||file.hash!==hash||!Number.isSafeInteger(line)||line<1||
+    !Number.isSafeInteger(column)||!Number.isSafeInteger(endColumn)||column<1||endColumn<=column){
+    $('notice').textContent='原文の版が一致しません。再読み込みしてください。'
+    return
+  }
+  clearSearchHighlight()
+  searchHighlight={artifact,span:{startLine:line,endLine:line,startColumn:column,endColumn}}
+  rightKind='rtl';assertions=false;setMobilePane('right')
+  const token=navigation
+  await load('rtl',artifact,[],line)
+  if(token!==navigation)return
+  hitFromSearch=true
+  hitLine=line;hitArtifact=artifact
+  hitAnchorPage=snapshot.lazyAnchors?null:anchorsPageAt(spans.get(artifact),line,0,hitAnchorPageSize)
+  if(hitAnchorPage){hitAnchorPage.start=0;hitAnchorTotal=hitAnchorPage.total}
+  hitAnchors=snapshot.windowed?[]:anchorsAt(spans.get(artifact),line).map(a=>a.id)
+  hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+  await showHitPage()
+})
 
 window.addEventListener('sael:source-jump',async event=>{
   const pane=event.detail?.pane, view=mounted.get(pane)
