@@ -25,6 +25,23 @@ class ReleaseBundleTest(unittest.TestCase):
                 capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_offline_fixture_inspection_from_staged_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in release_bundle.runtime_sources():
+                shutil.copyfile(path, root / path.name)
+            for folder in ("schemas", "api", "db", "viewer", "examples/sync_fifo"):
+                shutil.copytree(release_bundle.ROOT / folder, root / folder)
+            result = subprocess.run(
+                [sys.executable, "-I", "-c",
+                 "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); "
+                 "runpy.run_module('sael', run_name='__main__')",
+                 tmp, "--project", str(root / "examples/sync_fifo"), "--format", "json",
+                 "inspect", "REQ-FIFO-002", "--depth", "1"],
+                cwd=tmp, capture_output=True, text=True, encoding="utf8", check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout)["data"]["record"]["id"], "REQ-FIFO-002")
+
     def test_wheel_metadata_and_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "demo-1.0-py3-none-any.whl"
