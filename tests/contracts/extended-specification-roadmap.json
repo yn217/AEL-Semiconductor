@@ -1,5 +1,5 @@
 {
-  "version": "0.87",
+  "version": "0.88",
   "items": [
     {
       "id": "EXT-101",
@@ -18,7 +18,9 @@
     {
       "id": "EXT-103",
       "title": "仕様変更整合",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/spec-change-consistency-contract.md"
     },
     {
       "id": "EXT-104",
