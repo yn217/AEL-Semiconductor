@@ -238,3 +238,5 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.98 M2 検証結果・証跡・承認統合
 [詳細契約](docs/m2-evidence-approval-integration-contract.md) / [固定対照13件](tests/contracts/m2-evidence-approval-vectors.json)。合成集約の参照計算13/13一致。実証跡の適格性、承認検査、製品Core・GUI・正式移行は未検証。
+
+[共通受付レジストリDDL候補](docs/m2-request-registry-ddl-candidate.md)：SQLite単体対照を追加。正式採用と複数DB/OS復旧の実証は未完了。
