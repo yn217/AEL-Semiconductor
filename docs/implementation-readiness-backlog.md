@@ -138,3 +138,6 @@ REV-02B部分進捗。追加13 API path、派生索引DDLと独立作業DB、CAS
 
 ## v0.34 IP別Oracle
 [詳細契約](ip-independent-oracle-contract.md)。5 IP原文照合、33シナリオ候補。実行・独立gold承認・正式統合未済。
+
+## v0.91 拡張仕様の候補登録
+[拡張ロードマップ](../tests/contracts/extended-specification-roadmap.json)の60項目の候補文書を登録し、参照先を照合。EXT-155は[監査契約](continuous-consistency-audit-contract.md)の17〜19節で完了と適合を分離し、監査集計の固定ベクタを追加した。候補登録は REV-01〜06・REM 55件の完了を意味しない。次に扱うのは、M0〜M2を優先する[横断レビュー計画](specification-cross-review-plan.md)と正式契約・実装準備。既存の項目状態は変更しない。

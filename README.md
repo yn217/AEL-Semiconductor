@@ -214,3 +214,6 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## v0.90 プロジェクト固有設計ルール
 [詳細契約（EXT-109）](docs/project-design-rule-contract.md) / [固定受入ケース12件](tests/contracts/project-rule-acceptance-vectors.json)。適用範囲・版・override・waiver と、検証結果の根拠を分離。候補仕様。製品実装、ブラウザ・SV/EDA受入は未実施。
+
+## v0.91 拡張仕様の候補登録完了
+[自動整合監査（EXT-155）](docs/continuous-consistency-audit-contract.md) / [固定受入ベクタ12件](tests/contracts/continuous-consistency-audit-vectors.json)。[拡張ロードマップ](tests/contracts/extended-specification-roadmap.json)の60項目すべてに候補仕様を登録。要求承認・正式 schema/API/DDL・実装や実機能の受入は未完了。[横断レビュー計画](docs/specification-cross-review-plan.md)・[実装準備台帳](docs/implementation-readiness-backlog.md)で別管理する。

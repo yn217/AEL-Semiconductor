@@ -1,4 +1,4 @@
-# EXT-155 自動整合監査契約 v0.88
+# EXT-155 自動整合監査契約 v0.91
 状態: 候補仕様・未実装。EXT-145決定論的検査、EXT-126反証探索、54章SoC整合、EXT-146〜148増分探索、EXT-152 EDA、EXT-153出力、EXT-154履歴を統合する上位オーケストレーション契約。既存MVP/schema v1/承認権限を変更しない。
 
 ## 1. 目的と非目的
@@ -89,3 +89,24 @@ AT-155-01 原文未取得を検出、02 未分解要求保持、03 双方向孤�
 ## 16. 実装順と次段階
 P0 既存契約対応表と重複解消、P1 inventory/plan/queue、P2 決定論的検査統合、P3 条件・時系列反証、P4 EDA/証跡、P5 独立AI、P6 GUI/出力、P7 増分/復旧/性能、P8 独立受入。
 EXT-155で既存ロードマップの155までの番号を維持。文書登録を実装準備完了とみなさず、次段階は全仕様横断レビュー、正式schema/API/DDLの確定、実fixture、実装優先順位と受入ゲートの整理を推奨する。
+
+## 17. 台帳の閉じ方と最終判定
+- inventory の状態は `open/closed`、件数は `knownTotal`（確定しなければ null）。レポートのフィルタ、受理した AI 応答数、表示件数でいずれも変更しない。対象 key ごとに plan digest・現行 attempt・入力 digest の一致を確認して採用する。重複応答で処理済み件数を増やさない。遅延応答、stale 証拠、未列挙領域は現在の不適合判定の証拠に流用せず、履歴と再処理先を別表示する。
+- required axis の集計では、実行済みでも checker 欠落、必要な証拠の不足、未承認の除外、必須レビュー未了、未列挙領域があれば `partial`。required axis の空 inventory は、対象無しの根拠と承認があった場合だけ `not_applicable` として閉じる。未承認は `no_targets` の警告を保持し `partial`。適用対象ゼロを PASS に数えない。
+- FAIL として集計するのは現行 snapshot/profile/ルールに結び付く確定違反。AI の候補や未照合の反例は未解決として残す。妥当な waiver があっても raw FAIL 件数は保持し、同じ key を PASS に移さない。実行状態、完了、適合、資料の集計を一つの状態値で代用しない。
+- 適合は、承認済み例外のない現行の確定違反があれば `nonconforming`（partial でも優先）、それ以外で partial なら `indeterminate`。全 required axis が閉じ、適用項目があり、例外付き違反だけなら `qualified`、例外も違反もなければ `scoped_conformant`。全 required axis が承認済み対象外なら `not_applicable`。適合の強さは採用済み scope に限定し、製品 sign-off は別。
+- EXT-109 の現行パック選択、適用条件、waiver を再利用する。検査結果の構成・版一致を先に確認し、他 profile の結果や失効した免除を取り込まない。現行と履歴の間は UI 上も別表示。公開 API の型追加は未承認。
+
+## 18. 最小縦断の受入
+最初の比較対象は既存同期 FIFO に限定する。空・中間・Full × 読み要求 × 書き要求の12条件を同一 profile と pre-edge サンプルで列挙する。Full 同時要求の期待値（read 受理、write 拒否、post occupancy=7）は [FIFO 仕様](../examples/sync_fifo/specs/fifo.md) の REQ-FIFO-003/007 等に基づく。以下の三つのケースを同じ分母で比較する。
+
+| ケース | 監査で区別する結果 |
+|---|---|
+| 対象義務・パタンあり、独立 checker と現行実行証跡あり | この条件と観測項目についてのみ結果採用。FIFO 全体の完了とはしない |
+| Full 同時要求だけパタンの対象外、期待は原文にある | AU09 の検証穴。UI 上は未検証の義務を指し、RTL 不良とは判定しない |
+| パタンにはあるが write 非受理・pointer 保持等の必要観測点を証跡が欠く | AU09/AU12 の checker または証跡の不足。刺激の到達・read 成功だけで write 側を PASS にしない |
+
+[固定受入ベクタ](../tests/contracts/continuous-consistency-audit-vectors.json) は、集計と残作業の扱いに焦点を置く。52件中50件の応答後に残り2件を再処理対象とする対照も含む。元の36件の受入項目を置き換えない。製品実行・RTL/EDA・ブラウザ E2E は別途必要。
+
+## 19. ロードマップ上の扱い
+EXT-155 の候補仕様登録と、実装準備の完了は別。全60項目の参照先が揃った後は、[横断レビュー計画](specification-cross-review-plan.md)と[実装準備台帳](implementation-readiness-backlog.md)を使用する。未確定の正式 schema/API/DDL、独立した検査根拠、実データでの縦断受入を残す。M0–M2 の既存優先順位は変更せず、EXT-155 は後続の統合契約とする。
