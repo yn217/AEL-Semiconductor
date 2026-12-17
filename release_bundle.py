@@ -1,5 +1,6 @@
 """Build and verify a platform-specific offline SAEL distribution."""
 import argparse
+import ast
 from email.parser import BytesParser
 import hashlib
 import json
@@ -38,8 +39,35 @@ def wheel_info(path):
                 file=path.name, sha256=digest(path))
 
 
+def runtime_sources():
+    """Resolve imports of local modules, including imports inside functions."""
+    pending = list(RUNTIME)
+    included = set()
+    while pending:
+        name = pending.pop()
+        if name in included:
+            continue
+        path = ROOT / name
+        if not path.is_file():
+            raise ValueError(f"Missing runtime module: {name}")
+        included.add(name)
+        tree = ast.parse(path.read_text(encoding="utf8"), filename=name)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and node.level == 0:
+                modules = [node.module or ""]
+            else:
+                continue
+            for module in modules:
+                candidate = module.split(".")[0] + ".py"
+                if candidate not in included and (ROOT / candidate).is_file():
+                    pending.append(candidate)
+    return [ROOT / name for name in sorted(included)]
+
+
 def source_files():
-    yield from (ROOT / name for name in RUNTIME)
+    yield from runtime_sources()
     yield ROOT / "README.md"
     yield ROOT / "requirements.txt"
     for folder in ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs"):

@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -10,6 +12,19 @@ import release_bundle
 
 
 class ReleaseBundleTest(unittest.TestCase):
+    def test_runtime_imports_from_isolated_bundle(self):
+        sources = release_bundle.runtime_sources()
+        names = {path.name for path in sources}
+        self.assertTrue({"serve.py", "matrix_index.py", "task_router.py", "static_assets.py"} <= names)
+        with tempfile.TemporaryDirectory() as tmp:
+            for path in sources:
+                shutil.copyfile(path, Path(tmp) / path.name)
+            result = subprocess.run(
+                [sys.executable, "-I", "-c",
+                 "import sys; sys.path.insert(0, sys.argv[1]); import serve, sael", tmp],
+                capture_output=True, text=True, check=False)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_wheel_metadata_and_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "demo-1.0-py3-none-any.whl"
