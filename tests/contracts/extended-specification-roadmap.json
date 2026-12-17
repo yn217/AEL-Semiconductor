@@ -1,5 +1,5 @@
 {
-  "version": "0.85",
+  "version": "0.86",
   "items": [
     {
       "id": "EXT-101",
@@ -362,7 +362,9 @@
     {
       "id": "EXT-153",
       "title": "レビュー出力",
-      "status": "proposed"
+      "status": "proposed",
+      "detailStatus": "candidate_contract_written",
+      "contractRef": "docs/review-export-contract.md"
     },
     {
       "id": "EXT-154",

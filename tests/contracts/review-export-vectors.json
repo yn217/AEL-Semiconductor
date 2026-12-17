@@ -1,0 +1,225 @@
+{
+  "version": "0.86",
+  "scope": "Synthetic reference vectors; not product execution evidence",
+  "cases": [
+    {
+      "id": "AT-153-01A",
+      "completeUniverse": true,
+      "rows": [
+        {
+          "key": "P/I1/O1",
+          "status": "pass"
+        },
+        {
+          "key": "P/I2/O1",
+          "status": "pass"
+        },
+        {
+          "key": "P/I2/O2",
+          "status": "fail"
+        },
+        {
+          "key": "P2/I1/O1",
+          "status": "partial"
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "U": 4,
+        "X": 0,
+        "A": 4,
+        "pass": 2,
+        "fail": 1,
+        "unknown": 0,
+        "partial": 1,
+        "not_reviewed": 0,
+        "waived": 0,
+        "stale": 0,
+        "rate": {
+          "numerator": 2,
+          "denominator": 4
+        }
+      }
+    },
+    {
+      "id": "AT-153-26A",
+      "completeUniverse": true,
+      "rows": [
+        {
+          "key": "1",
+          "status": "pass",
+          "freshness": "stale"
+        },
+        {
+          "key": "2",
+          "status": "fail",
+          "freshness": "stale"
+        },
+        {
+          "key": "3",
+          "status": "pass",
+          "applicability": "unknown"
+        },
+        {
+          "key": "4",
+          "status": "not_applicable",
+          "applicability": "excluded",
+          "exclusionApproved": false
+        },
+        {
+          "key": "5",
+          "status": "not_applicable",
+          "applicability": "excluded",
+          "exclusionApproved": true
+        },
+        {
+          "key": "6",
+          "status": "fail",
+          "waiver": "valid"
+        },
+        {
+          "key": "7",
+          "status": "fail",
+          "waiver": "expired"
+        },
+        {
+          "key": "8",
+          "status": "not_reviewed"
+        },
+        {
+          "key": "9",
+          "status": "pass",
+          "referenceValid": false
+        },
+        {
+          "key": "10",
+          "status": "pass",
+          "freshness": "unknown"
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "U": 10,
+        "X": 1,
+        "A": 9,
+        "pass": 0,
+        "fail": 1,
+        "unknown": 6,
+        "partial": 0,
+        "not_reviewed": 1,
+        "waived": 1,
+        "stale": 2,
+        "rate": {
+          "numerator": 0,
+          "denominator": 9
+        }
+      }
+    },
+    {
+      "id": "AT-153-27A",
+      "completeUniverse": false,
+      "rows": [
+        {
+          "key": "1",
+          "status": "pass"
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "U": 1,
+        "X": 0,
+        "A": 1,
+        "pass": 1,
+        "fail": 0,
+        "unknown": 0,
+        "partial": 0,
+        "not_reviewed": 0,
+        "waived": 0,
+        "stale": 0,
+        "rate": "unknown"
+      }
+    },
+    {
+      "id": "AT-153-06A",
+      "completeUniverse": true,
+      "rows": [],
+      "expected": {
+        "valid": true,
+        "U": 0,
+        "X": 0,
+        "A": 0,
+        "pass": 0,
+        "fail": 0,
+        "unknown": 0,
+        "partial": 0,
+        "not_reviewed": 0,
+        "waived": 0,
+        "stale": 0,
+        "rate": "N/A"
+      }
+    },
+    {
+      "id": "AT-153-25A",
+      "completeUniverse": true,
+      "rows": [
+        {
+          "key": "P/I/O",
+          "status": "pass"
+        },
+        {
+          "key": "P/I/O",
+          "status": "fail"
+        }
+      ],
+      "expected": {
+        "valid": false,
+        "error": "duplicate_obligation_key"
+      }
+    },
+    {
+      "id": "AT-153-05A",
+      "completeUniverse": true,
+      "rows": [
+        {
+          "key": "1",
+          "status": "waived",
+          "waiver": "expired",
+          "originalStatus": "fail"
+        },
+        {
+          "key": "2",
+          "status": "waived",
+          "waiver": "expired"
+        },
+        {
+          "key": "3",
+          "status": "pass",
+          "waiver": "valid"
+        },
+        {
+          "key": "4",
+          "status": "fail",
+          "waiver": "valid",
+          "referenceValid": false
+        }
+      ],
+      "expected": {
+        "valid": true,
+        "U": 4,
+        "X": 0,
+        "A": 4,
+        "pass": 0,
+        "fail": 1,
+        "unknown": 2,
+        "partial": 0,
+        "not_reviewed": 0,
+        "waived": 1,
+        "stale": 0,
+        "rate": {
+          "numerator": 0,
+          "denominator": 4
+        }
+      }
+    }
+  ]
+}
