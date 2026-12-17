@@ -143,6 +143,7 @@ class BrowseHTTPTest(unittest.TestCase):
         checks = [check for group in page["groups"] for candidate in group["candidates"]
                   for check in candidate.get("checks", [])]
         self.assertTrue(any(c["status"] == "consistent_two_state" for c in checks))
+        self.assertTrue(any(c.get("fourState", {}).get("status") == "consistent_when_guard_true" for c in checks))
 
     def test_snapshot_reuses_private_compressed_payload(self):
         self.assertEqual(gzip.decompress(self.model.payload_gzip), self.model.payload)

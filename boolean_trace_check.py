@@ -78,3 +78,72 @@ def check_assignment(condition, expected, source):
                     assumption='same-name independent one-bit two-state inputs')
     except ValueError as error:
         return unknown(str(error))
+
+
+def _logical(value):
+    return value if value in ('0', '1') else 'x'
+
+
+def _four_compile(tree, names):
+    kind = tree['kind']
+    if kind == 'ref':
+        name = tree['text']
+        names.add(name)
+        return lambda env: env[name]
+    if kind == 'literal':
+        value = '1' if _literal(tree['text']) else '0'
+        return lambda env: value
+    if kind == 'group':
+        return _four_compile(tree['operand'], names)
+    if kind == 'not':
+        child = _four_compile(tree['operand'], names)
+        return lambda env: {'0': '1', '1': '0', 'x': 'x', 'z': 'x'}[child(env)]
+    if kind not in ('and', 'or', 'eq', 'ne'):
+        raise ValueError('Unsupported four-state expression')
+    left, right = _four_compile(tree['left'], names), _four_compile(tree['right'], names)
+    def evaluate(env):
+        a, b = _logical(left(env)), _logical(right(env))
+        if kind == 'and':
+            return '0' if '0' in (a, b) else '1' if a == b == '1' else 'x'
+        if kind == 'or':
+            return '1' if '1' in (a, b) else '0' if a == b == '0' else 'x'
+        if 'x' in (a, b):
+            return 'x'
+        return str(int((a == b) if kind == 'eq' else (a != b)))
+    return evaluate
+
+
+def check_four_state(condition, expected, source):
+    """Explore one-bit 0/1/X/Z inputs when the guard evaluates to true."""
+    outcome = parse_expected(expected)
+    assignment = re.fullmatch(r"\s*assign\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*;\s*",
+                              source, re.DOTALL)
+    def unknown(reason):
+        return dict(status='unknown', reason=reason)
+    if not assignment or outcome['kind'] != 'observed_equality' or assignment[1] != outcome['target']['text']:
+        return unknown('Simple matching assignment required')
+    try:
+        wanted = '1' if _literal(outcome['value']['text']) else '0'
+        names = set()
+        guard = _four_compile(parse_condition(condition), names)
+        actual = _four_compile(parse_condition(assignment[2]), names)
+        if len(names) > 6 or assignment[1] in names:
+            return unknown('Four-state variable budget exceeded or target referenced')
+        ordered = sorted(names)
+        checked = ambiguous = 0
+        for values in product('01xz', repeat=len(ordered)):
+            env = dict(zip(ordered, values))
+            active = _logical(guard(env))
+            if active == 'x':
+                ambiguous += 1
+            if active != '1':
+                continue
+            checked += 1
+            value = actual(env)
+            if value != wanted:
+                return dict(status='counterexample_four_state', inputs=env, actual=value, expected=wanted)
+        if not checked:
+            return unknown('No definitely true guard')
+        return dict(status='consistent_when_guard_true', checked=checked, unknownGuards=ambiguous)
+    except ValueError as error:
+        return unknown(str(error))

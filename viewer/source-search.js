@@ -78,9 +78,17 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       p.textContent=check.acceptanceId+' · '+label+(check.reason?' · '+check.reason:'')+
         (check.inputs?' · '+JSON.stringify(check.inputs)+' → '+check.actual+' / 期待 '+check.expected:'')
       details.append(p)
+      if(check.fourState){
+        const four=check.fourState, line=document.createElement('p')
+        const status={counterexample_four_state:'反例あり',consistent_when_guard_true:'条件が真の範囲で一致',unknown:'未判定'}[four.status]
+        line.textContent='四値 X/Z · '+status+(four.reason?' · '+four.reason:'')+
+          (four.inputs?' · '+JSON.stringify(four.inputs)+' → '+four.actual+' / 期待 '+four.expected:'')+
+          (four.unknownGuards?' · 条件不明 '+four.unknownGuards+' 組合せ':'')
+        details.append(line)
+      }
     }
     const note=document.createElement('p')
-    note.textContent='同名信号を独立した1ビット二値入力と仮定。X/Z、型、時系列、階層は未確認です。'
+    note.textContent='同名信号を独立した1ビット入力と仮定。型、時系列、階層は未確認です。四値では条件が真の組合せを照合します。'
     details.append(note)
     return details
   }

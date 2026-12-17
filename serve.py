@@ -3177,8 +3177,8 @@ class Handler(BaseHTTPRequestHandler):
                                 sources.append(dict(anchorId=anchor_id, artifact=anchor["artifact"], span=span))
                         from spec_expression import describe_acceptance
                         conditions = [describe_acceptance(ac) for ac in acceptance]
-                        from boolean_trace_check import check_assignment
-                        checks = 0
+                        from boolean_trace_check import check_assignment, check_four_state
+                        checks = four_checks = 0
                         for group in groups:
                             if group["mode"] != "write":
                                 continue
@@ -3197,6 +3197,12 @@ class Handler(BaseHTTPRequestHandler):
                                         quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
                                             span["endLine"], span["endColumn"], 4096)
                                         result = check_assignment(ac["condition"], ac["expected"], quote)
+                                        if result["status"] == "consistent_two_state":
+                                            if four_checks < 16:
+                                                result["fourState"] = check_four_state(ac["condition"], ac["expected"], quote)
+                                                four_checks += 1
+                                            else:
+                                                result["fourState"] = dict(status="unknown", reason="Four-state budget exceeded")
                                     except ValueError:
                                         result = dict(status="unknown", reason="Source range exceeds check budget")
                                     candidate["checks"].append(dict(acceptanceId=ac["id"], **result))
