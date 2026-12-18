@@ -10,6 +10,24 @@ export function* ancestors(id,parents){
   }
 }
 
+// The expansion site and the macro text are separate places. Expanded text is
+// never presented as a line of the file; text outside registered files stays
+// an unresolved candidate.
+export function sourceActions(item){
+  const macro=item.macro
+  if(!macro)return [{label:'定義RTLを開く',target:[item.artifactId,item.line]}]
+  const actions=[{label:'マクロ展開位置を開く',target:[item.artifactId,item.line]},
+    {label:' `'+macro.names.join(' → `')+(macro.role==='macroArgument'?' の引数':' の本文')}]
+  if(macro.resolution!=='resolved'||!macro.definition||!macro.origin){
+    actions.push({label:' 定義元は登録ファイルにありません（候補・未解決）'})
+    return actions
+  }
+  actions.push({label:'マクロ定義元を開く',target:[macro.definition.artifactId,macro.definition.line]})
+  if(macro.role==='macroArgument')
+    actions.push({label:'引数の記述位置を開く',target:[macro.origin.artifactId,macro.origin.line]})
+  return actions
+}
+
 export function setupHierarchy(panel,snapshotId,session,openSource){
   function element(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node}
   const headers={'X-SAEL-Session':session||''}
@@ -96,9 +114,13 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         row.ontoggle=()=>{
           if(!row.open||shown)return
           shown=true
-          const source=element('button','定義RTLを開く')
-          source.onclick=()=>openSource(item.artifactId,item.line)
-          row.append(source,element('div',Object.entries(item.parameters).map(([k,v])=>k+' = '+v).join(' · ')))
+          for(const action of sourceActions(item)){
+            if(!action.target){row.append(element('small',action.label));continue}
+            const button=element('button',action.label)
+            button.onclick=()=>openSource(...action.target)
+            row.append(button)
+          }
+          row.append(element('div',Object.entries(item.parameters).map(([k,v])=>k+' = '+v).join(' · ')))
           for(const port of item.ports)row.append(element('div',port.name+' · '+port.direction+' · '+port.type))
           if(item.portCount>item.ports.length)row.append(element('small','ポート表示は先頭100件です。'))
         }

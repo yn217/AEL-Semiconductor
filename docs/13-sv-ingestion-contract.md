@@ -10,6 +10,8 @@ L0: ファイル閲覧（原文のみ）、L1: 構文AST・span、L2: symbol/typ
 
 登録済みの literal include を一時ディレクトリに配置する。絶対パス、親ディレクトリ参照、マクロによる include は拒否する。条件付き include も事前登録が必要。入力32 MiB、階層20,000件、深さ32、ポート合計100,000件、実行20秒を上限とする。上限到達やコンパイルエラーは状態と診断を表示する。巨大なSoCは対象IPのプロファイルで展開する。
 
+マクロ展開で生じた定義は、行の `artifactId`/`line` を実ファイル上の最外側の展開位置とし、`macro` にマクロ名、`role`（`macroBody`/`macroArgument`）、展開位置 `expansion`、記述位置 `origin`、マクロ本文の位置 `definition` を分けて返す。展開テキストを原文の行として扱わない。profile define など登録ファイル外の本文は `origin`/`definition` を null とし、`resolution: "candidate"` の未解決候補として表示する。未定義マクロと未登録 include は展開結果を作らず診断にする。
+
 ## 2. コンパイル情報
 profile: id, topModules, compilationUnits, orderedSources, includeDirs, defines, parameterOverrides, libraryMappings, languageMode, toolMode, allowedEnvironment。相対パスはproject root基準、外部ライブラリは明示allowlist。-f/-F等のファイルリスト解釈は選択したEDAモードの仕様に従い、未対応オプションを警告/エラーとする。ファイル単位コンパイルと一括コンパイルのmacro scopeを区別。include循環、環境変数未解決、構成不足、暗号化IPは診断。
 外部プログラム実行は引数配列、timeout、キャンセル、最大出力を設定。ファイルリストに含まれる文字列をshell展開しない。

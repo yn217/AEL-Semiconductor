@@ -120,6 +120,15 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     if errors:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
                     items=[], truncated=False)
+    known = {str(Path(path).resolve()): aid for path, aid in (file_ids or {}).items()}
+    buffer_ids = {s["id"] for s in data["sources"]} if not root_dir else set()
+
+    def locate(loc):
+        # Macro text has no line of its own in any file: report the real file
+        # position where the outermost expansion was written.
+        site = manager.getFullyExpandedLoc(loc) if manager.isMacroLoc(loc) else loc
+        return file_location(manager, site, known, buffer_ids)
+
     rows, port_count = [], 0
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
@@ -138,13 +147,14 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             port_count += min(len(ports), 100)
             if port_count > 100000:
                 return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True)
-            filename = str(manager.getFileName(loc))
-            artifact = (file_ids or {}).get(str(Path(filename)), filename if not root_dir else None)
+            place = locate(loc)
             rows.append(dict(path=path, parent=parent, module=definition.name,
-                artifactId=artifact, line=manager.getLineNumber(loc),
+                artifactId=place["artifactId"], line=place["line"],
                 parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},
                 ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction))
                        for p in ports[:100]], portCount=len(ports)))
+            if manager.isMacroLoc(loc):
+                rows[-1]["macro"] = macro_origin(manager, loc, known, buffer_ids)
             pending.extend(reversed(descendants(symbol.body, depth + 1, path)))
         elif isinstance(symbol, slang.ast.GenerateBlockArraySymbol):
             pending.extend((entry, depth + 1, parent) for entry in reversed(list(symbol.entries)))
@@ -155,6 +165,46 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
     return dict(status="elaborated" if not pending else "limit", diagnostics="",
                 items=rows, truncated=bool(pending), warnings=len(diagnostics))
+
+
+def file_location(manager, loc, known, buffer_ids):
+    """Map a file location to a registered artifact, or None when it has no artifact."""
+    artifact = None
+    if known:
+        artifact = known.get(str(Path(manager.getFullPath(loc.buffer)).resolve()))
+    elif str(manager.getFileName(loc)) in buffer_ids:
+        artifact = str(manager.getFileName(loc))
+    return dict(artifactId=artifact, line=manager.getLineNumber(loc),
+                column=manager.getColumnNumber(loc))
+
+
+def macro_origin(manager, loc, known, buffer_ids):
+    """Keep where a macro was expanded apart from where its text was written."""
+    names, step = [], loc
+    while manager.isMacroLoc(step) and len(names) < 8:
+        name = str(manager.getMacroName(step))
+        if not names or names[-1] != name:
+            names.append(name)
+        step = manager.getExpansionLoc(step)
+
+    def written(at):
+        original = manager.getFullyOriginalLoc(at)
+        if not manager.isFileLoc(original):
+            return None
+        place = file_location(manager, original, known, buffer_ids)
+        return place if place["artifactId"] is not None else None
+
+    argument = manager.isMacroArgLoc(loc)
+    # An argument's text is at the call site; the macro body that placed it
+    # is one expansion further out.
+    body = manager.getExpansionLoc(loc) if argument else loc
+    result = dict(names=names, role="macroArgument" if argument else "macroBody",
+                  expansion=file_location(manager, manager.getFullyExpandedLoc(loc), known, buffer_ids),
+                  origin=written(loc), definition=written(body) if manager.isMacroLoc(body) else None)
+    # Text from a profile define or an unregistered buffer cannot be opened
+    # as a file, so it stays an unresolved candidate.
+    result["resolution"] = "resolved" if result["origin"] and result["definition"] else "candidate"
+    return result
 
 
 def run(model):
