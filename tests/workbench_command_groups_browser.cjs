@@ -4,6 +4,22 @@ const { mkdir } = require('node:fs/promises')
 const { join } = require('node:path')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
 
+// The stock FIFO links CP-01 to a proposed scoreboard check. To exercise
+// the missing-link control, serve a disposable FIFO copy without
+// TR-SB-FIFO-001-01-CP-01.json and set AEL_TEST_CP01_MISSING_OBSERVATION=1.
+const missingCp01Observation = process.env.AEL_TEST_CP01_MISSING_OBSERVATION === '1'
+async function assertCp01Observation(field) {
+  if (missingCp01Observation) {
+    assert.equal(await field.innerText(), '観測リンクなし')
+    assert.equal(await field.locator('button').count(), 0)
+  } else {
+    const check = field.locator('button[data-id="ANC-SB-RESPONSE"]')
+    await check.waitFor()
+    assert.match(await check.innerText(), /^候補 · テスト ↗ L[0-9]+$/)
+    assert.doesNotMatch(await field.innerText(), /観測リンクなし/)
+  }
+}
+
 async function run() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
@@ -85,7 +101,7 @@ async function run() {
     const checkpoint = pattern.locator('[data-checkpoint="CP-01"]')
     await checkpoint.click()
     await wait(() => document.querySelector('#verification [data-id="VP-FIFO-001-01"] [data-checkpoint="CP-01"]')?.getAttribute('aria-pressed') === 'true')
-    assert.match(await pattern.innerText(), /観測リンクなし/)
+    await assertCp01Observation(pattern.locator('[data-observed-checkpoint="CP-01"] [data-field-kind="observed"]'))
     assert.match(await page.locator('footer small').innerText(), /未実施/)
     await capture('after-checkpoint.png')
     const evidenceMenu = page.locator('.global-commands summary').filter({ hasText: /^検証資料$/ })
@@ -128,7 +144,8 @@ async function run() {
     assert.equal(await dockEvidence.evaluate(el=>el===document.activeElement), true)
     await wait(() => document.querySelector('[data-dock-state]')?.textContent==='実行証跡 · 未実行')
     assert.match(await page.locator('[data-dock-target]').innerText(), /REQ-FIFO-001 · VP-FIFO-001-01 · CP-01/)
-    assert.equal(await page.locator('[data-dock-observation]').innerText(), '観測リンクなし')
+    assert.equal(await page.locator('[data-dock-observation]').innerText(), missingCp01Observation
+      ? '観測リンクなし' : '観測リンクあり（承認状態は検証パタンで確認）')
     assert.equal(await page.locator('#right-kind').inputValue(), 'rtl')
     assert.match(await rtl.innerText(), /rd_data/)
     assert.deepEqual(await sourceScroll(), beforeDock)
@@ -158,7 +175,7 @@ async function run() {
     assert.equal(await page.locator('#right-kind').inputValue(), 'evidence')
     const evidence = page.locator('#verification .compare-evidence')
     assert.match(await evidence.innerText(), /実行証跡 · 未実行/)
-    assert.match(await page.locator('#verification .evidence-observation').innerText(), /観測リンクなし/)
+    await assertCp01Observation(page.locator('#verification .evidence-observation [data-field-kind="observed"][data-field-id="CP-01"]'))
     assert.equal(await page.locator('#verification select[aria-label="チェックポイント"]').inputValue(), 'CP-01')
     assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
     assert.equal(await guide.innerText(), '検証パタンに戻る')
