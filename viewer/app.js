@@ -580,6 +580,7 @@ function cancelNavigation(){
   // Pagination belongs to one view intent, including A → B → A.
   linkRequest?.abort()
   linkRequest=null
+  cancelEvidencePatternPage()
   selectionLookup.cancel()
   navigation++
   pendingWindow?.abort()
@@ -1065,6 +1066,11 @@ if(linked?.kind==='Requirement'){
     selectedCheckpoint=linkState.get('checkpoint')||null
     matrixGap=linkState.get('gap')||null
   }else $('notice').textContent='表示中の版が変わりました。要求と関連を確認してください。'
+}
+let evidencePatternRequest=null
+function cancelEvidencePatternPage(){
+  evidencePatternRequest?.abort()
+  evidencePatternRequest=null
 }
 let swapped=false, maxPane=null, restoring=false, restoreView=null, pos=-1, lastJump, urlTimer, linkOffset=0, linksImpact=null, linkRequest=null
 if(linkState.get('rev')===snapshot.snapshotId){
@@ -2279,10 +2285,15 @@ function renderEvidencePane(list,owner){
     for(const [label,start] of [['前のパタン',remote.offset-patternPageSize],['次のパタン',remote.offset+patternPageSize]]){
       const button=document.createElement('button');button.textContent=label;button.disabled=start<0||start>=remote.total
       button.onclick=async()=>{
-        const controller=new AbortController()
-        try{if(await fetchPatternPage(owner.id,{start},controller.signal)&&current.id===owner.id&&rightKind==='evidence'){
+        cancelEvidencePatternPage()
+        const controller=evidencePatternRequest=new AbortController(), ticket=navigation
+        const isCurrent=()=>evidencePatternRequest===controller&&!controller.signal.aborted&&
+          navigation===ticket&&current.id===owner.id&&rightKind==='evidence'
+        try{
+          if(!await fetchPatternPage(owner.id,{start},controller.signal)||!isCurrent())return
           selectedPattern=null;selectedCheckpoint=null;preserveSpecScroll=true;render()
-        }}catch(error){$('notice').textContent=error.message}
+        }catch(error){if(isCurrent())$('notice').textContent=error.message}
+        finally{if(evidencePatternRequest===controller)evidencePatternRequest=null}
       };nav.append(button)
     }
     pane.append(nav)
@@ -2537,6 +2548,7 @@ if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')
 }
 window.addEventListener('pagehide',()=>{artifactTabs.save();specTabs.save()})
 function render(jump){
+  cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
   const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
   if(candidateOwner!==null&&candidateOwner!==previewOwner)candidatePreview=false
