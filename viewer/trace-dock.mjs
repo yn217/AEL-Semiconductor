@@ -1,10 +1,57 @@
-export function setupTraceDock({loadPage,jump,review}){
+export function setupTraceDock({loadPage,loadEvidence,jump,review}){
   const dock=document.getElementById('trace-dock'), body=dock.querySelector('[data-trace-body]')
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
   const filter=dock.querySelector('[data-trace-filter]'), prev=dock.querySelector('[data-trace-prev]')
   const next=dock.querySelector('[data-trace-next]'), toggle=dock.querySelector('[data-trace-toggle]')
+  const tabs=[...dock.querySelectorAll('[role="tab"]')]
+  const panels=tabs.map(tab=>document.getElementById(tab.getAttribute('aria-controls')))
+  const target=dock.querySelector('[data-dock-target]'), observation=dock.querySelector('[data-dock-observation]')
+  const state=dock.querySelector('[data-dock-state]')
+  let active=0, evidence=null, evidenceKey=null, evidenceRequest=null
+  function syncEvidence(){
+    const visible=!body.hidden&&active===1
+    const key=visible&&evidence?[evidence.owner,evidence.pattern,evidence.checkpoint].join('/'):null
+    if(visible){
+      target.textContent=evidence?key.replaceAll('/',' · '):'検証パタン確認でチェックポイントを選択してください。'
+      observation.textContent=evidence?.observation||''
+    }
+    if(key===evidenceKey)return
+    evidenceKey=key
+    evidenceRequest?.abort();evidenceRequest=null
+    state.textContent=''
+    if(!key)return
+    const {pattern,checkpoint}=evidence
+    const request=evidenceRequest=new AbortController()
+    const live=()=>!request.signal.aborted&&evidenceRequest===request
+    state.textContent='実行証跡を取得中…'
+    loadEvidence(pattern,checkpoint,request.signal).then(result=>{
+      if(live())state.textContent='実行証跡 · '+result
+    }).catch(error=>{if(live())state.textContent=error.message})
+  }
+  function changeTab(index,focus=false){
+    if(index!==active){
+      active=index
+      for(const [i,tab] of tabs.entries()){
+        tab.setAttribute('aria-selected',String(i===index))
+        tab.tabIndex=i===index?0:-1
+        panels[i].hidden=i!==index
+      }
+      if(active===0&&needsPage)page(0)
+      if(active!==0&&controller){controller.abort();controller=null;needsPage=true}
+      syncEvidence()
+    }
+    if(focus)tabs[index].focus()
+  }
+  for(const [i,tab] of tabs.entries()){
+    tab.onclick=()=>changeTab(i)
+    tab.onkeydown=event=>{
+      const next=({ArrowLeft:1-i,ArrowRight:1-i,Home:0,End:1})[event.key]
+      if(next===undefined)return
+      event.preventDefault();changeTab(next,true)
+    }
+  }
   const label={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
-  let owner=null, offset=0, total=0, controller=null, selected=null, items=[]
+  let owner=null, offset=0, total=0, controller=null, selected=null, items=[], needsPage=true
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
     selected=index
@@ -32,7 +79,8 @@ export function setupTraceDock({loadPage,jump,review}){
     prev.disabled=offset===0;next.disabled=offset+100>=total
   }
   async function page(start){
-    if(!owner||start<0)return
+    if(!owner||start<0||body.hidden||active!==0)return
+    needsPage=false
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
     items=[];selected=null;renderRows()
@@ -44,19 +92,24 @@ export function setupTraceDock({loadPage,jump,review}){
       offset=start;total=result.total;items=result.items;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
     }catch(error){if(!signal.aborted)detail.textContent=error.message}
+    finally{if(controller?.signal===signal)controller=null}
   }
   filter.onchange=()=>page(0)
   prev.onclick=()=>page(offset-100);next.onclick=()=>page(offset+100)
   toggle.onclick=()=>{
     body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden))
-    toggle.textContent=body.hidden?'展開する':'折り畳む'
-    if(!body.hidden)page(0)
-    else controller?.abort()
+    toggle.textContent=body.hidden?'確認ドックを開く':'確認ドックを閉じる'
+    if(body.hidden&&controller){controller.abort();controller=null;needsPage=true}
+    else if(!body.hidden&&active===0&&needsPage)page(0)
+    syncEvidence()
   }
-  return requirement=>{
+  return (requirement,target)=>{
+    evidence=target
+    syncEvidence()
     if(owner?.id===requirement?.id)return
-    controller?.abort();owner=requirement;offset=0;total=0;items=[];selected=null
+    controller?.abort();controller=null
+    owner=requirement;offset=0;total=0;items=[];selected=null;needsPage=true
     detail.textContent='関連付けを選択してください。';renderRows()
-    if(!body.hidden)page(0)
+    if(!body.hidden&&active===0)page(0)
   }
 }

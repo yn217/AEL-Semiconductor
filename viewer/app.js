@@ -376,6 +376,13 @@ const traceDock=setupTraceDock({
     if(!response.ok)throw Error('関連付けページを取得できません。')
     return response.json()
   },
+  loadEvidence:async(pattern,checkpoint,signal)=>{
+    const query=new URLSearchParams({checkpoint,start:'0',size:'1'})
+    const response=await fetch(browse+'checkpoint-evidence/'+pattern+'?'+query,{signal})
+    if(!response.ok)throw Error('実行証跡を取得できません。')
+    const data=await response.json()
+    return evidenceStates[data.state]||'状態不明'
+  },
   jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
   review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
@@ -2184,6 +2191,8 @@ function pattern(p){
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let evidencePaneRequest=null
+const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
+  stale:'旧版',demo:'DEMO',multiple:'複数実行'}
 const compareEvidenceCache=new Map()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
 async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false){
@@ -2206,8 +2215,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       compareEvidenceCache.set(key,data)
     }
     if(controller.signal.aborted)return
-    const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
-      stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+    const labels=evidenceStates
     const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効'}
     const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
@@ -2579,7 +2587,6 @@ function render(jump){
   for(const button of stepper.querySelectorAll('button')){
     button.disabled=rightKind==='rtl'&&!(impact.targetCount??impact.targets.length)
   }
-  traceDock(r,shownImpact)
   $('relation-map').onclick=()=>{
     // Include child requirements already present in the index, with their
     // ownership visible on each card. Bound traversal for large hierarchies.
@@ -2836,6 +2843,13 @@ function render(jump){
   $('interface').hidden=rightKind!=='rtl'
   $('links').hidden=rightKind==='test'
   $('pin').hidden=rightKind!=='rtl'
+  const observedPattern=selectedCheckpoint&&ps.find(p=>p.id===selectedPattern&&
+    p.expected.some(cp=>cp.id===selectedCheckpoint))
+  const observedCount=observedPattern&&(deferredPatterns.has(observedPattern.id)?
+    deferredPatterns.get(observedPattern.id).get('observed/'+selectedCheckpoint)?.total??0:
+    sva(observedPattern,selectedCheckpoint).length)
+  traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
+    observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
   renderComparePatterns(r,ps)
   document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
   $('status').textContent=r.id+'　'+r.title

@@ -60,11 +60,17 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px
 #trace-dock{flex:0 0 auto;margin:0 14px 8px;background:var(--panel);border:1px solid var(--line);
   border-radius:8px;overflow:hidden;min-width:0}
 #trace-dock>header{display:flex;align-items:center;gap:9px;padding:5px 10px;background:var(--bar);flex-wrap:wrap}
-#trace-dock>header label{margin-left:auto;display:flex;align-items:center;gap:5px}
+#trace-dock>header button{margin-left:auto}
+#trace-dock .trace-tabs,#trace-dock .trace-toolbar{display:flex;align-items:center;gap:8px;padding:4px 10px;border-bottom:1px solid var(--line)}
+#trace-dock .trace-tabs [aria-selected="true"]{border-color:var(--a);color:var(--a)}
+#trace-dock .trace-toolbar{grid-column:1/-1;justify-content:space-between}
+#trace-dock .trace-toolbar label{display:flex;align-items:center;gap:5px}
 #trace-dock select{width:auto;margin:0;padding:2px 6px}
 #trace-dock [data-trace-count],#trace-dock [data-trace-page]{color:var(--dim);font-size:12px}
-#trace-dock [data-trace-body]:not([hidden]){display:grid;grid-template-columns:minmax(0, 2fr) minmax(220px, 1fr);
-  grid-template-rows:minmax(0,1fr) auto;height:clamp(120px,23vh,240px)}
+#trace-dock [role="tabpanel"]:not([hidden]){height:clamp(104px,20vh,210px)}
+#dock-links:not([hidden]){display:grid;grid-template-columns:minmax(0, 2fr) minmax(0, 1fr);grid-template-rows:auto minmax(0,1fr) auto}
+#dock-evidence{overflow:auto;padding:4px 10px}
+#dock-evidence p{margin:4px 0;overflow-wrap:anywhere}
 #trace-dock .trace-table,#trace-dock .trace-inspector{overflow:auto;scrollbar-width:thin;min-width:0}
 #trace-dock table{border-collapse:collapse;width:100%;text-align:left}
 #trace-dock th{position:sticky;top:0;background:var(--bar);z-index:1}
