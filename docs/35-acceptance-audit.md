@@ -24,3 +24,11 @@ python acceptance_audit.py --run AT-007 --report .sael-cache/at-007.json
 比較ペインの表示幅と独立スクロールも実画面で検査する。受信側は起動時のソース指紋と受信時の指紋、公開snapshot IDを照合し、不一致を成功として記録しない。
 
 版競合の画面確認には `--review-sandbox` を追加する。元fixtureを一時ディレクトリに複製し、複製へのレビュー保存を許可する。画面プローブが旧版を再送し、実際の409応答を画面に渡す。終了時に一時コピーを削除する。通常の起動では書き込みを許可しない。
+
+## AT-007：100連続選択と原文応答の逆順再生
+
+既存の `viewer_selection_burst.py` は一定遅延のEdge試験。逆順の対照は `node tests/workbench_selection_reverse_browser.cjs` で別に実行する。Pythonの製品依存とNodeのPlaywright/Chromiumが必要。既存のPlaywrightモジュールや実行バイナリを指定する場合は `PLAYWRIGHT_MODULE` または `CHROMIUM_EXECUTABLE` を設定可。
+
+同期FIFOを一時コピーし、要求の後ろだけにウィンドウ読込を強制する行を加える。実HTTPの原文応答をブラウザ内で保留し、100回切り替えてから、最終要求を先に、残りを逆順に解放する。通信側だけでabortを無視するため、古い応答が実際に到着した場合を検査できる。最終要求の選択行は別の無介入セッションと照合する。
+
+[2回のLinux Chromium記録](../evidence/browser/selection-reverse-at007.json)は原文読込への対照。全種類のAPI遅延やWindows Edge、独立受入は含まない。
