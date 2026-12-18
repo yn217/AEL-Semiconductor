@@ -229,6 +229,317 @@
         }
       }
     },
+    "/api/v1/gap-drafts": {
+      "get": {
+        "operationId": "getGapDraftContext",
+        "description": "Reads the spec-gap draft context for one interaction case expectation: the resolved source anchors and up to 20 saved drafts per page. With draft, returns that draft's revision history, newest first, 20 per page. Read-only; drafts live in the local review workspace and never modify the specification or RTL.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "expectation",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Draft list offset. Not allowed together with draft.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,7}$"
+            }
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "description": "Return the revision history of this draft instead of the context.",
+            "schema": {
+              "type": "string",
+              "pattern": "^GDR-[A-F0-9]{32}$"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "description": "History cursor: revisions below this number. Only with draft.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,14}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft context (snapshotId, profileId, previewDigest, caseId, expectationId, observation, anchors, drafts, draftCount, nextDraftOffset), or with draft the revision history (history, nextBefore).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "previewDigest",
+                        "caseId",
+                        "expectationId",
+                        "observation",
+                        "anchors",
+                        "drafts",
+                        "draftCount",
+                        "nextDraftOffset"
+                      ],
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "previewDigest": {
+                          "type": "string"
+                        },
+                        "caseId": {
+                          "type": "string"
+                        },
+                        "expectationId": {
+                          "type": "string"
+                        },
+                        "observation": {
+                          "type": "object"
+                        },
+                        "anchors": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "object"
+                          }
+                        },
+                        "drafts": {
+                          "type": "array",
+                          "maxItems": 20,
+                          "items": {
+                            "$ref": "#/components/schemas/GapDraftRevision"
+                          }
+                        },
+                        "draftCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextDraftOffset": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "history",
+                        "nextBefore"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "history": {
+                          "type": "array",
+                          "maxItems": 20,
+                          "items": {
+                            "$ref": "#/components/schemas/GapDraftRevision"
+                          }
+                        },
+                        "nextBefore": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query combination or identifier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot or draft context unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "saveGapDraft",
+        "description": "Saves one revision of a spec-gap draft to the local review workspace. Requires X-SAEL-Confirm: yes and the current session. requestId makes the call idempotent; reusing it with different content is a conflict. A draft whose snapshot or preview changed needs rebase: true. Never approves the draft or modifies the specification.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedSnapshotId",
+                  "profileId",
+                  "previewDigest",
+                  "caseId",
+                  "expectationId",
+                  "anchorId",
+                  "draftId",
+                  "expectedRevision",
+                  "requestId",
+                  "replacement",
+                  "reason"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "expectedSnapshotId": {
+                    "type": "string"
+                  },
+                  "profileId": {
+                    "type": "string"
+                  },
+                  "previewDigest": {
+                    "type": "string"
+                  },
+                  "caseId": {
+                    "type": "string"
+                  },
+                  "expectationId": {
+                    "type": "string"
+                  },
+                  "anchorId": {
+                    "type": "string"
+                  },
+                  "draftId": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^GDR-[A-F0-9]{32}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "null creates a new draft; expectedRevision must then be 0."
+                  },
+                  "expectedRevision": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740990
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{32}$"
+                  },
+                  "replacement": {
+                    "type": "string",
+                    "description": "Proposed text for the anchor. Must differ from the current text; at most 16384 UTF-8 bytes."
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "rebase": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved (or replayed) revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GapDraftRevision"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body is not bounded JSON or not an object.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session, origin or explicit confirmation rejected.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot, preview, draft revision or target changed, rebase missing, or requestId reused with different content.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid project or draft fields.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sv-outline": {
       "get": {
         "operationId": "listRtlDesignUnits",
@@ -6824,6 +7135,83 @@
           "blocking"
         ],
         "additionalProperties": false
+      },
+      "GapDraftRevision": {
+        "type": "object",
+        "required": [
+          "draftId",
+          "revision",
+          "status",
+          "snapshotId",
+          "profileId",
+          "previewDigest",
+          "caseId",
+          "expectationId",
+          "anchorId",
+          "rebasedFromRevision",
+          "anchor",
+          "replacement",
+          "reason",
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "pattern": "^GDR-[A-F0-9]{32}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "const": "draft"
+          },
+          "snapshotId": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "previewDigest": {
+            "type": "string"
+          },
+          "caseId": {
+            "type": "string"
+          },
+          "expectationId": {
+            "type": "string"
+          },
+          "anchorId": {
+            "type": "string"
+          },
+          "rebasedFromRevision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "anchor": {
+            "type": "object",
+            "required": [
+              "artifact",
+              "span",
+              "text",
+              "textDigest",
+              "artifactHash"
+            ]
+          },
+          "replacement": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       },
       "Error": {
         "type": "object",
