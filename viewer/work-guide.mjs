@@ -13,7 +13,7 @@ export function resumeQuery(value,project,profile,revision){
       !/^[A-Za-z][A-Za-z0-9_-]{0,159}$/.test(value))return null
     if(['sl','sc','el','ec'].includes(key)&&!/^[1-9][0-9]{0,7}$/.test(value))return null
     if(['follow','preview','swapped','raw','leftPattern','sva'].includes(key)&&value!=='1')return null
-    if(key==='right'&&!['rtl','spec','pattern','sva','test'].includes(value))return null
+    if(key==='right'&&!['rtl','spec','pattern','sva','test','evidence'].includes(value))return null
     if(key==='pane'&&!['spec','right'].includes(value))return null
     if(key==='format'&&value!=='source')return null
   }
@@ -22,8 +22,9 @@ export function resumeQuery(value,project,profile,revision){
 
 export function guideAction(kind,ready,pattern,checkpoint){
   if(kind==='rtl')return ready?['pattern','検証パタンを確認']:['rtl','関連 RTL を確認']
-  if(kind==='pattern')return pattern&&checkpoint?['sva','チェックポイントの SVA を確認']:
+  if(kind==='pattern')return pattern&&checkpoint?['evidence','選択中の実行証跡を確認']:
     ['checkpoint','チェックポイントを選ぶ']
+  if(kind==='evidence')return ['pattern','検証パタンに戻る']
   return ['pattern','検証パタンへ']
 }
 
