@@ -577,6 +577,9 @@ async function fetchPatternPage(id,query,signal){
   return true
 }
 function cancelNavigation(){
+  // Pagination belongs to one view intent, including A → B → A.
+  linkRequest?.abort()
+  linkRequest=null
   selectionLookup.cancel()
   navigation++
   pendingWindow?.abort()
@@ -2644,7 +2647,11 @@ function render(jump){
   }
   else{specTabs.invalidate();$('left-label').textContent='01　機能仕様';$('spec').classList.remove('code');displayList(r)}
   $('spec-tabs').style.display=leftPattern?'none':''
-  if($('links').dataset.owner!==code.id)linkOffset=0
+  if($('links').dataset.owner!==code.id){
+    linkRequest?.abort()
+    linkRequest=null
+    linkOffset=0
+  }
   if($('links').dataset.owner!==code.id||linksImpact!==impact){
     if($('links').dataset.owner!==code.id)linkOffset=impact.offset||0
     $('links').dataset.owner=code.id
@@ -3093,15 +3100,17 @@ document.onclick=async e=>{
       const offset=Math.max(0,Math.min(Math.ceil(remote.total/patternPageSize)-1,
         Math.floor(remote.offset/patternPageSize)+Number(patternPageStep)))*patternPageSize
       linkRequest?.abort()
-      const controller=new AbortController(), owner=current.id
+      const controller=new AbortController(), owner=current.id, intent=navigation
       linkRequest=controller
+      const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
+        navigation===intent&&current.id===owner
       try{
-        if(!await fetchPatternPage(owner,{start:offset},controller.signal)||current.id!==owner)return
+        if(!await fetchPatternPage(owner,{start:offset},controller.signal)||!isCurrent())return
         selectedPattern=null;selectedCheckpoint=null;patternKey=null
         preserveSpecScroll=true
         render()
         $(leftPattern?'spec':'verification').scrollTop=0
-      }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+      }catch(error){if(isCurrent()&&error.name!=='AbortError')$('notice').textContent=error.message}
       return
     }
     const last=Math.max(0,Math.ceil(list.length/patternPageSize)-1)
@@ -3134,17 +3143,20 @@ document.onclick=async e=>{
     const offset=Math.max(0,Math.min(Math.ceil((result.targetCount??result.targets.length)/100)-1,Math.floor(linkOffset/100)+Number(linkPage)))*100
     if(result.remoteId){
       linkRequest?.abort()
-      const controller=new AbortController()
+      const controller=new AbortController(), intent=navigation
       linkRequest=controller
+      const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
+        navigation===intent&&$('links').dataset.owner===owner.id
       try{
         const response=await fetch(browse+'impact/'+result.remoteId+'?start='+offset,{signal:controller.signal})
+        if(!isCurrent())return
         if(!response.ok)throw Error('リンクを取得できません。')
         const page=await response.json()
-        if(controller.signal.aborted||$('links').dataset.owner!==owner.id)return
+        if(!isCurrent())return
         result.targets=page.targets
         result.offset=offset
       }catch(error){
-        if(error.name!=='AbortError')$('notice').textContent=error.message
+        if(isCurrent()&&error.name!=='AbortError')$('notice').textContent=error.message
         return
       }
     }
