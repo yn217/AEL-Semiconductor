@@ -2260,6 +2260,16 @@ function renderEvidencePane(list,owner){
   })
   if(pattern.expected.length)picker('チェックポイント',pattern.expected.map(cp=>[cp.id,cp.id+' · '+cp.expected]),
     ()=>selectedCheckpoint,id=>{selectedCheckpoint=id;preserveSpecScroll=true;render()})
+  if(selectedCheckpoint){
+    // Trace linkage and execution verdict are independent. Show neither as a
+    // substitute for the other, even when there has been no verification run.
+    const observation=document.createElement('p')
+    observation.className='evidence-observation'
+    observation.dataset.observedCheckpoint=selectedCheckpoint
+    observation.append('観測リンク：')
+    observation.insertAdjacentHTML('beforeend',fieldLinks(pattern,'observed',selectedCheckpoint))
+    pane.append(observation)
+  }
   const result=document.createElement('section');result.className='compare-evidence';pane.append(result)
   if(!selectedCheckpoint)result.textContent='チェックポイントが未定義です。'
   else loadCompareEvidence(result,pattern.id,selectedCheckpoint,0,true)
@@ -2748,6 +2758,11 @@ function render(jump){
   }else if(rightKind==='evidence'){
     artifactTabs.invalidate()
     $('rtl').hidden=true
+    if(patternKey!=null){
+      patternScroll=$('verification').scrollTop
+      lastPattern=patternKey
+      patternKey=null
+    }
     renderEvidencePane(ps,r)
   }else if(rightKind==='log'){
     $('rtl').hidden=true;$('verification').hidden=false
