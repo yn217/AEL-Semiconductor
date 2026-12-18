@@ -138,8 +138,48 @@ async function run() {
     await wait(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02')
     assert.match(await page.locator('#verification .evidence-observation').innerText(), /SVA/)
     assert.match(await page.locator('#verification .compare-evidence').innerText(), /実行証跡 · 未実行/)
+    // Reload and resume must preserve the specific review target, not merely the active work tab.
+    const assertCp2Evidence = async () => {
+      await wait(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02')
+      assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+      assert.equal(await page.locator('#right-kind').inputValue(), 'evidence')
+      assert.equal(await verificationTab.getAttribute('aria-selected'), 'true')
+      assert.equal(await page.locator('#verification select[aria-label="チェックポイント"]').inputValue(), 'CP-02')
+      assert.match(await page.locator('#verification .compare-evidence').innerText(), /実行証跡 · 未実行/)
+    }
+    const deepLink = new URL(page.url())
+    const target = new URLSearchParams(deepLink.hash.slice(1))
+    assert.equal(target.get('req'), 'REQ-FIFO-001')
+    assert.equal(target.get('right'), 'evidence')
+    assert.equal(target.get('pattern'), 'VP-FIFO-001-01')
+    assert.equal(target.get('checkpoint'), 'CP-02')
+    await page.reload()
+    await assertCp2Evidence()
+
+    // Open the saved URL with empty storage, to exercise an actual shared link.
+    const fresh = await browser.newPage()
+    try {
+      await fresh.goto(deepLink.href)
+      await fresh.waitForFunction(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02', undefined, { timeout: 8000 })
+      assert.equal(await fresh.locator('#jump').inputValue(), 'REQ-FIFO-001')
+      assert.equal(await fresh.locator('#work-guide [data-resume]').isVisible(), false)
+    } finally {
+      await fresh.context().close()
+    }
+
+    // use a full navigation without a hash, not a same-document fragment change
+    deepLink.hash = ''
+    await page.goto('about:blank')
+    await page.goto(deepLink.href)
+    const resume = page.locator('#work-guide [data-resume]')
+    await resume.waitFor()
+    await resume.click()
+    await assertCp2Evidence()
+    await guide.click()
+    await cp2.waitFor()
+    assert.equal(await cp2.getAttribute('aria-pressed'), 'true')
     assert.deepEqual(errors, [])
-    console.log('PASS: grouped commands, no duplicate header buttons, keyboard focus, responsive overflow, source/edge, split, and CP-01 not-run')
+    console.log('PASS: grouped commands, no duplicate header buttons, keyboard focus, responsive overflow, source/edge, split, not-run evidence, deep link, reload, and resume')
   } finally {
     await browser.close()
   }
