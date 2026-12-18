@@ -70,6 +70,58 @@ class TestModelCLI(unittest.TestCase):
         pattern.write_text(json.dumps(obj), "utf8")
         self.assertIn("VP-001", {x["ruleId"] for x in self.cli(2, "check")["diagnostics"]})
 
+    def test_missing_pattern_expectation_or_observable(self):
+        pattern_id = "VP-FIFO-003-01"
+        path = self.side / "patterns" / f"{pattern_id}.json"
+        original = path.read_bytes()
+        normal = self.cli(0, "check", "--rule", "VP-001")
+        self.assertEqual([], normal["diagnostics"])
+        for field in ("pattern.expected", "checkpoint.expected", "checkpoint.observables"):
+            with self.subTest(field=field):
+                record = json.loads(original)
+                if field == "pattern.expected":
+                    del record["expected"]
+                else:
+                    del record["expected"][0][field.split(".")[1]]
+                path.write_text(json.dumps(record), "utf8")
+                diagnostics = self.cli(2, "check", "--strict", "--rule", "VP-001")["diagnostics"]
+                self.assertTrue(any(d["ruleId"] == "VP-001" and d["entityId"] == pattern_id
+                                    and d["blocking"] for d in diagnostics), diagnostics)
+                self.assertTrue(any(d["ruleId"] == "SCH-001" and d["blocking"]
+                                    for d in diagnostics), diagnostics)
+        path.write_bytes(original)
+        self.assertEqual(normal, self.cli(0, "check", "--rule", "VP-001"))
+
+    def test_strict_loader_rejects_isolated_identity_relation_and_hierarchy_faults(self):
+        cases = (
+            ("ID-001", "REQ-FIFO-006", "requirements/REQ-FIFO-006.json", None, None),
+            ("TRC-002", "TR-RTL-003-C", "traces/TR-RTL-003-C.json", "relation", "refines"),
+            ("HIER-001", "REQ-FIFO-003", "requirements/REQ-FIFO-003.json", "parent", "REQ-FIFO-003-B"),
+        )
+        for rule, entity, name, field, value in cases:
+            with self.subTest(rule=rule):
+                path = self.side / name
+                original = path.read_bytes()
+                duplicate = self.side / "duplicate.json"
+                normal = self.cli(0, "check", "--rule", rule)
+                self.assertEqual([], normal["diagnostics"])
+                try:
+                    if field is None:
+                        duplicate.write_bytes(original)
+                    else:
+                        record = json.loads(original)
+                        record[field] = value
+                        path.write_text(json.dumps(record), "utf8")
+                    diagnostics = self.cli(1, "check", "--strict", "--rule", rule)["diagnostics"]
+                    self.assertTrue(any(d["ruleId"] == rule and d["entityId"] == entity
+                                        and d["blocking"] for d in diagnostics), diagnostics)
+                finally:
+                    if field is None:
+                        duplicate.unlink()
+                    else:
+                        path.write_bytes(original)
+                self.assertEqual(normal, self.cli(0, "check", "--rule", rule))
+
     def test_input(self):
         source = self.side / "invalid.yaml"
         for content in ("a: 1\na: 2", "x: &x [*x]", '{"a":1,"a":2}'):
