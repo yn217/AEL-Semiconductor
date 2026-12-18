@@ -175,8 +175,9 @@ module axi_write_arbiter_smoke_tb;
       if ((s_awready & ~s_awvalid) != 0 && s_awvalid != 0)
         fail("AWREADY to an initiator without a request while another requests");
       if (aw_hs != 0) begin
-        int g = aw_hs[1] ? 1 : 0;
-        int want = s_awvalid == 2'b11 ? rr_expected : g;
+        int g, want;
+        g = aw_hs[1] ? 1 : 0;
+        want = s_awvalid == 2'b11 ? rr_expected : g;
         if (g != want) fail($sformatf("granted %0d, round robin expects %0d", g, want));
         if (s_awvalid == 2'b11 && last_grant_contested && last_grant == g)
           fail("same initiator granted twice in a row while both requested");
@@ -256,7 +257,8 @@ module axi_write_arbiter_smoke_tb;
 
   // Reset while the ledger is in a given phase (VP-AWA-08).
   task automatic reset_in_phase(int which);
-    int guard = 0;
+    int guard;
+    guard = 0;
     while (guard < 5000) begin
       @(negedge clk);
       if (which == 0 && led_busy && !led_aw_sent) break;
