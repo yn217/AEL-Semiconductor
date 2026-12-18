@@ -71,14 +71,14 @@ async function loadCoverage(container, profile, snapshotId) {
     if (data.snapshotId !== snapshotId || data.profileId !== profile) throw Error('snapshot')
     const {counts, rates} = data.summary
     container.replaceChildren()
-    add(container, 'strong', '承認・証跡の充足率')
+    add(container, 'strong', 'プロファイル全体の承認・証跡の充足率')
     add(container, 'span', `適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`)
     for (const [key, label] of [
       ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
       ['evaluated', '実行・評価完了'], ['passed', '現行合格'],
     ]) {
       const {numerator, denominator, percent} = rates[key]
-      add(container, 'span', `${label} ${numerator}/${denominator} (${percent === null ? 'N/A' : percent + '%'})`)
+      add(container, 'span', `${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
     }
     const n=data.summary.functionalCoverage?.measurements||0
     const measured=add(container,'button',n?'実測 Coverage · '+n+' 件':'実測 Coverage · 未測定')
@@ -154,6 +154,7 @@ function build(dialog, worker, profile, snapshotId, compare) {
   input.type = 'search'
   input.placeholder = '要求・義務・パターン・期待値を検索'
   input.setAttribute('aria-label', input.placeholder)
+  add(tools, 'small', '検索・絞り込みは表の行にのみ適用します。')
   const filter = add(tools, 'select')
   filter.setAttribute('aria-label', '状態で絞り込み')
   for (const label of ['すべて','適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','パターン未リンク',
