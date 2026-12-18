@@ -305,6 +305,18 @@ def profiles(record):
     return record.get("profiles", record.get("scope", []))
 
 
+def pattern_missing_expectation(record):
+    """VP-001: a verification pattern without checkpoints, or a checkpoint
+    without its expected result or observables."""
+    if record.get("kind") != "VerificationPattern":
+        return False
+    checkpoints = record.get("expected")
+    if not isinstance(checkpoints, list) or not checkpoints:
+        return True
+    return any(not isinstance(cp, dict) or not cp.get("expected") or not cp.get("observables")
+               for cp in checkpoints)
+
+
 class Model:
     def __init__(self, project, profile, strict):
         self.root = Path(project).resolve()
@@ -462,6 +474,13 @@ class Model:
                 self.manifest[path] = content_digest
             if validation_error:
                 self.report("SCH-001", entity, str(validation_error), fatal=True)
+                # AT-013: a pattern whose expectation or observable was removed
+                # also fails the schema; still name the rule the user acts on.
+                bundle = record.get("records") if isinstance(record, dict) and "kind" not in record else None
+                for member in bundle if isinstance(bundle, list) else [record]:
+                    if isinstance(member, dict) and pattern_missing_expectation(member):
+                        member_id = member["id"] if isinstance(member.get("id"), str) else entity
+                        self.report("VP-001", member_id, "Missing expectation or observable")
                 return
             self.inputs[path] = (stamp, record)
             members = record["records"] if "records" in record and "kind" not in record else [record]
@@ -472,10 +491,8 @@ class Model:
         def accept_record(record, entity):
             if isinstance(record.get("id"), str):
                 entity = record["id"]
-            if record.get("kind") == "VerificationPattern" and isinstance(record.get("expected"), list):
-                if not record["expected"] or any(isinstance(cp, dict) and not cp.get("observables")
-                                                  for cp in record["expected"]):
-                    self.report("VP-001", entity, "Missing expectation or observable")
+            if pattern_missing_expectation(record):
+                self.report("VP-001", entity, "Missing expectation or observable")
             if entity in self.records or entity in duplicates:
                 duplicates.add(entity)
                 self.records.pop(entity, None)
