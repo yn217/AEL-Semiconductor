@@ -1,0 +1,496 @@
+{
+  "kind": "fifo-decision-oracle-review-request",
+  "state": "awaiting_independent_review",
+  "reviewer": null,
+  "decision": null,
+  "oracle": "tests/contracts/fifo-decision-oracle.json",
+  "oracleSha256": "a05f060e76444c59ede19728b16a4b334bde26c690d4957e3faa2c85d9292c0c",
+  "oracleLfSha256": "a05f060e76444c59ede19728b16a4b334bde26c690d4957e3faa2c85d9292c0c",
+  "oracleStatus": "spec-derived-reference-not-executed",
+  "oracleNote": "仕様表から作成した固定期待値。RTLや製品評価器を使用していない。middle=4は代表値で全中間状態の証明ではない。独立レビュー未実施。",
+  "rtlLfSha256": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+  "tool": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+  "dutResultsAreNotReview": true,
+  "rows": [
+    {
+      "id": "FIFO-DT-0-empty-0-0",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 0,
+        "wr_en": 0,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-empty-0-1",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 0,
+        "wr_en": 0,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-empty-1-0",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 0,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-empty-1-1",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 0,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-middle-0-0",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 4,
+        "wr_en": 0,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-middle-0-1",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 4,
+        "wr_en": 0,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-middle-1-0",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 4,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-middle-1-1",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 4,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-full-0-0",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 8,
+        "wr_en": 0,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-full-0-1",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 8,
+        "wr_en": 0,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-full-1-0",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 8,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-0-full-1-1",
+      "input": {
+        "rst_n": 0,
+        "pre_occupancy": 8,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-005"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-empty-0-0",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 0,
+        "wr_en": 0,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-empty-0-1",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 0,
+        "wr_en": 0,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 0,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-empty-1-0",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 0,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 1,
+        "rd_accept": 0,
+        "post_occupancy": 1,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-empty-1-1",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 0,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 1,
+        "rd_accept": 0,
+        "post_occupancy": 1,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-middle-0-0",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 4,
+        "wr_en": 0,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 4,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-middle-0-1",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 4,
+        "wr_en": 0,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 1,
+        "post_occupancy": 3,
+        "post_rd_valid": 1
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-middle-1-0",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 4,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 1,
+        "rd_accept": 0,
+        "post_occupancy": 5,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-middle-1-1",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 4,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 1,
+        "rd_accept": 1,
+        "post_occupancy": 4,
+        "post_rd_valid": 1
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-full-0-0",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 8,
+        "wr_en": 0,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 8,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-full-0-1",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 8,
+        "wr_en": 0,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 1,
+        "post_occupancy": 7,
+        "post_rd_valid": 1
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-full-1-0",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 8,
+        "wr_en": 1,
+        "rd_en": 0
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 0,
+        "post_occupancy": 8,
+        "post_rd_valid": 0
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    },
+    {
+      "id": "FIFO-DT-1-full-1-1",
+      "input": {
+        "rst_n": 1,
+        "pre_occupancy": 8,
+        "wr_en": 1,
+        "rd_en": 1
+      },
+      "expected": {
+        "wr_accept": 0,
+        "rd_accept": 1,
+        "post_occupancy": 7,
+        "post_rd_valid": 1
+      },
+      "requirementRefs": [
+        "REQ-FIFO-004",
+        "REQ-FIFO-007",
+        "REQ-FIFO-008"
+      ],
+      "reviewState": "unreviewed"
+    }
+  ]
+}
