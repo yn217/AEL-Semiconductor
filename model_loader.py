@@ -462,6 +462,19 @@ class Model:
                 self.manifest[path] = content_digest
             if validation_error:
                 self.report("SCH-001", entity, str(validation_error), fatal=True)
+                # These malformed patterns cannot reach the semantic checks.
+                # Keep the schema rejection and add the AT-013 diagnostic.
+                if record.get("kind") == "VerificationPattern":
+                    expected = record.get("expected")
+                    if ("expected" not in record or expected == [] or
+                            isinstance(expected, list) and any(
+                                isinstance(cp, dict) and (
+                                    "expected" not in cp or cp["expected"] == "" or
+                                    "observables" not in cp or cp["observables"] == [])
+                                for cp in expected)):
+                        pattern_id = record.get("id")
+                        self.report("VP-001", pattern_id if isinstance(pattern_id, str) else entity,
+                                    "Missing expectation or observable")
                 return
             self.inputs[path] = (stamp, record)
             members = record["records"] if "records" in record and "kind" not in record else [record]
@@ -472,10 +485,6 @@ class Model:
         def accept_record(record, entity):
             if isinstance(record.get("id"), str):
                 entity = record["id"]
-            if record.get("kind") == "VerificationPattern" and isinstance(record.get("expected"), list):
-                if not record["expected"] or any(isinstance(cp, dict) and not cp.get("observables")
-                                                  for cp in record["expected"]):
-                    self.report("VP-001", entity, "Missing expectation or observable")
             if entity in self.records or entity in duplicates:
                 duplicates.add(entity)
                 self.records.pop(entity, None)
