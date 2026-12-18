@@ -11,6 +11,8 @@ Element metadata: elementId, kind(module/instance/port/net/junction/annotation),
 対応リンクのtargetはdiagramId+viewId+elementId+revision。SVG DOMの連番や見かけのラベルだけに依存しない。編集後ID維持、要素削除はmissing、階層移動は候補再解決。
 選択API: revealElements(ids, viewportPolicy), selectElements(ids), getSelection(), getElementMetadata(ids), getCapabilities()。描画形式は既存レンダラーの埋込または読み取り専用静的SVG+element mapping。静的画像のみの場合は矩形アンカー精度と表示制限を明示。連携プロトコルは契約試験後決定。
 
+契約候補（未採用）: `tests/contracts/check_diagram_editor_roundtrip.py` は読み取り専用の固定mockエディタで、targetにdiagramId・viewId・elementId・revision・contentHashを持たせて往復を試す。旧revisionのtargetはversionMismatch、存在しないIDはmissingとして成功扱いしない。原文ハッシュ未更新の編集はstaleで関連付けなし。要素を削除した図は現在ビュー全体が422となり、要素単位のmissing表示は未実装。実エディタとの相互運用と階層移動時の候補再解決は未実測。
+
 ## SVG 読み取りアダプター
 
 登録済みの `diagram` Artifact に `diagramView` を追加すると、SVG の安定した要素IDを仕様・原文アンカーに紐付けられる。例は `examples/sync_fifo/.sael/ART-FIFO-DIAGRAM.json` と `specs/fifo-diagram.svg`。図面本体は変更しない。
