@@ -1,5 +1,5 @@
 import {bindLazyButton} from './lazy-action.mjs'
-import {setupWorkGuide,guideAction} from './work-guide.mjs'
+import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
@@ -1073,6 +1073,10 @@ if(linkState.get('rev')===snapshot.snapshotId){
 }
 const visits=[], panes=['spec','rtl','verification']
 let guideReady=false
+const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
+  setMobilePane('right')
+  selectRightKind(kind,true)
+})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
   positions(){
     const result={}
@@ -2830,6 +2834,7 @@ function render(jump){
     restoring=false
   }
   preserveRightScroll=false
+  workModes.update(rightKind)
   const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
   if(hasEdges&&impact.remoteId&&!explicitRTL){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
@@ -3648,7 +3653,16 @@ $('follow').onclick=()=>{
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
 }
-$('right-kind').onchange=e=>{artifactTabs.follow();artifactTabs.invalidate();rightKind=e.target.value;assertions=rightKind==='sva';cancelNavigation();preserveSpecScroll=true;if(rightKind==='pattern')preserveRightScroll=true;render()}
+function selectRightKind(kind,restoreComparison=false){
+  artifactTabs.follow();artifactTabs.invalidate()
+  rightKind=kind;assertions=kind==='sva';cancelNavigation()
+  preserveSpecScroll=true
+  if(kind==='pattern')preserveRightScroll=true
+  const restore=restoreComparison&&kind==='rtl'&&explicitRTL?.owner===(pinned||current).id?
+    explicitRTL.anchor:undefined
+  render(restore)
+}
+$('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
 setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
   'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
