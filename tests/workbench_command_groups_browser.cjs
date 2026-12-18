@@ -46,6 +46,19 @@ async function run() {
     await capture('after-light.png')
     await candidate.click()
     await wait(() => [...document.querySelectorAll('#rtl [data-source-line="50"]')].some(row => row.textContent.includes('rd_data <= mem[rd_ptr];')))
+    // A drawn line is not enough: its sole visible RTL endpoint must be on the chosen row.
+    await wait(() => {
+      const rtl = document.getElementById('rtl').getBoundingClientRect()
+      const row = document.querySelector('#rtl [data-source-line="50"]')?.getBoundingClientRect()
+      if (!row) return false
+      const points = [...document.querySelectorAll('.link-overlay > circle')]
+        .filter(dot => dot.getClientRects().length && Number(dot.getAttribute('cx')) >= rtl.left)
+      return points.length === 1 && points.every(dot => {
+        const y = Number(dot.getAttribute('cy'))
+        return y >= Math.max(row.top, rtl.top) && y <= Math.min(row.bottom, rtl.bottom)
+      })
+    })
+    assert.match(await page.locator('.candidate-state').innerText(), /未承認候補 · L50/)
 
     await page.setViewportSize({ width: 1024, height: 576 })
     const overflow = page.locator('#work-overflow summary')

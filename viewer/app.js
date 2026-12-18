@@ -2687,7 +2687,13 @@ function render(jump){
   $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
-  showCandidateBadge(previewMode.candidateShown?autoAnchor:null)
+  // An explicit jump ends multi-candidate preview, but doesn't approve the link.
+  // Keep its one proposed endpoint eligible without exposing other candidates.
+  const explicitTarget=rightKind==='rtl'&&explicitRTL&&impact.targets.find(
+    target=>target.anchor?.id===explicitRTL.anchor.id)
+  const explicitCandidate=explicitTarget?.anchor?.valid&&!explicitTarget.anyApproved&&
+    explicitTarget.refs.some(({t})=>t.reviewState==='proposed')
+  showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
   const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
   lastAutoRTL=autoKey
@@ -2822,7 +2828,7 @@ function render(jump){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown}
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown||explicitCandidate}
     emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null)
   }
 }
