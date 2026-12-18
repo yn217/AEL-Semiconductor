@@ -77,7 +77,11 @@ body>header{padding:6px 14px;gap:8px;min-height:38px}
 .global-commands,.pane-commands{display:flex;align-items:center;gap:5px;min-width:0}
 .global-commands{margin-left:auto}
 #work-mode{display:flex;align-items:center;gap:12px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);flex:none}
-#work-mode [aria-current]{border-bottom:2px solid var(--a);padding:4px 10px;font-weight:700}
+#work-mode [role="tablist"]{display:flex;gap:3px}
+#work-mode [role="tab"]{padding:4px 10px;min-height:28px;border:0;border-bottom:2px solid transparent;
+  border-radius:0;background:transparent;white-space:nowrap;color:var(--dim)}
+#work-mode [role="tab"][aria-selected="true"]{color:var(--text);border-bottom-color:var(--a);font-weight:700}
+#work-mode [role="tab"]:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
 .mode-context,.command-caption{color:var(--dim)}
 #work-commands{display:flex;align-items:stretch;gap:10px;flex-wrap:wrap;flex:none;padding:4px 14px 5px;background:var(--panel);border-bottom:1px solid var(--line)}
 #work-commands .command-group{border-inline-start:1px solid var(--line);padding-inline-start:9px}
@@ -118,7 +122,6 @@ main section h2:has(.command-menu[open]){position:relative;z-index:5}
  .pane-commands{flex-wrap:wrap}
 }
 #work-guide [data-context]{color:var(--dim)}
-#work-mode [aria-current]::before{content:"";display:inline-block;width:6px;height:6px;margin-inline-end:7px;border-radius:50%;background:var(--a);vertical-align:middle}
 @media(min-width:901px){
  #right-kind{width:auto;max-width:145px}
  #workspace h2 .pane-commands{gap:4px}
