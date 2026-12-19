@@ -116,7 +116,7 @@
     "/api/v1/diagram/{snapshotId}/{artifactId}": {
       "get": {
         "operationId": "getDiagramArtifact",
-        "description": "Returns a registered SVG diagram with mapped element IDs, or links between an element and requirement IDs.",
+        "description": "Returns a registered SVG diagram with mapped element IDs, or links between an element and requirement IDs. `element` and `requirement` are mutually exclusive; supplying both returns 400.",
         "parameters": [
           {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
           {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
@@ -157,7 +157,7 @@
     "/api/v1/change-impact": {
       "get": {
         "operationId": "getChangeImpact",
-        "description": "Returns paginated change impact rows comparing a baseline snapshot against the specified snapshot. Requires two retained snapshots and the current session.",
+        "description": "Returns paginated change impact rows comparing a baseline snapshot against the specified snapshot. `start` must not exceed 1000000000 (larger values return 400). Requires two retained snapshots and the current session.",
         "parameters": [
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "baseline", "in": "query", "required": false, "schema": {"type": "string"}},
@@ -238,7 +238,7 @@
     "/api/v1/interaction-preview": {
       "get": {
         "operationId": "getInteractionPreview",
-        "description": "Reads the local operation-interaction preview as a paginated case list, relation pair matrix, filtered pair list, or single case timeline window. Requires the current session.",
+        "description": "Reads the local operation-interaction preview as a paginated case list, relation pair matrix, filtered pair list, or single case timeline window. Each view accepts one exact key set (for example snapshot+start+size for the case list); `snapshot` alone, or snapshot+case without the required companions, returns 400. Requires the current session.",
         "parameters": [
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
@@ -295,7 +295,7 @@
     "/api/v1/rtl-candidates": {
       "get": {
         "operationId": "getRtlCandidates",
-        "description": "Searches RTL semantic dependency candidates for a symbol or requirement within a snapshot-pinned module index. Requires the current session.",
+        "description": "Searches RTL semantic dependency candidates within a snapshot-pinned module index. Exactly one query shape is accepted: {snapshot, artifact, module, symbol, mode} (symbol and mode are then both required) or {snapshot, artifact, module, requirement}. Any other key combination returns 400. Requires the current session.",
         "parameters": [
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
