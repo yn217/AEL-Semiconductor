@@ -448,6 +448,14 @@ try{
   const decision='dialog.decision-preview'
   await waitFor(()=>find(decision+' tbody tr'),'decision rows')
   check(find(decision).open&&find(decision+' tbody').children.length===20,'Decision preview first page')
+  const gaps=find(decision+' [data-gaps-only]')
+  gaps.checked=true;gaps.dispatchEvent(new Event('change',{bubbles:true}))
+  await waitFor(()=>find(decision+' [role=status]')?.textContent.includes('走査'),'Decision gap scan')
+  check([...find(decision+' tbody').rows].every(row=>
+    [...row.cells].some(cell=>/未定義|未判定|競合|要レビュー/.test(cell.textContent))),
+    'Decision gap rows only')
+  gaps.checked=false;gaps.dispatchEvent(new Event('change',{bubbles:true}))
+  await waitFor(()=>find(decision+' tbody').children.length===20,'Decision gap filter reset')
   const axis=find(decision+' [data-axis]'),value=find(decision+' [data-value]')
   axis.value='rst';axis.dispatchEvent(new Event('change',{bubbles:true}))
   value.value='1';find(decision+' [data-add]').click()
