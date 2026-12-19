@@ -36,6 +36,8 @@ Signal: signalId, displayName, hierarchicalPath?, width, domainId, valueEncoding
 Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイクル区間はclock domainと結合し、波形時刻と仕様サイクルを根拠なしに同一視しない。4-state、バス、未知/未観測、圧縮範囲を表示。waveform実測のファイルhash/run IDを保持。
 選択API: revealRange(signalIds, interval), selectRange, getSelection, getCapabilities。100信号×500cycleを初期契約fixture候補、長時間の実波形は窓単位で取得。VCD/FST/商用波形への対応は別アダプター検証とする。
 
+契約候補（未採用）: `tests/contracts/check_timing_editor_roundtrip.py` は内蔵VCD表示と別に、読み取り専用の固定mock Timing Chart Editorとの往復を試す。チャートは信号ID、clock domain（clock信号・位相・周期をVCD tickで宣言）、元波形の内容ハッシュを持つ。cycleとtickの換算は宣言したdomainだけで行い、VCDのclock立上りと照合して不一致なら拒否する。旧版の波形ハッシュ・旧revision、別domainの混在、未登録信号、時間単位違いは選択せず拒否する。実エディタとの相互運用は未実測。
+
 ## VCD の読み取り専用ビュー
 
 VCD をプロファイル対象の Artifact として登録し、Workbench の「波形 VCD」から開く。原本は変更しない。初回はバックグラウンドで SQLite 索引を作成し、内容ハッシュごとに再利用する。索引は停止できる。信号名検索は100件単位、選択は最大32信号、区間内の変化は最大5,000件。上限時は区間を狭める。
