@@ -43,6 +43,9 @@ class GapJournal:
             db.execute('''CREATE TABLE IF NOT EXISTS gap_action (
                 action_id TEXT PRIMARY KEY, gap_id TEXT NOT NULL REFERENCES gap_state(gap_id),
                 payload TEXT NOT NULL, applied INTEGER NOT NULL, result TEXT NOT NULL)''')
+            db.execute('''CREATE TABLE IF NOT EXISTS gap_version (
+                gap_id TEXT NOT NULL REFERENCES gap_state(gap_id), revision INTEGER NOT NULL,
+                state TEXT NOT NULL, PRIMARY KEY(gap_id, revision))''')
             raw = _encode(asdict(state))
             old = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (state.gap_id,)).fetchone()
             if old:
@@ -60,6 +63,33 @@ class GapJournal:
             raise KeyError(gap_id)
         return _state(row[0])
 
+    def advance_version(self, candidate, *, expected_revision, expected_digest, expected_head):
+        """Start a new Core-derived candidate chain, retaining the previous head."""
+        if (candidate.review, candidate.disposition, candidate.head, candidate.history) != (
+                'candidate', 'open', None, ()):
+            raise ValueError('New candidate required')
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (candidate.gap_id,)).fetchone()
+            if not row:
+                raise KeyError(candidate.gap_id)
+            old = _state(row[0])
+            if (old.revision, old.digest, old.head) != (expected_revision, expected_digest, expected_head):
+                raise GapConflict('Previous gap version or head changed')
+            if candidate.profile != old.profile or candidate.revision <= old.revision or candidate.digest == old.digest:
+                raise ValueError('A newer semantic version of the same profile is required')
+            db.execute('INSERT INTO gap_version VALUES (?,?,?)', (old.gap_id, old.revision, row[0]))
+            db.execute('UPDATE gap_state SET state=? WHERE gap_id=?', (_encode(asdict(candidate)), candidate.gap_id))
+        return candidate
+
+    def read_version(self, gap_id, revision):
+        with closing(self._connect()) as db:
+            row = db.execute('SELECT state FROM gap_version WHERE gap_id=? AND revision=?',
+                             (gap_id, revision)).fetchone()
+        if not row:
+            raise KeyError((gap_id, revision))
+        return _state(row[0])
+
     def submit(self, action, *, verify_review, references, snapshot_id, rechecks):
         """Retry identical actions safely. Pending actions can later be reviewed."""
         payload = _encode(action)
@@ -71,6 +101,11 @@ class GapJournal:
                 if prior[0] != payload:
                     raise GapConflict('Action ID reused with different content')
                 if prior[1]:
+                    current = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (action['gapRef'],)).fetchone()
+                    state = _state(current[0]) if current else None
+                    if not state or (state.revision, state.digest) != (
+                            action['gapRevision'], action['gapDigest']):
+                        raise GapConflict('Action belongs to an older gap version')
                     return _state(prior[2]), True
             row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (action['gapRef'],)).fetchone()
             if not row:

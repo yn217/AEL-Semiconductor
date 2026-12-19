@@ -62,3 +62,17 @@ class GapJournalTest(unittest.TestCase):
         from dataclasses import replace
         with self.assertRaises(GapConflict):
             self.journal.initialize(replace(self.initial, revision=2))
+
+    def test_new_semantic_version_preserves_old_chain_and_rejects_stale_actions(self):
+        from dataclasses import replace
+        old, _ = self.submit(self.action('A'), True)
+        candidate = replace(self.initial, revision=2, digest='new-digest')
+        self.journal.advance_version(candidate, expected_revision=1, expected_digest='digest', expected_head='A')
+        self.assertEqual(GapJournal(self.path).read_version('G', 1), old)
+        self.assertEqual(self.journal.read('G'), candidate)
+        with self.assertRaises(GapConflict):
+            self.submit(self.action('B'), True)
+        with self.assertRaises(GapConflict):
+            self.submit(self.action('A'), True)
+        with self.assertRaises(GapConflict):
+            self.journal.advance_version(candidate, expected_revision=1, expected_digest='digest', expected_head='A')
