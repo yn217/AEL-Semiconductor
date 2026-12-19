@@ -14,6 +14,28 @@ source-pin-probe.json は `--evidence-sandbox` の一時コピーで `?pinProbe=
 
 trace-window-probe.json は表示行による関連線の絞り込み後の操作記録です。1万範囲の後方にあるリンクと複数行範囲は `node tests/trace_edges.mjs` で確認しています。
 
+## 複数ファイル・非連続範囲の関連バー移動（C02-C05 #135）
+
+JSON記録なし（手動操作、Claude built-in browserでDEMO-FIFO fixtureを直接操作）。`python serve.py` を起動し、REQ-FIFO-003-A の関連バーを展開して以下を確認した。
+
+- 関連バーは RTL 1範囲・検証3件（VP-FIFO-003-01/02/03）・SVA を個別に集計し、クリック順でも件数表示が変化しないことを確認。
+- VP-FIFO-003-01 の CP-01〜CP-03 から「候補・SVA」「候補・テスト」ボタンで、`specs/fifo.md`（仕様）・`rtl/...`（RTL、関連バーの RTL 1範囲経由）・`verif/fifo_sva.sv`（SVA、L17→L21→L26 と非連続）・`verif/fifo_verilator.cpp`（テストコード、L45→L64 と非連続）の4ファイルへジャンプし、各ファイルの正しい行がハイライトされることを確認。
+- 関連バーの「次の関連範囲」(F8) で ANC-SVA-A-FULL-REJECT(L17) → ANC-SVA-A-WRITE-HOLD(L21) と非連続に移動した後、SVA グループボタンで比較対象を一旦テストコードへ切り替え、SVA へ戻すと、元のジャンプ先(L17)ではなく F8 で移動した位置(L21/ANC-SVA-A-WRITE-HOLD)が保持されていることを確認（文書切替後の選択位置）。
+- 各チェックポイントの role・rationale（前提/刺激、期待値、タイミング）は関連バー展開時のパタン詳細表示にそのまま表示され、順序もJSON（TR-RTL-003-A, TR-VP-003-01〜03）の並びと一致。
+
+不具合は検出しなかった。独立承認・他OS（Linux Chromium 等）・初見利用者観察は未実施。
+## 長行・CRLF・Unicode(astral)でのRTL行対応（C10 #136）
+
+JSON記録なし（手動操作、Claude built-in browserでWindows上の隔離fixtureコピーを直接操作）。`tests/workbench_unicode_range_browser.cjs`（PR #7の base/encoding/registered/stale 4ケース）はPlaywright未インストールのため本セッションでは未実行。これを補う追加ケースとして、同じ fixture（examples/sync_fifo）の一時コピー上で次を検証した。
+
+- `rtl/sync_fifo.sv` の既存statement直前に、合体文字でない4バイトUTF-8の astral 文字（U+20000）を含む2413文字の単一行コメントを挿入し、ファイル全体をCRLFへ変換。該当artifact contentHashと対象anchor(ANC-RTL-RD-DATA)のsnapshot(span)を新しい行番号・列番号へ更新した一時コピーをWindows上で新規パス起動（未使用ポート・未索引パスのため実再索引を強制）。
+- 要求REQ-FIFO-001からRTL候補の実装traceをクリックし、2413文字行(L50)をまたいでL51の `rd_data <= mem[rd_ptr];` へ正しくジャンプし、ハイライトされた`<mark>`のテキストが文字単位で完全一致することをDOM検査で確認（`#rtl [data-source-line="51"][data-linked] mark` のtextContent）。
+- 対象外のanchor（ANC-RTL-WR-ACCEPT、同ファイル内の他要求用、今回は意図的に更新せず）は版不一致として「未解決」表示になり、版競合検出が同じ再索引結果に対して独立に機能していることを確認（既存のstaleケースと整合）。
+
+不具合は検出しなかった。長行・CRLF・astral Unicodeの組合せでも行・列対応は原文と一致した。`python -m unittest test_source_range`（tests/配下、2件）もPASS。
+
+独立承認、Playwrightによる既存4ケースの再実行、Linux/WSL2での再現は未実施。
+
 ## 大規模比較の内蔵ブラウザ計測
 
 scale-repeat.json は生成プロジェクトを使った計測結果です。対象ソースの fingerprint は `fe969176780d0afcb4121309eb007696c0ffe873fcc4cdbf366ed5df498225c6` です。入力の実数は要求 10,000、Trace 50,000、Anchor 60,000、RTL 1,000,000 行でした。スナップショット ID は報告内に記録しています。
@@ -41,3 +63,13 @@ scale-startup-desktop.json、scale-open-desktop.json、scale-repeat-desktop.json
 ## RTL 構文状態の先読み後
 
 scale-context-run1.json と scale-context-run2.json は構文前後状態の版付きキャッシュ導入後の2回の計測です。対象ソース fingerprint は `aa0e03b0139272f53627eb90045ee7d4cade6bf7b8e6600d70ad8bde93f61571` です。1920×1080 の繰り返し明示クリック p50 は89.0ms、88.8ms、p95 は152.4ms、148.9ms でした。導入前の1回は p50 113.7ms、p95 149.7ms でした。交互実行による比較ではなく、p95 改善は確認できていません。
+
+## C07: Follow・履歴の手動確認（Issue #133, REM-005 / AT-006 / AT-019）
+
+基準は origin/main の `4db477c`、Windows 10、内蔵ブラウザ、`serve.py` の標準プロジェクト（DEMO-FIFO / default）です。`tests/viewer_browser_history.py` は Playwright が必要で、この環境には無いため実行していません。以下は手動操作の結果です。
+
+- Follow OFF にすると URL の `follow=1` が外れ、仕様ペイン(400px)とRTLペイン(700px)を別々にスクロールでき、一方の操作で他方は動きませんでした。
+- Follow を再度 ON にした直後、両ペインの位置は変わりませんでした（400 / 700）。ボタンは ON 表示になります。
+- 別の要求（REQ-FIFO-001）を選ぶと履歴が1件増え、ブラウザの戻るで REQ-FIFO-003-A と Follow OFF の状態に戻り、進むで REQ-FIFO-001 に戻りました。作業タブの選択は保持されました。
+- 観察: Follow を ON に戻しただけではURLに `follow=1` は反映されず、次の選択で反映されます（app.js の「次の選択で再開」の意図どおり）。その間に再読込すると Follow は OFF に戻ります。仕様判断が必要なため、変更していません。
+- 未実施: 検索→マトリクス→戻る→再開の全経路、profile 切替、Edge、独立受入。AT-006 / AT-019 は未受入のままです。

@@ -17,6 +17,13 @@ class WorkbenchContractReferences(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_post_allowlist(source, {"paths": {}})
 
+    def test_get_routes_require_documented_operations(self):
+        from check_mvp_contracts import validate_get_routes
+        source = 'class Handler:\n def respond(self):\n  if url.path == "/api/v1/example": pass\n'
+        validate_get_routes(source, {"paths": {"/api/v1/example": {"get": {}}}})
+        with self.assertRaises(ValueError):
+            validate_get_routes(source, {"paths": {}})
+
     def test_openapi_local_references_and_source_pin_contract(self):
         from check_mvp_contracts import validate_local_refs
         from jsonschema import Draft202012Validator

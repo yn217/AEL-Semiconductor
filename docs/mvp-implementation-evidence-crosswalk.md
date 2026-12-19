@@ -75,7 +75,7 @@
 | AT-008 | MVP | [#19](https://github.com/yn217/AEL--Semiconductor/issues/19) | [test_resolver.py](../tests/test_resolver.py)、[test_sv_adapter.py](../tests/test_sv_adapter.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-009 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_sv_adapter.py](../tests/test_sv_adapter.py)、[test_reviews.py](../tests/test_reviews.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-010 | MVP | [#19](https://github.com/yn217/AEL--Semiconductor/issues/19) | [test_resolver.py](../tests/test_resolver.py)、[test_sv_unit_stream.py](../tests/test_sv_unit_stream.py) | 受入条件全体への適合は独立確認が必要 |
-| AT-011 | MVP | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | [test_model_cli.py](../tests/test_model_cli.py) | CLIとマトリクスを同じ未リンク入力で突合。 |
+| AT-011 | MVP | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | [test_model_cli.py](../tests/test_model_cli.py)、[test_offline_diagnostics_matrix.py](../tests/test_offline_diagnostics_matrix.py) | CLIとマトリクスを同じ未リンク入力で突合。#142でRTLリンク・パターンリンクの削除をTRC-001とマトリクスの「RTL 不足」「パターン未リンク」で照合。 |
 | AT-012 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_reviews.py](../tests/test_reviews.py)、[viewer_smoke.py](../tests/viewer_smoke.py)、[test_review_candidate_conflict_http.py](../tests/test_review_candidate_conflict_http.py) | #146でAI候補だけのリンクが実装件数とcoverage CLIに入らず、承認後にだけ入ることを確認。受入条件全体への適合は独立確認が必要 |
 | AT-013 | MVP | [#18](https://github.com/yn217/AEL--Semiconductor/issues/18) | [test_model_cli.py](../tests/test_model_cli.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-014 | MVP | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | [test_evidence.py](../tests/test_evidence.py) | 現行FAIL・未実行・旧版PASSの混在を確認。not_run単発とは別。 |
@@ -89,10 +89,10 @@
 | AT-022 | MVP | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30) | [viewer_layout.py](../tests/viewer_layout.py)、[viewer_narrow.py](../tests/viewer_narrow.py)、[test_theme_contrast.py](../tests/test_theme_contrast.py) | PR #3/#12は幅の切替。実ズーム125%/150%、3解像度と両テーマは別。 |
 | AT-023 | MVP | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30) | [viewer_keyboard.py](../tests/viewer_keyboard.py) | PR #4/#8/#12はフォーカス復帰とタブ操作。キーボード全経路は別。 |
 | AT-024 | MVP | [#20](https://github.com/yn217/AEL--Semiconductor/issues/20) | [test_index_jobs.py](../tests/test_index_jobs.py)、[viewer_index_cancel.py](../tests/viewer_index_cancel.py) | 中断・失敗・削除の各条件で旧版保持を確認。 |
-| AT-025 | MVP | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | [test_model_cli.py](../tests/test_model_cli.py) | 受入条件全体への適合は独立確認が必要 |
+| AT-025 | MVP | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | [test_model_cli.py](../tests/test_model_cli.py)、[test_offline_diagnostics_matrix.py](../tests/test_offline_diagnostics_matrix.py) | #142で外部接続を拒否したCLI checkを2回実行し、出力・診断順・exitの一致を確認。受入条件全体への適合は独立確認が必要 |
 | AT-026 | MVP | [#23](https://github.com/yn217/AEL--Semiconductor/issues/23) | [test_matrix_index.py](../tests/test_matrix_index.py)、[test_evidence.py](../tests/test_evidence.py) | 0/0・NA・適用未決を別集計。 |
 | AT-027 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_reviews.py](../tests/test_reviews.py)、[test_resolver.py](../tests/test_resolver.py) | 受入条件全体への適合は独立確認が必要 |
-| AT-028 | M4 | [#35](https://github.com/yn217/AEL--Semiconductor/issues/35) | なし | M4。既存エディタとの契約試験が未登録。 |
+| AT-028 | M4 | [#35](https://github.com/yn217/AEL--Semiconductor/issues/35) | [check_diagram_editor_roundtrip.py](../tests/contracts/check_diagram_editor_roundtrip.py)（契約候補・固定mock） | M4。要素ID・版の往復を固定mockで試験（[#191](https://github.com/yn217/AEL--Semiconductor/issues/191)）。既存エディタとの実測、波形サイクルへのジャンプは未実施。 |
 | AT-029 | M3 | [#32](https://github.com/yn217/AEL--Semiconductor/issues/32) | [test_semiconductor_model.py](../tests/test_semiconductor_model.py) | M3 対象。複数インスタンス構成の追加確認 |
 | AT-030 | MVP | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | [test_evidence.py](../tests/test_evidence.py) | ランの成功かつ対象パタン未判定の対照を確認。 |
 | UIA-01 | MVP/UI | [#16](https://github.com/yn217/AEL--Semiconductor/issues/16) | [viewer_markdown.py](../tests/viewer_markdown.py)、[viewer_spec_selection.py](../tests/viewer_spec_selection.py) | 受入条件全体への適合は独立確認が必要 |
