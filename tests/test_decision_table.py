@@ -165,6 +165,44 @@ class DecisionTableTest(unittest.TestCase):
         same = fifo_table()
         same["rules"].append(dict(same["rules"][0], id="DUP"))
         self.assertEqual({c["specificationState"] for c in self._states(same).values()}, {"defined"})
+    def test_each_output_keeps_its_own_basis_and_expectation_kind(self):
+        # D08 (#160, DT-AT-03/04 / DT-D02/D05): one row, many outputs; 0, bool false, X, Z, hold,
+        # dont_care, undefined, unknown and text "0" stay different and keep their own anchors.
+        def lit(kind_type, value, anchor):
+            return dict(kind="literal", value=dict(type=kind_type, value=value), sourceAnchorRefs=[anchor])
+        expectations = {
+            "o_int": lit("integer", "0", "A-INT"), "o_bool": lit("bool", False, "A-BOOL"),
+            "o_x": lit("bits", "x", "A-X"), "o_z": lit("bits", "z", "A-Z"), "o_text": lit("text", "0", "A-TEXT"),
+            "o_hold": dict(kind="hold", sourceAnchorRefs=["A-HOLD"]),
+            "o_dc": dict(kind="dont_care", sourceAnchorRefs=["A-DC"]),
+            "o_undef": dict(kind="undefined", reason="searched spec: no statement", sourceAnchorRefs=["A-UNDEF"]),
+            "o_unknown": dict(kind="unknown", reason="not reviewed", sourceAnchorRefs=["A-UNK"]),
+        }
+        table = dict(id="DT-KINDS", profileId="default", axes=[dict(id="a", partitions=[dict(id="0")])],
+                     outputs=[dict(id=k) for k in expectations],
+                     rules=[dict(id="R-" + k, selector={"a": ["0"]}, expectations={k: v},
+                                 priority=None, priorityAnchorRefs=[]) for k, v in expectations.items()])
+        preview = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]])
+        cells = {c["outputId"]: c for c in preview.page(0, 1)["rows"][0]["cells"]}
+        self.assertEqual(set(cells), set(expectations))
+        for key, expected in expectations.items():
+            candidate = cells[key]["expectationCandidates"]
+            self.assertEqual(candidate, [expected], key)                 # nothing converted or merged
+            self.assertEqual(cells[key]["matchedRuleIds"], ["R-" + key])  # its own rule only
+            self.assertEqual(candidate[0]["sourceAnchorRefs"], expectations[key]["sourceAnchorRefs"])
+        states = {k: c["specificationState"] for k, c in cells.items()}
+        self.assertEqual(states["o_undef"], "undefined")
+        self.assertEqual(states["o_unknown"], "unknown")
+        self.assertEqual({v for k, v in states.items() if k not in ("o_undef", "o_unknown")}, {"defined"})
+        # Equal-looking values of different kinds/types disagree instead of collapsing into one.
+        for left, right, state in (("o_int", "o_bool", "conflict"), ("o_int", "o_text", "conflict"),
+                                   ("o_x", "o_z", "conflict"), ("o_int", "o_hold", "needs_review"),
+                                   ("o_dc", "o_hold", "needs_review"), ("o_undef", "o_unknown", "needs_review")):
+            pair = dict(table, outputs=[dict(id="o")], rules=[
+                dict(id="L", selector={}, expectations={"o": expectations[left]}, priority=None, priorityAnchorRefs=[]),
+                dict(id="R", selector={}, expectations={"o": expectations[right]}, priority=None, priorityAnchorRefs=[])])
+            cell = DecisionTablePreview(pair, verified_rule_ids=["L", "R"]).page(0, 1)["rows"][0]["cells"][0]
+            self.assertEqual(cell["specificationState"], state, (left, right))
 
     def test_identity_ignores_display_order_and_rejects_invalid_selector(self):
         self.assertEqual(case_id("DT", "default", {"B": "Y", "A": "X"}),
