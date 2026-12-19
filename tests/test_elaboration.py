@@ -71,6 +71,12 @@ class ElaborationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 elaboration.payload(model)
 
+    def test_cwd_relative_slang_filename_maps_to_the_same_artifact_key(self):
+        # pyslang reports a CWD-relative name when the staged file shares the CWD's drive.
+        absolute = Path("sub") / "x.sv"
+        self.assertEqual(elaboration._key(absolute), elaboration._key(absolute.resolve()))
+        self.assertEqual(elaboration._key(Path("sub") / ".." / "sub" / "x.sv"), elaboration._key(absolute))
+
     def test_generate_parameters_and_defines(self):
         source = """
 module leaf #(parameter W=1)(input logic [W-1:0] d); endmodule

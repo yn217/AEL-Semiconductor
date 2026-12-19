@@ -75,6 +75,31 @@ def validate_post_allowlist(server_source, document):
 
 
 validate_post_allowlist((root / "serve.py").read_text(encoding="utf8"), api)
+
+
+def validate_get_routes(server_source, document):
+    """Check literal GET /api/v1/ routes in respond() against the OpenAPI contract."""
+    tree = ast.parse(server_source)
+    handlers = [node for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "respond"]
+    if len(handlers) != 1:
+        raise ValueError("Expected one GET respond handler")
+    routes = set()
+    for node in ast.walk(handlers[0]):
+        if (isinstance(node, ast.Compare) and len(node.ops) == 1
+                and isinstance(node.ops[0], ast.Eq)
+                and isinstance(node.comparators[0], ast.Constant)
+                and isinstance(node.comparators[0].value, str)
+                and node.comparators[0].value.startswith("/api/v1/")):
+            routes.add(node.comparators[0].value)
+    if not routes:
+        raise ValueError("GET /api/v1/ routes were not found")
+    missing = sorted(route for route in routes if "get" not in document["paths"].get(route, {}))
+    if missing:
+        raise ValueError("GET routes missing from OpenAPI: " + ", ".join(missing))
+
+
+validate_get_routes((root / "serve.py").read_text(encoding="utf8"), api)
 operation_ids = set()
 for route, methods in api["paths"].items():
     for method, operation in methods.items():

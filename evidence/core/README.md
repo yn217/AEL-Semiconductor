@@ -33,3 +33,7 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 ## RTL 色分けの Worker 転送
 
 `node tests/sv_lex_wire_scale.mjs <出力JSON>` で密な192行の構文解析と転送を計測します。`sv-lex-wire-scale.json` の5回の中央値はオブジェクト転送323ms、型付き配列の転送84ms でした。DOM描画は含みません。ブラウザでは転送配列を直接参照して色分けし、Worker非対応時は従来経路を使用します。
+
+## ローカル起動の技術スパイク（C01 / #129）
+
+`technology-spike-windows.json` は `python -B tools/technology_spike.py --report evidence/core/technology-spike-windows.json` をWindows 10・Python 3.10.9で実行した結果です。sync FIFO fixtureの隔離コピーに対し、loopback snapshot（HTTP 200・64桁digest）、占有ポートの2重起動拒否（終了コード非0・OSError）、停止後の再起動でsnapshotが一致することを確認し、`test_sv_adapter.py`・`test_sv_unit_stream.py`・`test_source_range.py`も実行して全件PASSでした。プロジェクトパスや秘密情報は含みません。Linux側はこの計測では未実施です。

@@ -1,6 +1,7 @@
 """Bounded profile elaboration in a disposable pyslang subprocess."""
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,6 +73,11 @@ def model_loader_path(value):
     return str(path)
 
 
+def _key(path):
+    """pyslang may report a path relative to the CWD when the file is on the CWD's drive."""
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
 def compile_profile(data):
     if data.get("includes") or data.get("hasIncludes"):
         with tempfile.TemporaryDirectory(prefix="sael-elab-") as tmp:
@@ -81,7 +87,7 @@ def compile_profile(data):
                 path = root / model_loader_path(source["path"])
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(source["text"], encoding="utf-8", newline="")
-                files[str(path)] = source["id"]
+                files[_key(path)] = source["id"]
             return _compile_profile(data, root, files)
     return _compile_profile(data)
 
@@ -120,7 +126,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     if errors:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
                     items=[], truncated=False)
-    known = {str(Path(path).resolve()): aid for path, aid in (file_ids or {}).items()}
+    known = {_key(path): aid for path, aid in (file_ids or {}).items()}
     buffer_ids = {s["id"] for s in data["sources"]} if not root_dir else set()
 
     def locate(loc):
@@ -171,7 +177,7 @@ def file_location(manager, loc, known, buffer_ids):
     """Map a file location to a registered artifact, or None when it has no artifact."""
     artifact = None
     if known:
-        artifact = known.get(str(Path(manager.getFullPath(loc.buffer)).resolve()))
+        artifact = known.get(_key(manager.getFullPath(loc.buffer)))
     elif str(manager.getFileName(loc)) in buffer_ids:
         artifact = str(manager.getFileName(loc))
     return dict(artifactId=artifact, line=manager.getLineNumber(loc),

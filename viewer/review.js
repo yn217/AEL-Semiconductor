@@ -426,6 +426,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       if(!anchor||anchor.valid===false)return {id}
       const file=db.get(anchor.artifact)
+      if(!file)return {id}
       const preview=await readRangePreview(reader,file,anchor.snapshot.span,page,signal)
       return {id,anchor,file,...preview}
     })
@@ -914,7 +915,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('approve').hidden = el('reject').hidden = true
     el('save').hidden = false
     const ticket = generation
-    await show(record, ticket)
+    try {
+      await show(record, ticket)
+    } catch (error) {
+      if (ticket === generation) status.textContent = error.message
+    }
     if (ticket === generation) showDock()
   }
   function showTrace(id) {
