@@ -94,6 +94,8 @@ def main():
                         help="Simulate a new Core instance in status responses")
     parser.add_argument("--windowed-sandbox", action="store_true",
                         help="Exercise server-side catalog and source range paging on the fixture")
+    parser.add_argument("--navigation-sandbox", action="store_true",
+                        help="Add isolated synthetic requirements for navigation race testing")
     parser.add_argument("--definition-sandbox", action="store_true", help="Add isolated cross-file RTL navigation fixtures")
     args = parser.parse_args()
     if args.windowed_sandbox:
@@ -102,7 +104,15 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox else fixture)
+        if args.navigation_sandbox:
+            template = json.loads((server.project / ".sael/requirements/REQ-FIFO-003-A.json").read_text(encoding="utf8"))
+            template["parent"] = None
+            for i in range(40):
+                rid = f"REQ-PROBE-{i:03}"
+                item = dict(template, id=rid, title=f"Synthetic navigation {i}")
+                (server.project / (".sael/requirements/" + rid + ".json")).write_text(
+                    json.dumps(item, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
         if args.definition_sandbox:
             from project_init import record, encode
             config_path = server.project / "sael.project.yaml"

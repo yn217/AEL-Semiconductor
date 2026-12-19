@@ -3334,6 +3334,9 @@ window.addEventListener('sael:source-jump',async event=>{
   if(![span.startLine,span.startColumn,span.endLine,span.endColumn].every(n=>Number.isSafeInteger(n)&&n>0)||
     span.endLine<span.startLine||(span.endLine===span.startLine&&span.endColumn<=span.startColumn)||
     (Number.isInteger(artifact.lines)&&span.endLine>artifact.lines))return
+  // An explicit source jump supersedes any pending requirement navigation,
+  // even when its own requirement is already cached.
+  cancelNavigation()
   clearSearchHighlight()
   if(detail.search){
     searchHighlight={artifact:artifact.id,span:detail.span}
@@ -3343,7 +3346,6 @@ window.addEventListener('sael:source-jump',async event=>{
   if(requirement){
     current=requirement
     if(snapshot.windowed&&!loaded.has(requirement.id)){
-      cancelNavigation()
       const token=navigation,controller=new AbortController()
       pendingWindow=controller
       $('review-open').disabled=true

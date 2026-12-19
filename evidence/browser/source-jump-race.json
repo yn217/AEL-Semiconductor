@@ -1,0 +1,33 @@
+{
+  "checks": [
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Late source jump cannot replace current requirement",
+      "passed": true
+    },
+    {
+      "check": "Latest source range remains highlighted",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "0f8229feb9320371226d7d91c9a8e48acbc54438c6ab26c2558a93622069b091",
+  "sourceFingerprint": "9f9daba3e37b7f39f63134c210ed3979e93d0a7c8723c5f8d44eacc9462463d0",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-19T23:40:11.867313+00:00"
+}

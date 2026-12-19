@@ -33,7 +33,35 @@ try{
   const reference=svWindowAnalysis(dense)
   check(renderSvSlice(dense[0],transferred.tokens[0],100,130,s=>s)===
     renderSvSlice(dense[0],reference.tokens[0],100,130,s=>s),'Packed RTL tokens render identically')
-  if(new URLSearchParams(location.search).has('definitionProbe')){
+  if(new URLSearchParams(location.search).has('sourceJumpRaceProbe')){
+    await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial workbench')
+    const originalFetch=window.fetch
+    let release, started=false
+    const gate=new Promise(resolve=>{release=resolve})
+    window.fetch=async(input,options)=>{
+      if(String(input).includes('/window/REQ-PROBE-039?')){
+        started=true
+        const response=await originalFetch(input,{...options,signal:undefined})
+        await gate
+        return response
+      }
+      return originalFetch(input,options)
+    }
+    const jump=(id,line)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:'ART-RTL',search:true,relatedIds:[id],
+      span:{startLine:line,startColumn:1,endLine:line,endColumn:3}
+    }}))
+    try{
+      jump('REQ-PROBE-039',1)
+      await waitFor(()=>started,'delayed requirement window')
+      jump('REQ-FIFO-003-A',2)
+      await waitFor(()=>find('#rtl [data-source-line="2"] mark'),'latest source jump')
+      release()
+      await pause(500)
+      check(find('#status').textContent.includes('REQ-FIFO-003-A'),'Late source jump cannot replace current requirement')
+      check(!!find('#rtl [data-source-line="2"] mark'),'Latest source range remains highlighted')
+    }finally{release();window.fetch=originalFetch}
+  }else if(new URLSearchParams(location.search).has('definitionProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial workbench')
     const opener=document.createElement('button')
     opener.dataset.artifactOpen='ART-PROBE-TOP';document.body.append(opener);opener.click()
