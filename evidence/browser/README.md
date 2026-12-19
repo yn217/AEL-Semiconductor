@@ -52,3 +52,13 @@ scale-startup-desktop.json、scale-open-desktop.json、scale-repeat-desktop.json
 ## RTL 構文状態の先読み後
 
 scale-context-run1.json と scale-context-run2.json は構文前後状態の版付きキャッシュ導入後の2回の計測です。対象ソース fingerprint は `aa0e03b0139272f53627eb90045ee7d4cade6bf7b8e6600d70ad8bde93f61571` です。1920×1080 の繰り返し明示クリック p50 は89.0ms、88.8ms、p95 は152.4ms、148.9ms でした。導入前の1回は p50 113.7ms、p95 149.7ms でした。交互実行による比較ではなく、p95 改善は確認できていません。
+
+## C07: Follow・履歴の手動確認（Issue #133, REM-005 / AT-006 / AT-019）
+
+基準は origin/main の `4db477c`、Windows 10、内蔵ブラウザ、`serve.py` の標準プロジェクト（DEMO-FIFO / default）です。`tests/viewer_browser_history.py` は Playwright が必要で、この環境には無いため実行していません。以下は手動操作の結果です。
+
+- Follow OFF にすると URL の `follow=1` が外れ、仕様ペイン(400px)とRTLペイン(700px)を別々にスクロールでき、一方の操作で他方は動きませんでした。
+- Follow を再度 ON にした直後、両ペインの位置は変わりませんでした（400 / 700）。ボタンは ON 表示になります。
+- 別の要求（REQ-FIFO-001）を選ぶと履歴が1件増え、ブラウザの戻るで REQ-FIFO-003-A と Follow OFF の状態に戻り、進むで REQ-FIFO-001 に戻りました。作業タブの選択は保持されました。
+- 観察: Follow を ON に戻しただけではURLに `follow=1` は反映されず、次の選択で反映されます（app.js の「次の選択で再開」の意図どおり）。その間に再読込すると Follow は OFF に戻ります。仕様判断が必要なため、変更していません。
+- 未実施: 検索→マトリクス→戻る→再開の全経路、profile 切替、Edge、独立受入。AT-006 / AT-019 は未受入のままです。
