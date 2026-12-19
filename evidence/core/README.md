@@ -34,6 +34,7 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 
 `node tests/sv_lex_wire_scale.mjs <出力JSON>` で密な192行の構文解析と転送を計測します。`sv-lex-wire-scale.json` の5回の中央値はオブジェクト転送323ms、型付き配列の転送84ms でした。DOM描画は含みません。ブラウザでは転送配列を直接参照して色分けし、Worker非対応時は従来経路を使用します。
 
+<<<<<<< HEAD
 ## C25: 隔離配布物から既存fixtureを起動（Issue #153, REM-031）部分確認
 
 基準 `origin/main`（`452eb46` 以降）、Windows 10、Python 3.10、pyslang 11.0.0。作業・キャッシュはすべてFドライブ（TEMP/TMP/PIP_CACHE_DIR を指定）。
@@ -44,4 +45,11 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 4. バンドル内で `python sael.py --project examples/sync_fifo serve --port 18997 --no-open` を起動。`/api/status` は索引完了（`indexState: completed`）、`/` は HTTP 200。同じバンドルから `sael.py --project examples/sync_fifo check` が実行でき、警告20件で終了（リポジトリ版と同じ構成）。
 5. 起動後のバンドル内 `examples/sync_fifo` 238ファイルを、リポジトリ原本とSHA-256比較: 変更0・欠落0・追加0。
 
-未実施: 「新規」（`sael init` で作成したプロジェクト）での同手順、Linux、Edge/Chrome での画面確認、配布物の別PCでの導入、独立受入。REM-031/C25 は未受入のままです。
+6. 「新規」: バンドル内の `python sael.py init --root <新規dir>` で作成したプロジェクトを同じ隔離 venv で `serve`（`/api/status` 応答・`/` HTTP 200）、`check` は blocking 1件（TRC-001 `Missing verified_by REQ-GATE-001`）と警告1件（`Only candidates for implemented_by`）を表示。検証リンクが無い新規プロジェクトでは未リンクが期待どおり blocking として出ることを確認（成功扱いにはしていません）。
+
+未実施: Linux、Edge/Chrome での画面確認、配布物の別PCでの導入、独立受入。REM-031/C25 は未受入のままです。
+=======
+## ローカル起動の技術スパイク（C01 / #129）
+
+`technology-spike-windows.json` は `python -B tools/technology_spike.py --report evidence/core/technology-spike-windows.json` をWindows 10・Python 3.10.9で実行した結果です。sync FIFO fixtureの隔離コピーに対し、loopback snapshot（HTTP 200・64桁digest）、占有ポートの2重起動拒否（終了コード非0・OSError）、停止後の再起動でsnapshotが一致することを確認し、`test_sv_adapter.py`・`test_sv_unit_stream.py`・`test_source_range.py`も実行して全件PASSでした。プロジェクトパスや秘密情報は含みません。Linux側はこの計測では未実施です。
+>>>>>>> origin/main

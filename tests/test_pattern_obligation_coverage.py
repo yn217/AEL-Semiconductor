@@ -29,6 +29,8 @@ class PatternObligationCoverageTest(unittest.TestCase):
         state.task_jobs = {"JOB": {"state": "queued", "totalUnits": len(plan.assignments)}}
         state.task_adapters, state.local_adapter_locks = {"MODEL-B": object()}, {}
         state.external_send_enabled = False
+        # Provider calls are only allowed while the planned snapshot is current.
+        state.versions = (SimpleNamespace(snapshot_id=model.snapshot_id),)
         def execute(_model, _task, _plan, assignment, reader, _adapter, **kwargs):
             context = json.loads(reader(assignment.slices[0]))
             ids = [ob["obligationId"] for req in context["requirements"] for ob in req["obligations"]]

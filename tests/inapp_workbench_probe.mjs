@@ -119,6 +119,12 @@ try{
     check(find('#review-preview').textContent.includes('追加予定'),
       'Existing anchor appears in the draft preview')
     check(!find('#review-confirm').checked,'Preview does not approve the draft')
+    const jump=[...document.querySelectorAll('#review-preview button')]
+      .filter(button=>button.textContent==='比較ビューで全範囲を表示').at(-1)
+    check(!!jump,'Review preview offers full source navigation')
+    jump.click()
+    await waitFor(()=>find('#rtl mark'),'review source navigation')
+    check(drawer.open,'Review remains open during source navigation')
     selection.removeAllRanges()
     find('#review-close').click()
     check(!drawer.open,'Review drawer closes')

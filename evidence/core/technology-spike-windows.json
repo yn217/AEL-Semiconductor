@@ -1,0 +1,110 @@
+{
+  "environment": {
+    "os": "Windows",
+    "release": "10",
+    "python": "3.10.9",
+    "sqlite": "3.39.4",
+    "dependencies": {
+      "pyslang": {
+        "version": "11.0.0",
+        "licenses": [
+          "License :: OSI Approved :: MIT License"
+        ],
+        "licenseExpression": null
+      },
+      "jsonschema": {
+        "version": "4.26.0",
+        "licenses": [],
+        "licenseExpression": "MIT"
+      },
+      "PyYAML": {
+        "version": "6.0.3",
+        "licenses": [
+          "License :: OSI Approved :: MIT License"
+        ],
+        "licenseExpression": null
+      },
+      "pypdf": {
+        "version": "6.9.2",
+        "licenses": [],
+        "licenseExpression": "BSD-3-Clause"
+      }
+    }
+  },
+  "fixtureSha256": "62e4c95089a16ed999523fe665aa84cd6912979c2776fa790b5090493af1e8db",
+  "checks": [
+    {
+      "name": "loopback snapshot",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "occupied port rejected",
+      "passed": true,
+      "exitCode": 1
+    },
+    {
+      "name": "restart preserves snapshot",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "test_sv_adapter.py",
+      "passed": true,
+      "exitCode": 0,
+      "command": [
+        "python",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_sv_adapter.py"
+      ],
+      "output": ".........\r\n----------------------------------------------------------------------\r\nRan 9 tests in 0.973s\r\n\r\nOK\r\n",
+      "outputSha256": "3a8e0f409ad4de4e9c880eb3e08d18f22b79f842f4159af42adbc724b6deb2c6",
+      "skipped": false
+    },
+    {
+      "name": "test_sv_unit_stream.py",
+      "passed": true,
+      "exitCode": 0,
+      "command": [
+        "python",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_sv_unit_stream.py"
+      ],
+      "output": "............\r\n----------------------------------------------------------------------\r\nRan 12 tests in 1.887s\r\n\r\nOK\r\n",
+      "outputSha256": "58433c38df5498e0432c44975880d51a194ff321f1beb316387bc14dfb7dd1a4",
+      "skipped": false
+    },
+    {
+      "name": "test_source_range.py",
+      "passed": true,
+      "exitCode": 0,
+      "command": [
+        "python",
+        "-B",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-p",
+        "test_source_range.py"
+      ],
+      "output": "..\r\n----------------------------------------------------------------------\r\nRan 2 tests in 0.448s\r\n\r\nOK\r\n",
+      "outputSha256": "9c1bdf1d571aa8b04199f30ba6abc9d48114c9d3927b57bc10b369a3c96aa929",
+      "skipped": false
+    }
+  ],
+  "passed": true
+}

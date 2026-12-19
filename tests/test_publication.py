@@ -43,12 +43,16 @@ class PublicationTest(unittest.TestCase):
         state = serve.State.__new__(serve.State)
         old = object()
         state.versions, state.stamp, state.token = (old,), {"old": 1}, "token"
-        model = SimpleNamespace(fatal=False, records=dict.fromkeys(range(513)),
-            inputs={Path("changed"): ((1,), {})}, sources={}, profile="default", snapshot_id="new",
-            config={"projectId": "P", "title": "P"}, profiles={"default": {}})
+        state.instance_id = "instance"
         index = SimpleNamespace(catalog=[], lazy_anchors=False, invalid_anchors=False)
-        with (patch.object(serve, "BrowseIndex", return_value=index),
+        # publish() probes optional analysis previews under the project root,
+        # so the double needs a real (empty) root to reach the signature check.
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(serve, "BrowseIndex", return_value=index),
               patch.object(state, "signature", return_value={Path("changed"): (2,)})):
+            model = SimpleNamespace(fatal=False, records=dict.fromkeys(range(513)), root=Path(folder),
+                inputs={Path("changed"): ((1,), {})}, sources={}, profile="default", snapshot_id="new",
+                config={"projectId": "P", "title": "P"}, profiles={"default": {}})
             with self.assertRaises(serve.Changed):
                 state.publish(model)
         self.assertEqual(state.versions, (old,))
