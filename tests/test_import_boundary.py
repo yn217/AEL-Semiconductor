@@ -46,10 +46,12 @@ class ImportBoundaryTest(unittest.TestCase):
         socket.socket.connect = guard
         try:
             report, _ = spec_import.plan(self.model, ["specs/extra.md"])
+            self.assertEqual(report["problems"], [])
             spec_import.apply(self.model, ["specs/extra.md"], self.model.snapshot_id, report["planDigest"])
         finally:
             socket.socket.connect = real
         self.assertEqual(calls, [])
+        self.assertIn("REQ-EXTRA-001", model_loader.load(self.root).records)  # the import really happened
         after = {k: v for k, v in tree_hashes(self.root, self.skip).items() if not k.startswith(".")}
         for name, digest in before.items():
             self.assertEqual(after.get(name), digest, "source changed by import: " + name)
