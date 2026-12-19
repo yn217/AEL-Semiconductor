@@ -28,6 +28,43 @@ class CheckpointEvidenceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             index.page("VP-ONE", "CP-01", size=101)
 
+    def test_one_fixture_with_every_state_per_checkpoint(self):
+        # C17 (#147, AT-014/015/016/030, UIA-09): one fixture mixes current PASS/FAIL,
+        # not run, stale, other profile, demo and deprecated runs. A run that merely
+        # finished must not turn a checkpoint it did not report into PASS.
+        runs, states = [], {}
+        def add(name, state, results, profile="default", provenance="tool", lifecycle=None):
+            run = dict(id=name, runId=name, profileId=profile, provenance=provenance,
+                       results=[dict(patternId="VP-MIX", checkpointId=cp, status=st, reason="r")
+                                for cp, st in results])
+            if lifecycle:
+                run["lifecycle"] = lifecycle
+            runs.append(run)
+            states[name] = state
+        add("RUN-CUR", "current", [("CP-PASS", "pass"), ("CP-FAIL", "fail"), ("CP-NOTRUN", "not_run")])
+        add("RUN-OLD", "stale", [("CP-PASS", "pass"), ("CP-STALE", "pass")])
+        add("RUN-DEMO", "demo", [("CP-DEMO", "pass")], provenance="synthetic")
+        add("RUN-OTHER", "current", [("CP-OTHER", "pass")], profile="other")
+        add("RUN-DEPR", "current", [("CP-DEPR", "pass")], lifecycle="deprecated")
+        index = CheckpointEvidence(SimpleNamespace(by_kind={"EvidenceRun": runs}, runs=states, profile="default"))
+        state = lambda cp: index.page("VP-MIX", cp)["state"]
+        self.assertEqual(state("CP-PASS"), "pass")
+        self.assertEqual(state("CP-FAIL"), "fail")
+        self.assertEqual(state("CP-NOTRUN"), "not_run")
+        self.assertEqual(state("CP-STALE"), "stale")
+        self.assertEqual(state("CP-DEMO"), "demo")
+        for unreported in ("CP-OTHER", "CP-DEPR", "CP-NONE"):
+            self.assertEqual(state(unreported), "not_run")
+        # The stale run stays listed beside the current one but is not counted as current.
+        page = index.page("VP-MIX", "CP-PASS")
+        self.assertEqual((page["currentCount"], page["total"]), (1, 2))
+        # A current synthetic (demo-provenance) run never counts as PASS.
+        runs.append(dict(id="RUN-SYN", runId="RUN-SYN", profileId="default", provenance="synthetic",
+                         results=[dict(patternId="VP-MIX", checkpointId="CP-SYN", status="pass", reason="r")]))
+        states["RUN-SYN"] = "current"
+        index = CheckpointEvidence(SimpleNamespace(by_kind={"EvidenceRun": runs}, runs=states, profile="default"))
+        self.assertNotEqual(index.page("VP-MIX", "CP-SYN")["state"], "pass")
+
     def test_command_checks_are_independent_of_result(self):
         run = dict(id="RUN", runId="RUN", profileId="default", provenance="tool",
                    results=[dict(patternId="VP", checkpointId="CP", status="fail", reason="failure")])
