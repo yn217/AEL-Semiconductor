@@ -1,4 +1,17 @@
 // Row bottoms are monotonic even when Markdown rows wrap.
+export function renderSourceMetadataFailure(pane, rows, first, retryAction) {
+  const status=document.createElement('small'), preview=document.createElement('pre')
+  const retry=document.createElement('button')
+  status.className='source-preview-status'
+  status.setAttribute('role','status')
+  status.textContent='原文を表示中 · 紐付け・表示位置の取得に失敗しました。強調表示は未確認です。'
+  preview.className='source-loading-preview'
+  preview.textContent=rows.map((text,index)=>String(first+index).padStart(6,'0')+'  '+text).join('\n')
+  retry.textContent='紐付けを再取得'
+  retry.onclick=retryAction
+  pane.replaceChildren(status,retry,preview)
+}
+
 export function createSelectionLookup(){
   let current=null
   return {

@@ -29,7 +29,7 @@ import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
-import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey=''
@@ -1744,7 +1744,15 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   }catch(error){
     if(!controller.signal.aborted){
       controller.abort()
-      if(error.name!=='AbortError')pane.textContent='原文の紐付けまたは表示位置を取得できません。'
+      if(error.name!=='AbortError'&&epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
+        // Keep the fetched source readable while withholding unverified links.
+        rememberDetachedWindow(id,prior,pane)
+        mounted.delete(id)
+        renderSourceMetadataFailure(pane,rows,first,()=>{
+          if(epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+          load(id,art,inputActive,target,false,windowMove,archiveFile)
+        })
+      }
     }
     return
   }finally{controller.loading=false}

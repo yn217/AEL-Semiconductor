@@ -19,6 +19,14 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  const {renderSourceMetadataFailure}=await import('/source-window.mjs')
+  const failurePane=document.createElement('div')
+  let retries=0
+  renderSourceMetadataFailure(failurePane,['<script>source</script>','次の行'],42,()=>retries++)
+  check(failurePane.querySelector('pre').textContent.includes('000042  <script>source</script>')&&
+    !failurePane.querySelector('script,mark'),'Failed link metadata retains safe unhighlighted source')
+  failurePane.querySelector('button').click()
+  check(retries===1&&!!failurePane.querySelector('[role=status]'),'Failed link metadata offers retry')
   const {markdownLine}=await import('/markdown-line.js')
   const listTemplate=document.createElement('template')
   listTemplate.innerHTML=markdownLine('  - **信号😀** と *条件*',[[6,9]]).html
