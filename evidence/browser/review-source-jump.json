@@ -1,0 +1,85 @@
+{
+  "checks": [
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Review drawer preserves comparison area",
+      "passed": true
+    },
+    {
+      "check": "Review drawer keyboard resize",
+      "passed": true
+    },
+    {
+      "check": "Comparison remains visible while reviewing",
+      "passed": true
+    },
+    {
+      "check": "RTL source row is available",
+      "passed": true
+    },
+    {
+      "check": "RTL source text is available",
+      "passed": true
+    },
+    {
+      "check": "Review captures selected RTL range",
+      "passed": true
+    },
+    {
+      "check": "Selected RTL range survives asynchronous destination loading",
+      "passed": true
+    },
+    {
+      "check": "Captured range requires confirmation",
+      "passed": true
+    },
+    {
+      "check": "Anchor search filters existing ranges",
+      "passed": true
+    },
+    {
+      "check": "Anchor search restores available ranges",
+      "passed": true
+    },
+    {
+      "check": "Existing anchor appears in the draft preview",
+      "passed": true
+    },
+    {
+      "check": "Preview does not approve the draft",
+      "passed": true
+    },
+    {
+      "check": "Review preview offers full source navigation",
+      "passed": true
+    },
+    {
+      "check": "Review remains open during source navigation",
+      "passed": true
+    },
+    {
+      "check": "Review drawer closes",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "177e6b21cb6c7c1a05d322d7321a64c98f332b50efa2c1bd9ae9e025f5485e33",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-19T23:31:53.691479+00:00"
+}
