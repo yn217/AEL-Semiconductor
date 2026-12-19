@@ -83,6 +83,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                    if key.lower() not in {"http_proxy", "https_proxy", "all_proxy"}}
         cls.env["LOCALAPPDATA"] = str(Path(cls.temp.name) / "cache")
         cls.env["PYTHONDONTWRITEBYTECODE"] = "1"
+        cls.env["PYTHONUTF8"] = "1"  # child output is decoded as UTF-8 on Windows too
         cls.projects = {}
         for name, removed in CASES.items():
             project = shutil.copytree(ROOT / "examples/sync_fifo", Path(cls.temp.name) / name)
@@ -105,7 +106,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
         server = subprocess.Popen(
             [sys.executable, "-c", OFFLINE, str(ROOT / "sael.py"), "--project", str(project),
              "serve", "--port", str(port), "--no-open"],
-            cwd=self.temp.name, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            cwd=self.temp.name, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8")
         try:
             line = server.stdout.readline()
             if not line.startswith(f"http://127.0.0.1:{port}/"):
@@ -168,7 +169,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                     data.write_text(json.dumps(snapshot), "utf8")
                     browser = json.loads(subprocess.run(
                         [node, str(script), str(ROOT / "viewer/matrix-data.js"), str(data)],
-                        check=True, capture_output=True, text=True, timeout=60).stdout)
+                        check=True, capture_output=True, encoding="utf-8", timeout=60).stdout)
                     self.assertEqual(missing, self.flagged(browser["items"]))
                     self.assertEqual(server_rows, browser["items"])
                     self.assertEqual(server_page["summary"], browser["summary"])
@@ -179,7 +180,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                           "try:\n    socket.create_connection(('192.0.2.1', 9), timeout=1)\n"
                           "except OSError as error:\n    print(error)\n", "utf8")
         result = subprocess.run([sys.executable, "-c", OFFLINE, str(script)], cwd=self.temp.name,
-                                env=self.env, capture_output=True, text=True, timeout=30)
+                                env=self.env, capture_output=True, encoding="utf-8", timeout=30)
         self.assertIn("network disabled for the offline check", result.stdout)
 
 
