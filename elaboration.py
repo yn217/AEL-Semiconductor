@@ -1,6 +1,7 @@
 """Bounded profile elaboration in a disposable pyslang subprocess."""
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,6 +73,11 @@ def model_loader_path(value):
     return str(path)
 
 
+def _key(path):
+    """pyslang may report a path relative to the CWD when the file is on the CWD's drive."""
+    return os.path.normcase(os.path.abspath(str(path)))
+
+
 def compile_profile(data):
     if data.get("includes") or data.get("hasIncludes"):
         with tempfile.TemporaryDirectory(prefix="sael-elab-") as tmp:
@@ -81,7 +87,7 @@ def compile_profile(data):
                 path = root / model_loader_path(source["path"])
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(source["text"], encoding="utf-8", newline="")
-                files[str(path)] = source["id"]
+                files[_key(path)] = source["id"]
             return _compile_profile(data, root, files)
     return _compile_profile(data)
 
@@ -139,7 +145,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             if port_count > 100000:
                 return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True)
             filename = str(manager.getFileName(loc))
-            artifact = (file_ids or {}).get(str(Path(filename)), filename if not root_dir else None)
+            artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, module=definition.name,
                 artifactId=artifact, line=manager.getLineNumber(loc),
                 parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},

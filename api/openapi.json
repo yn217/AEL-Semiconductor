@@ -21,6 +21,482 @@
     }
   ],
   "paths": {
+    "/api/v1/sva/{snapshotId}/{artifactId}": {
+      "get": {
+        "operationId": "getSvaArtifact",
+        "description": "Returns paginated SVA items for a registered SystemVerilog source in the specified snapshot, or 202 while background indexing is running.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,5}$"}},
+          {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}}
+        ],
+        "responses": {
+          "200": {"description": "SVA page or non-running job state", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "202": {"description": "SVA indexing in progress or busy"},
+          "400": {"description": "Invalid SVA page"},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Registered SystemVerilog source not found"}
+        }
+      }
+    },
+    "/api/v1/uvm/{snapshotId}/{artifactId}": {
+      "get": {
+        "operationId": "getUvmArtifact",
+        "description": "Returns paginated UVM/test items for a registered verification source in the specified snapshot, or 202 while background indexing is running.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,5}$"}},
+          {"name": "kind", "in": "query", "required": false, "schema": {"type": "string", "enum": ["call", "class", "covergroup", "coverpoint", "function", "macro", "property", "sequence", "task"]}},
+          {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}}
+        ],
+        "responses": {
+          "200": {"description": "UVM page or non-running job state", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "202": {"description": "UVM indexing in progress or busy"},
+          "400": {"description": "Invalid UVM page"},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Registered verification source not found"}
+        }
+      }
+    },
+    "/api/v1/eda-diagnostics/{snapshotId}": {
+      "get": {
+        "operationId": "getEdaDiagnostics",
+        "description": "Returns paginated EDA diagnostics for the specified snapshot.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,7}$"}},
+          {"name": "category", "in": "query", "required": false, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Paginated EDA diagnostics", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"description": "Invalid diagnostic page"},
+          "403": {"description": "Session or origin rejected"},
+          "409": {"description": "Reload the snapshot"}
+        }
+      }
+    },
+    "/api/v1/sdc/{snapshotId}/{artifactId}": {
+      "get": {
+        "operationId": "getSdcArtifact",
+        "description": "Returns paginated SDC constraint items for a registered .sdc artifact in the specified snapshot, or 202 while background indexing is running.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,5}$"}},
+          {"name": "retry", "in": "query", "required": false, "schema": {"type": "string", "enum": ["0", "1"]}}
+        ],
+        "responses": {
+          "200": {"description": "SDC page or non-running job state", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "202": {"description": "SDC indexing in progress or busy"},
+          "400": {"description": "Invalid SDC page"},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Registered SDC not found"}
+        }
+      }
+    },
+    "/api/v1/eda/{snapshotId}": {
+      "get": {
+        "operationId": "getEdaReport",
+        "description": "Returns paginated EDA report entries for the specified snapshot, optionally filtered by requirement ID.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,7}$"}}
+        ],
+        "responses": {
+          "200": {"description": "Paginated EDA report", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "400": {"description": "Invalid EDA page"},
+          "403": {"description": "Session or origin rejected"},
+          "409": {"description": "Reload the snapshot"}
+        }
+      }
+    },
+    "/api/v1/diagram/{snapshotId}/{artifactId}": {
+      "get": {
+        "operationId": "getDiagramArtifact",
+        "description": "Returns a registered SVG diagram with mapped element IDs, or links between an element and requirement IDs. `element` and `requirement` are mutually exclusive; supplying both returns 400.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
+          {"name": "element", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,255}$"}},
+          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,255}$"}}
+        ],
+        "responses": {
+          "200": {"description": "SVG diagram or element/requirement link lookup", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Registered SVG diagram not found"},
+          "422": {"description": "Unsupported or invalid SVG diagram"}
+        }
+      }
+    },
+    "/api/v1/waveform/{snapshotId}/{artifactId}": {
+      "get": {
+        "operationId": "getWaveformArtifact",
+        "description": "Queries a registered VCD waveform index for signal catalog or time-windowed value transitions, or returns 202 while indexing is running.",
+        "parameters": [
+          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
+          {"name": "search", "in": "query", "required": false, "schema": {"type": "string"}},
+          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,19}$"}},
+          {"name": "signals", "in": "query", "required": false, "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,19}$"}},
+          {"name": "end", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,19}$"}},
+          {"name": "retry", "in": "query", "required": false, "schema": {"type": "string", "enum": ["0", "1"]}}
+        ],
+        "responses": {
+          "200": {"description": "Waveform signal list or transitions", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "202": {"description": "Waveform indexing in progress or busy"},
+          "400": {"description": "Invalid waveform query"},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Registered VCD not found"}
+        }
+      }
+    },
+    "/api/v1/change-impact": {
+      "get": {
+        "operationId": "getChangeImpact",
+        "description": "Returns paginated change impact rows comparing a baseline snapshot against the specified snapshot. `start` must not exceed 1000000000 (larger values return 400). Requires two retained snapshots and the current session.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "baseline", "in": "query", "required": false, "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated change impact report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "baselineSnapshotId", "profileId", "total", "start", "items", "next"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "baselineSnapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "total": {"type": "integer", "minimum": 0},
+                    "start": {"type": "integer", "minimum": 0},
+                    "items": {"type": "array", "items": {"type": "object"}},
+                    "next": {"type": ["integer", "null"], "minimum": 0}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid change impact page"},
+          "403": {"description": "Session or origin rejected"},
+          "409": {"description": "Two retained snapshots are required"}
+        }
+      }
+    },
+    "/api/v1/decision-preview": {
+      "get": {
+        "operationId": "getDecisionPreview",
+        "description": "Returns a paginated slice of the local decision-table preview with resolved source anchors and related links. Requires the current session.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{1,128}$"}},
+          {"name": "size", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{1,3}$"}},
+          {"name": "filter", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 2048}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated decision-table preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["title", "snapshotId", "previewDigest", "anchors", "relatedLinks", "axes", "outputs", "partitions", "rows", "total", "start", "next", "status", "constraintsEvaluated"],
+                  "properties": {
+                    "title": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "previewDigest": {"type": "string"},
+                    "anchors": {"type": "object"},
+                    "relatedLinks": {"type": "object"},
+                    "axes": {"type": "array", "items": {"type": "string"}},
+                    "outputs": {"type": "array", "items": {"type": "string"}},
+                    "partitions": {"type": "object"},
+                    "rows": {"type": "array", "items": {"type": "object"}},
+                    "total": {"type": "string", "description": "Exact decision-space row count as a decimal string (up to 128 digits)."},
+                    "start": {"type": "string", "description": "Echo of the requested page start, as a decimal string."},
+                    "next": {"type": ["string", "null"], "description": "Start value for the next page, or null when this page reaches the end."},
+                    "status": {"type": "string", "enum": ["preview"], "description": "Marks every row as an unapproved preview candidate, never a pass/fail verdict."},
+                    "constraintsEvaluated": {"type": "boolean", "description": "Always false for this preview; reachability/stimulus legality are not evaluated here."}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid decision preview page or filter"},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Decision preview unavailable"},
+          "409": {"description": "Snapshot unavailable"}
+        }
+      }
+    },
+    "/api/v1/interaction-preview": {
+      "get": {
+        "operationId": "getInteractionPreview",
+        "description": "Reads the local operation-interaction preview as a paginated case list, relation pair matrix, filtered pair list, or single case timeline window. Each view accepts one exact key set (for example snapshot+start+size for the case list); `snapshot` alone, or snapshot+case without the required companions, returns 400. Requires the current session.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
+          {"name": "size", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
+          {"name": "case", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}},
+          {"name": "row", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
+          {"name": "col", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
+          {"name": "left", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}},
+          {"name": "right", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}},
+          {
+            "name": "relation",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "enum": ["same_edge", "before", "during", "overlap", "interrupted_by"]}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interaction matrix, case list, or timeline step window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["title", "snapshotId", "previewDigest"],
+                  "properties": {
+                    "title": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "previewDigest": {"type": "string"},
+                    "rows": {"type": "array", "items": {"type": "string"}},
+                    "columns": {"type": "array", "items": {"type": "string"}},
+                    "cells": {"type": "array", "items": {"type": "object"}},
+                    "relationKinds": {"type": "array", "items": {"type": "string"}},
+                    "total": {"type": "integer", "minimum": 0},
+                    "next": {"type": ["integer", "null"], "minimum": 0},
+                    "cases": {"type": "array", "items": {"type": "object"}},
+                    "case": {"type": "object"},
+                    "anchors": {"type": "object"},
+                    "relatedLinks": {"type": "object"},
+                    "totalSteps": {"type": "integer", "minimum": 0},
+                    "nextStep": {"type": ["integer", "null"], "minimum": 0},
+                    "behaviorVerified": {"const": false}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid interaction arguments or page"},
+          "403": {"description": "Session or origin rejected"},
+          "404": {"description": "Interaction preview or case unavailable"},
+          "409": {"description": "Snapshot unavailable"}
+        }
+      }
+    },
+    "/api/v1/rtl-candidates": {
+      "get": {
+        "operationId": "getRtlCandidates",
+        "description": "Searches RTL semantic dependency candidates within a snapshot-pinned module index. Exactly one query shape is accepted: {snapshot, artifact, module, symbol, mode} (symbol and mode are then both required) or {snapshot, artifact, module, requirement}. Any other key combination returns 400. Requires the current session.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "module", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,255}$"}},
+          {"name": "symbol", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,255}$"}},
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "enum": ["write", "read", "control", "upstream", "downstream"]}
+          },
+          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "RTL candidate search or dependency trace results",
+            "content": {"application/json": {"schema": {"type": "object"}}}
+          },
+          "400": {"description": "Invalid RTL candidate query"},
+          "403": {"description": "Session or origin rejected"},
+          "409": {"description": "RTL snapshot, requirement, or index unavailable"},
+          "429": {"description": "RTL search is busy"}
+        }
+      }
+    },
+    "/api/v1/sv-context": {
+      "get": {
+        "operationId": "getSvContext",
+        "description": "Returns the display lexer state immediately before the specified SystemVerilog source line. Requires the current session.",
+        "parameters": [
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "hash", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "first", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{1,12}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Lexical context before the requested line",
+            "content": {"application/json": {"schema": {"type": "object"}}}
+          },
+          "400": {"description": "Invalid source context or line"},
+          "403": {"description": "Session or origin rejected"},
+          "409": {"description": "Snapshot changed"}
+        }
+      }
+    },
+    "/api/v1/gap-drafts": {
+      "get": {
+        "operationId": "getGapDrafts",
+        "description": "Reads the resolved source context and local draft revisions for one interaction case and expectation, or reads immutable revision history for one draft ID. Requires the current session. Never modifies source files.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {"type": "string"}
+          },
+          {
+            "name": "case",
+            "in": "query",
+            "required": true,
+            "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}
+          },
+          {
+            "name": "expectation",
+            "in": "query",
+            "required": true,
+            "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "pattern": "^[0-9]{1,7}$"}
+          },
+          {
+            "name": "draft",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "pattern": "^GDR-[A-F0-9]{32}$"}
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "pattern": "^[0-9]{1,15}$"}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft context and paginated drafts, or immutable revision history when draft is specified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "previewDigest",
+                        "caseId",
+                        "expectationId",
+                        "observation",
+                        "anchors",
+                        "drafts",
+                        "draftCount",
+                        "nextDraftOffset"
+                      ],
+                      "properties": {
+                        "snapshotId": {"type": "string"},
+                        "profileId": {"type": "string"},
+                        "previewDigest": {"type": "string"},
+                        "caseId": {"type": "string"},
+                        "expectationId": {"type": "string"},
+                        "observation": {"type": "object"},
+                        "anchors": {"type": "object"},
+                        "drafts": {"type": "array", "items": {"$ref": "#/components/schemas/GapDraftRevision"}},
+                        "draftCount": {"type": "integer", "minimum": 0},
+                        "nextDraftOffset": {"type": ["integer", "null"], "minimum": 0}
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["history", "nextBefore"],
+                      "properties": {
+                        "history": {"type": "array", "items": {"$ref": "#/components/schemas/GapDraftRevision"}},
+                        "nextBefore": {"type": ["integer", "null"], "minimum": 1}
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid draft context"},
+          "403": {"description": "Session or origin rejected"},
+          "409": {"description": "Snapshot or draft context unavailable"}
+        }
+      },
+      "post": {
+        "operationId": "saveGapDraft",
+        "description": "Appends a local working draft revision for a resolved anchor without modifying source files. Requires X-SAEL-Confirm: yes and the current session. Has no approval or publication authority.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expectedSnapshotId",
+                  "profileId",
+                  "previewDigest",
+                  "caseId",
+                  "expectationId",
+                  "anchorId",
+                  "draftId",
+                  "expectedRevision",
+                  "requestId",
+                  "replacement",
+                  "reason"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "expectedSnapshotId": {"type": "string"},
+                  "profileId": {"type": "string"},
+                  "previewDigest": {"type": "string"},
+                  "caseId": {"type": "string"},
+                  "expectationId": {"type": "string"},
+                  "anchorId": {"type": "string"},
+                  "draftId": {
+                    "oneOf": [
+                      {"type": "string", "pattern": "^GDR-[A-F0-9]{32}$"},
+                      {"type": "null"}
+                    ]
+                  },
+                  "expectedRevision": {"type": "integer", "minimum": 0, "maximum": 9007199254740990},
+                  "requestId": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
+                  "replacement": {"type": "string"},
+                  "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+                  "rebase": {"type": "boolean"}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Draft revision appended",
+            "content": {
+              "application/json": {
+                "schema": {"$ref": "#/components/schemas/GapDraftRevision"}
+              }
+            }
+          },
+          "400": {"description": "Invalid draft request"},
+          "403": {"description": "Session, origin, or explicit confirmation rejected"},
+          "409": {"description": "Snapshot, preview, revision, target, rebase, or request ID conflict"},
+          "422": {"description": "Invalid project"}
+        }
+      }
+    },
     "/api/v1/waveform/cancel": {
       "post": {
         "operationId": "cancelWaveformIndex",
@@ -225,317 +701,6 @@
           },
           "422": {
             "description": "Invalid draft or source span."
-          }
-        }
-      }
-    },
-    "/api/v1/gap-drafts": {
-      "get": {
-        "operationId": "getGapDraftContext",
-        "description": "Reads the spec-gap draft context for one interaction case expectation: the resolved source anchors and up to 20 saved drafts per page. With draft, returns that draft's revision history, newest first, 20 per page. Read-only; drafts live in the local review workspace and never modify the specification or RTL.",
-        "parameters": [
-          {
-            "name": "snapshot",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "case",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
-            }
-          },
-          {
-            "name": "expectation",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "description": "Draft list offset. Not allowed together with draft.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[0-9]{1,7}$"
-            }
-          },
-          {
-            "name": "draft",
-            "in": "query",
-            "required": false,
-            "description": "Return the revision history of this draft instead of the context.",
-            "schema": {
-              "type": "string",
-              "pattern": "^GDR-[A-F0-9]{32}$"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "description": "History cursor: revisions below this number. Only with draft.",
-            "schema": {
-              "type": "string",
-              "pattern": "^[1-9][0-9]{0,14}$"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Draft context (snapshotId, profileId, previewDigest, caseId, expectationId, observation, anchors, drafts, draftCount, nextDraftOffset), or with draft the revision history (history, nextBefore).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "required": [
-                        "snapshotId",
-                        "profileId",
-                        "previewDigest",
-                        "caseId",
-                        "expectationId",
-                        "observation",
-                        "anchors",
-                        "drafts",
-                        "draftCount",
-                        "nextDraftOffset"
-                      ],
-                      "properties": {
-                        "snapshotId": {
-                          "type": "string"
-                        },
-                        "profileId": {
-                          "type": "string"
-                        },
-                        "previewDigest": {
-                          "type": "string"
-                        },
-                        "caseId": {
-                          "type": "string"
-                        },
-                        "expectationId": {
-                          "type": "string"
-                        },
-                        "observation": {
-                          "type": "object"
-                        },
-                        "anchors": {
-                          "type": "object",
-                          "additionalProperties": {
-                            "type": "object"
-                          }
-                        },
-                        "drafts": {
-                          "type": "array",
-                          "maxItems": 20,
-                          "items": {
-                            "$ref": "#/components/schemas/GapDraftRevision"
-                          }
-                        },
-                        "draftCount": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "nextDraftOffset": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ]
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "required": [
-                        "history",
-                        "nextBefore"
-                      ],
-                      "additionalProperties": false,
-                      "properties": {
-                        "history": {
-                          "type": "array",
-                          "maxItems": 20,
-                          "items": {
-                            "$ref": "#/components/schemas/GapDraftRevision"
-                          }
-                        },
-                        "nextBefore": {
-                          "type": [
-                            "integer",
-                            "null"
-                          ]
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid query combination or identifier.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Snapshot or draft context unavailable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "operationId": "saveGapDraft",
-        "description": "Saves one revision of a spec-gap draft to the local review workspace. Requires X-SAEL-Confirm: yes and the current session. requestId makes the call idempotent; reusing it with different content is a conflict. A draft whose snapshot or preview changed needs rebase: true. Never approves the draft or modifies the specification.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "required": [
-                  "expectedSnapshotId",
-                  "profileId",
-                  "previewDigest",
-                  "caseId",
-                  "expectationId",
-                  "anchorId",
-                  "draftId",
-                  "expectedRevision",
-                  "requestId",
-                  "replacement",
-                  "reason"
-                ],
-                "additionalProperties": false,
-                "properties": {
-                  "expectedSnapshotId": {
-                    "type": "string"
-                  },
-                  "profileId": {
-                    "type": "string"
-                  },
-                  "previewDigest": {
-                    "type": "string"
-                  },
-                  "caseId": {
-                    "type": "string"
-                  },
-                  "expectationId": {
-                    "type": "string"
-                  },
-                  "anchorId": {
-                    "type": "string"
-                  },
-                  "draftId": {
-                    "oneOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^GDR-[A-F0-9]{32}$"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "null creates a new draft; expectedRevision must then be 0."
-                  },
-                  "expectedRevision": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740990
-                  },
-                  "requestId": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{32}$"
-                  },
-                  "replacement": {
-                    "type": "string",
-                    "description": "Proposed text for the anchor. Must differ from the current text; at most 16384 UTF-8 bytes."
-                  },
-                  "reason": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 2000
-                  },
-                  "rebase": {
-                    "type": "boolean"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Saved (or replayed) revision.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/GapDraftRevision"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Body is not bounded JSON or not an object.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Session, origin or explicit confirmation rejected.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Snapshot, preview, draft revision or target changed, rebase missing, or requestId reused with different content.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid project or draft fields.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
           }
         }
       }
@@ -7060,82 +7225,6 @@
       }
     },
     "schemas": {
-      "Span": {
-        "type": "object",
-        "properties": {
-          "startLine": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "startColumn": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "endLine": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "endColumn": {
-            "type": "integer",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "startLine",
-          "startColumn",
-          "endLine",
-          "endColumn"
-        ],
-        "additionalProperties": false
-      },
-      "Diagnostic": {
-        "type": "object",
-        "properties": {
-          "ruleId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "severity": {
-            "enum": [
-              "info",
-              "warning",
-              "error"
-            ]
-          },
-          "message": {
-            "type": "string"
-          },
-          "blocking": {
-            "type": "boolean"
-          },
-          "entityId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "artifactId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "span": {
-            "$ref": "#/components/schemas/Span"
-          },
-          "profileId": {
-            "type": "string",
-            "minLength": 1
-          },
-          "waiverId": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "ruleId",
-          "severity",
-          "message",
-          "blocking"
-        ],
-        "additionalProperties": false
-      },
       "GapDraftRevision": {
         "type": "object",
         "required": [
@@ -7212,6 +7301,82 @@
             "format": "date-time"
           }
         }
+      },
+      "Span": {
+        "type": "object",
+        "properties": {
+          "startLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "startColumn": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "endLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "endColumn": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "startLine",
+          "startColumn",
+          "endLine",
+          "endColumn"
+        ],
+        "additionalProperties": false
+      },
+      "Diagnostic": {
+        "type": "object",
+        "properties": {
+          "ruleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "error"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "entityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "artifactId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "span": {
+            "$ref": "#/components/schemas/Span"
+          },
+          "profileId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "waiverId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "ruleId",
+          "severity",
+          "message",
+          "blocking"
+        ],
+        "additionalProperties": false
       },
       "Error": {
         "type": "object",

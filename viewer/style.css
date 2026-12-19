@@ -301,6 +301,7 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   body{min-width:0;width:100%;height:100dvh}
   body>header{display:flex;flex-wrap:wrap;gap:4px 6px;white-space:normal;flex-shrink:0;
     max-width:100%;padding:6px 8px;max-height:25vh;overflow:auto}
+  body>header:has(.command-menu[open]){overflow:visible}
   body>header>b{font-size:14px;padding-right:6px;margin:0;white-space:nowrap}
   body>header>strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   body>header button{padding:3px 6px;font-size:12px}

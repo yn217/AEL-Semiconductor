@@ -426,6 +426,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       if(!anchor||anchor.valid===false)return {id}
       const file=db.get(anchor.artifact)
+      if(!file)return {id}
       const preview=await readRangePreview(reader,file,anchor.snapshot.span,page,signal)
       return {id,anchor,file,...preview}
     })
@@ -439,6 +440,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const position = span.startLine + ':' + span.startColumn + '–' + span.endLine + ':' + span.endColumn
       add(panel, 'small', (local.has(id) ? '新規 ' : '既存 ') + id + ' · ' + file.path + ' · ' +
         position + ' · ' + file.hash.slice(0,12) + (anchorRoles.get(id)?' · '+anchorRoles.get(id):''))
+      const jump=add(panel,'button','比較ビューで全範囲を表示')
+      jump.type='button'
+      jump.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:anchor.artifact,span,search:true,relatedIds:[trace.from.id]}
+      }))
       if(text!==null)add(panel, 'pre', text)
       if(truncated)add(panel,'p',text===null?'原文をプレビューできません。比較ビューで範囲を確認してください。':
         '長い範囲の先頭のみ表示しています。全範囲は比較ビューで確認してください。')
@@ -914,7 +920,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('approve').hidden = el('reject').hidden = true
     el('save').hidden = false
     const ticket = generation
-    await show(record, ticket)
+    try {
+      await show(record, ticket)
+    } catch (error) {
+      if (ticket === generation) status.textContent = error.message
+    }
     if (ticket === generation) showDock()
   }
   function showTrace(id) {
