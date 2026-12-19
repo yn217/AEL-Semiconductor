@@ -42,10 +42,12 @@ export function createRangeReader(signal) {
 // used for anchor hashing. Keep the original span for navigation and review.
 export async function readRangePreview(read,file,span,page,signal) {
   try {
-    if(span.endLine-span.startLine>=page)throw Error('Range exceeds page')
+    if(span.endLine-span.startLine>=page)throw Object.assign(Error('Range exceeds page'),{status:400})
     return {text:await read(file,span,page),truncated:false}
   } catch(error) {
-    if(signal?.aborted||error.name==='AbortError'||error.status===409)throw error
+    if(signal?.aborted||error.name==='AbortError')throw error
+    if(error.status===404)return {text:null,truncated:true}
+    if(error.status!==400)throw error
     if(span.endLine>span.startLine) {
       const lines=Math.min(16,page-1,span.endLine-span.startLine)
       for(const count of new Set([lines,1])){
@@ -53,7 +55,9 @@ export async function readRangePreview(read,file,span,page,signal) {
         const prefix={startLine:span.startLine,startColumn:span.startColumn,
           endLine:span.startLine+count,endColumn:1}
         try{return {text:await read(file,prefix,page),truncated:true}}
-        catch(prefixError){if(signal?.aborted||prefixError.name==='AbortError'||prefixError.status===409)throw prefixError}
+        catch(prefixError){
+          if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
+        }
       }
     }
     return {text:null,truncated:true}
