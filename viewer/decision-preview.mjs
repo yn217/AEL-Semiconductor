@@ -1,8 +1,53 @@
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
+const CSV_ROW_LIMIT=200n
+const CSV_PAGE_SIZE=100n
 function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
   return value.kind+(value.reason?' · '+value.reason:'')
+}
+export function rowHasGap(row){
+  return row.cells.some(cell=>cell.specificationState!=='defined')
+}
+export function formatDecisionCsvCell(value){
+  let text=String(value??'')
+  if(/^[=+\-@\t\r]/.test(text))text="'"+text
+  if(/[",\r\n]/.test(text))return '"'+text.replace(/"/g,'""')+'"'
+  return text
+}
+export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
+  const rowValues=[...new Set(rows.map(row=>row.selections[rowAxis]??''))].sort()
+  const colValues=[...new Set(rows.map(row=>row.selections[colAxis]??''))].sort()
+  const cells=new Map()
+  for(const row of rows){
+    const r=row.selections[rowAxis]??'', c=row.selections[colAxis]??''
+    const key=r+'\0'+c
+    if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},items:[]})
+    const bucket=cells.get(key)
+    const cell=row.cells.find(item=>item.outputId===outputId)
+    const state=cell?.specificationState??'unknown'
+    bucket.count++
+    if(state!=='defined')bucket.gapCount++
+    bucket.states[state]=(bucket.states[state]||0)+1
+    bucket.items.push({row,cell})
+  }
+  return {rowValues,colValues,cells}
+}
+export function buildDecisionCsv(axes,outputs,rows){
+  const header=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
+  const lines=[header.map(formatDecisionCsvCell).join(',')]
+  for(const row of rows){
+    const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
+    const values=[row.id,...axes.map(axis=>row.selections[axis]??'')]
+    for(const output of outputs){
+      const cell=byOutput.get(output)
+      values.push(cell?.specificationState??'unknown')
+      values.push(cell?.expectationCandidates?.map(valueLabel).join(' / ')||'')
+    }
+    values.push(rowHasGap(row)?'true':'false')
+    lines.push(values.map(formatDecisionCsvCell).join(','))
+  }
+  return '\ufeff'+lines.join('\r\n')+'\r\n'
 }
 
 export function setupDecisionPreview(button,{request,snapshot}){
@@ -13,7 +58,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<p>未承認の仕様候補。実行結果や検証合格を表しません。</p><p role="status"></p>'+
     '<div class="decision-filters"><label>条件軸 <select data-axis></select></label>'+
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
-    '<button data-add>絞り込む</button><button data-clear>条件を解除</button><span data-filters></span></div>'+
+    '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
+    '<label><input type="checkbox" data-gaps-only> このページ内の不足のみ表示</label>'+
+    '<button data-export-csv>CSV 出力</button><span data-filters></span></div>'+
+    '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス（このページ内）</label>'+
+    '<label>行軸 <select data-matrix-row></select></label>'+
+    '<label>列軸 <select data-matrix-col></select></label>'+
+    '<label>出力 <select data-matrix-output></select></label></div>'+
     '<p>Ctrl で複数選択、Shift で範囲選択できます。列境界はドラッグまたは矢印キーで調整します。</p>'+
     '<div class="decision-scroll"><table role="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'+
@@ -22,7 +73,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
-  let controller=null, offset=0n, following=null, digest=null
+  const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]')
+  const matrixToggle=dialog.querySelector('[data-matrix-toggle]')
+  const matrixRow=dialog.querySelector('[data-matrix-row]')
+  const matrixCol=dialog.querySelector('[data-matrix-col]')
+  const matrixOutput=dialog.querySelector('[data-matrix-output]')
+  let controller=null, exportController=null, offset=0n, following=null, digest=null, lastData=null
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
   let partitions={}, pivot=null
@@ -150,12 +206,97 @@ export function setupDecisionPreview(button,{request,snapshot}){
       }
     }
   }
+  function renderRows(data,start){
+    head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
+    selected.clear();pivot=null
+    const visible=gapsOnly.checked?data.rows.filter(rowHasGap):data.rows
+    const range=data.rows.length?(start+1n)+'–'+(start+BigInt(data.rows.length)):'0'
+    status.textContent=gapsOnly.checked?
+      data.title+' · 不足のみ表示 '+visible.length+' / このページ '+data.rows.length+' 行（全 '+data.total+' 件中）':
+      data.title+' · '+range+' / '+data.total
+    if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
+      const rAxis=matrixRow.value||data.axes[0]
+      const cAxis=matrixCol.value||data.axes[1]
+      const out=matrixOutput.value||data.outputs[0]
+      const {rowValues,colValues,cells}=buildTwoAxisMatrix(visible,rAxis,cAxis,out)
+      const header=document.createElement('tr')
+      const corner=document.createElement('th');corner.textContent=rAxis+' \\ '+cAxis;corner.scope='col'
+      cols.append(document.createElement('col'));header.append(corner)
+      for(const val of colValues){
+        cols.append(document.createElement('col'))
+        const th=document.createElement('th');th.textContent=val;th.scope='col';header.append(th)
+      }
+      columnWidths();head.append(header)
+      for(const rVal of rowValues){
+        const tr=document.createElement('tr')
+        const rh=document.createElement('th');rh.textContent=rVal;rh.scope='row';tr.append(rh)
+        for(const cVal of colValues){
+          const td=document.createElement('td')
+          const bucket=cells.get(rVal+'\0'+cVal)
+          if(!bucket){td.textContent='—';tr.append(td);continue}
+          const btn=document.createElement('button')
+          btn.textContent=bucket.count+' 件'+(bucket.gapCount?'（不足 '+bucket.gapCount+'）':'')
+          btn.onclick=()=>{
+            detail.replaceChildren()
+            const heading=document.createElement('strong')
+            heading.textContent=rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+'（'+bucket.count+' 件）'
+            detail.append(heading)
+            const summary=document.createElement('p')
+            summary.textContent=Object.entries(bucket.states).map(([k,v])=>(stateLabels[k]||k)+': '+v).join(' / ')
+            detail.append(summary)
+            const first=bucket.items[0]?.cell
+            if(first){
+              const open=document.createElement('button');open.textContent='先頭セルの根拠を表示'
+              open.onclick=()=>inspect(first,data.anchors,data.relatedLinks)
+              detail.append(open)
+            }
+          }
+          td.append(btn);tr.append(td)
+        }
+        body.append(tr)
+      }
+      return
+    }
+    const header=document.createElement('tr')
+    for(const [i,label] of [...data.axes,...data.outputs].entries()){
+      const col=document.createElement('col');cols.append(col)
+      const th=document.createElement('th');th.textContent=label;th.scope='col';header.append(th);resizeHandle(th,i)
+    }
+    columnWidths()
+    head.append(header)
+    for(const row of visible){
+      const tr=document.createElement('tr')
+      for(const axis of data.axes){
+        const td=document.createElement('td');td.textContent=row.selections[axis];tr.append(td)
+      }
+      for(const cell of row.cells){
+        const td=document.createElement('td'), action=document.createElement('button')
+        action.textContent=(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
+          (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')
+        td.append(action);tr.append(td)
+      }
+      body.append(tr)
+    }
+    for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
+      td.tabIndex=0;td.setAttribute('aria-selected','false')
+      const show=()=>c<data.axes.length?
+        (detail.textContent=data.axes[c]+' = '+visible[r].selections[data.axes[c]]):
+        inspect(visible[r].cells[c-data.axes.length],data.anchors,data.relatedLinks)
+      td.onclick=event=>selectCell(td,r,c,event,show)
+      td.onkeydown=event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
+        const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
+        const target=move&&body.rows[r+move[0]]?.cells[c+move[1]]
+        if(target){event.preventDefault();target.focus();if(event.shiftKey)selectCell(target,r+move[0],c+move[1],event,()=>{})}
+      }
+    }
+  }
   async function page(start){
     controller?.abort()
     const active=controller=new AbortController()
     status.textContent='候補を読み込み中…'
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
-    selected.clear();pivot=null
+    selected.clear();pivot=null;lastData=null
     prev.disabled=next.disabled=true
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
@@ -169,52 +310,75 @@ export function setupDecisionPreview(button,{request,snapshot}){
         throw Error('候補の版が変わりました。閉じて開き直してください。')
       digest=data.previewDigest
       partitions=data.partitions
+      lastData=data
       if(!axisSelect.options.length){
-        axisSelect.replaceChildren(...data.axes.map(axis=>{const o=document.createElement('option');o.value=axis;o.textContent=axis;return o}))
+        const makeOpts=list=>list.map(item=>{const o=document.createElement('option');o.value=item;o.textContent=item;return o})
+        axisSelect.replaceChildren(...makeOpts(data.axes))
+        matrixRow.replaceChildren(...makeOpts(data.axes))
+        matrixCol.replaceChildren(...makeOpts(data.axes))
+        if(data.axes.length>1)matrixCol.value=data.axes[1]
+        matrixOutput.replaceChildren(...makeOpts(data.outputs))
         options()
       }
       filterLabels()
       offset=start;following=data.next
-      status.textContent=data.title+' · '+(data.rows.length?start+1n:0n)+'–'+(start+BigInt(data.rows.length))+' / '+data.total
-      const header=document.createElement('tr')
-      for(const [i,label] of [...data.axes,...data.outputs].entries()){
-        const col=document.createElement('col');cols.append(col)
-        const th=document.createElement('th');th.textContent=label;th.scope='col';header.append(th);resizeHandle(th,i)
-      }
-      columnWidths()
-      head.append(header)
-      for(const row of data.rows){
-        const tr=document.createElement('tr')
-        for(const axis of data.axes){
-          const td=document.createElement('td');td.textContent=row.selections[axis];tr.append(td)
-        }
-        for(const cell of row.cells){
-          const td=document.createElement('td'), action=document.createElement('button')
-          action.textContent=(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
-            (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')
-          td.append(action);tr.append(td)
-        }
-        body.append(tr)
-      }
-      for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
-        td.tabIndex=0;td.setAttribute('aria-selected','false')
-        const show=()=>c<data.axes.length?
-          (detail.textContent=data.axes[c]+' = '+data.rows[r].selections[data.axes[c]]):
-          inspect(data.rows[r].cells[c-data.axes.length],data.anchors,data.relatedLinks)
-        td.onclick=event=>selectCell(td,r,c,event,show)
-        td.onkeydown=event=>{
-          if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
-          const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
-          const target=move&&body.rows[r+move[0]]?.cells[c+move[1]]
-          if(target){event.preventDefault();target.focus();if(event.shiftKey)selectCell(target,r+move[0],c+move[1],event,()=>{})}
-        }
-      }
+      renderRows(data,start)
       prev.disabled=start===0n;next.disabled=following===null
     }catch(error){if(!active.signal.aborted)status.textContent=error.message}
   }
-  button.onclick=()=>{digest=null;filters.clear();filterLabels();dialog.showModal();page(0n)}
+  gapsOnly.onchange=()=>{if(lastData)renderRows(lastData,offset)}
+  matrixToggle.onchange=matrixRow.onchange=matrixCol.onchange=matrixOutput.onchange=()=>{if(lastData)renderRows(lastData,offset)}
+  exportCsv.onclick=async()=>{
+    exportController?.abort()
+    const active=exportController=new AbortController()
+    exportCsv.disabled=true
+    try{
+      const rows=[]
+      let cursor=0n, total=0n, axes=[], outputs=[]
+      while(cursor<CSV_ROW_LIMIT){
+        const batch=cursor+CSV_PAGE_SIZE<=CSV_ROW_LIMIT?CSV_PAGE_SIZE:CSV_ROW_LIMIT-cursor
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
+        if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
+        const response=await request('/api/v1/decision-preview?'+query,{
+          signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
+        const data=await response.json()
+        if(active.signal.aborted)return
+        if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest)
+          throw Error('候補の版が変わりました。閉じて開き直してください。')
+        digest=data.previewDigest
+        axes=data.axes;outputs=data.outputs;total=BigInt(data.total)
+        rows.push(...data.rows)
+        if(data.next===null||!data.rows.length)break
+        cursor=BigInt(data.next)
+      }
+      const scanned=BigInt(rows.length)
+      const filtered=gapsOnly.checked?rows.filter(rowHasGap):rows
+      const partial=scanned<total
+      const csv=buildDecisionCsv(axes,outputs,filtered)
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
+      const url=URL.createObjectURL(blob)
+      const link=document.createElement('a')
+      link.href=url;link.download='decision-preview.csv'
+      document.body.append(link);link.click();link.remove()
+      setTimeout(()=>URL.revokeObjectURL(url),0)
+      status.textContent=partial?
+        'CSV を部分出力しました（全 '+total+' 件中、先頭 '+scanned+' 行を対象 / 出力 '+filtered.length+' 行）。':
+        'CSV を出力しました（'+filtered.length+' / '+total+' 行）。'
+    }catch(error){if(!active.signal.aborted)status.textContent=error.message}
+    finally{if(exportController===active)exportCsv.disabled=false}
+  }
+  button.onclick=()=>{digest=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>controller?.abort())
+  dialog.addEventListener('cancel',event=>{
+    if(detail.childNodes.length||selected.size){
+      event.preventDefault()
+      detail.replaceChildren()
+      selected.clear();pivot=null
+      for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
+    }
+  })
+  dialog.addEventListener('close',()=>{controller?.abort();exportController?.abort();exportCsv.disabled=false})
   prev.onclick=()=>page(offset>size?offset-size:0n)
   next.onclick=()=>{if(following!==null)page(BigInt(following))}
 }
