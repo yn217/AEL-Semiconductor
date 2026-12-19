@@ -88,7 +88,10 @@ class NocCreditSmokeTest(unittest.TestCase):
                 "if (packet_done) rr <= 2'd0;", "round robin chose"),
             "send charged to both VCs": (
                 "noc_credit.sv", ".sent(accept && out_vc == 1'(v))", ".sent(accept)",
-                "round robin chose"),
+                # The other VC loses a credit it never spent. Which check sees it
+                # first depends on the stimulus order (Verilator 5.020 and 5.052
+                # differ here): a stalled eligible packet or a wrong round-robin pick.
+                ("round robin chose", "an eligible packet was not offered")),
             "return at full credit not flagged": (
                 "noc_credit_counter.sv", "assign violation = rst_n && (underflow || overflow);",
                 "assign violation = rst_n && underflow;",
@@ -103,7 +106,8 @@ class NocCreditSmokeTest(unittest.TestCase):
                 code, output = run_smoke(workdir, (path, old, new))
                 self.assertNotEqual(code, 0, output)
                 first = next(line for line in output.splitlines() if line.startswith("FAIL"))
-                self.assertIn(message, first)
+                messages = message if isinstance(message, tuple) else (message,)
+                self.assertTrue(any(m in first for m in messages), first)
 
 
 if __name__ == "__main__":
