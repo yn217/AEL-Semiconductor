@@ -33,6 +33,24 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_gap_filter_resumes_at_raw_ordinal_without_skipping(self):
+        table = dict(id="DT-GAP", profileId="default",
+                     axes=[dict(id="x", partitions=[dict(id=str(i).zfill(4)) for i in range(1102)])],
+                     outputs=[dict(id="out")],
+                     rules=[dict(id="R", selector={"x": [str(i).zfill(4) for i in range(1000)]},
+                                 expectations={"out": literal(1)}, priority=None, priorityAnchorRefs=[])])
+        preview = DecisionTablePreview(table, verified_rule_ids=["R"])
+        first = preview.page(0, 2, gaps_only=True)
+        self.assertEqual(first["rows"], [])
+        self.assertEqual(first["next"], "1000")
+        second = preview.page(int(first["next"]), 2, gaps_only=True)
+        self.assertEqual([r["selections"]["x"] for r in second["rows"]], ["1000", "1001"])
+        self.assertEqual(second["next"], "1002")
+        self.assertEqual(preview.page(0, 2, {"x": "1001"}, True)["rows"][0]["selections"], {"x": "1001"})
+        self.assertIsNone(preview.page(1101, 2, gaps_only=True)["next"])
+        with self.assertRaises(ValueError):
+            preview.page(0, 2, gaps_only="true")
+
     def test_indexed_rules_match_full_scan_in_source_order(self):
         table = fifo_table()
         table["rules"].extend([

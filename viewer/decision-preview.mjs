@@ -59,7 +59,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<div class="decision-filters"><label>条件軸 <select data-axis></select></label>'+
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
     '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
-    '<label><input type="checkbox" data-gaps-only> このページ内の不足のみ表示</label>'+
+    '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
     '<button data-export-csv>CSV 出力</button><span data-filters></span></div>'+
     '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス（このページ内）</label>'+
     '<label>行軸 <select data-matrix-row></select></label>'+
@@ -209,10 +209,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
   function renderRows(data,start){
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
     selected.clear();pivot=null
-    const visible=gapsOnly.checked?data.rows.filter(rowHasGap):data.rows
+    const visible=data.rows
     const range=data.rows.length?(start+1n)+'–'+(start+BigInt(data.rows.length)):'0'
     status.textContent=gapsOnly.checked?
-      data.title+' · 不足のみ表示 '+visible.length+' / このページ '+data.rows.length+' 行（全 '+data.total+' 件中）':
+      data.title+' · 不足 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
       data.title+' · '+range+' / '+data.total
     if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
       const rAxis=matrixRow.value||data.axes[0]
@@ -302,7 +302,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       }
     }
   }
+  const history=[]
   async function page(start){
+    if(start===0n)history.length=0
     controller?.abort()
     const active=controller=new AbortController()
     status.textContent='候補を読み込み中…'
@@ -312,6 +314,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
       if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
+      if(gapsOnly.checked)query.set('gaps','1')
       const response=await request('/api/v1/decision-preview?'+query,{
         signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
@@ -334,22 +337,23 @@ export function setupDecisionPreview(button,{request,snapshot}){
       filterLabels()
       offset=start;following=data.next
       renderRows(data,start)
-      prev.disabled=start===0n;next.disabled=following===null
+      prev.disabled=!history.length;next.disabled=following===null
     }catch(error){if(!active.signal.aborted)status.textContent=error.message}
   }
-  gapsOnly.onchange=()=>{if(lastData)renderRows(lastData,offset)}
+  gapsOnly.onchange=()=>page(0n)
   matrixToggle.onchange=matrixRow.onchange=matrixCol.onchange=matrixOutput.onchange=()=>{if(lastData)renderRows(lastData,offset)}
   exportCsv.onclick=async()=>{
     exportController?.abort()
     const active=exportController=new AbortController()
     exportCsv.disabled=true
+    const exportFilters=new Map(filters), exportGaps=gapsOnly.checked
     try{
       const rows=[]
       let cursor=0n, total=0n, axes=[], outputs=[]
       while(cursor<CSV_ROW_LIMIT){
         const batch=cursor+CSV_PAGE_SIZE<=CSV_ROW_LIMIT?CSV_PAGE_SIZE:CSV_ROW_LIMIT-cursor
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
-        if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
+        if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         const response=await request('/api/v1/decision-preview?'+query,{
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
@@ -364,7 +368,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         cursor=BigInt(data.next)
       }
       const scanned=BigInt(rows.length)
-      const filtered=gapsOnly.checked?rows.filter(rowHasGap):rows
+      const filtered=exportGaps?rows.filter(rowHasGap):rows
       const partial=scanned<total
       const csv=buildDecisionCsv(axes,outputs,filtered)
       const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
@@ -390,6 +394,6 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
   })
   dialog.addEventListener('close',()=>{controller?.abort();exportController?.abort();exportCsv.disabled=false})
-  prev.onclick=()=>page(offset>size?offset-size:0n)
-  next.onclick=()=>{if(following!==null)page(BigInt(following))}
+  prev.onclick=()=>{if(history.length)page(history.pop())}
+  next.onclick=()=>{if(following!==null){history.push(offset);page(BigInt(following))}}
 }

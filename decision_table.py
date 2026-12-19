@@ -104,7 +104,30 @@ class DecisionTablePreview:
             if all(selection[axis] in values for axis, values in selector.items()):
                 yield rule
 
-    def page(self, start=0, size=50, filters=None):
+    def page(self, start=0, size=50, filters=None, gaps_only=False):
+        if type(gaps_only) is not bool:
+            raise ValueError("Invalid gap filter")
+        if gaps_only:
+            # Bound work even when the Cartesian space is huge and gaps are rare.
+            if type(size) is not int or not 1 <= size <= 100 or type(start) is not int or start < 0:
+                raise ValueError("Invalid decision page")
+            cursor, rows, scanned = start, [], 0
+            while scanned < 1000 and len(rows) < size:
+                page = self.page(cursor, min(100, 1000 - scanned), filters)
+                if not page["rows"]:
+                    break
+                for row in page["rows"]:
+                    cursor += 1
+                    scanned += 1
+                    if any(cell["specificationState"] != "defined" for cell in row["cells"]):
+                        rows.append(row)
+                    if len(rows) == size:
+                        break
+                if cursor >= int(page["total"]):
+                    break
+            return dict(total=page["total"], start=str(start), rows=rows, scanned=scanned,
+                        next=str(cursor) if cursor < int(page["total"]) else None,
+                        status="preview", constraintsEvaluated=False)
         if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
             raise ValueError("Invalid decision page")
         filters = {} if filters is None else filters

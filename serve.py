@@ -3414,7 +3414,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(result))
             if url.path == "/api/v1/decision-preview":
                 required = {"snapshot", "start", "size"}
-                if (set(params) not in (required, required | {"filter"})
+                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps"}
+                        or params.get("gaps", "0") not in ("0", "1")
                         or len(params.get("filter", "")) > 2048
                         or not params["start"].isascii() or not params["start"].isdecimal() or len(params["start"]) > 128
                         or not params["size"].isdecimal() or len(params["size"]) > 3):
@@ -3425,7 +3426,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from combination_preview import decision_page
                     filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
-                    result = decision_page(model, int(params["start"]), int(params["size"]), filters)
+                    result = decision_page(model, int(params["start"]), int(params["size"]), filters,
+                                           params.get("gaps") == "1")
                 except FileNotFoundError:
                     return self.error(404, "Decision preview unavailable")
                 except (ValueError, KeyError, TypeError):

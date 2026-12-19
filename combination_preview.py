@@ -76,7 +76,7 @@ def related_links(model, anchor_ids):
     return result
 
 
-def decision_page(model, start=0, size=50, filters=None):
+def decision_page(model, start=0, size=50, filters=None, gaps_only=False):
     path = safe_path(model.root, "analysis/decision-table-preview.json")
     with path.open("rb") as stream:
         raw = stream.read(1024 * 1024 + 1)
@@ -85,7 +85,7 @@ def decision_page(model, start=0, size=50, filters=None):
     table, preview, ids = _compile_preview(raw)
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")
-    page = preview.page(start, size, filters)
+    page = preview.page(start, size, filters, gaps_only)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
     ids = ids & page_ids
