@@ -115,6 +115,95 @@ class DecisionTableTest(unittest.TestCase):
         row = DecisionTablePreview(table, verified_rule_ids=ids).page(0, 1)["rows"][0]
         self.assertEqual(row["cells"][0]["expectationCandidates"][0]["value"]["value"], "7")
 
+    def _states(self, table, verified=True):
+        ids = [r["id"] for r in table["rules"]] if verified else ()
+        preview = DecisionTablePreview(table, verified_rule_ids=ids)
+        out = {}
+        for row in preview.page(0, 100)["rows"]:
+            for cell in row["cells"]:
+                out[(tuple(row["selections"].values()), cell["outputId"])] = cell
+        return out
+
+    def test_missing_rule_and_contradicting_rule_are_separate_controls(self):
+        # D07 (#158, DT-AT-02 / DT-D03): run the controls separately; never mix missing / conflict / no priority basis.
+        base = self._states(fifo_table())
+        self.assertEqual({c["specificationState"] for c in base.values()}, {"defined"})
+        # Control 1: remove one rule -> only that selection becomes a missing (unknown) cell.
+        removed = fifo_table()
+        gone = removed["rules"].pop(5)
+        key = tuple(gone["selector"][a][0] for a in ("occ", "rd", "rst", "wr"))
+        missing = self._states(removed)
+        changed = {k for k in base if base[k]["specificationState"] != missing[k]["specificationState"]}
+        self.assertEqual({k[0] for k in changed}, {key})
+        for k in changed:
+            self.assertEqual(missing[k]["specificationState"], "unknown")
+            self.assertEqual(missing[k]["matchedRuleIds"], [])
+        # Control 2: add a contradicting rule on a different selection -> conflict, never unknown.
+        added = fifo_table()
+        added["rules"].append(dict(id="EXTRA", selector={"occ": ["full"], "wr": ["1"]},
+                                   expectations={"wr_accept": literal(9)}, priority=None, priorityAnchorRefs=[]))
+        conflict = self._states(added)
+        flagged = {k for k, c in conflict.items() if c["specificationState"] == "conflict"}
+        self.assertTrue(flagged)
+        self.assertEqual({k[1] for k in flagged}, {"wr_accept"})
+        self.assertTrue(all(k[0][0] == "full" and k[0][3] == "1" for k in flagged))
+        self.assertNotIn("unknown", {c["specificationState"] for c in conflict.values()})
+        # Control 3: a priority number without a priority anchor is not a basis for resolution.
+        for rule in added["rules"]:
+            rule["priority"] = 100 if rule["id"] == "EXTRA" else 0
+        no_basis = self._states(added)
+        self.assertEqual({k for k, c in no_basis.items() if c["specificationState"] == "conflict"}, flagged)
+        # Control 4: priority with an anchor on every rule resolves it, and the winner is the extra rule.
+        for rule in added["rules"]:
+            rule["priority"] = 100 if rule["id"] == "EXTRA" else 0
+            rule["priorityAnchorRefs"] = ["ANC-PRIORITY"]
+        resolved = self._states(added)
+        self.assertEqual({k: c["expectationCandidates"][0]["value"]["value"] for k, c in resolved.items() if k in flagged},
+                         {k: "9" for k in flagged})
+        self.assertNotIn("conflict", {c["specificationState"] for c in resolved.values()})
+        # Control 5: an agreeing duplicate is not a conflict.
+        same = fifo_table()
+        same["rules"].append(dict(same["rules"][0], id="DUP"))
+        self.assertEqual({c["specificationState"] for c in self._states(same).values()}, {"defined"})
+    def test_each_output_keeps_its_own_basis_and_expectation_kind(self):
+        # D08 (#160, DT-AT-03/04 / DT-D02/D05): one row, many outputs; 0, bool false, X, Z, hold,
+        # dont_care, undefined, unknown and text "0" stay different and keep their own anchors.
+        def lit(kind_type, value, anchor):
+            return dict(kind="literal", value=dict(type=kind_type, value=value), sourceAnchorRefs=[anchor])
+        expectations = {
+            "o_int": lit("integer", "0", "A-INT"), "o_bool": lit("bool", False, "A-BOOL"),
+            "o_x": lit("bits", "x", "A-X"), "o_z": lit("bits", "z", "A-Z"), "o_text": lit("text", "0", "A-TEXT"),
+            "o_hold": dict(kind="hold", sourceAnchorRefs=["A-HOLD"]),
+            "o_dc": dict(kind="dont_care", sourceAnchorRefs=["A-DC"]),
+            "o_undef": dict(kind="undefined", reason="searched spec: no statement", sourceAnchorRefs=["A-UNDEF"]),
+            "o_unknown": dict(kind="unknown", reason="not reviewed", sourceAnchorRefs=["A-UNK"]),
+        }
+        table = dict(id="DT-KINDS", profileId="default", axes=[dict(id="a", partitions=[dict(id="0")])],
+                     outputs=[dict(id=k) for k in expectations],
+                     rules=[dict(id="R-" + k, selector={"a": ["0"]}, expectations={k: v},
+                                 priority=None, priorityAnchorRefs=[]) for k, v in expectations.items()])
+        preview = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]])
+        cells = {c["outputId"]: c for c in preview.page(0, 1)["rows"][0]["cells"]}
+        self.assertEqual(set(cells), set(expectations))
+        for key, expected in expectations.items():
+            candidate = cells[key]["expectationCandidates"]
+            self.assertEqual(candidate, [expected], key)                 # nothing converted or merged
+            self.assertEqual(cells[key]["matchedRuleIds"], ["R-" + key])  # its own rule only
+            self.assertEqual(candidate[0]["sourceAnchorRefs"], expectations[key]["sourceAnchorRefs"])
+        states = {k: c["specificationState"] for k, c in cells.items()}
+        self.assertEqual(states["o_undef"], "undefined")
+        self.assertEqual(states["o_unknown"], "unknown")
+        self.assertEqual({v for k, v in states.items() if k not in ("o_undef", "o_unknown")}, {"defined"})
+        # Equal-looking values of different kinds/types disagree instead of collapsing into one.
+        for left, right, state in (("o_int", "o_bool", "conflict"), ("o_int", "o_text", "conflict"),
+                                   ("o_x", "o_z", "conflict"), ("o_int", "o_hold", "needs_review"),
+                                   ("o_dc", "o_hold", "needs_review"), ("o_undef", "o_unknown", "needs_review")):
+            pair = dict(table, outputs=[dict(id="o")], rules=[
+                dict(id="L", selector={}, expectations={"o": expectations[left]}, priority=None, priorityAnchorRefs=[]),
+                dict(id="R", selector={}, expectations={"o": expectations[right]}, priority=None, priorityAnchorRefs=[])])
+            cell = DecisionTablePreview(pair, verified_rule_ids=["L", "R"]).page(0, 1)["rows"][0]["cells"][0]
+            self.assertEqual(cell["specificationState"], state, (left, right))
+
     def test_identity_ignores_display_order_and_rejects_invalid_selector(self):
         self.assertEqual(case_id("DT", "default", {"B": "Y", "A": "X"}),
                          case_id("DT", "default", {"A": "X", "B": "Y"}))

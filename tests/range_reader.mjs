@@ -32,4 +32,13 @@ const unavailable=await readRangePreview(async()=>{throw Error('oversized')},fil
 assert.deepEqual(unavailable,{text:null,truncated:true})
 await assert.rejects(readRangePreview(async()=>{throw new DOMException('Aborted','AbortError')},
   file,long,192))
+assert.deepEqual(await readRangePreview(async()=>{throw Object.assign(Error('missing'),{status:404})},file,long,192),{text:null,truncated:true})
+await assert.rejects(readRangePreview(async()=>{throw Object.assign(Error('conflict'),{status:409})},
+  file,long,192),/conflict/)
+let conflicts=0
+globalThis.fetch=async()=>{conflicts++;return {ok:false,status:409}}
+const stale= createRangeReader(new AbortController().signal)
+await assert.rejects(readRangePreview(stale,file,{startLine:1,startColumn:1,endLine:2,endColumn:2},192),
+  error=>error.status===409&&error.message.includes('版'))
+assert.equal(conflicts,1)
 console.log('Range reader: PASS')
