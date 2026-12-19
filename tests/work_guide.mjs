@@ -9,7 +9,9 @@ check(!resumeQuery(query.replace('CP-01','source%20text'),'P','default','abc'),'
 check(!resumeQuery(query.replace('pattern','https%3A%2F%2Fexample.org'),'P','default','abc'),'invalid mode rejected')
 check(guideAction('rtl',false)[0]==='rtl'&&guideAction('rtl',true)[0]==='pattern','RTL stages')
 check(guideAction('pattern',true,'VP',null)[0]==='checkpoint','checkpoint required')
-check(guideAction('pattern',true,'VP','CP-01')[0]==='sva','SVA after checkpoint')
+check(guideAction('pattern',true,'VP','CP-01')[0]==='evidence','evidence after checkpoint')
+check(guideAction('evidence',true,'VP','CP-01')[0]==='pattern','return from evidence')
+check(resumeQuery(query.replace('right=pattern','right=evidence'),'P','default','abc'),'evidence resume')
 const pane={art:'ART-RTL',hash:'a'.repeat(64),line:123,offset:-7,x:2,y:50}
 check(resumePanes({rtl:pane}).rtl.line===123,'source position accepted')
 check(!resumePanes({rtl:{...pane,hash:'bad'}}).rtl,'wrong hash rejected')

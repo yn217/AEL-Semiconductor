@@ -1,0 +1,2032 @@
+{
+  "version": 1,
+  "baseline": "ab0897d6bc2b5124cae7526231b40e4a86ed3eaf",
+  "tracker": 13,
+  "meaning": "Primary issue ownership only; not implementation, test or approval evidence.",
+  "documents": [
+    {
+      "path": "docs/01-product-requirements.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/02-trace-model.md",
+      "issue": 18
+    },
+    {
+      "path": "docs/03-workbench.md",
+      "issue": 16
+    },
+    {
+      "path": "docs/04-architecture.md",
+      "issue": 15
+    },
+    {
+      "path": "docs/05-acceptance.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/06-viewer-wireframes.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/07-workbench-interaction-detail.md",
+      "issue": 17
+    },
+    {
+      "path": "docs/08-specification-authoring.md",
+      "issue": 18
+    },
+    {
+      "path": "docs/09-verification-planning.md",
+      "issue": 23
+    },
+    {
+      "path": "docs/10-link-resolution-and-impact.md",
+      "issue": 19
+    },
+    {
+      "path": "docs/100-product-integration-acceptance.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/11-mvp-implementation-plan.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/12-semiconductor-language.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/13-sv-ingestion-contract.md",
+      "issue": 19
+    },
+    {
+      "path": "docs/14-ai-harness.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/15-hardware-verification-library.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/16-document-import-and-viewer.md",
+      "issue": 37
+    },
+    {
+      "path": "docs/17-diagram-timing-and-diff-viewer.md",
+      "issue": 35
+    },
+    {
+      "path": "docs/18-project-and-team-operation.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/19-schema-contract.md",
+      "issue": 18
+    },
+    {
+      "path": "docs/20-api-index-cli-contract.md",
+      "issue": 20
+    },
+    {
+      "path": "docs/21-workbench-component-contract.md",
+      "issue": 16
+    },
+    {
+      "path": "docs/22-fixture-test-oracles.md",
+      "issue": 22
+    },
+    {
+      "path": "docs/23-workbench-visual-system.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/24-verification-completeness-algorithm.md",
+      "issue": 23
+    },
+    {
+      "path": "docs/25-eda-constraints-and-evidence.md",
+      "issue": 24
+    },
+    {
+      "path": "docs/26-evaluation-and-authoring-review.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/27-browser-workbench-runtime.md",
+      "issue": 15
+    },
+    {
+      "path": "docs/28-search-and-snapshot-engine.md",
+      "issue": 19
+    },
+    {
+      "path": "docs/29-browser-comparison-workflows.md",
+      "issue": 16
+    },
+    {
+      "path": "docs/30-link-review-and-diff-detail.md",
+      "issue": 25
+    },
+    {
+      "path": "docs/31-evaluation-ip-fixtures.md",
+      "issue": 33
+    },
+    {
+      "path": "docs/32-installation-and-operations.md",
+      "issue": 15
+    },
+    {
+      "path": "docs/33-decision-table-workbench.md",
+      "issue": 27
+    },
+    {
+      "path": "docs/34-operation-combination-workbench.md",
+      "issue": 28
+    },
+    {
+      "path": "docs/34-workbench-runtime.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/35-acceptance-audit.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/35-operation-extraction-and-exploration.md",
+      "issue": 29
+    },
+    {
+      "path": "docs/36-fifo-simulation.md",
+      "issue": 22
+    },
+    {
+      "path": "docs/36-specification-gap-review-workbench.md",
+      "issue": 29
+    },
+    {
+      "path": "docs/37-mvp-readiness.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/37-register-map-workbench.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/38-datapath-numeric-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/38-technology-spike.md",
+      "issue": 15
+    },
+    {
+      "path": "docs/39-interface-contract-workbench.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/40-clock-reset-domain-workbench.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/41-fsm-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/42-memory-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/43-arbitration-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/44-configuration-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/45-interrupt-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/46-ras-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/47-power-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/48-performance-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/49-dft-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/50-address-space-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/51-transaction-ordering-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/52-coherency-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/53-chiplet-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/54-soc-consistency-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/55-uvm-environment.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/56-verification-pattern-detail.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/57-functional-coverage.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/58-code-coverage.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/59-sva-assertion.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/60-formal-verification.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/61-waveform-analysis.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/62-failure-analysis.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/63-regression-management.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/64-reference-model-scoreboard.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/65-verification-waiver.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/66-verification-signoff.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/67-spec-editor.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/68-pattern-editor.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/69-rtl-viewer.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/70-multi-pane.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/71-trace-graph.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/72-coverage-dashboard.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/73-fsm-editor.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/74-transaction-timeline.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/75-signal-dataflow.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/76-review-comments.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/77-workspace-layout.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/78-accessibility.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/79-ai-spec-authoring.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/80-ai-spec-review.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/81-ai-verification-generation.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/82-verification-equivalence.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/83-spec-completeness.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/84-rtl-intent-extraction.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/85-agent-orchestration.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/86-ai-context-management.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/87-ai-provider-adapter.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/88-ai-quality-regression.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/89-semiconductor-ir.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/90-expression-engine.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/91-solver-reachability.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/92-elaborated-design.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/93-eda-adapter.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/94-schema-migration.md",
+      "issue": 37
+    },
+    {
+      "path": "docs/95-external-integration.md",
+      "issue": 35
+    },
+    {
+      "path": "docs/96-performance-scale.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/97-security-confidentiality.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/98-backup-recovery.md",
+      "issue": 37
+    },
+    {
+      "path": "docs/99-soc-evaluation-fixture.md",
+      "issue": 36
+    },
+    {
+      "path": "docs/ael-interoperability.md",
+      "issue": 35
+    },
+    {
+      "path": "docs/agent-implementation-playbook.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/ai-change-gate-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/ai-evidence-reliability-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/ai-harness-prompt-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/ai-review-workbench-contract.md",
+      "issue": 43
+    },
+    {
+      "path": "docs/architecture-design-space-exploration-contract.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/async-fifo-event-oracle-contract.md",
+      "issue": 33
+    },
+    {
+      "path": "docs/async-fifo-exploration-contract.md",
+      "issue": 33
+    },
+    {
+      "path": "docs/backpressure-propagation-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/bit-mapping-trace-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/checker-correctness-contract.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/clock-power-physical-consistency-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/combination-api-detail.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/combination-api-storage-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/combination-catalog-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/combination-digest-impact-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/combination-fast-exploration-contract.md",
+      "issue": 29
+    },
+    {
+      "path": "docs/combination-identity-review-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/combination-record-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/condition-partition-exploration-contract.md",
+      "issue": 29
+    },
+    {
+      "path": "docs/context-dependency-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/continuous-consistency-audit-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/contract-execution-manifest-contract.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-harness-isolated-execution-contract.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-harness-preflight-reference.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-independent-oracle-comparison.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-oracle-bit-comparison-detail.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-oracle-clock-temporal-detail.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-oracle-numeric-comparison-detail.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-runner-plan-validation-contract.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-test-execution-evidence.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/contract-test-harness-ci-contract.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/counterexample-minimization-contract.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/coverage-delta-analysis-contract.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/cross-contract-static-audit.md",
+      "issue": 38
+    },
+    {
+      "path": "docs/cycle-accurate-temporal-contract.md",
+      "issue": 28
+    },
+    {
+      "path": "docs/deadlock-livelock-analysis-contract.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/decision-combination-preview.md",
+      "issue": 27
+    },
+    {
+      "path": "docs/defect-knowledge-regression-contract.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/design-intent-rule-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/deterministic-check-engine-contract.md",
+      "issue": 21
+    },
+    {
+      "path": "docs/eco-change-impact-contract.md",
+      "issue": 25
+    },
+    {
+      "path": "docs/eda-compatibility-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/extended-specification-roadmap.md",
+      "issue": 38
+    },
+    {
+      "path": "docs/graph-fast-search-contract.md",
+      "issue": 19
+    },
+    {
+      "path": "docs/hardware-domain-integration-detail.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/hw-fw-consistency-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/implementation-readiness-backlog.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/implementation-readiness-gate.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/implicit-specification-gap-contract.md",
+      "issue": 29
+    },
+    {
+      "path": "docs/incremental-rtl-analysis-contract.md",
+      "issue": 19
+    },
+    {
+      "path": "docs/independent-interpretation-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/ip-cross-consistency-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/ip-independent-oracle-contract.md",
+      "issue": 22
+    },
+    {
+      "path": "docs/ip-integration-review-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/ip-reuse-product-variant-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/legacy-design-onboarding-contract.md",
+      "issue": 37
+    },
+    {
+      "path": "docs/long-running-agent-recovery-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/m2-combination-integration-review.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-error-diagnostic-ui-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-evidence-approval-integration-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-migration-compatibility-recovery-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-request-publication-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-request-registry-ddl-candidate.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-type-state-storage-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-typed-reference-storage-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/m2-work-effect-receipt-candidate.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/multi-cycle-operation-exploration-contract.md",
+      "issue": 28
+    },
+    {
+      "path": "docs/operation-history-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/oracle-event-execution-contract.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/parallel-agent-conflict-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/parameter-variant-exploration-contract.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/performance-model-execution-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/plugin-sdk-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/project-design-rule-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/project-worktree-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/reachability-exclusion-contract.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/readiness-detail-obligations.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/readiness-trace-matrix.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/rendering-advanced-optimization-contract.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/rendering-performance-contract.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/residual-transaction-drain-contract.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/resource-ownership-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/review-export-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/rtl-semantic-dependency-index-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/semiconductor-rule-dsl-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/signal-validity-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/spec-change-consistency-contract.md",
+      "issue": 25
+    },
+    {
+      "path": "docs/spec-rtl-candidate-search-ranking-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-change-tracking-impact-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-cross-contract-review.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-integration-implementation-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-link-review-ai-exchange-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-machine-readable-schema-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-openapi-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-semantic-comparison-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-semantic-trace-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-sqlite-storage-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-sync-fifo-fixture-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-rtl-trace-benchmark-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/spec-semantic-ir-contract.md",
+      "issue": 31
+    },
+    {
+      "path": "docs/specification-backlog.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/specification-closeout-20261217.md",
+      "issue": 13
+    },
+    {
+      "path": "docs/specification-cross-review-plan.md",
+      "issue": 38
+    },
+    {
+      "path": "docs/specification-cross-review-round1.md",
+      "issue": 38
+    },
+    {
+      "path": "docs/specification-cross-review-round2.md",
+      "issue": 38
+    },
+    {
+      "path": "docs/stimulus-conformance-contract.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/template-ip-catalog-contract.md",
+      "issue": 44
+    },
+    {
+      "path": "docs/transaction-lifecycle-contract.md",
+      "issue": 39
+    },
+    {
+      "path": "docs/unified-analysis-engine-contract.md",
+      "issue": 32
+    },
+    {
+      "path": "docs/unified-api-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/unified-data-model-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/unified-implementation-task-contract.md",
+      "issue": 38
+    },
+    {
+      "path": "docs/unified-performance-benchmark-contract.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/unified-storage-contract.md",
+      "issue": 26
+    },
+    {
+      "path": "docs/unified-test-oracle-contract.md",
+      "issue": 42
+    },
+    {
+      "path": "docs/unified-workbench-contract.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/verification-code-generation-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/verification-evidence-integration-detail.md",
+      "issue": 40
+    },
+    {
+      "path": "docs/verification-gap-refutation-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/verification-obligation-discovery-contract.md",
+      "issue": 23
+    },
+    {
+      "path": "docs/verification-pattern-reduction-contract.md",
+      "issue": 34
+    },
+    {
+      "path": "docs/workbench-command-grouping-implementation.md",
+      "issue": 2
+    },
+    {
+      "path": "docs/workbench-command-grouping-ribbon-contract.md",
+      "issue": 2
+    },
+    {
+      "path": "docs/workbench-task-centered-redesign-v1.md",
+      "issue": 1
+    },
+    {
+      "path": "docs/workbench-task-flow-proposal.md",
+      "issue": 1
+    },
+    {
+      "path": "docs/workbench-ui-implementation-detail.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/benchmarks/bundle-validation-2026-12-18.md",
+      "issue": 37
+    },
+    {
+      "path": "docs/benchmarks/core-p0-2026-12-18.md",
+      "issue": 30
+    },
+    {
+      "path": "docs/mockups/README.md",
+      "issue": 41
+    },
+    {
+      "path": "docs/mockups/workbench-ui/README.md",
+      "issue": 41
+    }
+  ],
+  "machine_contracts_and_test_material": [
+    {
+      "path": "api/combination-openapi-candidate.json",
+      "issue": 26
+    },
+    {
+      "path": "api/openapi.json",
+      "issue": 20
+    },
+    {
+      "path": "api/semantic-trace-openapi-candidate.json",
+      "issue": 31
+    },
+    {
+      "path": "db/combination-index-candidate.sql",
+      "issue": 26
+    },
+    {
+      "path": "db/combination-index-typed-candidate.sql",
+      "issue": 26
+    },
+    {
+      "path": "db/combination-work-scope-candidate.sql",
+      "issue": 26
+    },
+    {
+      "path": "db/combination-work-state-candidate.sql",
+      "issue": 26
+    },
+    {
+      "path": "db/index-v1.sql",
+      "issue": 20
+    },
+    {
+      "path": "db/m2-request-registry-candidate.sql",
+      "issue": 26
+    },
+    {
+      "path": "db/m2-work-effect-receipt-candidate.sql",
+      "issue": 26
+    },
+    {
+      "path": "db/semantic-trace-index-candidate.sql",
+      "issue": 31
+    },
+    {
+      "path": "schemas/combination-record-candidate.schema.json",
+      "issue": 26
+    },
+    {
+      "path": "schemas/contract-execution-manifest-candidate.schema.json",
+      "issue": 42
+    },
+    {
+      "path": "schemas/contract-runner-plan-candidate.schema.json",
+      "issue": 42
+    },
+    {
+      "path": "schemas/fifo-oracle-vector-candidate.schema.json",
+      "issue": 42
+    },
+    {
+      "path": "schemas/project.schema.json",
+      "issue": 18
+    },
+    {
+      "path": "schemas/record-bundle.schema.json",
+      "issue": 18
+    },
+    {
+      "path": "schemas/record.schema.json",
+      "issue": 18
+    },
+    {
+      "path": "schemas/semantic-trace-candidate.schema.json",
+      "issue": 31
+    },
+    {
+      "path": "tests/contracts/acceptance-evidence.json",
+      "issue": 13
+    },
+    {
+      "path": "tests/contracts/ai-change-gate-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/ai-evidence-reliability-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/ai-harness-cases.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/analysis-engine-cases.json",
+      "issue": 32
+    },
+    {
+      "path": "tests/contracts/architecture-design-space-vectors.json",
+      "issue": 32
+    },
+    {
+      "path": "tests/contracts/async-fifo-clock-vectors.json",
+      "issue": 33
+    },
+    {
+      "path": "tests/contracts/async-fifo-event-vectors.json",
+      "issue": 33
+    },
+    {
+      "path": "tests/contracts/backpressure-propagation-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/bit-mapping-trace-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/check_ai_evidence_reliability.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_clock.mjs",
+      "issue": 33
+    },
+    {
+      "path": "tests/contracts/check_async_fifo_events.mjs",
+      "issue": 33
+    },
+    {
+      "path": "tests/contracts/check_combination_identity.mjs",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_combination_schema.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_combination_storage.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_context_dependency.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/check_deterministic_check_engine.mjs",
+      "issue": 21
+    },
+    {
+      "path": "tests/contracts/check_graph_fast_search.mjs",
+      "issue": 19
+    },
+    {
+      "path": "tests/contracts/check_incremental_rtl_analysis.mjs",
+      "issue": 19
+    },
+    {
+      "path": "tests/contracts/check_m2_error_ui.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_m2_migration_rehearsal.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_m2_request_registry.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_m2_typed_storage.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_m2_work_effect_receipt.py",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/check_partition_exploration.mjs",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/check_pattern_reduction.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/check_review_export.mjs",
+      "issue": 44
+    },
+    {
+      "path": "tests/contracts/checker-correctness-reference.mjs",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/checker-correctness-vectors.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/clock-power-physical-consistency-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/combination-api-storage-cases.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/combination-digest-impact-cases.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/combination-fast-exploration-vectors.json",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/combination-identity-review-cases.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/combination-identity-vectors.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/combination-schema-cases.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/combination-semantic-cases.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/context-dependency-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/continuous-consistency-audit-vectors.json",
+      "issue": 44
+    },
+    {
+      "path": "tests/contracts/counterexample-minimization-reference.mjs",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/counterexample-minimization-vectors.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/coverage-delta-analysis-reference.mjs",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/coverage-delta-analysis-vectors.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/cycle-temporal-vectors.json",
+      "issue": 28
+    },
+    {
+      "path": "tests/contracts/deadlock-livelock-vectors.json",
+      "issue": 32
+    },
+    {
+      "path": "tests/contracts/defect-knowledge-regression-reference.mjs",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/defect-knowledge-regression-vectors.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/design-intent-rule-cases.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/deterministic-check-engine-vectors.json",
+      "issue": 21
+    },
+    {
+      "path": "tests/contracts/eco-change-impact-vectors.json",
+      "issue": 25
+    },
+    {
+      "path": "tests/contracts/fifo-decision-oracle.json",
+      "issue": 22
+    },
+    {
+      "path": "tests/contracts/fifo-oracle-sequences.json",
+      "issue": 22
+    },
+    {
+      "path": "tests/contracts/graph-fast-search-vectors.json",
+      "issue": 19
+    },
+    {
+      "path": "tests/contracts/hardware-domain-detail-part1.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/hardware-domain-detail-part2.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/hw-fw-consistency-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/implicit-specification-gap-vectors.json",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/incremental-rtl-analysis-vectors.json",
+      "issue": 19
+    },
+    {
+      "path": "tests/contracts/independent-interpretation-reference.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/independent-interpretation-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/ip-integration-review-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/ip-oracle-scenarios.json",
+      "issue": 22
+    },
+    {
+      "path": "tests/contracts/ip-reuse-product-variant-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/legacy-design-onboarding-vectors.json",
+      "issue": 37
+    },
+    {
+      "path": "tests/contracts/long-running-agent-recovery-reference.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/long-running-agent-recovery-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/m2-combination-acceptance-map.json",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/m2-contract-boundary-vectors.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/m2-contract-ownership-map.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/m2-error-catalog.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/m2-error-ui-vectors.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/m2-evidence-approval-vectors.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/m2-publication-recovery-vectors.json",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/multi-cycle-operation-exploration-vectors.json",
+      "issue": 28
+    },
+    {
+      "path": "tests/contracts/operation-combination-cases.json",
+      "issue": 28
+    },
+    {
+      "path": "tests/contracts/parallel-agent-conflict-reference.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/parallel-agent-conflict-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/parameter-variant-vectors.json",
+      "issue": 32
+    },
+    {
+      "path": "tests/contracts/partition-exploration-cases.json",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/partition-exploration-vectors.json",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/pattern-reduction-cases.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/pattern-reduction-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/performance-model-execution-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/project-rule-acceptance-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/reachability-exclusion-vectors.json",
+      "issue": 32
+    },
+    {
+      "path": "tests/contracts/reference/combination_identity.mjs",
+      "issue": 26
+    },
+    {
+      "path": "tests/contracts/remaining-work.json",
+      "issue": 13
+    },
+    {
+      "path": "tests/contracts/rendering-advanced-cases.json",
+      "issue": 30
+    },
+    {
+      "path": "tests/contracts/rendering-performance-cases.json",
+      "issue": 30
+    },
+    {
+      "path": "tests/contracts/residual-transaction-drain-reference.mjs",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/residual-transaction-drain-vectors.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/resource-ownership-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/review-export-vectors.json",
+      "issue": 44
+    },
+    {
+      "path": "tests/contracts/rule-dsl-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/semantic-trace-schema-vectors.json",
+      "issue": 31
+    },
+    {
+      "path": "tests/contracts/signal-validity-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/spec-rtl-comparison-vectors.json",
+      "issue": 31
+    },
+    {
+      "path": "tests/contracts/specification-review-inventory-v092.json",
+      "issue": 13
+    },
+    {
+      "path": "tests/contracts/specification-review-inventory.json",
+      "issue": 13
+    },
+    {
+      "path": "tests/contracts/stimulus-conformance-reference.mjs",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/stimulus-conformance-vectors.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/sync-fifo-semantic-trace-vectors.json",
+      "issue": 31
+    },
+    {
+      "path": "tests/contracts/system-integration-detail-cases.json",
+      "issue": 36
+    },
+    {
+      "path": "tests/contracts/system-integration-oracles.json",
+      "issue": 36
+    },
+    {
+      "path": "tests/contracts/transaction-lifecycle-vectors.json",
+      "issue": 39
+    },
+    {
+      "path": "tests/contracts/verification-code-generation-reference.mjs",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/verification-code-generation-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/verification-discovery-cases.json",
+      "issue": 23
+    },
+    {
+      "path": "tests/contracts/verification-domain-detail-cases.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/verification-evidence-oracles.json",
+      "issue": 40
+    },
+    {
+      "path": "tests/contracts/verification-gap-refutation-vectors.json",
+      "issue": 34
+    },
+    {
+      "path": "tests/contracts/workbench-detail-cases.json",
+      "issue": 41
+    },
+    {
+      "path": "tests/contracts/workbench-scenarios.json",
+      "issue": 1
+    },
+    {
+      "path": "tests/contracts/check_combination_fast_exploration.mjs",
+      "issue": 29
+    },
+    {
+      "path": "tests/contracts/check_fifo_oracle_sequences.mjs",
+      "issue": 22
+    },
+    {
+      "path": "tests/contracts/extended-specification-roadmap.json",
+      "issue": 38
+    }
+  ],
+  "extension_candidates": [
+    {
+      "id": "EXT-101",
+      "title": "設計意図・判断",
+      "contract": "docs/design-intent-rule-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-102",
+      "title": "禁止事項・不変条件",
+      "contract": "docs/design-intent-rule-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-103",
+      "title": "仕様変更整合",
+      "contract": "docs/spec-change-consistency-contract.md",
+      "issue": 25,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-104",
+      "title": "仕様RTL意味比較",
+      "contract": "docs/spec-rtl-semantic-comparison-contract.md",
+      "issue": 31,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-105",
+      "title": "暗黙仕様",
+      "contract": "docs/implicit-specification-gap-contract.md",
+      "issue": 29,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-106",
+      "title": "IP間矛盾",
+      "contract": "docs/ip-cross-consistency-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-107",
+      "title": "曖昧性",
+      "contract": "docs/implicit-specification-gap-contract.md",
+      "issue": 29,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-108",
+      "title": "半導体DSL",
+      "contract": "docs/semiconductor-rule-dsl-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-109",
+      "title": "固有ルール",
+      "contract": "docs/project-design-rule-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-110",
+      "title": "既存設計導入",
+      "contract": "docs/legacy-design-onboarding-contract.md",
+      "issue": 37,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-111",
+      "title": "Cycle契約",
+      "contract": "docs/cycle-accurate-temporal-contract.md",
+      "issue": 28,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-112",
+      "title": "信号有効条件",
+      "contract": "docs/signal-validity-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-113",
+      "title": "Transactionライフサイクル",
+      "contract": "docs/transaction-lifecycle-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-114",
+      "title": "Bit Mapping",
+      "contract": "docs/bit-mapping-trace-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-115",
+      "title": "資源所有権",
+      "contract": "docs/resource-ownership-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-116",
+      "title": "Backpressure",
+      "contract": "docs/backpressure-propagation-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-117",
+      "title": "Deadlock/Livelock",
+      "contract": "docs/deadlock-livelock-analysis-contract.md",
+      "issue": 32,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-118",
+      "title": "構成差分",
+      "contract": "docs/parameter-variant-exploration-contract.md",
+      "issue": 32,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-119",
+      "title": "HW/FW整合",
+      "contract": "docs/hw-fw-consistency-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-120",
+      "title": "IP再利用",
+      "contract": "docs/ip-reuse-product-variant-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-121",
+      "title": "設計空間探索",
+      "contract": "docs/architecture-design-space-exploration-contract.md",
+      "issue": 32,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-122",
+      "title": "帯域Latency",
+      "contract": "docs/performance-model-execution-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-123",
+      "title": "クロック電力物理契約",
+      "contract": "docs/clock-power-physical-consistency-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-124",
+      "title": "ECO",
+      "contract": "docs/eco-change-impact-contract.md",
+      "issue": 25,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-125",
+      "title": "IP統合",
+      "contract": "docs/ip-integration-review-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-126",
+      "title": "生成漏れ反証",
+      "contract": "docs/verification-gap-refutation-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-127",
+      "title": "複数Cycle組合せ",
+      "contract": "docs/multi-cycle-operation-exploration-contract.md",
+      "issue": 28,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-128",
+      "title": "到達性",
+      "contract": "docs/reachability-exclusion-contract.md",
+      "issue": 32,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-129",
+      "title": "Checker正当性",
+      "contract": "docs/checker-correctness-contract.md",
+      "issue": 40,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-130",
+      "title": "実刺激一致",
+      "contract": "docs/stimulus-conformance-contract.md",
+      "issue": 40,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-131",
+      "title": "最小反例",
+      "contract": "docs/counterexample-minimization-contract.md",
+      "issue": 40,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-132",
+      "title": "不具合履歴",
+      "contract": "docs/defect-knowledge-regression-contract.md",
+      "issue": 40,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-133",
+      "title": "UVM/SVA変換",
+      "contract": "docs/verification-code-generation-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-134",
+      "title": "Coverage差分",
+      "contract": "docs/coverage-delta-analysis-contract.md",
+      "issue": 40,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-135",
+      "title": "残留Transaction",
+      "contract": "docs/residual-transaction-drain-contract.md",
+      "issue": 40,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-136",
+      "title": "AIルール遵守",
+      "contract": "docs/ai-change-gate-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-137",
+      "title": "作業前契約",
+      "contract": "docs/ai-change-gate-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-138",
+      "title": "編集後強制検査",
+      "contract": "docs/ai-change-gate-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-139",
+      "title": "独立解釈比較",
+      "contract": "docs/independent-interpretation-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-140",
+      "title": "長時間復旧",
+      "contract": "docs/long-running-agent-recovery-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-141",
+      "title": "AI競合",
+      "contract": "docs/parallel-agent-conflict-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-142",
+      "title": "却下案管理",
+      "contract": "docs/design-intent-rule-contract.md",
+      "issue": 39,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-143",
+      "title": "Context依存",
+      "contract": "docs/context-dependency-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-144",
+      "title": "信頼性根拠",
+      "contract": "docs/ai-evidence-reliability-contract.md",
+      "issue": 34,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-145",
+      "title": "決定論的検査",
+      "contract": "docs/deterministic-check-engine-contract.md",
+      "issue": 21,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-146",
+      "title": "増分RTL解析",
+      "contract": "docs/incremental-rtl-analysis-contract.md",
+      "issue": 19,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-147",
+      "title": "Graph高速探索",
+      "contract": "docs/graph-fast-search-contract.md",
+      "issue": 19,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-148",
+      "title": "組合せ高速化",
+      "contract": "docs/combination-fast-exploration-contract.md",
+      "issue": 29,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-149",
+      "title": "Project Worktree",
+      "contract": "docs/project-worktree-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-150",
+      "title": "Plugin SDK",
+      "contract": "docs/plugin-sdk-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-151",
+      "title": "テンプレートIPカタログ",
+      "contract": "docs/template-ip-catalog-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-152",
+      "title": "EDA互換",
+      "contract": "docs/eda-compatibility-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-153",
+      "title": "レビュー出力",
+      "contract": "docs/review-export-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-154",
+      "title": "操作履歴",
+      "contract": "docs/operation-history-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-155",
+      "title": "自動整合監査",
+      "contract": "docs/continuous-consistency-audit-contract.md",
+      "issue": 44,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-156",
+      "title": "AI判断・レビューGUI",
+      "contract": "docs/ai-review-workbench-contract.md",
+      "issue": 43,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-157",
+      "title": "サブスクリプションAI連携",
+      "contract": "docs/ai-review-workbench-contract.md",
+      "issue": 43,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-158",
+      "title": "AI質問・回答管理",
+      "contract": "docs/ai-review-workbench-contract.md",
+      "issue": 43,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-159",
+      "title": "複数AI判断比較",
+      "contract": "docs/ai-review-workbench-contract.md",
+      "issue": 43,
+      "status": "candidate"
+    },
+    {
+      "id": "EXT-160",
+      "title": "AI判断結果の鮮度・再評価",
+      "contract": "docs/ai-review-workbench-contract.md",
+      "issue": 43,
+      "status": "candidate"
+    }
+  ],
+  "supplementary_documents": [
+    {
+      "path": "README.md",
+      "issue": 13
+    },
+    {
+      "path": "AGENTS.md",
+      "issue": 44
+    },
+    {
+      "path": "evidence/browser/README.md",
+      "issue": 30
+    },
+    {
+      "path": "evidence/core/README.md",
+      "issue": 13
+    },
+    {
+      "path": "examples/analysis_fixture/README.md",
+      "issue": 32
+    },
+    {
+      "path": "examples/async_fifo/specs/async_fifo.md",
+      "issue": 33
+    },
+    {
+      "path": "examples/axi_write_arbiter/specs/axi_write_arbiter.md",
+      "issue": 33
+    },
+    {
+      "path": "examples/l2_mshr/specs/l2_mshr.md",
+      "issue": 36
+    },
+    {
+      "path": "examples/noc_credit/specs/noc_credit.md",
+      "issue": 36
+    },
+    {
+      "path": "examples/sync_fifo/README.md",
+      "issue": 22
+    },
+    {
+      "path": "examples/sync_fifo/specs/fifo.md",
+      "issue": 22
+    }
+  ],
+  "supplementary_json_evidence": [
+    {
+      "path": "docs/benchmarks/browser-approved-scale-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/browser-interactive-scale-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/browser-scale-preview-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/browser-startup-scale-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/core-1000-bundled-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/core-baseline-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/core-p0-2026-12-18.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/core-p0-inline-2026-12-18.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/rtl-plan-synthetic.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/source-open-http-2026-12-17.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/viewer-open-2026-12-16.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/benchmarks/viewer-windows-2026-12-16.json",
+      "issue": 30
+    },
+    {
+      "path": "docs/readiness-blob-inventory.json",
+      "issue": 13
+    },
+    {
+      "path": "docs/readiness-detail-obligations.json",
+      "issue": 13
+    },
+    {
+      "path": "docs/readiness-trace-matrix.json",
+      "issue": 13
+    }
+  ]
+}

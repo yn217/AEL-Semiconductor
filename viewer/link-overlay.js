@@ -219,7 +219,7 @@ export function setupLinkOverlay(){
     const paths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
-    const measured=new Map()
+    const measured=new Map(), drawnPoints=new Set()
     function point(pane,anchor,bounds,direction){
       const key=pane.id+'|'+anchor.id+'|'+direction
       if(measured.has(key))return measured.get(key)
@@ -271,7 +271,13 @@ export function setupLinkOverlay(){
         const ys=[...sources,...destinations].map(p=>p.y)
         paths.push(`M${mid} ${Math.min(...ys)} V${Math.max(...ys)}`)
       }
-      for(const p of [...sources,...destinations])endpoints.push([p.x,p.y])
+      // Multiple traces can share an anchor. Keep their paths and draw its
+      // endpoint once; point() returns the same object for that anchor/pane.
+      for(const p of [...sources,...destinations]){
+        if(drawnPoints.has(p))continue
+        drawnPoints.add(p)
+        endpoints.push([p.x,p.y])
+      }
     }
     if(!paths.length){hide();return}
     overflow.style.display=overflowed?'':'none'

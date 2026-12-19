@@ -1,0 +1,49 @@
+{
+  "baseline": "7945ecdde5f288685d903d63cec6692c4a0ead94",
+  "environment": {
+    "platform": "Linux x86_64",
+    "python": "3.12.16",
+    "node": "24.24.0",
+    "playwright": "1.57.0",
+    "viewport": [
+      1280,
+      720
+    ]
+  },
+  "sourceBlobs": {
+    "viewer/app.js": "0b5d1f0a49174b6f48a19f2173087e09dc8e3e03",
+    "viewer/source-window.mjs": "bda10072292b5088d6599600d138fd91086e7b79",
+    "serve.py": "26d79b3fbf996188f0cd6e4affcd6cacb1858b5d",
+    "examples/sync_fifo/specs/fifo.md": "6697688090dfb4860d4275ef4239bf72201f9139"
+  },
+  "harnessBlob": "99c8e856a75984d87bf81b73cfaa7ffd452a0e7f",
+  "trials": [
+    {
+      "case": "AT-007",
+      "selections": 100,
+      "releasedInReverse": 100,
+      "newestRequests": 1,
+      "abortedOlderTransport": 100,
+      "finalRequirement": "REQ-FIFO-005",
+      "selectedRows": [
+        "75"
+      ],
+      "browser": "133.0.6943.0",
+      "passed": true
+    },
+    {
+      "case": "AT-007",
+      "selections": 100,
+      "releasedInReverse": 100,
+      "newestRequests": 1,
+      "abortedOlderTransport": 100,
+      "finalRequirement": "REQ-FIFO-005",
+      "selectedRows": [
+        "75"
+      ],
+      "browser": "133.0.6943.0",
+      "passed": true
+    }
+  ],
+  "limit": "Real FIFO source HTTP 200 responses held and released by browser harness. Old requests include startup. Source response scope only; not independent acceptance."
+}

@@ -1,0 +1,237 @@
+/** Run against an already-started SAEL sync_fifo server; see the UX-R3 implementation notes. */
+const assert = require('node:assert/strict')
+const { mkdir } = require('node:fs/promises')
+const { join } = require('node:path')
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+
+// The stock FIFO links CP-01 to a proposed scoreboard check. To exercise
+// the missing-link control, serve a disposable FIFO copy without
+// TR-SB-FIFO-001-01-CP-01.json and set AEL_TEST_CP01_MISSING_OBSERVATION=1.
+const missingCp01Observation = process.env.AEL_TEST_CP01_MISSING_OBSERVATION === '1'
+async function assertCp01Observation(field) {
+  if (missingCp01Observation) {
+    assert.equal(await field.innerText(), '観測リンクなし')
+    assert.equal(await field.locator('button').count(), 0)
+  } else {
+    const check = field.locator('button[data-id="ANC-SB-RESPONSE"]')
+    await check.waitFor()
+    assert.match(await check.innerText(), /^候補 · テスト ↗ L[0-9]+$/)
+    assert.doesNotMatch(await field.innerText(), /観測リンクなし/)
+  }
+}
+
+async function run() {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
+    args: process.env.CHROMIUM_EXECUTABLE ? ['--no-sandbox', '--disable-gpu'] : [],
+  })
+  const output = process.env.AEL_SCREENSHOTS
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, locale: 'ja-JP' })
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    const capture = async name => {
+      if (!output) return
+      await mkdir(output, { recursive: true })
+      await page.screenshot({ path: join(output, name), animations: 'disabled' })
+    }
+    const wait = async predicate => { await page.waitForFunction(predicate, undefined, {timeout: 8000}) }
+    await page.goto(process.env.AEL_WORKBENCH_URL || 'http://127.0.0.1:8765/')
+    await page.locator('#jump option[value="REQ-FIFO-001"]').waitFor({ state: 'attached', timeout: 45000 })
+    await page.locator('#jump').selectOption('REQ-FIFO-001')
+    assert.equal(await page.locator('body > header > button:not([hidden]):not(#fresh):not(#index-preview-open)').count(), 0)
+    assert.equal(await page.locator('#work-commands [role=group]').count(), 4)
+    assert.ok(await page.locator('#evidence-commands button').count() >= 5)
+    await page.locator('#work-guide [data-next]').click()
+    const candidate = page.locator('#links [data-id="ANC-RTL-RD-DATA"]')
+    await wait(() => document.getElementById('candidate-preview')?.getAttribute('aria-pressed') === 'true')
+    await wait(() => [...document.querySelectorAll('.link-overlay path[d]')].some(path => path.getAttribute('d').length > 0 && path.getBoundingClientRect().width > 0))
+    await capture('after-dark.png')
+
+    const display = page.locator('.global-commands summary').filter({ hasText: /^表示$/ })
+    await display.focus()
+    await page.keyboard.press('Enter')
+    assert.ok(await page.locator('#theme').isVisible())
+    await page.keyboard.press('Escape')
+    assert.equal(await display.evaluate(el => el === document.activeElement), true)
+    assert.equal(await page.locator('#theme').isVisible(), false)
+    await display.click()
+    await page.locator('#theme').click()
+    await wait(() => document.body.classList.contains('light'))
+    assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+    await capture('after-light.png')
+    await candidate.click()
+    await wait(() => [...document.querySelectorAll('#rtl [data-source-line="50"]')].some(row => row.textContent.includes('rd_data <= mem[rd_ptr];')))
+    // A drawn line is not enough: its sole visible RTL endpoint must be on the chosen row.
+    await wait(() => {
+      const rtl = document.getElementById('rtl').getBoundingClientRect()
+      const row = document.querySelector('#rtl [data-source-line="50"]')?.getBoundingClientRect()
+      if (!row) return false
+      const points = [...document.querySelectorAll('.link-overlay > circle')]
+        .filter(dot => dot.getClientRects().length && Number(dot.getAttribute('cx')) >= rtl.left)
+      return points.length === 1 && points.every(dot => {
+        const y = Number(dot.getAttribute('cy'))
+        return y >= Math.max(row.top, rtl.top) && y <= Math.min(row.bottom, rtl.bottom)
+      })
+    })
+    assert.match(await page.locator('.candidate-state').innerText(), /未承認候補 · L50/)
+
+    await page.setViewportSize({ width: 1024, height: 576 })
+    const overflow = page.locator('#work-overflow summary')
+    await overflow.click()
+    assert.equal(await page.locator('#work-overflow [role=group]').count(), 2)
+    assert.ok(await page.locator('#link-lines').isVisible())
+    await page.locator('#link-lines').click()
+    await wait(() => document.getElementById('link-lines')?.getAttribute('aria-pressed') === 'false')
+    await overflow.click()
+    await page.locator('#link-lines').click()
+    await wait(() => document.getElementById('link-lines')?.getAttribute('aria-pressed') === 'true')
+    await page.setViewportSize({ width: 853, height: 480 })
+    assert.ok(await page.locator('#work-guide [data-next]').isVisible())
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await page.locator('#split-orientation').click()
+    await wait(() => document.getElementById('workspace')?.classList.contains('stacked'))
+    await page.locator('#split-orientation').click()
+    await wait(() => !document.getElementById('workspace')?.classList.contains('stacked'))
+
+    assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+    await page.locator('#right-kind').selectOption('pattern')
+    const pattern = page.locator('#verification [data-id="VP-FIFO-001-01"]')
+    const checkpoint = pattern.locator('[data-checkpoint="CP-01"]')
+    await checkpoint.click()
+    await wait(() => document.querySelector('#verification [data-id="VP-FIFO-001-01"] [data-checkpoint="CP-01"]')?.getAttribute('aria-pressed') === 'true')
+    await assertCp01Observation(pattern.locator('[data-observed-checkpoint="CP-01"] [data-field-kind="observed"]'))
+    assert.match(await page.locator('footer small').innerText(), /未実施/)
+    await capture('after-checkpoint.png')
+    const evidenceMenu = page.locator('.global-commands summary').filter({ hasText: /^検証資料$/ })
+    await evidenceMenu.focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Tab')
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'matrix-open')
+    await page.keyboard.press('Enter')
+    await page.locator('dialog#matrix[open]').waitFor()
+    await page.keyboard.press('Escape')
+    assert.equal(await page.locator('dialog#matrix').evaluate(dialog => dialog.open), false)
+    await wait(() => document.activeElement === document.querySelector('#evidence-commands').previousElementSibling)
+    const currentCp = page.locator('#verification [data-id="VP-FIFO-001-01"] [data-checkpoint="CP-01"]')
+    assert.equal(await currentCp.getAttribute('aria-pressed'), 'true')
+    const specTab = page.getByRole('tab', {name:'仕様確認', exact:true})
+    const verificationTab = page.getByRole('tab', {name:'検証パタン確認', exact:true})
+    assert.equal(await verificationTab.getAttribute('aria-selected'), 'true')
+    await verificationTab.focus()
+    await page.keyboard.press('ArrowLeft')
+    assert.equal(await specTab.evaluate(el => el===document.activeElement), true)
+    await page.keyboard.press('Enter')
+    await wait(() => document.getElementById('mode-spec').getAttribute('aria-selected')==='true')
+    assert.equal(await page.locator('#right-kind').inputValue(), 'rtl')
+    const rtl = page.locator('#rtl [data-source-line="50"][data-linked] mark').first()
+    await rtl.waitFor()
+    assert.match(await rtl.innerText(), /rd_data/)
+    assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+    const dockToggle = page.locator('[data-trace-toggle]')
+    const dockLinks = page.getByRole('tab', {name:'関連箇所', exact:true})
+    const dockEvidence = page.getByRole('tab', {name:'実行証跡', exact:true})
+    assert.equal(await dockToggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(await page.locator('#dock-links').isVisible(), false)
+    const sourceScroll = () => page.locator('#rtl').evaluate(el=>[el.scrollTop,el.scrollLeft])
+    const beforeDock = await sourceScroll()
+    await dockToggle.focus()
+    await page.keyboard.press('Enter')
+    await dockLinks.waitFor()
+    await dockLinks.focus()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await dockEvidence.evaluate(el=>el===document.activeElement), true)
+    await wait(() => document.querySelector('[data-dock-state]')?.textContent==='実行証跡 · 未実行')
+    assert.match(await page.locator('[data-dock-target]').innerText(), /REQ-FIFO-001 · VP-FIFO-001-01 · CP-01/)
+    assert.equal(await page.locator('[data-dock-observation]').innerText(), missingCp01Observation
+      ? '観測リンクなし' : '観測リンクあり（承認状態は検証パタンで確認）')
+    assert.equal(await page.locator('#right-kind').inputValue(), 'rtl')
+    assert.match(await rtl.innerText(), /rd_data/)
+    assert.deepEqual(await sourceScroll(), beforeDock)
+    await capture('after-dock-evidence-light.png')
+    await page.setViewportSize({width:853,height:480})
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    assert.equal(await page.locator('#dock-evidence').isVisible(), true)
+    await page.setViewportSize({width:1920,height:1080})
+    await dockEvidence.focus()
+    await page.keyboard.press('Home')
+    assert.equal(await dockLinks.getAttribute('aria-selected'), 'true')
+    await wait(() => document.querySelector('#dock-links tbody button')!=null)
+    await dockToggle.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(await dockToggle.getAttribute('aria-expanded'), 'false')
+    assert.equal(await dockToggle.evaluate(el=>el===document.activeElement), true)
+    assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+    await verificationTab.click()
+    await currentCp.waitFor()
+    assert.equal(await currentCp.getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('#work-area').getAttribute('aria-labelledby'), 'mode-verification')
+    assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+    const guide = page.locator('#work-guide [data-next]')
+    assert.equal(await guide.innerText(), '選択中の実行証跡を確認')
+    await guide.click()
+    await wait(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-01')
+    assert.equal(await page.locator('#right-kind').inputValue(), 'evidence')
+    const evidence = page.locator('#verification .compare-evidence')
+    assert.match(await evidence.innerText(), /実行証跡 · 未実行/)
+    await assertCp01Observation(page.locator('#verification .evidence-observation [data-field-kind="observed"][data-field-id="CP-01"]'))
+    assert.equal(await page.locator('#verification select[aria-label="チェックポイント"]').inputValue(), 'CP-01')
+    assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+    assert.equal(await guide.innerText(), '検証パタンに戻る')
+    await guide.click()
+    await currentCp.waitFor()
+    assert.equal(await currentCp.getAttribute('aria-pressed'), 'true')
+    const cp2 = page.locator('#verification [data-id="VP-FIFO-001-01"] [data-checkpoint="CP-02"]')
+    await cp2.click()
+    await guide.click()
+    await wait(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02')
+    assert.match(await page.locator('#verification .evidence-observation').innerText(), /SVA/)
+    assert.match(await page.locator('#verification .compare-evidence').innerText(), /実行証跡 · 未実行/)
+    // Reload and resume must preserve the specific review target, not merely the active work tab.
+    const assertCp2Evidence = async () => {
+      await wait(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02')
+      assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
+      assert.equal(await page.locator('#right-kind').inputValue(), 'evidence')
+      assert.equal(await verificationTab.getAttribute('aria-selected'), 'true')
+      assert.equal(await page.locator('#verification select[aria-label="チェックポイント"]').inputValue(), 'CP-02')
+      assert.match(await page.locator('#verification .compare-evidence').innerText(), /実行証跡 · 未実行/)
+    }
+    const deepLink = new URL(page.url())
+    const target = new URLSearchParams(deepLink.hash.slice(1))
+    assert.equal(target.get('req'), 'REQ-FIFO-001')
+    assert.equal(target.get('right'), 'evidence')
+    assert.equal(target.get('pattern'), 'VP-FIFO-001-01')
+    assert.equal(target.get('checkpoint'), 'CP-02')
+    await page.reload()
+    await assertCp2Evidence()
+
+    // Open the saved URL with empty storage, to exercise an actual shared link.
+    const fresh = await browser.newPage()
+    try {
+      await fresh.goto(deepLink.href)
+      await fresh.waitForFunction(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02', undefined, { timeout: 8000 })
+      assert.equal(await fresh.locator('#jump').inputValue(), 'REQ-FIFO-001')
+      assert.equal(await fresh.locator('#work-guide [data-resume]').isVisible(), false)
+    } finally {
+      await fresh.context().close()
+    }
+
+    // use a full navigation without a hash, not a same-document fragment change
+    deepLink.hash = ''
+    await page.goto('about:blank')
+    await page.goto(deepLink.href)
+    const resume = page.locator('#work-guide [data-resume]')
+    await resume.waitFor()
+    await resume.click()
+    await assertCp2Evidence()
+    await guide.click()
+    await cp2.waitFor()
+    assert.equal(await cp2.getAttribute('aria-pressed'), 'true')
+    assert.deepEqual(errors, [])
+    console.log('PASS: grouped commands, no duplicate header buttons, keyboard focus, responsive overflow, source/edge, split, non-disruptive dock, not-run evidence, deep link, reload, and resume')
+  } finally {
+    await browser.close()
+  }
+}
+run().catch(error => { console.error(error); process.exitCode = 1 })

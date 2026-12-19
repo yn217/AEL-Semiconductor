@@ -13,7 +13,7 @@ export function resumeQuery(value,project,profile,revision){
       !/^[A-Za-z][A-Za-z0-9_-]{0,159}$/.test(value))return null
     if(['sl','sc','el','ec'].includes(key)&&!/^[1-9][0-9]{0,7}$/.test(value))return null
     if(['follow','preview','swapped','raw','leftPattern','sva'].includes(key)&&value!=='1')return null
-    if(key==='right'&&!['rtl','spec','pattern','sva','test'].includes(value))return null
+    if(key==='right'&&!['rtl','spec','pattern','sva','test','evidence'].includes(value))return null
     if(key==='pane'&&!['spec','right'].includes(value))return null
     if(key==='format'&&value!=='source')return null
   }
@@ -22,8 +22,9 @@ export function resumeQuery(value,project,profile,revision){
 
 export function guideAction(kind,ready,pattern,checkpoint){
   if(kind==='rtl')return ready?['pattern','検証パタンを確認']:['rtl','関連 RTL を確認']
-  if(kind==='pattern')return pattern&&checkpoint?['sva','チェックポイントの SVA を確認']:
+  if(kind==='pattern')return pattern&&checkpoint?['evidence','選択中の実行証跡を確認']:
     ['checkpoint','チェックポイントを選ぶ']
+  if(kind==='evidence')return ['pattern','検証パタンに戻る']
   return ['pattern','検証パタンへ']
 }
 
@@ -99,6 +100,40 @@ export function setupWorkGuide(context,actions){
       next.disabled=!id
       next.textContent=kind==='rtl'&&!ready&&candidate?'RTL候補を表示':
         guideAction(kind,ready,pattern,checkpoint)[1]
+    }
+  }
+}
+
+// Both tabs use the existing comparison pane; its current artifact is the
+// source of truth, including direct links and changes from other controls.
+export function setupWorkModes(container,panel,open){
+  const tabs=[...container.querySelectorAll('[role="tab"]')]
+  for(const [index,tab] of tabs.entries()){
+    tab.addEventListener('click',()=>{
+      if(tab.getAttribute('aria-selected')!=='true')open(tab.dataset.workMode)
+    })
+    tab.addEventListener('keydown',event=>{
+      const count=tabs.length
+      let next
+      if(event.key==='ArrowLeft')next=(index+count-1)%count
+      else if(event.key==='ArrowRight')next=(index+1)%count
+      else if(event.key==='Home')next=0
+      else if(event.key==='End')next=count-1
+      else return
+      event.preventDefault()
+      tabs[next].focus()
+    })
+  }
+  return {
+    update(kind){
+      const spec=kind==='rtl'||kind==='spec'
+      const selected=tabs[spec?0:1]
+      for(const tab of tabs){
+        tab.setAttribute('aria-selected',String(tab===selected))
+        tab.tabIndex=tab===selected?0:-1
+      }
+      panel.setAttribute('aria-labelledby',selected.id)
+      container.querySelector('.mode-context').textContent=spec?'仕様とRTLを比較':'同じ要求の検証パタンと根拠を確認'
     }
   }
 }

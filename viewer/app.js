@@ -1,5 +1,5 @@
 import {bindLazyButton} from './lazy-action.mjs'
-import {setupWorkGuide,guideAction} from './work-guide.mjs'
+import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
@@ -376,6 +376,13 @@ const traceDock=setupTraceDock({
     if(!response.ok)throw Error('関連付けページを取得できません。')
     return response.json()
   },
+  loadEvidence:async(pattern,checkpoint,signal)=>{
+    const query=new URLSearchParams({checkpoint,start:'0',size:'1'})
+    const response=await fetch(browse+'checkpoint-evidence/'+pattern+'?'+query,{signal})
+    if(!response.ok)throw Error('実行証跡を取得できません。')
+    const data=await response.json()
+    return evidenceStates[data.state]||'状態不明'
+  },
   jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
   review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
@@ -577,6 +584,10 @@ async function fetchPatternPage(id,query,signal){
   return true
 }
 function cancelNavigation(){
+  // Pagination belongs to one view intent, including A → B → A.
+  linkRequest?.abort()
+  linkRequest=null
+  cancelEvidencePatternPage()
   selectionLookup.cancel()
   navigation++
   pendingWindow?.abort()
@@ -1063,6 +1074,11 @@ if(linked?.kind==='Requirement'){
     matrixGap=linkState.get('gap')||null
   }else $('notice').textContent='表示中の版が変わりました。要求と関連を確認してください。'
 }
+let evidencePatternRequest=null
+function cancelEvidencePatternPage(){
+  evidencePatternRequest?.abort()
+  evidencePatternRequest=null
+}
 let swapped=false, maxPane=null, restoring=false, restoreView=null, pos=-1, lastJump, urlTimer, linkOffset=0, linksImpact=null, linkRequest=null
 if(linkState.get('rev')===snapshot.snapshotId){
   swapped=linkState.has('swapped')
@@ -1070,6 +1086,10 @@ if(linkState.get('rev')===snapshot.snapshotId){
 }
 const visits=[], panes=['spec','rtl','verification']
 let guideReady=false
+const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
+  setMobilePane('right')
+  selectRightKind(kind,true)
+})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
   positions(){
     const result={}
@@ -2171,6 +2191,8 @@ function pattern(p){
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let evidencePaneRequest=null
+const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
+  stale:'旧版',demo:'DEMO',multiple:'複数実行'}
 const compareEvidenceCache=new Map()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
 async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false){
@@ -2193,8 +2215,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       compareEvidenceCache.set(key,data)
     }
     if(controller.signal.aborted)return
-    const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
-      stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+    const labels=evidenceStates
     const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効'}
     const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
@@ -2253,6 +2274,16 @@ function renderEvidencePane(list,owner){
   })
   if(pattern.expected.length)picker('チェックポイント',pattern.expected.map(cp=>[cp.id,cp.id+' · '+cp.expected]),
     ()=>selectedCheckpoint,id=>{selectedCheckpoint=id;preserveSpecScroll=true;render()})
+  if(selectedCheckpoint){
+    // Trace linkage and execution verdict are independent. Show neither as a
+    // substitute for the other, even when there has been no verification run.
+    const observation=document.createElement('p')
+    observation.className='evidence-observation'
+    observation.dataset.observedCheckpoint=selectedCheckpoint
+    observation.append('観測リンク：')
+    observation.insertAdjacentHTML('beforeend',fieldLinks(pattern,'observed',selectedCheckpoint))
+    pane.append(observation)
+  }
   const result=document.createElement('section');result.className='compare-evidence';pane.append(result)
   if(!selectedCheckpoint)result.textContent='チェックポイントが未定義です。'
   else loadCompareEvidence(result,pattern.id,selectedCheckpoint,0,true)
@@ -2262,10 +2293,15 @@ function renderEvidencePane(list,owner){
     for(const [label,start] of [['前のパタン',remote.offset-patternPageSize],['次のパタン',remote.offset+patternPageSize]]){
       const button=document.createElement('button');button.textContent=label;button.disabled=start<0||start>=remote.total
       button.onclick=async()=>{
-        const controller=new AbortController()
-        try{if(await fetchPatternPage(owner.id,{start},controller.signal)&&current.id===owner.id&&rightKind==='evidence'){
+        cancelEvidencePatternPage()
+        const controller=evidencePatternRequest=new AbortController(), ticket=navigation
+        const isCurrent=()=>evidencePatternRequest===controller&&!controller.signal.aborted&&
+          navigation===ticket&&current.id===owner.id&&rightKind==='evidence'
+        try{
+          if(!await fetchPatternPage(owner.id,{start},controller.signal)||!isCurrent())return
           selectedPattern=null;selectedCheckpoint=null;preserveSpecScroll=true;render()
-        }}catch(error){$('notice').textContent=error.message}
+        }catch(error){if(isCurrent())$('notice').textContent=error.message}
+        finally{if(evidencePatternRequest===controller)evidencePatternRequest=null}
       };nav.append(button)
     }
     pane.append(nav)
@@ -2520,6 +2556,7 @@ if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')
 }
 window.addEventListener('pagehide',()=>{artifactTabs.save();specTabs.save()})
 function render(jump){
+  cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
   const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
   if(candidateOwner!==null&&candidateOwner!==previewOwner)candidatePreview=false
@@ -2550,7 +2587,6 @@ function render(jump){
   for(const button of stepper.querySelectorAll('button')){
     button.disabled=rightKind==='rtl'&&!(impact.targetCount??impact.targets.length)
   }
-  traceDock(r,shownImpact)
   $('relation-map').onclick=()=>{
     // Include child requirements already present in the index, with their
     // ownership visible on each card. Bound traversal for large hierarchies.
@@ -2644,7 +2680,11 @@ function render(jump){
   }
   else{specTabs.invalidate();$('left-label').textContent='01　機能仕様';$('spec').classList.remove('code');displayList(r)}
   $('spec-tabs').style.display=leftPattern?'none':''
-  if($('links').dataset.owner!==code.id)linkOffset=0
+  if($('links').dataset.owner!==code.id){
+    linkRequest?.abort()
+    linkRequest=null
+    linkOffset=0
+  }
   if($('links').dataset.owner!==code.id||linksImpact!==impact){
     if($('links').dataset.owner!==code.id)linkOffset=impact.offset||0
     $('links').dataset.owner=code.id
@@ -2687,7 +2727,13 @@ function render(jump){
   $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
-  showCandidateBadge(previewMode.candidateShown?autoAnchor:null)
+  // An explicit jump ends multi-candidate preview, but doesn't approve the link.
+  // Keep its one proposed endpoint eligible without exposing other candidates.
+  const explicitTarget=rightKind==='rtl'&&explicitRTL&&impact.targets.find(
+    target=>target.anchor?.id===explicitRTL.anchor.id)
+  const explicitCandidate=explicitTarget?.anchor?.valid&&!explicitTarget.anyApproved&&
+    explicitTarget.refs.some(({t})=>t.reviewState==='proposed')
+  showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
   const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
   lastAutoRTL=autoKey
@@ -2731,6 +2777,11 @@ function render(jump){
   }else if(rightKind==='evidence'){
     artifactTabs.invalidate()
     $('rtl').hidden=true
+    if(patternKey!=null){
+      patternScroll=$('verification').scrollTop
+      lastPattern=patternKey
+      patternKey=null
+    }
     renderEvidencePane(ps,r)
   }else if(rightKind==='log'){
     $('rtl').hidden=true;$('verification').hidden=false
@@ -2792,6 +2843,13 @@ function render(jump){
   $('interface').hidden=rightKind!=='rtl'
   $('links').hidden=rightKind==='test'
   $('pin').hidden=rightKind!=='rtl'
+  const observedPattern=selectedCheckpoint&&ps.find(p=>p.id===selectedPattern&&
+    p.expected.some(cp=>cp.id===selectedCheckpoint))
+  const observedCount=observedPattern&&(deferredPatterns.has(observedPattern.id)?
+    deferredPatterns.get(observedPattern.id).get('observed/'+selectedCheckpoint)?.total??0:
+    sva(observedPattern,selectedCheckpoint).length)
+  traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
+    observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
   renderComparePatterns(r,ps)
   document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
   $('status').textContent=r.id+'　'+r.title
@@ -2817,12 +2875,13 @@ function render(jump){
     restoring=false
   }
   preserveRightScroll=false
+  workModes.update(rightKind)
   const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
   if(hasEdges&&impact.remoteId&&!explicitRTL){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown}
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown||explicitCandidate}
     emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null)
   }
 }
@@ -3087,15 +3146,17 @@ document.onclick=async e=>{
       const offset=Math.max(0,Math.min(Math.ceil(remote.total/patternPageSize)-1,
         Math.floor(remote.offset/patternPageSize)+Number(patternPageStep)))*patternPageSize
       linkRequest?.abort()
-      const controller=new AbortController(), owner=current.id
+      const controller=new AbortController(), owner=current.id, intent=navigation
       linkRequest=controller
+      const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
+        navigation===intent&&current.id===owner
       try{
-        if(!await fetchPatternPage(owner,{start:offset},controller.signal)||current.id!==owner)return
+        if(!await fetchPatternPage(owner,{start:offset},controller.signal)||!isCurrent())return
         selectedPattern=null;selectedCheckpoint=null;patternKey=null
         preserveSpecScroll=true
         render()
         $(leftPattern?'spec':'verification').scrollTop=0
-      }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+      }catch(error){if(isCurrent()&&error.name!=='AbortError')$('notice').textContent=error.message}
       return
     }
     const last=Math.max(0,Math.ceil(list.length/patternPageSize)-1)
@@ -3128,17 +3189,20 @@ document.onclick=async e=>{
     const offset=Math.max(0,Math.min(Math.ceil((result.targetCount??result.targets.length)/100)-1,Math.floor(linkOffset/100)+Number(linkPage)))*100
     if(result.remoteId){
       linkRequest?.abort()
-      const controller=new AbortController()
+      const controller=new AbortController(), intent=navigation
       linkRequest=controller
+      const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
+        navigation===intent&&$('links').dataset.owner===owner.id
       try{
         const response=await fetch(browse+'impact/'+result.remoteId+'?start='+offset,{signal:controller.signal})
+        if(!isCurrent())return
         if(!response.ok)throw Error('リンクを取得できません。')
         const page=await response.json()
-        if(controller.signal.aborted||$('links').dataset.owner!==owner.id)return
+        if(!isCurrent())return
         result.targets=page.targets
         result.offset=offset
       }catch(error){
-        if(error.name!=='AbortError')$('notice').textContent=error.message
+        if(isCurrent()&&error.name!=='AbortError')$('notice').textContent=error.message
         return
       }
     }
@@ -3630,7 +3694,16 @@ $('follow').onclick=()=>{
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
 }
-$('right-kind').onchange=e=>{artifactTabs.follow();artifactTabs.invalidate();rightKind=e.target.value;assertions=rightKind==='sva';cancelNavigation();preserveSpecScroll=true;if(rightKind==='pattern')preserveRightScroll=true;render()}
+function selectRightKind(kind,restoreComparison=false){
+  artifactTabs.follow();artifactTabs.invalidate()
+  rightKind=kind;assertions=kind==='sva';cancelNavigation()
+  preserveSpecScroll=true
+  if(kind==='pattern')preserveRightScroll=true
+  const restore=restoreComparison&&kind==='rtl'&&explicitRTL?.owner===(pinned||current).id?
+    explicitRTL.anchor:undefined
+  render(restore)
+}
+$('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
 setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
   'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
