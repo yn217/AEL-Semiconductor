@@ -167,6 +167,7 @@ self.onmessage=async()=>{
       projectId:snapshot.projectId,projectTitle:snapshot.projectTitle,profile:snapshot.profile,
       demo:snapshot.demo,snapshotId:snapshot.snapshotId,session:snapshot.session,instanceId:snapshot.instanceId,
       windowed:snapshot.windowed,lazyAnchors:snapshot.lazyAnchors,invalidAnchors:snapshot.invalidAnchors,
+      decisionPreview:snapshot.decisionPreview,interactionPreview:snapshot.interactionPreview,
       grouped,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans})
     // Windowed snapshots use server-side matrix pages and only need the
     // requirement catalog for worker-side search after initial hydration.
