@@ -14,6 +14,17 @@ source-pin-probe.json は `--evidence-sandbox` の一時コピーで `?pinProbe=
 
 trace-window-probe.json は表示行による関連線の絞り込み後の操作記録です。1万範囲の後方にあるリンクと複数行範囲は `node tests/trace_edges.mjs` で確認しています。
 
+## 複数ファイル・非連続範囲の関連バー移動（C02-C05 #135）
+
+JSON記録なし（手動操作、Claude built-in browserでDEMO-FIFO fixtureを直接操作）。`python serve.py` を起動し、REQ-FIFO-003-A の関連バーを展開して以下を確認した。
+
+- 関連バーは RTL 1範囲・検証3件（VP-FIFO-003-01/02/03）・SVA を個別に集計し、クリック順でも件数表示が変化しないことを確認。
+- VP-FIFO-003-01 の CP-01〜CP-03 から「候補・SVA」「候補・テスト」ボタンで、`specs/fifo.md`（仕様）・`rtl/...`（RTL、関連バーの RTL 1範囲経由）・`verif/fifo_sva.sv`（SVA、L17→L21→L26 と非連続）・`verif/fifo_verilator.cpp`（テストコード、L45→L64 と非連続）の4ファイルへジャンプし、各ファイルの正しい行がハイライトされることを確認。
+- 関連バーの「次の関連範囲」(F8) で ANC-SVA-A-FULL-REJECT(L17) → ANC-SVA-A-WRITE-HOLD(L21) と非連続に移動した後、SVA グループボタンで比較対象を一旦テストコードへ切り替え、SVA へ戻すと、元のジャンプ先(L17)ではなく F8 で移動した位置(L21/ANC-SVA-A-WRITE-HOLD)が保持されていることを確認（文書切替後の選択位置）。
+- 各チェックポイントの role・rationale（前提/刺激、期待値、タイミング）は関連バー展開時のパタン詳細表示にそのまま表示され、順序もJSON（TR-RTL-003-A, TR-VP-003-01〜03）の並びと一致。
+
+不具合は検出しなかった。独立承認・他OS（Linux Chromium 等）・初見利用者観察は未実施。
+
 ## 大規模比較の内蔵ブラウザ計測
 
 scale-repeat.json は生成プロジェクトを使った計測結果です。対象ソースの fingerprint は `fe969176780d0afcb4121309eb007696c0ffe873fcc4cdbf366ed5df498225c6` です。入力の実数は要求 10,000、Trace 50,000、Anchor 60,000、RTL 1,000,000 行でした。スナップショット ID は報告内に記録しています。
