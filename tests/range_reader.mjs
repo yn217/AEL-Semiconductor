@@ -28,10 +28,11 @@ const preview=await readRangePreview(async(_file,span)=>{requested=span;return '
 assert.deepEqual(requested,{startLine:2,startColumn:3,endLine:18,endColumn:1})
 assert.deepEqual(preview,{text:'prefix',truncated:true})
 assert.equal(long.endLine,250)
-const unavailable=await readRangePreview(async()=>{throw Object.assign(Error('oversized'),{status:400})},file,long,192)
+const unavailable=await readRangePreview(async()=>{throw Error('oversized')},file,long,192)
 assert.deepEqual(unavailable,{text:null,truncated:true})
 await assert.rejects(readRangePreview(async()=>{throw new DOMException('Aborted','AbortError')},
   file,long,192))
+assert.deepEqual(await readRangePreview(async()=>{throw Object.assign(Error('missing'),{status:404})},file,long,192),{text:null,truncated:true})
 await assert.rejects(readRangePreview(async()=>{throw Object.assign(Error('conflict'),{status:409})},
   file,long,192),/conflict/)
 let conflicts=0
