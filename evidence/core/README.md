@@ -33,3 +33,15 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 ## RTL 色分けの Worker 転送
 
 `node tests/sv_lex_wire_scale.mjs <出力JSON>` で密な192行の構文解析と転送を計測します。`sv-lex-wire-scale.json` の5回の中央値はオブジェクト転送323ms、型付き配列の転送84ms でした。DOM描画は含みません。ブラウザでは転送配列を直接参照して色分けし、Worker非対応時は従来経路を使用します。
+
+## C25: 隔離配布物から既存fixtureを起動（Issue #153, REM-031）部分確認
+
+基準 `origin/main`（`452eb46` 以降）、Windows 10、Python 3.10、pyslang 11.0.0。作業・キャッシュはすべてFドライブ（TEMP/TMP/PIP_CACHE_DIR を指定）。
+
+1. `python -m pip download -r requirements.txt -d <wheelhouse> --only-binary=:all:` で固定版9個（jsonschema 4.26.0、PyYAML 6.0.3、pyslang 11.0.0、pypdf 6.9.2 と推移依存 attrs 26.1.0、jsonschema-specifications 2025.9.1、referencing 0.37.0、rpds-py 0.30.0、typing_extensions 4.16.0）を取得。
+2. `python release_bundle.py build <wheelhouse> <bundle>` → OK、`python release_bundle.py verify <bundle>` → OK（manifest検査）。
+3. 新しい venv に wheelhouse のみ（`--no-index`）で依存を導入。
+4. バンドル内で `python sael.py --project examples/sync_fifo serve --port 18997 --no-open` を起動。`/api/status` は索引完了（`indexState: completed`）、`/` は HTTP 200。同じバンドルから `sael.py --project examples/sync_fifo check` が実行でき、警告20件で終了（リポジトリ版と同じ構成）。
+5. 起動後のバンドル内 `examples/sync_fifo` 238ファイルを、リポジトリ原本とSHA-256比較: 変更0・欠落0・追加0。
+
+未実施: 「新規」（`sael init` で作成したプロジェクト）での同手順、Linux、Edge/Chrome での画面確認、配布物の別PCでの導入、独立受入。REM-031/C25 は未受入のままです。
