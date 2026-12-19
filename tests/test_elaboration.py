@@ -36,6 +36,45 @@ class ElaborationTests(unittest.TestCase):
         self.assertEqual(elaboration._key(absolute), elaboration._key(absolute.resolve()))
         self.assertEqual(elaboration._key(Path("sub") / ".." / "sub" / "x.sv"), elaboration._key(absolute))
 
+    def _elaborate_fixture(self, relative="rtl/width_instances.sv", top="top", text=None):
+        root = ROOT / "examples" / "analysis_fixture"
+        with TemporaryDirectory() as tmp:
+            path = root / relative
+            if text is not None:
+                path = Path(tmp) / "x.sv"
+                path.write_text(text, encoding="utf-8")
+            records = {"ART-W": dict(kind="Artifact", path=relative, profiles=["default"])}
+            profile = dict(orderedSources=[relative], includeDirs=[], topModules=[top],
+                           defines={}, parameterOverrides={})
+            model = SimpleNamespace(root=root if text is None else Path(tmp), profile="default", records=records,
+                                    profiles={"default": profile}, sources={"ART-W": open_source(path)})
+            if text is not None:
+                (Path(tmp) / relative).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / relative).write_text(text, encoding="utf-8")
+            return elaboration.compile_profile(elaboration.payload(model))
+
+    def test_same_definition_with_different_parameters_is_identified_by_width(self):
+        # L01 (#172, AT-029 / ELAB-D01 / ELAB-D10): width 8 and 16 instances stay distinct, one module definition.
+        result = self._elaborate_fixture()
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        items = {row["path"]: row for row in result["items"]}
+        self.assertEqual(set(items), {"top", "top.u8", "top.u16"})
+        self.assertEqual({items["top.u8"]["module"], items["top.u16"]["module"]}, {"width_leaf"})
+        self.assertEqual(items["top.u8"]["parameters"], {"WIDTH": "8"})
+        self.assertEqual(items["top.u16"]["parameters"], {"WIDTH": "16"})
+        for path, width in (("top.u8", 8), ("top.u16", 16)):
+            ports = {p["name"]: p["type"] for p in items[path]["ports"]}
+            self.assertEqual(ports, {"a": f"logic[{width - 1}:0]", "y": f"logic[{width - 1}:0]"})
+        self.assertEqual(items["top.u8"]["parent"], "top")
+        self.assertEqual(items["top.u8"]["line"], items["top.u16"]["line"])  # one shared definition site
+
+    def test_unsupported_or_invalid_source_is_not_reported_as_success(self):
+        result = self._elaborate_fixture(relative="rtl/bad.sv", text="module top; width_leaf u(); endmodule\n")
+        self.assertNotEqual(result["status"], "elaborated")
+        self.assertEqual(result["items"], [])
+        result = self._elaborate_fixture(relative="rtl/bad2.sv", text="module top(; endmodule\n")
+        self.assertNotEqual(result["status"], "elaborated")
+
     def test_generate_parameters_and_defines(self):
         source = """
 module leaf #(parameter W=1)(input logic [W-1:0] d); endmodule
