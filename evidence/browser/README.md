@@ -24,6 +24,17 @@ JSON記録なし（手動操作、Claude built-in browserでDEMO-FIFO fixtureを
 - 各チェックポイントの role・rationale（前提/刺激、期待値、タイミング）は関連バー展開時のパタン詳細表示にそのまま表示され、順序もJSON（TR-RTL-003-A, TR-VP-003-01〜03）の並びと一致。
 
 不具合は検出しなかった。独立承認・他OS（Linux Chromium 等）・初見利用者観察は未実施。
+## 長行・CRLF・Unicode(astral)でのRTL行対応（C10 #136）
+
+JSON記録なし（手動操作、Claude built-in browserでWindows上の隔離fixtureコピーを直接操作）。`tests/workbench_unicode_range_browser.cjs`（PR #7の base/encoding/registered/stale 4ケース）はPlaywright未インストールのため本セッションでは未実行。これを補う追加ケースとして、同じ fixture（examples/sync_fifo）の一時コピー上で次を検証した。
+
+- `rtl/sync_fifo.sv` の既存statement直前に、合体文字でない4バイトUTF-8の astral 文字（U+20000）を含む2413文字の単一行コメントを挿入し、ファイル全体をCRLFへ変換。該当artifact contentHashと対象anchor(ANC-RTL-RD-DATA)のsnapshot(span)を新しい行番号・列番号へ更新した一時コピーをWindows上で新規パス起動（未使用ポート・未索引パスのため実再索引を強制）。
+- 要求REQ-FIFO-001からRTL候補の実装traceをクリックし、2413文字行(L50)をまたいでL51の `rd_data <= mem[rd_ptr];` へ正しくジャンプし、ハイライトされた`<mark>`のテキストが文字単位で完全一致することをDOM検査で確認（`#rtl [data-source-line="51"][data-linked] mark` のtextContent）。
+- 対象外のanchor（ANC-RTL-WR-ACCEPT、同ファイル内の他要求用、今回は意図的に更新せず）は版不一致として「未解決」表示になり、版競合検出が同じ再索引結果に対して独立に機能していることを確認（既存のstaleケースと整合）。
+
+不具合は検出しなかった。長行・CRLF・astral Unicodeの組合せでも行・列対応は原文と一致した。`python -m unittest test_source_range`（tests/配下、2件）もPASS。
+
+独立承認、Playwrightによる既存4ケースの再実行、Linux/WSL2での再現は未実施。
 
 ## 大規模比較の内蔵ブラウザ計測
 
