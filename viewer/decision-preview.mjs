@@ -255,6 +255,17 @@ export function setupDecisionPreview(button,{request,snapshot}){
         }
         body.append(tr)
       }
+      for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
+        if(c===0)continue
+        const btn=td.querySelector('button')
+        if(!btn)continue
+        btn.onkeydown=event=>{
+          const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
+          if(!move)return
+          const target=body.rows[r+move[0]]?.cells[c+move[1]]?.querySelector('button')
+          if(target){event.preventDefault();target.focus()}
+        }
+      }
       return
     }
     const header=document.createElement('tr')
