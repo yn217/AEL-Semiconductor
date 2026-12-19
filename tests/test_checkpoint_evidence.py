@@ -63,7 +63,7 @@ class CheckpointEvidenceTest(unittest.TestCase):
                          results=[dict(patternId="VP-MIX", checkpointId="CP-SYN", status="pass", reason="r")]))
         states["RUN-SYN"] = "current"
         index = CheckpointEvidence(SimpleNamespace(by_kind={"EvidenceRun": runs}, runs=states, profile="default"))
-        self.assertNotEqual(index.page("VP-MIX", "CP-SYN")["state"], "pass")
+        self.assertEqual(index.page("VP-MIX", "CP-SYN")["state"], "not_run")
 
     def test_command_checks_are_independent_of_result(self):
         run = dict(id="RUN", runId="RUN", profileId="default", provenance="tool",
