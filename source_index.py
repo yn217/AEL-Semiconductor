@@ -96,9 +96,20 @@ class ValidationReader:
         return start + len(text[:column - 1].encode("utf8"))
 
     def range_text(self, first, column, last, end_column, max_bytes=65536):
-        # Multi-line and unusually large blocks use the normal bounded reader.
-        if first != last or not 1 <= first <= self.source.lines:
-            return self.source.range_text(first, column, last, end_column, max_bytes)
+        if not 0 <= last - first < PAGE or (first == last and column >= end_column):
+            raise ValueError("Invalid source range")
+        if first != last:
+            start = self.byte_offset(first, column)
+            end = self.byte_offset(last, end_column)
+            if not 0 < end - start <= max_bytes:
+                raise ValueError("Source range exceeds preview limit")
+            self.stream.seek(start)
+            raw = self.stream.read(end - start)
+            if len(raw) != end - start:
+                raise Changed("source range is incomplete")
+            return raw.decode("utf8").replace("\r\n", "\n").replace("\r", "\n")
+        if not 1 <= first <= self.source.lines:
+            raise ValueError("Invalid source coordinate")
         block = self._line_block(first)
         if block is None:
             return self.source.range_text(first, column, last, end_column, max_bytes)

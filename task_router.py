@@ -1858,7 +1858,28 @@ def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="intern
     return task, context
 
 
+class _ValidationSources:
+    """Reuse bounded source readers during one response validation."""
+    def __init__(self, sources, stack, limit=8):
+        self.sources, self.stack, self.limit = sources, stack, limit
+        self.readers = {}
+
+    def get(self, key):
+        source = self.sources.get(key)
+        if source is None:
+            return None
+        if key not in self.readers and len(self.readers) < self.limit:
+            self.readers[key] = self.stack.enter_context(source_index.ValidationReader(source))
+        return self.readers.get(key, source)
+
+
 def validate_requirement_response(model, task, plan, assignment, materialized, response):
+    with ExitStack() as stack:
+        readers = _ValidationSources(model.sources, stack)
+        return _validate_requirement_response(model, task, plan, assignment, materialized, response, readers)
+
+
+def _validate_requirement_response(model, task, plan, assignment, materialized, response, readers):
     """Validate extracted requirement records against exact assigned source spans."""
     if task.kind != "extract_requirement":
         raise ValueError("task is not specification extraction")
@@ -1879,15 +1900,16 @@ def validate_requirement_response(model, task, plan, assignment, materialized, r
             or not isinstance(response["unresolved"], list) or len(response["unresolved"]) > 500):
         raise ValueError("invalid extraction response collections")
     unresolved_seen = set()
+    assigned_ids = {ref.range_id for ref, _ in materialized.contexts}
     for item in response["unresolved"]:
         if (not isinstance(item, dict) or set(item) != {"rangeId", "reason"}
-                or not isinstance(item["rangeId"], str) or item["rangeId"] not in {ref.range_id for ref, _ in materialized.contexts}
+                or not isinstance(item["rangeId"], str) or item["rangeId"] not in assigned_ids
                 or not _utf8_bounded(item["reason"], 1000) or not item["reason"].strip()
                 or item["rangeId"] in unresolved_seen):
             raise ValueError("invalid unresolved extraction result")
         unresolved_seen.add(item["rangeId"])
     source_id = json.loads(task.preamble)["artifactId"]
-    source = model.sources.get(source_id)
+    source = readers.get(source_id)
     assigned = {ref.range_id: (ref, payload.decode("utf8")) for ref, payload in materialized.contexts}
     result = []
     import model_loader
@@ -2722,6 +2744,12 @@ def execute_pattern_assignment(model, task, plan, assignment, read_range, adapte
 
 
 def validate_rtl_response(model, task, plan, assignment, materialized, response):
+    with ExitStack() as stack:
+        readers = _ValidationSources(model.sources, stack)
+        return _validate_rtl_response(model, task, plan, assignment, materialized, response, readers)
+
+
+def _validate_rtl_response(model, task, plan, assignment, materialized, response, readers):
     """Validate model output and return API-ready draft Trace records.
 
     Every proposed span must fall inside a materialized range and match the
@@ -2842,7 +2870,7 @@ def validate_rtl_response(model, task, plan, assignment, materialized, response)
         line_count = span["endLine"] - span["startLine"] + 1
         if line_count > 192:
             raise ValueError("proposal span exceeds the verification window")
-        source = model.sources.get(target_id)
+        source = readers.get(target_id)
         if source is None or target_id not in model.records or model.records[target_id].get("artifactKind") != "rtl":
             raise ValueError("proposal target is not registered RTL")
         text = _span_text(source, span)

@@ -4,10 +4,31 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_index import Source, ValidationReader, version
+from source_index import Changed, Source, ValidationReader, version
+from contextlib import ExitStack
+from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_scoped_multiline_validation_and_version_change(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes("甲😀abc\r\n次行\r\n終".encode("utf8"))
+            source = Source(path, version(path.stat()))
+            with ExitStack() as stack:
+                readers = _ValidationSources({"ART": source}, stack)
+                reader = readers.get("ART")
+                self.assertIs(reader, readers.get("ART"))
+                self.assertIsNone(readers.get("missing"))
+                for coordinates in ((1, 2, 2, 2), (1, 1, 3, 2), (2, 1, 2, 3)):
+                    self.assertEqual(reader.range_text(*coordinates), source.range_text(*coordinates))
+                with self.assertRaises(ValueError):
+                    reader.range_text(1, 1, 3, 2, max_bytes=2)
+            with self.assertRaises(Changed):
+                with ExitStack() as stack:
+                    _ValidationSources({"ART": source}, stack).get("ART").range_text(1, 1, 2, 2)
+                    path.write_bytes(b"changed")
+
     def test_column_pages_preserve_embedded_cr_and_crlf_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"
