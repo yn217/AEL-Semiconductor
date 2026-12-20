@@ -1,4 +1,4 @@
-from viewer_helpers import enable_follow
+from viewer_helpers import enable_follow, show_candidate
 """Opt-in browser regression for simultaneous specification, RTL and pattern views."""
 from pathlib import Path
 import os
@@ -26,6 +26,9 @@ def main():
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.locator("#jump").select_option("REQ-FIFO-003-A")
                 enable_follow(page)
+                show_candidate(page)
+                expect(page.locator("#rtl mark").first).to_contain_text("wr_accept")
+                expect(page.locator(".link-overlay > path").first).to_be_visible()
                 page.locator('details:has(#compare-pattern-toggle) > summary').click()
                 page.locator("#compare-pattern-toggle").click()
                 panel = page.locator("#compare-patterns")
