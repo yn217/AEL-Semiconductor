@@ -1016,7 +1016,61 @@ def _range_coordinate_digest(slices):
     return digest.digest()
 
 
+_rtl_search_lock = Lock()
+_rtl_search_pending = {}
+
+
 def large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, coordinate_digest=None):
+    """Share concurrent lexical scans without sharing caller cancellation."""
+    if not words or not slices:
+        return ()
+    if cancel_event is not None and cancel_event.is_set():
+        raise source_index.IndexCancelled("RTL search canceled")
+    coordinates = coordinate_digest if coordinate_digest is not None else _range_coordinate_digest(slices)
+    key = (ref(source), coordinates, frozenset(words))
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL search canceled")
+        with _rtl_search_lock:
+            pending = _rtl_search_pending.get(key)
+            owner = pending is None
+            if owner:
+                pending = _rtl_search_pending[key] = Future()
+        if owner:
+            break
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("RTL search canceled")
+                try:
+                    result = pending.result(timeout=0.1)
+                    break
+                except FutureTimeout:
+                    if pending.done():
+                        result = pending.result()
+                        break
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            return result
+        except source_index.IndexCancelled:
+            if cancel_event is not None and cancel_event.is_set():
+                raise
+            # The owner canceled. Retry for this still-active caller.
+    try:
+        result = _large_rtl_search_hints(root, source, slices, words, cancel_event,
+                                         coordinate_digest=coordinates)
+    except BaseException as exc:
+        with _rtl_search_lock:
+            _rtl_search_pending.pop(key, None)
+            pending.set_exception(exc)
+        raise
+    with _rtl_search_lock:
+        _rtl_search_pending.pop(key, None)
+        pending.set_result(result)
+    return result
+
+
+def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, coordinate_digest=None):
     """Find lexical matches in bounded blocks, retaining one hint per window."""
     import sqlite3
     from contextlib import closing
