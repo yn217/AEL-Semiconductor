@@ -2845,6 +2845,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        self._response_started = False
         try:
             if self.authorize():
                 self.respond()
@@ -2854,6 +2855,25 @@ class Handler(BaseHTTPRequestHandler):
             self.error(409,"Source changed or unavailable")
         except ValueError as exc:
             self.error(422,str(exc))
+        except Exception:
+            self.internal_error()
+
+    def send_response(self, *args, **kwargs):
+        self._response_started = True
+        super().send_response(*args, **kwargs)
+
+    def internal_error(self):
+        """Last resort: an uncaught bug must reach the client as the documented 500 Error body, not a dropped socket.
+        The traceback goes to stderr only; the body carries a diagnosticId and no internals."""
+        import traceback
+        traceback.print_exc()
+        if getattr(self, "_response_started", False):
+            self.close_connection = True      # a partial response cannot be amended
+            return
+        try:
+            self.error(500, "Internal error")
+        except Exception:
+            self.close_connection = True
 
     def respond(self):
         static_path = urlsplit(self.path).path
@@ -4323,6 +4343,15 @@ class Handler(BaseHTTPRequestHandler):
         self.error(404,"Unknown route")
 
     def do_POST(self):
+        self._response_started = False
+        try:
+            self.handle_post()
+        except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
+            return
+        except Exception:
+            self.internal_error()
+
+    def handle_post(self):
         if not self.authorize(write=True):
             return
         if self.path not in ("/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
