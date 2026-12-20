@@ -1,4 +1,5 @@
-"""#115: an uncaught bug in a GET or POST handler reaches the client as the documented 500 Error body."""
+"""#115: an uncaught bug in a GET or POST handler reaches the client as the documented 500 Error body; the real
+429 (RuntimeError) and 503 (sqlite3.Error) answers of the shared handler are sampled and checked against Error."""
 import json
 import sys
 import tempfile
@@ -74,6 +75,19 @@ class InternalError(unittest.TestCase):
                 revision=0, action='draft', decision='applicable', reason='r', actor='a', sourceAnchorRefs=['ANC-SPEC-001']))
         self.assertEqual((status, body['code']), (500, '500'))
         self.assertNotIn('SECRET', json.dumps(body))
+
+    def test_real_429_and_503_answers_match_the_documented_error_body(self):
+        import sqlite3
+        validator = Draft202012Validator(dict(API['components']['schemas']['Error'], components=API['components']))
+        body = dict(snapshotId=self.model.snapshot_id, requirementId='REQ-FIFO-001', acceptanceId='AC-01',
+                    viewpoint='FUNC', revision=0, action='draft', decision='applicable', reason='r', actor='a',
+                    sourceAnchorRefs=['ANC-SPEC-001'])
+        for exc, code in ((sqlite3.OperationalError('database is locked'), 503), (RuntimeError('busy'), 429)):
+            with self.subTest(code=code), mock.patch('plan_assessments.submit', side_effect=exc):
+                status, answer, _ = self.call('POST', '/api/v1/plan-assessment', body)
+            # real mapping of the POST handler: sqlite3.Error -> 503, RuntimeError -> 429
+            validator.validate(answer)
+            self.assertEqual((status, answer['code']), (code, str(code)), answer)
 
     def test_server_keeps_serving_and_expected_errors_keep_their_codes(self):
         self.assertEqual(self.call('GET', '/api/v1/jobs/NOPE?bogus=1')[0], 400)                  # still 400, not 500
