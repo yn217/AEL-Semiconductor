@@ -20,6 +20,29 @@ def isolated_model():
 
 
 class UnitStreamTest(unittest.TestCase):
+    def test_multiline_design_unit_headers(self):
+        from sv_adapter import named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'headers.sv'
+            raw = (b'module\n/* name follows */ automatic\nfirst; endmodule\n'
+                   b'package // comment\nsecond; endpackage\n'
+                   b'module /*' + b'x' * 600 + b'*/ third; endmodule\n')
+            path.write_bytes(raw)
+            source = open_source(path)
+            self.assertEqual(set(module_units(source)), {'first', 'third'})
+            self.assertEqual(set(named_design_units(source)), {'first', 'second', 'third'})
+            for name, ranges in module_units(source).items():
+                index = parse_module(source, name, unit_ranges=ranges)
+                self.assertEqual(index.parseLevel, 'L1-selective', index.diagnostics)
+
+    def test_unresolved_header_is_not_silently_omitted(self):
+        from sv_adapter import named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'long.sv'
+            path.write_bytes(b'module /*' + b'x' * 65536 + b'*/ hidden; endmodule\n')
+            with self.assertRaisesRegex(ValueError, 'name unresolved'):
+                named_design_units(open_source(path))
+
     def test_bulk_scan_matches_line_scan(self):
         from sv_adapter import _large_units, _skip_unit_lines
         class LineReader:

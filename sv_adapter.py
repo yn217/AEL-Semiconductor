@@ -714,22 +714,55 @@ def _large_units(stream, source, cancel_event=None):
 
 
 def _unit_module_name(stream, start, end, *, all_kinds=False):
-    # The scanner starts a span at the declaration keyword; read its first
-    # physical line, bounded by MAX_LINE_BYTES, to avoid treating subsequent
-    # design units as part of the name search.
-    # The unit scanner can be suspended on this same stream. Restore its
-    # position before resuming, including when the name cannot be read.
+    # Headers may span lines and contain comments. Read only enough to identify
+    # the declaration, with a bounded budget for pathological headers.
     position = stream.tell()
     try:
         stream.seek(start)
-        prefix = stream.readline(min(MAX_LINE_BYTES + 1, end - start))
+        remaining = min(end - start, 64 * 1024)
+        prefix = b""
+        kinds = set(_UNITS) if all_kinds else {"module", "macromodule"}
+        token = re.compile(rb"[A-Za-z_][A-Za-z0-9_$]*")
+        while remaining:
+            chunk = stream.read(min(256, remaining))
+            if not chunk:
+                break
+            prefix += chunk
+            remaining -= len(chunk)
+            pos, words = 0, []
+            while pos < len(prefix):
+                if prefix[pos] in b" \t\r\n\f":
+                    pos += 1
+                elif prefix.startswith(b"//", pos):
+                    newline = prefix.find(b"\n", pos + 2)
+                    if newline < 0:
+                        break
+                    pos = newline + 1
+                elif prefix.startswith(b"/*", pos):
+                    close = prefix.find(b"*/", pos + 2)
+                    if close < 0:
+                        break
+                    pos = close + 2
+                else:
+                    match = token.match(prefix, pos)
+                    if not match:
+                        if pos == len(prefix) - 1 and prefix[pos] == 47 and remaining:
+                            break
+                        return None
+                    if match.end() == len(prefix) and len(prefix) < end - start:
+                        break
+                    word = match.group().decode("ascii")
+                    words.append(word)
+                    pos = match.end()
+                    if len(words) == 1 and word not in kinds:
+                        return None
+                    if len(words) == 2 and word not in ("automatic", "static"):
+                        return word
+                    if len(words) == 3:
+                        return word
+        return None
     finally:
         stream.seek(position)
-    kinds = (rb"module|macromodule|interface|program|package|checker|primitive|config"
-             if all_kinds else rb"module|macromodule")
-    match = re.search(rb"\b(?:" + kinds + rb")\s+(?:(?:automatic|static)\s+)?([A-Za-z_][A-Za-z0-9_$]*)", prefix)
-    return match.group(1).decode("ascii") if match else None
-
 
 def module_names(source):
     """Scan unit boundaries and return module names without building ASTs."""
@@ -762,11 +795,12 @@ def named_design_units(source, cancel_event=None):
         source.check(stream)
         for start, end, line, column in _large_units(stream, source, cancel_event):
             name = _unit_module_name(stream, start, end, all_kinds=True)
-            if name is not None:
-                count += 1
-                if count > MAX_NODES:
-                    raise ValueError('Design unit index exceeds the unit budget')
-                found[name].append((start, end, line, column))
+            if name is None:
+                raise ValueError(f'Design unit name unresolved at line {line}')
+            count += 1
+            if count > MAX_NODES:
+                raise ValueError('Design unit index exceeds the unit budget')
+            found[name].append((start, end, line, column))
         source.check(stream)
     return dict(found)
 
