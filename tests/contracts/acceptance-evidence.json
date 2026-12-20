@@ -176,7 +176,8 @@
   },
   "AT-023": {
     "tests": [
-      "viewer_keyboard.py"
+      "viewer_keyboard.py",
+      "browser_keyboard_traversal.py"
     ],
     "review": "required",
     "gap": "全操作のフォーカス可視性確認"
