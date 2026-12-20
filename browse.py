@@ -964,7 +964,6 @@ class BrowseIndex:
                 index = 0 if direction > 0 else len(steps) - 1
             else:
                 # The stored target position is unique and the step list is ordered.
-                from bisect import bisect_left, bisect_right
                 index = (bisect_right(steps, position, key=lambda item: item[0]) if direction > 0
                          else bisect_left(steps, position, key=lambda item: item[0]) - 1)
             if not 0 <= index < len(steps):
