@@ -1,3 +1,4 @@
+import {request as fetch} from './connection.mjs'
 // Displays source-validated review candidates from the task runner. Results
 // stay in this page session and never change an approval or execution record.
 export function setupAiReviewDock(toggle,workspace,{snapshot}){
@@ -7,6 +8,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   const area=workspace.parentElement, results=new Map(), drafts=new Map()
   area.after(panel)
   let requirement=null, pinned=null, follow=true, placement='bottom', maximized=false, size=240, rightSize=280
+  let importPreview=null, importMessage='', importTicket=0
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
   const button=(text,fn)=>{const el=node('button',text);el.onclick=fn;return el}
   const key=id=>[snapshot.snapshotId,snapshot.profileId,id].join('/')
@@ -70,8 +72,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     }
     question.append(input);content.append(question)
     const exportQuestion=button('質問を JSON に保存',()=>{
-      const data={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,targetRequirementId:scope.split('/').at(-1),
-        targetRefs:rows.map(r=>r.targetId),inputDigests:rows.map(r=>r.inputDigest),
+      const data={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:scope.split('/').at(-1),
+        targetRefs:[...new Set(rows.flatMap(r=>r.targetRefs||[r.targetId]))],inputDigests:rows.map(r=>r.inputDigest),
         question:input.value,createdAt:new Date().toISOString()}
       const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
       const link=document.createElement('a');link.href=url;link.download='sael-question.json';link.click()
@@ -80,6 +82,41 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     exportQuestion.disabled=!input.value.trim()
     input.addEventListener('input',()=>{exportQuestion.disabled=!input.value.trim()})
     content.append(exportQuestion)
+    const importBox=node('details',''), heading=node('summary','回答 JSON を取り込む')
+    importBox.append(heading)
+    const picker=document.createElement('input');picker.type='file';picker.accept='.json,application/json'
+    picker.setAttribute('aria-label','回答 JSON ファイル')
+    const validate=button('ローカルで検査',async()=>{
+      const file=picker.files?.[0]
+      if(!file)return
+      const ticket=++importTicket
+      importPreview=null;importMessage='検査中…';validate.disabled=true
+      try{
+        if(file.size>1024*1024)throw Error('回答は 1 MiB 以下にしてください。')
+        const answer=JSON.parse(await file.text())
+        if(answer.requirementId!==scope.split('/').at(-1))throw Error('固定対象または選択要求が一致しません。')
+        const response=await fetch('/api/v1/ai-answer-preview',{method:'POST',headers:{'Content-Type':'application/json',
+          'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify(answer)})
+        if(!response.ok)throw Error('版、対象、引用元を検査できませんでした。')
+        const result=await response.json()
+        if(ticket!==importTicket)return
+        importPreview={scope,result};importMessage='引用元を検査しました。候補として追加できます。'
+      }catch(error){if(ticket===importTicket)importMessage=error.message}
+      finally{if(ticket===importTicket){render();panel.querySelector('.ai-import')?.setAttribute('open','')}}
+    })
+    validate.disabled=true
+    picker.onchange=()=>{++importTicket;importPreview=null;importMessage='';validate.disabled=!picker.files?.length}
+    importBox.className='ai-import';importBox.append(picker,validate)
+    if(importMessage)importBox.append(node('p',importMessage))
+    if(importPreview?.scope===scope){
+      importBox.append(node('strong',importPreview.result.modelId),node('p',importPreview.result.summary),
+        button('判断候補に追加',()=>{
+          const result=importPreview.result
+          importPreview=null;importMessage='候補に追加しました。'
+          window.dispatchEvent(new CustomEvent('sael:ai-review',{detail:result}))
+        }))
+    }
+    content.append(importBox)
     const resize=document.createElement('input');resize.type='range'
     resize.min=placement==='right'?'240':'120';resize.max=placement==='right'?'320':'480'
     resize.value=String(placement==='right'?rightSize:size)

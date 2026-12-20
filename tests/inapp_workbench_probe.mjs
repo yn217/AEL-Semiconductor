@@ -625,6 +625,31 @@ try{
   await waitFor(()=>find('#rtl [data-source-line="1"] mark'),'AI finding source jump')
   check(!!find('#rtl [data-source-line="1"] mark'),'AI finding opens its cited source')
   ai.querySelector('header button:last-child').click()
+  const requirementId=find('#jump').value
+  const hint=context.records.find(r=>r.id===requirementId)?.sourcePreview
+  check(!!hint,'Manual answer probe has a registered source anchor')
+  if(hint){
+    const file=context.records.find(r=>r.id===hint.artifact), span=hint.snapshot.span
+    const lines=await (await fetch('/api/lines/'+file.id+'/'+file.hash+'/'+span.startLine)).json()
+    const quote=lines.slice(0,span.endLine-span.startLine+1).map((line,i)=>{
+      const chars=Array.from(line), start=i===0?span.startColumn-1:0
+      return chars.slice(start,i===span.endLine-span.startLine?span.endColumn-1:undefined).join('')
+    }).join('\n')
+    find('#ai-dock-toggle').click()
+    const resume=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='対象を固定中')
+    resume?.click()
+    const answer={snapshotId:context.snapshotId,profileId:context.profileId,requirementId,targetRefs:[],
+      modelLabel:'probe',verdict:'insufficient',summary:'Manual probe answer',limitations:[],
+      findings:[{anchorId:hint.id,quote,category:'probe',severity:'low',issue:'test',impact:'test'}]}
+    const upload=ai.querySelector('input[type=file]'), transfer=new DataTransfer()
+    transfer.items.add(new File([JSON.stringify(answer)],'answer.json',{type:'application/json'}))
+    upload.files=transfer.files;upload.dispatchEvent(new Event('change'))
+    ai.querySelector('.ai-import button').click()
+    await waitFor(()=>[...ai.querySelectorAll('.ai-import button')].some(b=>b.textContent==='判断候補に追加'),'answer preview')
+    ;[...ai.querySelectorAll('.ai-import button')].find(b=>b.textContent==='判断候補に追加').click()
+    check(ai.textContent.includes('Manual probe answer'),'Validated manual answer added as candidate')
+    ai.querySelector('header button:last-child').click()
+  }
 
   }
   }

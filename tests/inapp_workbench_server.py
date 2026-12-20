@@ -37,6 +37,8 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
+        if self.path == "/api/v1/ai-answer-preview":
+            return super().do_POST()  # Validation only, no writes or provider calls.
         if self.path == "/__probe/restart" and self.server.restart_sandbox:
             if self.authorize(write=True):
                 self.server.simulated_restart = True
