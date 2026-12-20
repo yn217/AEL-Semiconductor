@@ -3581,7 +3581,7 @@ class Handler(BaseHTTPRequestHandler):
                     start, size = int(params.get("start", 0)), int(params.get("size", 20))
                     if (min(coords) < 1 or coords[:2] >= coords[2:] or start > 10**9 or not 1 <= size <= 64):
                         raise ValueError("Invalid selection")
-                    state = index.warm_selection(params["artifact"])
+                    state = index.warm_selection(params["artifact"], coords)
                     if state != "ready":
                         return self.send(encode(dict(state=state)), status=202 if state == "building" else 429)
                     page = index.selection_page(params["artifact"], *coords, start, size)

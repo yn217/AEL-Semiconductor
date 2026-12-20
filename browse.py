@@ -394,9 +394,20 @@ class BrowseIndex:
             visit(1, 0, base)
         return dict(items=items, total=total)
 
-    def warm_selection(self, artifact):
+    def _sparse_selection_window(self, artifact, first, last, end_column):
+        index = self.anchor_indexes.get(artifact)
+        if not index:
+            return None
+        _, starts, ends, _, _, _ = index
+        last_visible = last - int(last > first and end_column == 1)
+        stop = bisect_right(starts, last_visible)
+        return (index, stop) if stop - bisect_left(ends, first) <= 1024 else None
+
+    def warm_selection(self, artifact, coordinates=None):
         """Start at most one background index build per artifact and snapshot."""
         if self.lazy_anchors and artifact not in self.anchor_indexes:
+            return "ready"
+        if coordinates and self._sparse_selection_window(artifact, coordinates[0], coordinates[2], coordinates[3]):
             return "ready"
         with self.selection_lock:
             if artifact in self.selection_indexes:
@@ -448,6 +459,32 @@ class BrowseIndex:
             raise ValueError("Invalid source selection")
         if self.lazy_anchors and artifact not in self.anchor_indexes:
             return dict(items=[], total=0)
+        sparse = self._sparse_selection_window(artifact, first, last, end_column)
+        if sparse:
+            anchors, _, _, (base, _, maximum), _, _ = sparse[0]
+            stop = sparse[1]
+            begin, end = (first, column), (last, end_column)
+            matches = []
+            stack = [(1, 0, base)]
+            while stack:
+                node, left, right = stack.pop()
+                if left >= stop or maximum[node] < first:
+                    continue
+                if right - left == 1:
+                    anchor = anchors[left]
+                    s = anchor["snapshot"]["span"]
+                    a, b = (s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"])
+                    if a < end and b > begin:
+                        matches.append((a, b, anchor["id"]))
+                else:
+                    middle = (left + right) // 2
+                    stack.extend(((node * 2 + 1, middle, right), (node * 2, left, middle)))
+            matches.sort()
+            return dict(total=len(matches), start=start, items=[
+                dict(id=key, start=a, end=b, match=(
+                    "exact" if (a, b) == (begin, end) else "contains" if a <= begin and b >= end
+                    else "contained" if begin <= a and end >= b else "overlap"))
+                for a, b, key in matches[start:start + size]])
         with self.selection_lock:
             index = self.selection_indexes.get(artifact)
             if index is not None:
