@@ -25,7 +25,8 @@
   },
   "AT-004": {
     "tests": [
-      "viewer_smoke.py"
+      "viewer_smoke.py",
+      "browser_compare_scroll.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
