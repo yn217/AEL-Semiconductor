@@ -27,6 +27,21 @@ def rows(conn):
 
 
 class ExplorationQueueTests(unittest.TestCase):
+    def test_huge_decimal_cursor_never_expands_the_denominator(self):
+        conn = fresh()
+        huge = '9' * 5000
+        with self.assertRaises(QueueError):
+            save_page(conn, 'R', '0', [], huge, False, T1)
+        # Simulate a persisted cursor from a very large enumeration.
+        next_cursor = '1' + '0' * 5000
+        total = '1' + '0' * 4999 + '5'
+        conn.execute('UPDATE exploration_run SET next_ordinal=?, total=?, budget=? WHERE run_id=?',
+                     (huge, total, huge, 'R'))
+        self.assertEqual(save_page(conn, 'R', huge, [(huge, 'large')], next_cursor, False, T1), 1)
+        self.assertEqual(progress(conn, 'R')['remaining'], '5')
+        self.assertEqual(acquire(conn, 'R', 'lease', T1, T3)['ordinal'], huge)
+        conn.close()
+
     def test_exp_d02_stops_at_50_of_120_and_keeps_70_remaining(self):
         conn = fresh()
         self.assertEqual(save_page(conn, 'R', '0', page(0, 50), '50', False, T1), 50)

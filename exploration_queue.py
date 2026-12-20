@@ -36,6 +36,34 @@ def _decimal(value, name):
     return value
 
 
+def _decimal_key(value):
+    return len(value), value
+
+
+def _increment_decimal(value):
+    digits = list(value)
+    i = len(digits) - 1
+    while i >= 0 and digits[i] == '9':
+        digits[i] = '0'
+        i -= 1
+    if i < 0:
+        digits.insert(0, '1')
+    else:
+        digits[i] = chr(ord(digits[i]) + 1)
+    return ''.join(digits)
+
+
+def _subtract_decimal(left, right):
+    if _decimal_key(left) < _decimal_key(right):
+        raise QueueError('Cursor exceeds total')
+    result, borrow = [], 0
+    for i in range(1, len(left) + 1):
+        digit = ord(left[-i]) - 48 - borrow - (ord(right[-i]) - 48 if i <= len(right) else 0)
+        borrow = int(digit < 0)
+        result.append(chr(48 + digit + 10 * borrow))
+    return ''.join(reversed(result)).lstrip('0') or '0'
+
+
 def _utc(value, name):
     if not isinstance(value, str) or not UTC.fullmatch(value):
         raise QueueError(f'{name} must be YYYY-MM-DDTHH:MM:SSZ (UTC)')
@@ -62,7 +90,12 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
     _decimal(next_ordinal, 'next cursor')
     _utc(now, 'now')
     # The page is exactly the ordinals the cursor passes over, in order, once each.
-    if [o for o, _ in items] != [str(i) for i in range(int(expected_next), int(next_ordinal))]:
+    cursor = expected_next
+    for ordinal, _ in items:
+        if _decimal(ordinal, 'ordinal') != cursor:
+            raise QueueError('Items must be exactly the ordinals from the cursor to the next cursor')
+        cursor = _increment_decimal(cursor)
+    if cursor != next_ordinal:
         raise QueueError('Items must be exactly the ordinals from the cursor to the next cursor')
     if len({key for _, key in items}) != len(items):
         raise QueueError('Duplicate target in one page')
@@ -73,7 +106,7 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
             raise QueueError('Unknown run')
         if run['next_ordinal'] != expected_next or run['exhausted'] or run['state'] in ('canceled', 'stale', 'completed'):
             raise QueueError('Cursor is not the stored cursor')
-        if run['total'] is not None and int(next_ordinal) > int(run['total']):
+        if run['total'] is not None and _decimal_key(next_ordinal) > _decimal_key(run['total']):
             raise QueueError('Cursor would pass the known total')
         added = 0
         for ordinal, target_key in items:
@@ -117,16 +150,17 @@ def acquire(conn, run_id, token, now, lease_until):
         run = conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
-        budget = int(run['budget'])
+        budget = run['budget']
         started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
         # maxCases-style budget: it caps how many DIFFERENT targets are started, not the denominator. Re-running an
         # already started target (expiry, retry) does not spend more of it.
         row = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item i WHERE run_id=? AND status='queued' "
-                           'AND (attempts>0 OR ?<?) '
+                           'AND (attempts>0 OR ?) '
                            'AND NOT EXISTS (SELECT 1 FROM exploration_dependency d JOIN exploration_item p ON p.run_id=d.run_id '
                            'AND p.target_key=d.depends_on WHERE d.run_id=i.run_id AND d.target_key=i.target_key '
                            "AND p.status NOT IN ('proposed','needs_review','reviewed')) "
-                           'ORDER BY length(ordinal), ordinal LIMIT 1', (run_id, started, budget)).fetchone()
+                           'ORDER BY length(ordinal), ordinal LIMIT 1',
+                           (run_id, _decimal_key(str(started)) < _decimal_key(budget))).fetchone()
         if row is None:
             conn.execute('COMMIT')
             return None
@@ -232,7 +266,7 @@ def finalize(conn, run_id, now, budget_stopped=False):
         counts = {r['status']: r['n'] for r in conn.execute(
             'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
         enumerated = bool(run['exhausted']) and run['total'] is not None and run['next_ordinal'] == run['total'] \
-            and sum(counts.values()) == int(run['total'])
+            and str(sum(counts.values())) == run['total']
         finished = enumerated and not budget_stopped and counts and all(status in DONE for status in counts)
         state = 'completed' if finished else 'partial'
         conn.execute('UPDATE exploration_run SET state=?, updated_at=? WHERE run_id=?', (state, now, run_id))
@@ -346,9 +380,9 @@ def progress(conn, run_id):
     counts = {r['status']: r['n'] for r in conn.execute(
         'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
     total = run['total']
-    budget = int(conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()['budget'])
+    budget = conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()['budget']
     started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
     waiting = conn.execute("SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND status='queued' AND attempts=0", (run_id,)).fetchone()[0]
     return dict(total=total, enumerated=run['next_ordinal'], exhausted=bool(run['exhausted']), items=counts,
-                budget=str(budget), started=started, budgetExhausted=started >= budget and waiting > 0,
-                remaining=None if total is None else str(int(total) - int(run['next_ordinal'])))
+                budget=budget, started=started, budgetExhausted=_decimal_key(str(started)) >= _decimal_key(budget) and waiting > 0,
+                remaining=None if total is None else _subtract_decimal(total, run['next_ordinal']))
