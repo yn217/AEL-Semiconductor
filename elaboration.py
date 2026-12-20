@@ -228,6 +228,35 @@ def config_digest(data):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def config_parts(data):
+    """Per-part digests of the configuration, stored with a result so a later change can be named."""
+    import hashlib
+
+    def part(value):
+        raw = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def files(rows):
+        return [[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in rows]
+    return dict(tops=part(list(data["tops"])), defines=part(dict(sorted(data["defines"].items()))),
+                parameters=part(dict(sorted(data["parameters"].items()))), includeDirs=part(list(data["includeDirs"])),
+                sources=part(files(data["sources"])), includes=part(files(data["includes"])))
+
+
+def invalidated_by(stored, data):
+    """Names of the configuration parts that differ from a stored result; [] means the result is still current.
+    A stored result without a digest (or without parts) can never be shown as current."""
+    if not isinstance(stored, dict) or not isinstance(stored.get("configDigest"), str):
+        return ["unknown"]
+    if stored["configDigest"] == config_digest(data):
+        return []
+    parts, now = stored.get("configParts"), config_parts(data)
+    if not isinstance(parts, dict):
+        return ["unknown"]
+    changed = sorted(key for key in now if parts.get(key) != now[key])
+    return changed or ["parser"]      # digest differs but no listed part does: the parser version changed
+
+
 def run(model):
     data = payload(model)
     process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker"],
@@ -236,6 +265,7 @@ def run(model):
         raise ValueError("Elaboration worker failed")
     result = json.loads(process.stdout)
     result["configDigest"] = config_digest(data)
+    result["configParts"] = config_parts(data)
     return result
 
 
