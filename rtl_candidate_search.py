@@ -169,6 +169,16 @@ class RtlCandidateIndex:
         if not self.widths_complete or len(parts) != 2:
             return {parts[-1]: None}
         return self.signal_widths
+
+    def write_candidate(self, symbol, module, start, end):
+        """Find an exact indexed write span without scanning all postings."""
+        from bisect import bisect_left
+        entries = self.by_module.get((symbol, "write", module), ())
+        key = (start, end, "write")
+        pos = bisect_left(entries, key, key=lambda entry: entry[0])
+        if pos == len(entries) or entries[pos][0] != key:
+            return None
+        return entries[pos][1]
     def _bitmap_mode(self, mode):
         """Build sparse blocks lazily for exact unions of multi-symbol searches."""
         with self._bitmap_lock:

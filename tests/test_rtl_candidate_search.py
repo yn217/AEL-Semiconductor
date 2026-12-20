@@ -36,6 +36,11 @@ class RtlCandidateSearchTest(unittest.TestCase):
             self.assertIsNone(widths['count'])
             self.assertIsNone(widths['shadow'])
             self.assertEqual(index.widths_for('m.gen.q'), {'q': None})
+            candidate = index.search(['q'], 'write', snapshot_id='S', profile_id='P', scope='m')['candidates'][0]
+            self.assertEqual(index.write_candidate('q', 'm', candidate['byteStart'], candidate['byteEnd'])['span'],
+                             candidate['span'])
+            self.assertIsNone(index.write_candidate('q', 'm', candidate['byteStart'] + 1, candidate['byteEnd']))
+            self.assertIsNone(index.write_candidate('q', 'other', candidate['byteStart'], candidate['byteEnd']))
             from boolean_trace_check import check_assignment
             result = check_assignment('d', 'q=1', 'assign q = a & d;', signal_widths=index.port_widths)
             self.assertEqual(result['status'], 'unknown')

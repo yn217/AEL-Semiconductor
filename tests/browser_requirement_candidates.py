@@ -24,16 +24,22 @@ def main():
             page.locator('#spec-trace-open').click()
             dialog = page.locator('#source-search')
             dialog.locator('[data-trace] [name=module]').fill('sync_fifo')
+            checks = []
+            page.on('request', lambda request: checks.append(request.url) if 'checkSignal=' in request.url else None)
             dialog.get_by_role('button', name='対応候補を検索').click()
             expect(dialog.locator('[data-results] strong').filter(has_text='empty · 条件').first).to_be_visible()
+            assert not checks
             evidence = dialog.locator('details').filter(has=page.locator('summary', has_text='二値条件の照合')).first
             expect(evidence.locator('p')).to_have_count(0)
             evidence.locator('summary').click()
             expect(evidence.get_by_text('同名信号を独立した1ビット入力と仮定。', exact=False)).to_be_visible()
+            expect(evidence.get_by_text('AC-01 ·', exact=False).first).to_be_visible()
+            assert len(checks) == 1
             count = evidence.locator('p').count()
             evidence.locator('summary').click()
             evidence.locator('summary').click()
             expect(evidence.locator('p')).to_have_count(count)
+            assert len(checks) == 1
             bundle = dialog.locator('details').filter(has_text='候補箇所の組合せ · AC-01')
             bundle.locator('summary').click()
             expect(bundle.get_by_text('構文上の候補です。意味・接続・時刻の一致は未確認です。', exact=False)).to_be_visible()

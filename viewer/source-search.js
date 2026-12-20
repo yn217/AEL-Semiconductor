@@ -94,8 +94,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     for(const exception of description.exceptions)row('例外は未確認 · '+exception.text)
     })
   }
-  const booleanDetails=checks=>{
-    return lazyDetails('二値条件の照合',details=>{
+  const appendBooleanDetails=(checks,details)=>{
     for(const check of checks){
       const p=document.createElement('p')
       const label={consistent_two_state:'仮定下で一致',counterexample_two_state:'反例あり',unknown:'未判定'}[check.status]
@@ -114,7 +113,30 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     const note=document.createElement('p')
     note.textContent='同名信号を独立した1ビット入力と仮定。型、時系列、階層は未確認です。四値では条件が真の組合せを照合します。'
     details.append(note)
+  }
+  const booleanDetails=checks=>lazyDetails('二値条件の照合',details=>appendBooleanDetails(checks,details))
+  function deferredBooleanDetails(candidate,group,requirement,module,signal){
+    const details=document.createElement('details'), summary=document.createElement('summary')
+    summary.textContent='二値条件の照合';details.append(summary)
+    let loaded=false, pending=false
+    details.addEventListener('toggle',async()=>{
+      if(!details.open||loaded||pending||signal.aborted)return
+      pending=true
+      const status=document.createElement('p');status.textContent='照合中…';details.append(status)
+      try{
+        const query=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:candidate.artifact,
+          module,requirement,checkSignal:group.signal,
+          checkStart:String(candidate.byteStart),checkEnd:String(candidate.byteEnd)})
+        const response=await fetch('/api/v1/rtl-candidates?'+query,{signal,
+          headers:{'X-SAEL-Session':dialog.dataset.session||''}})
+        if(!response.ok)throw Error('照合を取得できません。版と候補を確認してください。')
+        const data=await response.json()
+        if(signal.aborted)return
+        status.remove();appendBooleanDetails(data.checks,details);loaded=true
+      }catch(error){if(!signal.aborted)status.textContent=error.message+' 閉じて再度開くと再試行します。'}
+      finally{pending=false}
     })
+    return details
   }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
@@ -270,7 +292,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     controller?.abort()
     const current=controller=new AbortController(), data=new FormData(trace)
     const q=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:file.id,
-      module:data.get('module'),requirement:data.get('requirement')})
+      module:data.get('module'),requirement:data.get('requirement'),deferChecks:'1'})
     results.replaceChildren();next.disabled=prev.disabled=true;status.textContent='要求の観測信号を検索中…'
     try{
       const response=await fetch('/api/v1/rtl-candidates?'+q,{signal:current.signal,
@@ -425,6 +447,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
             detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))}
           results.append(b,addButton('並べて確認',()=>comparison.show(candidate)),rankDetails(candidate))
           if(candidate.checks?.length)results.append(booleanDetails(candidate.checks))
+          else if(page.checksDeferred&&group.mode==='write'&&
+            group.signalRoles.some(role=>role==='observable'||role==='expected'))
+            results.append(deferredBooleanDetails(candidate,group,page.requirementId,data.get('module'),current.signal))
         }
       }
       const note=document.createElement('p')
