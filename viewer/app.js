@@ -1384,6 +1384,14 @@ function choose(r){
   // loading. The full render replaces this single-range preview on hydration.
   const preview=r.sourcePreview
   if(snapshot.windowed&&!loaded.has(r.id)&&preview?.valid&&raw&&!leftPattern&&!specTabs.current){
+    const file=db.get(preview.artifact)
+    if(file){
+      const first=sourceWindowFirst(line(preview),file.lines,page)
+      const count=Math.min(page,file.lines-first+1)
+      sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+      warmSourceMap(file.id,first,count)
+      warmFenceContext(file,first)
+    }
     load('spec',preview.artifact,[preview],line(preview))
   }
   scheduleRender()
@@ -1488,6 +1496,22 @@ function warmSourceMap(artifact,first,count){
   task.catch(()=>{})
 }
 const fenceContexts=new Map()
+const pendingFenceContexts=new Map()
+function warmFenceContext(file,first){
+  if(!formattedMarkdown||file.artifactKind!=='spec'||first<=1)return
+  const key=file.id+'/'+first
+  if(fenceContexts.has(key)||pendingFenceContexts.has(key)||pendingFenceContexts.size>=3)return
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+  const task=fetch('/api/v1/markdown-context?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+    .then(response=>{if(!response.ok)throw Error('Markdown context');return response.json()})
+    .then(state=>{
+      if(fenceContexts.size>=128&&!fenceContexts.has(key))fenceContexts.delete(fenceContexts.keys().next().value)
+      fenceContexts.set(key,state)
+      return state
+    }).finally(()=>pendingFenceContexts.delete(key))
+  pendingFenceContexts.set(key,task)
+  task.catch(()=>{})
+}
 const prefetchedRangeData=new Map()
 const svContextCache=createSvContextCache(async(file,first,signal)=>{
   const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
@@ -1680,6 +1704,10 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(file.artifactKind!=='spec'||!formattedMarkdown||fenced||first<=1)return null
     const key=art+'/'+first
     if(fenceContexts.has(key))return fenceContexts.get(key)
+    if(pendingFenceContexts.has(key)){
+      try{return await pendingFenceContexts.get(key)}
+      catch(error){if(controller.signal.aborted)throw error}
+    }
     const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
     const state=await json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
     if(controller.signal.aborted)return null
@@ -1931,11 +1959,6 @@ function prefetchSource(view,first){
   if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
   sourcePrefetch.add(key)
   if(file.artifactKind!=='spec')svContextCache.warm(file,first)
-  const json=async(path,headers)=>{
-    const response=await fetch(path,{headers})
-    if(!response.ok)throw Error('prefetch')
-    return response.json()
-  }
   const save=(cache,k,value,limit)=>{
     if(cache.size>=limit&&!cache.has(k))cache.delete(cache.keys().next().value)
     cache.set(k,value)
@@ -1950,7 +1973,8 @@ function prefetchSource(view,first){
     const tasks=[sourceRows.warm(url)]
     const mapKey=file.id+'/'+first+'/'+count
     if(snapshot.lazyAnchors&&!sourceMaps.has(mapKey)){
-      tasks.push(json(browse+'source-map?'+params()).then(lines=>save(sourceMaps,mapKey,new Set(lines),128)))
+      warmSourceMap(file.id,first,count)
+      if(pendingSourceMaps.has(mapKey))tasks.push(pendingSourceMaps.get(mapKey))
     }
     if(owner){
       const rangeKey=owner+'/'+file.id+'/'+first
@@ -1962,9 +1986,8 @@ function prefetchSource(view,first){
     }
     const fenceKey=file.id+'/'+first
     if(file.artifactKind==='spec'&&formattedMarkdown&&first>1&&!fenceContexts.has(fenceKey)){
-      const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
-      tasks.push(json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
-        .then(state=>save(fenceContexts,fenceKey,state,128)))
+      warmFenceContext(file,first)
+      if(pendingFenceContexts.has(fenceKey))tasks.push(pendingFenceContexts.get(fenceKey))
     }
     await Promise.allSettled(tasks)
   })().catch(()=>{}).finally(()=>sourcePrefetch.delete(key))
