@@ -15,6 +15,12 @@ Element metadata: elementId, kind(module/instance/port/net/junction/annotation),
 
 ## SVG 読み取りアダプター
 
+実装では要求に対応する要素を強調するとき、表示範囲内にあればズームと位置を維持します。
+範囲外ならズームを維持して表示位置を移動します。密な図では先頭32要素まで表示位置を確認し、
+該当がなければ最初の要素を表示します。SVGの配置と要素は保持します。
+`python tests/browser_diagram_paint.py --url <ローカルURL> --channel msedge` で
+同期FIFOのズーム後の移動とSVG要素の保持を確認できます。
+
 登録済みの `diagram` Artifact に `diagramView` を追加すると、SVG の安定した要素IDを仕様・原文アンカーに紐付けられる。例は `examples/sync_fifo/.sael/ART-FIFO-DIAGRAM.json` と `specs/fifo-diagram.svg`。図面本体は変更しない。
 
 ```json

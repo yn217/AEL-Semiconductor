@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDiagramPaint} from '../viewer/diagram-paint.mjs'
+import {createDiagramPaint,revealDiagramBounds} from '../viewer/diagram-paint.mjs'
 
 const changes=[]
 const elements=new Map(Array.from({length:20000},(_,i)=>[String(i),{
@@ -19,4 +19,7 @@ paint.select('5')
 assert.deepEqual(changes.splice(0),[['remove',4,'diagram-selected'],['add',5,'diagram-selected']])
 paint.highlight(['5'])
 assert.deepEqual(changes,[['remove',5,'diagram-selected'],['add',5,'diagram-match']])
+assert.deepEqual(revealDiagramBounds([10,20,100,50],[15,25,60,60]),[10,20,100,50])
+assert.deepEqual(revealDiagramBounds([10,20,100,50],[-5,65,20,80]),[-5,30,100,50])
+assert.deepEqual(revealDiagramBounds([10,20,100,50],[0,0,200,100]),[50,25,100,50])
 console.log('Diagram paint: PASS')

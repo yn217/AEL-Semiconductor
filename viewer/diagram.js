@@ -1,4 +1,4 @@
-import {createDiagramPaint} from './diagram-paint.mjs'
+import {createDiagramPaint,revealDiagramBounds} from './diagram-paint.mjs'
 
 export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trigger=null){
   const diagrams=files.filter(f=>f.artifactKind==='diagram'&&/\.svg$/i.test(f.path))
@@ -42,6 +42,31 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
     return [p.x,p.y]
   }
   function highlight(ids){paint.highlight(ids)}
+  function reveal(ids){
+    if(!svg||!box)return
+    const root=svg.getCTM()?.inverse()
+    if(!root)return
+    let fallback=null, inspected=0
+    for(const id of ids){
+      // Bound geometry reads on dense diagrams. Reveal the first linked
+      // element if none of the nearby candidates is already visible.
+      if(inspected++>=32)break
+      const el=byId.get(id)
+      if(!el?.getBBox||!el.getCTM())continue
+      try{
+        const b=el.getBBox(), transform=root.multiply(el.getCTM())
+        const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
+          [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
+        const bounds=[Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
+          Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
+        if(!bounds.every(Number.isFinite))continue
+        const next=revealDiagramBounds(box,bounds)
+        if(next[0]===box[0]&&next[1]===box[1])return
+        fallback??=next
+      }catch{}
+    }
+    if(fallback){box=fallback;applyBox()}
+  }
   async function highlightRequirement(){
     const id=requirement()
     if(!svg||!id)return
@@ -50,6 +75,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
       const result=await get({requirement:id})
       if(t!==ticket)return
       highlight(result.items)
+      reveal(result.items)
       details.replaceChildren(node('p',id+' · 対応要素 '+result.items.length+' 件'))
     }catch(e){if(t===ticket)details.textContent=e.message}
   }

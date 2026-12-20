@@ -29,6 +29,21 @@ def check(url, channel):
             }""", timeout=30000)
             assert panel.evaluate("p => p.savedSvg === p.querySelector('[data-canvas] svg') && "
                                   "p.savedElements.every(e => e.isConnected)")
+            # A linked element outside a zoomed view is revealed at the
+            # existing scale when the requirement is highlighted.
+            for _ in range(5):
+                panel.locator('[data-in]').click()
+            page.locator('#jump').select_option('REQ-FIFO-003-A')
+            panel.locator('[data-highlight]').click()
+            page.wait_for_function("""() => document.querySelector(
+              '.diagram-panel [data-diagram-id=write_gate]')?.classList.contains('diagram-match')""",
+                                   timeout=30000)
+            assert element.evaluate("""e => {
+              const b=e.getBBox(), v=e.ownerSVGElement.viewBox.baseVal;
+              return b.x >= v.x-0.01 && b.y >= v.y-0.01 &&
+                b.x+b.width <= v.x+v.width+0.01 && b.y+b.height <= v.y+v.height+0.01;
+            }""")
+            assert panel.evaluate("p => p.savedSvg === p.querySelector('[data-canvas] svg')")
             panel.locator('[data-close]').click()
         finally:
             browser.close()
