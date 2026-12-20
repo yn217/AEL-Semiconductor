@@ -2760,7 +2760,9 @@ class Handler(BaseHTTPRequestHandler):
                 total=len(items), offset=offset, items=items[offset:offset+50],
                 configDigest=result.get("configDigest"), errorCount=result.get("errorCount", 0),
                 unresolved=result.get("unresolved", [])[:100],
-                unselected=result.get("unselected", [])[:100])))
+                unselected=result.get("unselected", [])[:100],
+                unselectedTotal=len(result.get("unselected", [])),
+                unselectedTruncated=bool(result.get("unselectedTruncated")))))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right

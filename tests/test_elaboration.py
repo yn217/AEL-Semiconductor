@@ -191,6 +191,18 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertEqual({u["name"] for u in flipped["unselected"]}, {"off", "c3"})
         self.assertEqual(sum(i["path"].endswith(".u") for i in flipped["items"]), 2)
 
+    def test_unselected_branches_carry_their_iteration_and_nesting_path(self):
+        text = ("module leaf; endmodule\nmodule top; genvar i;\n"
+                " for (i=0;i<2;i++) begin: g if (i==0) begin: z leaf a(); end else begin: nz leaf b(); end end\n"
+                " begin: o if (0) begin: inner leaf c(); end end\nendmodule\n")
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), {"rtl/top.sv": text}, self.PROFILE)
+            result = elaboration.compile_profile(elaboration.payload(model))
+        self.assertEqual({u["path"] for u in result["unselected"]},
+                         {"top.g[0].nz", "top.g[1].z", "top.o.inner"})
+        self.assertFalse(result["unselectedTruncated"])
+        self.assertIn("top.g[0].z.a", {i["path"] for i in result["items"]})
+
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:
             model = _model(Path(tmp), {"rtl/top.sv": "module top; endmodule\n"}, self.PROFILE)
