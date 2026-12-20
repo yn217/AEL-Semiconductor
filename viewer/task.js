@@ -645,7 +645,8 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           if(job.state==='stale'||job.snapshotId!==snapshot.snapshotId){
             localStorage.removeItem(recoveryKey);return
           }
-          activeJobId=job.jobId;activeJobState=job.state;taskKind='propose_rtl_links'
+          if(activeJobId||plan)return                 // another restore finished first, or the user already started work
+          activeJobId=job.jobId;activeJobState=job.state;taskKind='propose_rtl_links';el('kind').value='propose_rtl_links'
           rtlUnprocessedCount=job.data?.unprocessedRangeCount||0
           plan={taskId:job.taskId,snapshotId:job.snapshotId,taskKind}
           proposalRows=job.data?.proposals||[];candidatesComplete=job.state==='completed'
@@ -666,10 +667,10 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         headers:{'X-SAEL-Session':snapshot.session||''}}).then(async response=>{
           const result=await response.json();if(!response.ok)throw Error(result.message||'')
           const job=result.data
-          if(activeJobId)return                       // an RTL job was restored first
           if(job.state==='stale'||job.snapshotId!==snapshot.snapshotId){
             localStorage.removeItem(recoveryKeyFor('propose_pattern'));return
           }
+          if(activeJobId||plan)return                 // another restore finished first, or the user already started work
           activeJobId=job.jobId;activeJobState=job.state;taskKind='propose_pattern';el('kind').value='propose_pattern'
           plan={taskId:job.taskId,snapshotId:job.snapshotId,taskKind}
           proposalRows=job.data?.proposals||[];candidatesComplete=job.state==='completed'
