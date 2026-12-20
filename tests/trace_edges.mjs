@@ -1,4 +1,13 @@
 import assert from 'node:assert/strict'
+import {createRowGeometry} from '../viewer/trace-edges.mjs'
+{
+  let reads=0
+  const row={getBoundingClientRect(){return {top:++reads,bottom:reads+10}}}
+  const measure=createRowGeometry()
+  assert.equal(measure(row),measure(row))
+  assert.equal(reads,1)
+  assert.equal(createRowGeometry()(row).top,2)
+}
 import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()

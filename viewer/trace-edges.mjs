@@ -160,41 +160,51 @@ export function traceEdges(impact, requirement, lookup, options={}, limit=8){
 }
 
 // Find visible source lines with logarithmic geometry reads on mounted rows.
-export function visibleSourceLines(rows,bounds){
+// Geometry is valid for one drawing pass. Reuse row measurements across
+// visibility searches and endpoint resolution during that pass only.
+export function createRowGeometry(){
+  const rects=new WeakMap()
+  return row=>{
+    if(!rects.has(row))rects.set(row,row.getBoundingClientRect())
+    return rects.get(row)
+  }
+}
+
+export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect()){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1;else hi=mid}
+  while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1;else hi=mid}
   const first=lo
   hi=rows.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().top<bounds.bottom)lo=mid+1;else hi=mid}
+  while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).top<bounds.bottom)lo=mid+1;else hi=mid}
   if(first>=lo)return null
   return {first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
 }
 
 // Mounted source rows are ordered by line. Seek the first visible row and
 // intersect with the anchor, including multiline anchors.
-export function* visibleSpanElements(rows,span,bounds){
+export function* visibleSpanElements(rows,span,bounds,measure=row=>row.getBoundingClientRect()){
   if(!bounds.width||!bounds.height)return
   let lo=0,hi=rows.length
   while(lo<hi){
     const mid=(lo+hi)>>>1
-    if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1
+    if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1
     else hi=mid
   }
   for(let i=lo;i<rows.length;i++){
     const row=rows[i], line=Number(row.dataset.sourceLine)
     if(line>span.endLine)break
     if(line<span.startLine)continue
-    const r=row.getBoundingClientRect(), top=Math.max(r.top,bounds.top), bottom=Math.min(r.bottom,bounds.bottom)
+    const r=measure(row), top=Math.max(r.top,bounds.top), bottom=Math.min(r.bottom,bounds.bottom)
     if(top>=bounds.bottom)break
     if(bottom>top)yield row
   }
 }
 
-export function visibleSpanRow(rows,span,bounds){
-  const row=visibleSpanElements(rows,span,bounds).next().value
+export function visibleSpanRow(rows,span,bounds,measure=row=>row.getBoundingClientRect()){
+  const row=visibleSpanElements(rows,span,bounds,measure).next().value
   if(!row)return null
-  const r=row.getBoundingClientRect()
+  const r=measure(row)
   return {y:(Math.max(r.top,bounds.top)+Math.min(r.bottom,bounds.bottom))/2}
 }
 

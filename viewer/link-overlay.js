@@ -1,4 +1,4 @@
-import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
+import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -216,6 +216,7 @@ export function setupLinkOverlay(){
     return entry.get(artifact)||[]
   }
   function drawTraces(left,right,a,b){
+    const measure=createRowGeometry()
     const paths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
@@ -225,7 +226,7 @@ export function setupLinkOverlay(){
       if(measured.has(key))return measured.get(key)
       const span=anchor.snapshot.span
       let result=null
-      for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds)){
+      for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds,measure)){
         result=sourceRangePoint(row,span,bounds,direction)
         if(result)break
       }
@@ -234,15 +235,15 @@ export function setupLinkOverlay(){
     const visibility=new Map()
     function visible(pane,anchor,bounds){
       const key=pane.id+'|'+anchor.id
-      if(!visibility.has(key))visibility.set(key,!!visibleSpanRow(sourceRows(pane,anchor.artifact),anchor.snapshot.span,bounds))
+      if(!visibility.has(key))visibility.set(key,!!visibleSpanRow(sourceRows(pane,anchor.artifact),anchor.snapshot.span,bounds,measure))
       return visibility.get(key)
     }
     let edges=traceState.edges
     if(traceState.resolve){
       const artifact=right.querySelector('[data-source-line]')?.dataset.sourceArtifact
-      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b)
+      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b,measure)
       const sourceArtifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
-      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a)
+      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a,measure)
       const key=JSON.stringify([sourceArtifact,sourceWindow,artifact,destinationWindow])
       edges=sourceWindow&&destinationWindow?traceResolution.get(key,()=>
         traceState.resolve({destinationWindow,acceptSource:anchor=>visible(left,anchor,a),
