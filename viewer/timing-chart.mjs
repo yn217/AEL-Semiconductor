@@ -1,3 +1,19 @@
+// Session-local annotations on the chart's source-time axis.
+export function createTimingMarkers(limit=32){
+  const markers=new Map()
+  let next=1
+  return {
+    add(time,label,end){
+      if(!Number.isFinite(time)||time<0||time>end||!Number.isSafeInteger(time*2)||
+          typeof label!=='string'||!label.trim()||label.trim().length>64||markers.size>=limit)return null
+      const item={id:next++,time,label:label.trim()};markers.set(item.id,item);return item
+    },
+    remove(id){return markers.delete(id)},
+    clear(){markers.clear();next=1},
+    list(){return [...markers.values()].sort((a,b)=>a.time-b.time||a.id-b.id)}
+  }
+}
+
 // Read-only projection of the Timing Chart Editor's v2 source-time values.
 // This does not infer a clock domain, RTL identity, or simulation provenance.
 export function parseTimingChart(text){

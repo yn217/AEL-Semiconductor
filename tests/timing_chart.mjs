@@ -1,5 +1,15 @@
 import assert from 'node:assert/strict'
-import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange} from '../viewer/timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/timing-chart.mjs'
+
+const markers=createTimingMarkers(2)
+const later=markers.add(4.5,'  read  ',12), earlier=markers.add(0,'reset',12)
+assert.deepEqual(markers.list().map(m=>m.label),['reset','read'])
+assert.equal(markers.add(13,'outside',12),null)
+assert.equal(markers.add(1,'full',12),null)
+assert.equal(markers.remove(later.id),true)
+assert.equal(markers.remove(earlier.id),true)
+assert.equal(markers.add(.25,'invalid',12),null)
+markers.clear();assert.deepEqual(markers.list(),[])
 
 const chart=parseTimingChart(JSON.stringify({formatVersion:2,signals:[
   {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1},{start:7,value:0}]},

@@ -1,4 +1,4 @@
-import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange} from './timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange,createTimingMarkers} from './timing-chart.mjs'
 import {readTimingSource} from './timing-source.mjs'
 
 export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{}},trigger=null){
@@ -21,12 +21,15 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     '<div class="wave-canvas"><canvas></canvas></div><div class="wave-controls">'+
     '<button type="button" data-prev-change>前の変化</button><label>カーソル source-time '+
     '<input data-cursor type="number" min="0" step="0.5"></label>'+
-    '<button type="button" data-next-change>次の変化</button></div><p data-values role="status"></p></main></div>'
+    '<button type="button" data-next-change>次の変化</button></div><p data-values role="status"></p>'+
+    '<form data-marker-form><label>マーカー名 <input data-marker-name maxlength="64" required></label>'+
+    '<button data-add-marker>カーソルを記録</button></form><div data-markers aria-label="時刻マーカー"></div></main></div>'
   document.body.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
   const canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d')
   const base=document.createElement('canvas')
   const chosen=new Map()
+  const markers=createTimingMarkers()
   let chart=null,offset=0,ticket=0,cursor=null,geometry=null,controller=null,sourceLabel=''
   function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
   const sources=files.filter(f=>f.artifactKind==='timing'&&/^[a-f0-9]{64}$/.test(f.hash||'')&&
@@ -112,18 +115,55 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     base.getContext('2d').drawImage(canvas,0,0)
     geometry={start,end,width,height,label,px}
     if(cursor!==null&&(cursor<start||cursor>end))cursor=null
+    renderMarkers()
     paintCursor()
   }
   function paintCursor(){
     if(!geometry)return
     const {width,height,px}=geometry
     ctx.drawImage(base,0,0,width,height)
+    for(const marker of markers.list()){
+      if(marker.time<geometry.start||marker.time>geometry.end)continue
+      const x=px(marker.time)
+      ctx.strokeStyle='#a9a0f5';ctx.setLineDash([3,3]);ctx.beginPath()
+      ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke();ctx.setLineDash([])
+    }
     updateChangeButtons()
+    $('add-marker').disabled=cursor===null
     if(cursor===null){$('values').textContent='カーソル未選択';return}
     const x=px(cursor)
     ctx.strokeStyle='#ffdb77';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
     $('values').textContent='source-time '+cursor+' · '+[...chosen.values()]
       .map(s=>s.name+'='+String(timingValueAt(s,cursor)??'未定')).join(' · ')
+  }
+  function renderMarkers(){
+    const box=$('markers');box.replaceChildren()
+    for(const marker of markers.list()){
+      const row=element('p','')
+      const jump=element('button',marker.label+' · '+marker.time)
+      jump.type='button';jump.onclick=()=>{
+        if(!geometry||marker.time<geometry.start||marker.time>geometry.end){
+          const width=geometry?geometry.end-geometry.start:1
+          const start=Math.max(0,Math.floor(marker.time-width/2))
+          $('start').value=String(start);$('end').value=String(Math.min(chart.end,Math.max(start+1,Math.ceil(start+width))))
+          render()
+        }
+        setCursor(marker.time)
+      }
+      const remove=element('button','削除');remove.type='button'
+      remove.onclick=()=>{markers.remove(marker.id);renderMarkers();paintCursor()}
+      const values=element('small',[...chosen.values()]
+        .map(signal=>signal.name+'='+String(timingValueAt(signal,marker.time)??'未定')).join(' · '))
+      row.append(jump,remove,values);box.append(row)
+    }
+  }
+  $('marker-form').onsubmit=e=>{
+    e.preventDefault()
+    if(cursor===null||!chart)return
+    if(!markers.add(cursor,$('marker-name').value,chart.end)){
+      $('status').textContent='マーカー名または件数（最大32件）を確認してください。';return
+    }
+    $('marker-name').value='';renderMarkers();paintCursor()
   }
   function setCursor(value){
     if(!geometry||!Number.isFinite(value)||value<geometry.start||value>geometry.end)return
@@ -158,7 +198,7 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
   function reset(){
     controller?.abort();controller=null
     const current=++ticket
-    chart=null;sourceLabel='';cursor=null;$('cursor').value='';chosen.clear();offset=0
+    chart=null;sourceLabel='';cursor=null;$('cursor').value='';chosen.clear();markers.clear();renderMarkers();offset=0
     $('notes').hidden=true;$('notes').querySelector('div').replaceChildren();list();render()
     return current
   }
