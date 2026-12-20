@@ -209,7 +209,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     else if(run.hidden)message('計画は作成されましたが、対応adapterが登録されていません。')
     else message('計画を確認してください。実行すると割当データをproviderへ渡します。')
   }
-  async function loadResultPage(kind,start){
+  async function loadResultPage(kind,start,focusAction=null){
     const jobId=activeJobId, snapshotId=plan?.snapshotId, request=++resultRequest
     try{
       const cursor=resultCursors.get(kind+':'+start)
@@ -221,6 +221,11 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       if(request!==resultRequest||jobId!==activeJobId)return
       if(result.data.nextCursor)resultCursors.set(kind+':'+(start+20),result.data.nextCursor)
       resultPage={kind,...result.data};renderCandidates()
+      if(focusAction&&dialog.open){
+        const target=candidates.querySelector(`[data-result-action="${focusAction}"]:not(:disabled)`)||
+          candidates.querySelector('[data-result-heading]')
+        target?.focus()
+      }
     }catch(error){if(request===resultRequest)message(error.message)}
   }
   function renderCandidates(){
@@ -264,15 +269,20 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     if(resultPage&&taskKind==='propose_rtl_links'){
       const {kind,start,total,items}=resultPage
       const controls=document.createElement('div')
-      for(const [label,action,disabled] of [
-        ['候補',()=>loadResultPage('proposals',0),kind==='proposals'],
-        ['未解決',()=>loadResultPage('unresolved',0),kind==='unresolved'],
-        ['前へ',()=>loadResultPage(kind,Math.max(0,start-20)),start===0],
-        ['次へ',()=>loadResultPage(kind,start+20),start+20>=total]]){
-        const button=document.createElement('button');button.textContent=label;button.disabled=disabled;button.onclick=action;controls.append(button)
+      for(const [id,label,targetKind,offset,disabled] of [
+        ['proposals','候補','proposals',0,kind==='proposals'],
+        ['unresolved','未解決','unresolved',0,kind==='unresolved'],
+        ['previous','前へ',kind,Math.max(0,start-20),start===0],
+        ['next','次へ',kind,start+20,start+20>=total]]){
+        const button=document.createElement('button');button.textContent=label;button.disabled=disabled
+        button.dataset.resultAction=id
+        button.onclick=()=>loadResultPage(targetKind,offset,id)
+        controls.append(button)
       }
       candidates.append(controls)
       const heading=document.createElement('strong')
+      heading.dataset.resultHeading='';heading.tabIndex=-1
+      heading.setAttribute('aria-live','polite')
       heading.textContent=`${kind==='proposals'?'候補':'未解決'} ${total.toLocaleString()} 件 · ${total?start+1:0}–${Math.min(start+20,total)}`
       candidates.append(heading)
       for(const item of items){
