@@ -1,7 +1,9 @@
 import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange,createTimingMarkers} from './timing-chart.mjs'
 import {readTimingSource} from './timing-source.mjs'
+import {previewSegments} from './candidate-compare.mjs'
+import {request} from './connection.mjs'
 
-export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{}},trigger=null){
+export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{},session=''},trigger=null){
   const button=trigger||document.createElement('button')
   button.textContent='Timing Chart'
   if(!trigger)document.getElementById('evidence-commands').append(button)
@@ -30,7 +32,7 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
   const base=document.createElement('canvas')
   const chosen=new Map()
   const markers=createTimingMarkers()
-  let chart=null,offset=0,ticket=0,cursor=null,geometry=null,controller=null,sourceLabel=''
+  let chart=null,offset=0,ticket=0,cursor=null,geometry=null,controller=null,contextController=null,sourceLabel=''
   function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
   const sources=files.filter(f=>f.artifactKind==='timing'&&/^[a-f0-9]{64}$/.test(f.hash||'')&&
     Number.isSafeInteger(f.lines)&&f.lines>0&&f.lines<=200000)
@@ -236,8 +238,12 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
   $('more').onclick=()=>{offset+=100;list()}
   $('window').onsubmit=e=>{e.preventDefault();render()}
   $('close').onclick=()=>panel.close()
-  panel.onclose=()=>{if(controller){controller.abort();controller=null;++ticket}}
+  panel.onclose=()=>{
+    contextController?.abort();contextController=null
+    if(controller){controller.abort();controller=null;++ticket}
+  }
   button.onclick=()=>{
+    contextController?.abort()
     panel.show();render()
     const box=$('context'), context=requirementContext()
     box.replaceChildren()
@@ -247,6 +253,27 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
       const jump=element('button','選択中の仕様原文へ')
       jump.onclick=()=>{panel.close();jumpToSource(context.anchor,context.id)}
       box.append(jump)
+      const anchor=context.anchor, file=files.find(f=>f.id===anchor.artifact), span=anchor.snapshot?.span
+      if(file?.hash&&span){
+        const preview=element('pre','仕様原文を取得中…')
+        preview.className='timing-spec-preview';box.append(preview)
+        const owner=contextController=new AbortController()
+        const first=Math.max(1,span.startLine-2)
+        const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+        request('/api/v1/source-preview?'+query,{signal:owner.signal,headers:{'X-SAEL-Session':session}})
+          .then(response=>{if(!response.ok)throw Error('仕様原文を取得できません。');return response.json()})
+          .then(data=>{
+            if(owner.signal.aborted)return
+            const fragment=document.createDocumentFragment()
+            data.rows.slice(0,8).forEach((line,i)=>{
+              const number=first+i, [before,hit,after]=previewSegments(line,number,span)
+              fragment.append(document.createTextNode(String(number).padStart(4,' ')+'  '+before))
+              if(hit)fragment.append(element('mark',hit))
+              fragment.append(document.createTextNode(after+(data.truncated.includes(number)?' …（長行省略）':'')+'\n'))
+            })
+            preview.replaceChildren(fragment)
+          }).catch(error=>{if(!owner.signal.aborted)preview.textContent=error.message})
+      }
     }
     box.append(element('small','チャートと要求の対応は未確認です。'))
   }

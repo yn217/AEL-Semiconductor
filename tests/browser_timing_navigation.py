@@ -31,13 +31,19 @@ def main():
         try:
             page = browser.new_page()
             page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.route('**/api/v1/source-preview?*', lambda route: route.fulfill(
+                json={'rows': ['仕様の前文', '空時は読出し禁止', '次の節'], 'truncated': []}))
             page.evaluate("""async () => {
               document.body.replaceChildren();
               const button=document.createElement('button');document.body.append(button);
               const {setupTimingChart}=await import('/timing-view.js');
-              setupTimingChart({},button);button.click();
+              setupTimingChart({files:[{id:'SPEC',hash:'a'.repeat(64)}],session:'test',
+                requirementContext:()=>({id:'REQ-1',title:'Empty',anchor:{artifact:'SPEC',
+                  snapshot:{span:{startLine:2,startColumn:4,endLine:2,endColumn:9}}}}),
+                jumpToSource:(anchor,id)=>{document.body.dataset.jumped=id}},button);button.click();
             }""")
             panel = page.get_by_role('dialog', name='Timing Chart 読み取り')
+            expect(panel.locator('.timing-spec-preview mark')).to_have_text('読出し禁止')
             chart = {'formatVersion': 2, 'timeline': {'end': 12}, 'signals': [
                 {'id': 'rd', 'type': 'binary', 'values': [
                     {'start': 0, 'value': 0}, {'start': 4, 'value': 1}, {'start': 8, 'value': 0}]}]}
@@ -64,6 +70,8 @@ def main():
             expect(panel.locator('[data-values]')).to_contain_text('rd=1')
             panel.locator('[data-markers]').get_by_role('button', name='削除').click()
             expect(panel.locator('[data-markers] button')).to_have_count(0)
+            panel.get_by_role('button', name='選択中の仕様原文へ').click()
+            expect(page.locator('body')).to_have_attribute('data-jumped', 'REQ-1')
         finally:
             browser.close()
             server.shutdown()
