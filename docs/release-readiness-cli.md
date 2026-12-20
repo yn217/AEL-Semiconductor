@@ -6,7 +6,10 @@ docs/100 のレビュー案を確認するための読み取り専用ローカ�
 承認状態への変更は行いません。
 
 入力には `scope`、`gates`、`evidence` を指定します。
-scope は baselineCommit、snapshotId、profileId、fixtureDigest と requiredGateIds を持ちます。
+scope は baselineCommit、snapshotId、profileId、fixtureDigest、stage、policyDigest、
+requirementIds、acceptanceIds、devTaskIds、requiredGateIds、approvalRef を持ちます。
+excludedIds も指定できます。approvalRef は scope_digest(scope) を scopeDigest として持つ
+人の承認記録を参照します。範囲変更時は再承認が必要です。
 必須 ID は scope、must、contracts、browser_e2e、performance、security、
 offline_recovery、independent_review です。対象範囲の追加ゲートも列挙します。
 
@@ -17,6 +20,10 @@ command、environment、artifact、sha256 を指定します。artifact は入�
 reviewRef が必要です。追加ゲートを NA にする場合は reason と approvalRef を指定し、
 対応する証跡に provenance=human_approval、reviewerType=human、
 result=approved と現行版の識別子・ファイルハッシュを記録します。
+
+requirementGates に requirementId、acceptanceId、devTaskId、status、evidenceRefs を
+対応ごとに記録します。各参照先は must ゲートの実行証跡で、同じ三つの ID と版、
+コマンド、環境、ファイルハッシュが必要です。宣言された要求・受入・DEV の未対応を阻害要因にします。
 
 この判定は提出された記録の整合とファイルのハッシュを確認します。
 試験内容の十分性、レビュー担当者の本人性、記録の真正性は独立レビューで確認します。

@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 REQUIRED_GATES = frozenset({
@@ -9,6 +10,13 @@ REQUIRED_GATES = frozenset({
     "security", "offline_recovery", "independent_review",
 })
 STATUSES = {"pass", "fail", "incomplete", "not_run", "NA", "stale"}
+
+def scope_digest(scope):
+    """Bind approval to the declared release scope and its policy."""
+    fields = ("baselineCommit", "snapshotId", "profileId", "fixtureDigest", "stage",
+              "requirementIds", "acceptanceIds", "devTaskIds", "excludedIds", "requiredGateIds", "policyDigest")
+    return hashlib.sha256(json.dumps({k: scope.get(k) for k in fields},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 
 
 def artifact_digest(root, relative):
@@ -22,7 +30,7 @@ def artifact_digest(root, relative):
     return digest.hexdigest()
 
 
-def evaluate(scope, gates, evidence, root):
+def evaluate(scope, gates, evidence, root, requirement_gates=None):
     """Return blockers. Approval of a release remains a separate human action."""
     blockers = []
     def block(code, target):
@@ -46,6 +54,22 @@ def evaluate(scope, gates, evidence, root):
                 block("INVALID_OR_DUPLICATE_ID", kind)
             else:
                 index[key] = row
+    approval_ref = scope.get("approvalRef")
+    approval = evidence_map.get(approval_ref) if isinstance(approval_ref, str) else None
+    if (scope.get("stage") not in ("M0", "M1", "M2", "M3", "M4", "M5")
+            or not isinstance(scope.get("policyDigest"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", scope["policyDigest"])
+            or not approval or approval.get("provenance") != "human_approval"
+            or approval.get("reviewerType") != "human" or approval.get("result") != "approved"
+            or approval.get("scopeDigest") != scope_digest(scope)
+            or any(approval.get(k) != scope.get(k) for k in identity)):
+        block("SCOPE_APPROVAL_MISSING_OR_STALE", "scope")
+    else:
+        try:
+            if artifact_digest(root, approval["artifact"]) != approval["sha256"]:
+                block("ARTIFACT_DIGEST_MISMATCH", approval["id"])
+        except (OSError, ValueError, TypeError, KeyError):
+            block("ARTIFACT_UNAVAILABLE", "scope")
     for gate_id in sorted(set(required)):
         gate = gate_map.get(gate_id)
         if not gate:
@@ -100,6 +124,59 @@ def evaluate(scope, gates, evidence, root):
                     block("ARTIFACT_DIGEST_MISMATCH", ref)
             except (OSError, ValueError, TypeError, KeyError):
                 block("ARTIFACT_UNAVAILABLE", ref)
+    # A passing aggregate MUST gate cannot establish individual coverage.
+    # Scope membership and evidence must agree for every declared requirement.
+    memberships = {}
+    for field in ("requirementIds", "acceptanceIds", "devTaskIds"):
+        values = scope.get(field)
+        if (not isinstance(values, list) or not values or
+                any(not isinstance(v, str) or not v for v in values) or len(set(values)) != len(values)):
+            block("SCOPE_MEMBERSHIP_INVALID", field)
+            values = []
+        memberships[field] = set(values)
+    excluded = scope.get("excludedIds", [])
+    if (not isinstance(excluded, list) or any(not isinstance(v, str) for v in excluded)
+            or set(excluded) & set().union(*memberships.values())):
+        block("SCOPE_EXCLUSIONS_INVALID", "scope")
+    must_refs = gate_map.get("must", {}).get("evidenceRefs", [])
+    must_refs = set(must_refs) if isinstance(must_refs, list) and all(isinstance(r, str) for r in must_refs) else set()
+    rows = requirement_gates if isinstance(requirement_gates, list) else []
+    seen, covered_req, covered_at, covered_dev = set(), set(), set(), set()
+    for row in rows:
+        if not isinstance(row, dict):
+            block("REQUIREMENT_GATE_INVALID", "requirements")
+            continue
+        req, at, dev = row.get("requirementId"), row.get("acceptanceId"), row.get("devTaskId")
+        if (not all(isinstance(x, str) for x in (req, at, dev)) or
+                req not in memberships["requirementIds"] or (req, at, dev) in seen or
+                at not in memberships["acceptanceIds"] or dev not in memberships["devTaskIds"]):
+            block("REQUIREMENT_GATE_INVALID", str(req))
+            continue
+        seen.add((req, at, dev)); covered_req.add(req); covered_at.add(at); covered_dev.add(dev)
+        if row.get("status") != "pass":
+            block("REQUIREMENT_GATE_NOT_PASS", req)
+            continue
+        refs = row.get("evidenceRefs")
+        if not isinstance(refs, list) or not refs or any(not isinstance(r, str) for r in refs):
+            block("REQUIREMENT_EVIDENCE_MISSING", req)
+            continue
+        for ref in refs:
+            item = evidence_map.get(ref)
+            if (ref not in must_refs or not item or item.get("gateId") != "must" or item.get("provenance") != "execution"
+                    or item.get("result") != "pass" or any(item.get(k) != scope.get(k) for k in identity)
+                    or not item.get("command") or not item.get("environment")
+                    or item.get("requirementId") != req or item.get("acceptanceId") != at
+                    or item.get("devTaskId") != dev):
+                block("REQUIREMENT_EVIDENCE_MISMATCH", req)
+                continue
+            try:
+                if artifact_digest(root, item["artifact"]) != item["sha256"]:
+                    block("ARTIFACT_DIGEST_MISMATCH", ref)
+            except (OSError, ValueError, TypeError, KeyError):
+                block("ARTIFACT_UNAVAILABLE", ref)
+    for field, covered in (("requirementIds", covered_req), ("acceptanceIds", covered_at), ("devTaskIds", covered_dev)):
+        for missing in sorted(memberships[field] - covered):
+            block("SCOPE_ITEM_UNCOVERED", missing)
     return {"decision": "not_ready" if blockers else "ready_for_review", "blockers": blockers}
 
 
@@ -109,7 +186,8 @@ def main():
     args = parser.parse_args()
     try:
         data = json.loads(args.manifest.read_text(encoding="utf8"))
-        result = evaluate(data["scope"], data["gates"], data["evidence"], args.manifest.parent)
+        result = evaluate(data["scope"], data["gates"], data["evidence"], args.manifest.parent,
+                          data.get("requirementGates"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Invalid release manifest: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
