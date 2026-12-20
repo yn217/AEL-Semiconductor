@@ -24,6 +24,33 @@ def _bare_model():
 
 class SvAnchorBatchTest(unittest.TestCase):
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_range_bind_shares_reader_and_hashes_repeated_spans(self):
+        import sv_adapter
+        from hashlib import sha256
+        from source_index import open_source, ValidationReader, Changed
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "units.sv"
+            path.write_bytes(b"module m;\r\nassign x = y;\r\nendmodule\r\n")
+            source = open_source(path)
+            index = sv_adapter.parse(source)
+            node = next(n for n in index.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
+            span = node["span"]
+            text = source.range_text(*(span[k] for k in ("startLine", "startColumn", "endLine", "endColumn")))
+            anchor = dict(id="A", locator=dict(type="range", textHash=sha256(text.encode()).hexdigest()),
+                          snapshot=dict(contentHash=source.hash, span=span))
+            rows = [dict(anchor, id=f"A{i}") for i in range(100)]
+            rows.append(dict(anchor, id="BAD", locator=dict(type="range", textHash="0" * 64)))
+            original = ValidationReader.range_text
+            with patch.object(ValidationReader, "range_text", autospec=True, side_effect=original) as read:
+                bound = index.bind(rows)
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(len(bound), 100)
+            self.assertNotIn("BAD", bound)
+            path.write_bytes(b"changed")
+            with self.assertRaises(Changed):
+                index.bind(rows)
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
     def test_unqualified_batch_is_separate_from_same_named_module(self):
         import sv_adapter
         from source_index import open_source

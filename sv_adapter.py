@@ -1,6 +1,6 @@
 """Candidate-only SystemVerilog L1 index. No preprocessing/elaboration."""
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from hashlib import sha256
 from array import array
 from functools import lru_cache
@@ -436,9 +436,17 @@ class Index:
 
     def bind(self, anchors):
         """Bind original verified ranges to syntax nodes beginning within them."""
-        result = {}
         if self.parseLevel not in {"L1", "L1-selective"}:
-            return result
+            return {}
+        from source_index import ValidationReader
+        # A batch shares one version-checked file handle and decoded line
+        # blocks, including when many anchors cover the same source lines.
+        with ValidationReader(self.source) as reader:
+            return self._bind_ranges(anchors, reader)
+
+    def _bind_ranges(self, anchors, reader):
+        result = {}
+        digests = OrderedDict()
         for anchor in anchors:
             snap = anchor["snapshot"]
             if (snap["contentHash"] != self.hash or anchor["locator"]["type"] != "range"
@@ -453,12 +461,20 @@ class Index:
             count = span["endLine"] - span["startLine"] + 1
             if count < 1 or count > 192:
                 continue
-            try:
-                text = self.source.range_text(span["startLine"], span["startColumn"],
-                                              span["endLine"], span["endColumn"], max_bytes=1024**2)
-            except (OSError, UnicodeError, ValueError):
-                continue
-            if sha256(text.encode("utf8")).hexdigest() != anchor["locator"]["textHash"]:
+            key = tuple(span[k] for k in ("startLine", "startColumn", "endLine", "endColumn"))
+            digest = digests.get(key)
+            if digest is None:
+                try:
+                    text = reader.range_text(*key, max_bytes=1024**2)
+                except (OSError, UnicodeError, ValueError):
+                    continue
+                digest = sha256(text.encode("utf8")).hexdigest()
+                digests[key] = digest
+                if len(digests) > 4096:
+                    digests.popitem(last=False)
+            else:
+                digests.move_to_end(key)
+            if digest != anchor["locator"]["textHash"]:
                 continue
             lo = (span["startLine"] << 32) | span["startColumn"]
             hi = (span["endLine"] << 32) | span["endColumn"]
