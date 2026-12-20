@@ -47,6 +47,18 @@ def main():
     full_set_task = TaskRequest("TASK-SET", "propose_rtl_links", "IP-BENCH", "snapshot", "default", refs)
     _, set_ms, set_peak = measured_allocation(lambda: full_set_task.slice_set)
     del full_set_task
+    lookup, lookup_ms, lookup_peak = measured_allocation(lambda: serve._task_slice_position_lookup(task))
+    positions, positions_ms, positions_peak = measured_allocation(
+        lambda: {ref: i for i, ref in enumerate(refs)})
+    assert lookup(refs[-1]) == positions[refs[-1]]
+    del positions
+    def proposal():
+        return [{"to": {"id": ref.artifact_id}, "extensions": {"rangeId": ref.range_id}}
+                for ref in reversed(refs[-min(500, len(refs)):])]
+    legacy, indexed = proposal(), proposal()
+    _, scan_sort_ms = timed(lambda: serve.order_rtl_proposals(legacy, refs))
+    _, indexed_sort_ms = timed(lambda: serve.order_rtl_proposals(indexed, refs, task=task))
+    assert legacy == indexed
     provider = ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 16384,
                             frozenset({"internal"}), is_local=True)
     plan, plan_ms = timed(lambda: TaskRouter(envelope_reserve=0).plan(task, [provider]))
@@ -87,6 +99,9 @@ def main():
         membership_index_mode="dense" if task._dense_slice_index is not None else "full_set",
         dense_membership_index_ms=dense_ms, dense_membership_index_peak_bytes=dense_peak,
         full_membership_set_ms=set_ms, full_membership_set_peak_bytes=set_peak,
+        checkpoint_lookup_ms=lookup_ms, checkpoint_lookup_peak_bytes=lookup_peak,
+        full_positions_ms=positions_ms, full_positions_peak_bytes=positions_peak,
+        scan_sort_ms=round(scan_sort_ms, 2), indexed_sort_ms=round(indexed_sort_ms, 2),
         page_ms=round(page_ms, 2), plan_encode_ms=round(encode_ms, 2), plan_bytes=len(encoded.encode()),
         initial_checkpoint_ms=round(initial_ms, 2), updates=args.updates,
         startup_ms=round(restore_ms, 2), first_job_load_ms=round(first_load_ms, 2),
