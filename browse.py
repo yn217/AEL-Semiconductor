@@ -589,8 +589,7 @@ class BrowseIndex:
                         for pattern_id in self.patterns_by_requirement.get(key, ())}
             patterns.update(pattern for key in queue for pattern in self.linked_patterns.get(key, ()))
         rows = [self.patterns[key] for key in sorted(patterns)]
-        deferred = {key: summary for key in sorted(patterns)
-                    if (summary := self.deferred_pattern(key)) is not None}
+        deferred = self.window_deferred_patterns(sorted(patterns))
         for key in sorted(patterns):
             rows.extend(self.history.get(key, ()))
         rows = list({r["id"]:r for r in rows}.values())
@@ -775,17 +774,29 @@ class BrowseIndex:
             future.set_result(value)
         return value
 
-    def deferred_pattern(self, pattern):
+    def window_deferred_patterns(self, patterns):
+        """Defer medium-sized patterns together when their window exceeds the wire budget."""
+        summaries = {key: summary for key in patterns
+                     if (summary := self.deferred_pattern(key, force=True))}
+        counts = {key: sum(field["total"] for field in summary)
+                  for key, summary in summaries.items()}
+        over_budget = sum(counts.values()) > TRACE_WINDOW_REF_BUDGET
+        return {key: summary for key, summary in summaries.items()
+                if over_budget or counts[key] > PATTERN_LINK_DEFER}
+
+    def deferred_pattern(self, pattern, force=False):
         with self.pattern_field_lock:
             if pattern in self.pattern_field_summaries:
                 self.pattern_field_summaries.move_to_end(pattern)
-                return self.pattern_field_summaries[pattern]
+                count, summary = self.pattern_field_summaries[pattern]
+                return summary if count and (force or count > PATTERN_LINK_DEFER) else None
             future = self.pattern_summary_builds.get(pattern)
             owner = future is None
             if owner:
                 future = self.pattern_summary_builds[pattern] = Future()
         if not owner:
-            return future.result()
+            count, summary = future.result()
+            return summary if count and (force or count > PATTERN_LINK_DEFER) else None
         try:
             def order(anchor):
                 span = anchor["snapshot"]["span"]
@@ -807,7 +818,7 @@ class BrowseIndex:
                 if key not in orders or position < orders[key]:
                     first[artifact_kind] = anchor
                     orders[key] = position
-            result = list(fields.values()) if count > PATTERN_LINK_DEFER else None
+            result = count, list(fields.values())
         except BaseException as exc:
             with self.pattern_field_lock:
                 self.pattern_summary_builds.pop(pattern, None)
@@ -820,7 +831,7 @@ class BrowseIndex:
                 self.pattern_field_summaries.popitem(last=False)
             self.pattern_summary_builds.pop(pattern, None)
             future.set_result(result)
-        return result
+        return result[1] if count and (force or count > PATTERN_LINK_DEFER) else None
 
     def trace_preview_page(self, trace, start=0):
         if not 0 <= start <= 10**9:
@@ -906,8 +917,7 @@ class BrowseIndex:
             start = pos // PATTERN_PAGE * PATTERN_PAGE
         selected = ids[start:start + PATTERN_PAGE]
         rows = [self.patterns[key] for key in selected]
-        deferred = {key: summary for key in selected
-                    if (summary := self.deferred_pattern(key)) is not None}
+        deferred = self.window_deferred_patterns(selected)
         for key in selected:
             rows.extend(self.history.get(key, ()))
             for trace in self.non_implementation_links.get(key, ()):

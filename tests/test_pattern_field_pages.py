@@ -7,6 +7,28 @@ from browse import BrowseIndex, TRACE_WIRE_LIMIT, TRACE_WINDOW_REF_BUDGET, PATTE
 
 
 class PatternFieldPagesTest(unittest.TestCase):
+    def test_medium_patterns_share_the_window_wire_budget(self):
+        rows = [dict(id="REQ", kind="Requirement", sourceAnchors=[]),
+                dict(id="ART", kind="Artifact", artifactKind="sva", path="checks.sv"),
+                dict(id="ANC", kind="Anchor", artifact="ART", valid=True,
+                     snapshot=dict(span=dict(startLine=1, endLine=1, startColumn=1, endColumn=2)))]
+        size = TRACE_WINDOW_REF_BUDGET // 5 + 1
+        for i in range(5):
+            pid = f"VP-{i}"
+            rows.append(dict(id=pid, kind="VerificationPattern", title=pid, profiles=[],
+                             lifecycle="active", requirements=["REQ"]))
+            rows.append(dict(id=f"TR-{i}", kind="Trace", relation="observed_by", reviewState="proposed",
+                             **{"from": {"id": pid, "fieldId": "CP"}, "to": {"id": "ART"}},
+                             anchors=[dict(anchorId="ANC", order=j) for j in range(size)]))
+        index = BrowseIndex(rows)
+        self.assertIsNone(index.deferred_pattern("VP-0"))
+        window = index.window("REQ")
+        self.assertEqual(set(window["deferredPatterns"]), {f"VP-{i}" for i in range(5)})
+        self.assertFalse(any(row["kind"] == "Trace" for row in window["records"]))
+        self.assertEqual(len(index.pattern_field_page("VP-0", "observed", "CP", 20)["items"]), 20)
+        page = index.pattern_page("REQ")
+        self.assertEqual(set(page["deferredPatterns"]), {f"VP-{i}" for i in range(5)})
+
     def test_shared_pattern_owners_are_paged(self):
         count = PATTERN_OWNER_LIMIT + 1
         rows = [dict(id="PAT", kind="VerificationPattern", title="Shared", profiles=[],
