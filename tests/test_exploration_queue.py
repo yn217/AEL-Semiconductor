@@ -206,6 +206,54 @@ def status_of(conn):
     return {r['target_key']: r['status'] for r in conn.execute('SELECT target_key, status FROM exploration_item')}
 
 
+class BudgetTests(unittest.TestCase):
+    def make(self, budget, count=5):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total=str(count), budget=str(budget)), T0)
+        save_page(conn, 'R', '0', page(0, count), str(count), True, T1)
+        return conn
+
+    def test_the_budget_caps_started_targets_not_the_total_and_the_rest_stays_queued(self):
+        conn = self.make(2)
+        for n in range(2):
+            lease = acquire(conn, 'R', f'w{n}', T1, T3)
+            commit_item(conn, 'R', lease['targetKey'], f'w{n}', 'proposed', T2, '{}')
+        self.assertIsNone(acquire(conn, 'R', 'w9', T1, T3))                            # budget spent; nothing more starts
+        state = progress(conn, 'R')
+        self.assertEqual((state['budget'], state['started'], state['budgetExhausted'], state['total']), ('2', 2, True, '5'))
+        self.assertEqual(state['items'], {'proposed': 2, 'queued': 3})                  # unstarted targets are not dropped
+        self.assertEqual(finalize(conn, 'R', T2), 'partial')                            # a spent budget is never complete
+        exact = self.make(2, 2)                                                         # budget equals the work: not 'exhausted'
+        for n in range(2):
+            lease = acquire(exact, 'R', f'e{n}', T1, T3)
+            commit_item(exact, 'R', lease['targetKey'], f'e{n}', 'proposed', T2, '{}')
+        self.assertFalse(progress(exact, 'R')['budgetExhausted'])
+        self.assertEqual(finalize(exact, 'R', T2), 'completed')
+
+    def test_retrying_or_re_leasing_a_started_target_does_not_spend_more_budget(self):
+        conn = self.make(1, 2)
+        first = acquire(conn, 'R', 'a', T1, T2)
+        self.assertEqual(first['targetKey'], 'T0')
+        again = acquire(conn, 'R', 'b', T3, '2026-01-01T00:10:00Z')                    # lease of T0 expired: same target again
+        self.assertEqual((again['targetKey'], again['attempt']), ('T0', 2))
+        commit_item(conn, 'R', 'T0', 'b', 'failed', T3, '{}')
+        retry(conn, 'R', 'T0', T3)
+        self.assertEqual(acquire(conn, 'R', 'c', T3, '2026-01-01T00:20:00Z')['targetKey'], 'T0')   # retry is allowed
+        self.assertEqual(progress(conn, 'R')['started'], 1)
+
+    def test_a_started_target_is_chosen_over_a_fresh_one_when_the_budget_is_spent_and_unknown_runs_fail_cleanly(self):
+        conn = self.make(1, 3)
+        lease = acquire(conn, 'R', 'a', T1, T2)
+        commit_item(conn, 'R', lease['targetKey'], 'a', 'blocked', T2, '{}')
+        retry(conn, 'R', 'T0', T3)
+        self.assertEqual(acquire(conn, 'R', 'b', T3, '2026-01-01T00:10:00Z')['targetKey'], 'T0')
+        with self.assertRaises(QueueError):
+            acquire(conn, 'NOPE', 'z', T1, T3)
+        zero = self.make(0)
+        self.assertIsNone(acquire(zero, 'R', 'a', T1, T3))
+        self.assertTrue(progress(zero, 'R')['budgetExhausted'])
+
+
 class DependencyAndFinalizeTests(unittest.TestCase):
     def setUp(self):
         self.conn = fresh()
