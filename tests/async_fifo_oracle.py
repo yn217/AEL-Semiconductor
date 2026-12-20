@@ -230,7 +230,9 @@ def build(rtl_text, workdir):
     rtl = Path(workdir) / "async_fifo.sv"
     rtl.write_text(rtl_text, encoding="utf8")
     proc = subprocess.run(
-        ["verilator", "--binary", "--timing", "--assert", "--top-module", "async_fifo_trace_tb",
+        # The bench sets clock half-periods and the phase from plusargs; Verilator
+        # 5.052 warns (ZERODLY) that such delays may be zero, 5.020 does not.
+        ["verilator", "--binary", "--timing", "--assert", "-Wno-ZERODLY", "--top-module", "async_fifo_trace_tb",
          "--Mdir", str(Path(workdir) / "obj"), "-o", "sim", str(rtl), str(SVA), str(TB)],
         capture_output=True, text=True, cwd=workdir)
     return proc.returncode == 0, proc.stdout + proc.stderr
