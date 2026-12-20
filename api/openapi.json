@@ -348,6 +348,105 @@
         }
       }
     },
+    "/api/v1/artifact-refresh": {
+      "post": {
+        "operationId": "refreshArtifact",
+        "summary": "Preview or apply the refresh of one stale, plain source Artifact (sidecar revision + contentHash only)",
+        "description": "Without planDigest the server returns a plan and writes nothing. With planDigest equal to the digest of a fresh plan, the sidecar is rewritten and a new snapshot is published. Requires X-SAEL-Confirm: yes.",
+        "parameters": [{"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {
+            "type": "object",
+            "required": ["snapshotId", "artifactId", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "snapshotId": {"type": "string"},
+              "artifactId": {"type": "string"},
+              "reason": {"type": "string", "maxLength": 1000},
+              "planDigest": {"type": "string"}
+            }
+          }}}
+        },
+        "responses": {
+          "200": {"description": "Plan (no planDigest in request) or applied result (includes newSnapshotId)", "content": {"application/json": {"schema": {
+            "type": "object", "required": ["data"],
+            "properties": {"data": {"type": "object", "properties": {"planDigest": {"type": "string"}, "newSnapshotId": {"type": "string"}}}}
+          }}}},
+          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object"},
+          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError"},
+          "409": {"description": "Snapshot is not current, the plan changed since preview, or another conflict/OSError"},
+          "422": {"description": "Invalid keys or types, malformed JSON, invalid reason (1..1000 chars), Artifact not stale/plain/unambiguous, or fatal project diagnostics"},
+          "429": {"description": "RuntimeError (for example a busy limit)"},
+          "503": {"description": "Storage unavailable (sqlite3.Error)"}
+        }
+      }
+    },
+    "/api/v1/gap-review": {
+      "get": {
+        "operationId": "getGapReview",
+        "summary": "Review state, available actions and anchors of one specification gap",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "gap", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^GAP-[A-F0-9]{16}$"}}
+        ],
+        "responses": {
+          "200": {"description": "Gap, journal state, currentDigest, allowed actions, anchors", "content": {"application/json": {"schema": {
+            "type": "object", "required": ["gap", "state", "currentDigest", "actions", "snapshotId", "profileId", "anchors"],
+            "properties": {
+              "gap": {"type": "object"}, "state": {"type": "object"}, "currentDigest": {"type": "string"},
+              "actions": {"type": "array", "items": {"type": "string"}},
+              "snapshotId": {"type": "string"}, "profileId": {"type": "string"},
+              "anchors": {"type": "object"}, "drafts": {"type": "array", "items": {"type": "object"}},
+              "recheck": {"type": "object"}
+            }
+          }}}},
+          "400": {"description": "Invalid gap review context"},
+          "409": {"description": "Snapshot or gap review unavailable"}
+        }
+      },
+      "post": {
+        "operationId": "submitGapReview",
+        "summary": "Append one review action to a gap's journal (a human decision; never an AI approval)",
+        "description": "confirmedByUser must be true. Requires X-SAEL-Confirm: yes. snapshotId and profileId must equal the current ones.",
+        "parameters": [{"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {
+            "type": "object",
+            "required": ["id", "gapId", "expectedRevision", "expectedDigest", "previousActionId", "snapshotId", "profileId", "action", "reason", "relatedRefs", "actorId", "limitedScopeAcknowledged", "confirmedByUser"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"type": "string", "pattern": "^GA-[A-F0-9]{32}$"},
+              "gapId": {"type": "string"},
+              "expectedRevision": {"type": "integer"},
+              "expectedDigest": {"type": "string"},
+              "expectedCurrentDigest": {"type": "string"},
+              "previousActionId": {"type": ["string", "null"]},
+              "snapshotId": {"type": "string"},
+              "profileId": {"type": "string"},
+              "action": {"enum": ["confirm", "reject", "request_input", "reassess", "accept_risk", "reopen", "awaiting_change", "draft_ready", "recheck", "resolve"]},
+              "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+              "relatedRefs": {"type": "array", "items": {"type": "string"}},
+              "actorId": {"type": "string", "minLength": 1, "maxLength": 100},
+              "limitedScopeAcknowledged": {"type": "boolean"},
+              "confirmedByUser": {"const": true}
+            }
+          }}}
+        },
+        "responses": {
+          "200": {"description": "Resulting journal state", "content": {"application/json": {"schema": {
+            "type": "object", "required": ["state"], "properties": {"state": {"type": "object"}, "applied": {"type": "boolean"}}
+          }}}},
+          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object"},
+          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError"},
+          "409": {"description": "Snapshot/profile/revision/digest conflict, or another conflict/OSError"},
+          "422": {"description": "Invalid review fields (including missing confirmedByUser or an unexpected expectedCurrentDigest), malformed JSON, unknown gap, or fatal project diagnostics"},
+          "429": {"description": "RuntimeError (for example a busy limit)"},
+          "503": {"description": "Storage unavailable (sqlite3.Error)"}
+        }
+      }
+    },
     "/api/v1/gap-drafts": {
       "get": {
         "operationId": "getGapDrafts",
