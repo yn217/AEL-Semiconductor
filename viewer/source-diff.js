@@ -167,6 +167,10 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       if(!response.ok)throw Error(result.message||'比較できません。Git版と原文を確認してください。')
       if(current!==ticket)return
       const data=result.data
+      if(result.snapshotId!==snapshot.snapshotId||!data||data.artifactId!==file||data.first!==line||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data.commit)||
+        (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)&&data.commit!==revision))
+        throw Error('比較の版または表示位置が一致しません。比較を開き直してください。')
       first=data.first;next=data.next;pinned=data.commit;artifact=file
       previousChange=data.previousChange;nextChange=data.nextChange
       el('prev-change').disabled=previousChange==null;el('next-change').disabled=nextChange==null

@@ -108,6 +108,26 @@ try{
     part('form').requestSubmit()
     await waitFor(()=>part('status').textContent.includes('範囲比較'),'initial source comparison')
     check(!part('next-change').disabled&&part('prev-change').disabled,'Distant source change available')
+    for(const mismatch of ['snapshot','artifact','commit']){
+      const nativeFetch=window.fetch
+      try{
+        window.fetch=async(input,options)=>{
+          const response=await nativeFetch(input,options)
+          if(!String(input).includes('/api/v1/source-diff?')||!response.ok)return response
+          const result=await response.json()
+          if(mismatch==='snapshot')result.snapshotId='other'
+          if(mismatch==='artifact')result.data.artifactId='OTHER'
+          if(mismatch==='commit')result.data.commit='0'.repeat(40)
+          return new Response(JSON.stringify(result),{status:200,headers:{'Content-Type':'application/json'}})
+        }
+        part('next-change').click()
+        await waitFor(()=>part('status').textContent.includes('比較の版または表示位置が一致しません'),
+          mismatch+' mismatch rejected')
+        check(!part('rows').querySelector('.diff-cell'),'Mismatched '+mismatch+' cannot render source')
+      }finally{window.fetch=nativeFetch}
+      part('form').requestSubmit()
+      await waitFor(()=>part('status').textContent.includes('範囲比較'),'comparison recovered')
+    }
     part('next-change').click()
     await waitFor(()=>part('rows').textContent.includes('// first changed line'),'first change jump')
     check(!part('next-change').disabled,'Second source change available')
