@@ -14,7 +14,7 @@ def main():
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
         project = shutil.copytree(serve.PROJECT, Path(folder) / 'fixture')
         with (project / 'specs/fifo.md').open('a', encoding='utf8') as stream:
-            stream.write('\n\n数式 $\\frac{x_i^2}{\\sqrt{\\alpha+1}}$\n')
+            stream.write('\n\n数式 $\\frac{x_i^2}{\\sqrt{\\alpha+1}}$\n\n$$\n\\frac{x_i^2}\n{\\sqrt{\\alpha+1}}\n$$\n')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
             server.state = serve.State(server)
@@ -43,6 +43,11 @@ def main():
                 page.locator('dialog.math-dialog').wait_for(state='detached')
                 assert page.locator('dialog.math-dialog').count() == 0
                 assert button.evaluate('e => e === document.activeElement')
+                page.locator('#spec [data-math-block]').click()
+                page.locator('dialog.math-dialog math mfrac').wait_for()
+                assert page.locator('dialog.math-dialog msqrt').count() == 1
+                page.keyboard.press('Escape')
+                page.locator('dialog.math-dialog').wait_for(state='detached')
             finally:
                 browser.close()
                 server.shutdown()

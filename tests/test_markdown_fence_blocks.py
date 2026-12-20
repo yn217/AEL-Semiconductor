@@ -13,6 +13,18 @@ import source_index
 
 
 class FenceBlockTests(unittest.TestCase):
+    def test_math_context_across_checkpoints_and_literal_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'math.md'
+            path.write_text('```\n$$\n```\n<!--\n$$\n-->\n$$\n' + 'x\n' * 300 +
+                            '```\n<!--\n$$\nend\n', encoding='utf8')
+            source = source_index.open_source(path)
+            self.assertFalse(source.markdown_blocks(7, include_math=True)['math'])
+            self.assertTrue(source.markdown_blocks(300, include_math=True)['math'])
+            self.assertTrue(source.markdown_blocks(310, include_math=True)['math'])
+            self.assertFalse(source.markdown_blocks(311, include_math=True)['math'])
+            self.assertEqual(source.markdown_blocks(311), dict(fence=None, comment=False))
+
     def test_comment_context_ignores_fences_and_handles_long_lines(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'comments.md'

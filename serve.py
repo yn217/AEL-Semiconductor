@@ -4385,8 +4385,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid source line")
                 return self.send(encode(src.sv_context(first)))
             if url.path in {"/api/v1/source-preview", "/api/v1/source-columns", "/api/v1/markdown-context"}:
-                allowed = ({"artifact", "hash", "first", "blocks"} if url.path.endswith("context") else
-                           {"artifact", "hash", "first"} if url.path.endswith("preview") else {
+                allowed = ({"artifact", "hash", "first", "blocks", "math"} if url.path.endswith("context") else
+                           {"artifact", "hash", "first", "count"} if url.path.endswith("preview") else {
                     "artifact", "hash", "line", "column"})
                 if set(params) - allowed or not params.get("artifact") or not params.get("hash"):
                     return self.error(400, "Invalid source window")
@@ -4396,15 +4396,20 @@ class Handler(BaseHTTPRequestHandler):
                 numbers = {name: params.get(name, "1") for name in allowed - {"artifact", "hash"}}
                 numbers.pop("blocks", None)
                 blocks = params.get("blocks")
+                math = params.get("math")
+                numbers.pop("math", None)
                 if blocks is not None and not url.path.endswith("context"):
                     return self.error(400, "Invalid Markdown context")
-                if blocks not in (None, "1") or any(not value.isdecimal() or len(value) > 12 for value in numbers.values()):
+                if math not in (None, "1") or (math and blocks != "1") or blocks not in (None, "1") or any(not value.isdecimal() or len(value) > 12 for value in numbers.values()):
                     return self.error(400, "Invalid source coordinates")
                 if url.path.endswith("context"):
-                    result = (src.markdown_blocks(int(numbers["first"])) if blocks else
+                    result = (src.markdown_blocks(int(numbers["first"]), include_math=bool(math)) if blocks else
                               src.markdown_fence(int(numbers["first"])))
                 elif url.path.endswith("preview"):
-                    result = src.preview(int(numbers["first"]), PAGE)
+                    count = int(params.get("count", PAGE))
+                    if not 1 <= count <= PAGE:
+                        return self.error(400, "Invalid source preview count")
+                    result = src.preview(int(numbers["first"]), count)
                 else:
                     result = src.columns(int(numbers["line"]), int(numbers["column"]))
                 return self.send(encode(result))

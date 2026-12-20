@@ -79,6 +79,19 @@ export function mathExpressions(text){
   return found
 }
 
+export function extractMathBlock(rows,truncated=[],first=1){
+  const marker=/^ {0,3}\$\$[ \t]*$/
+  if(truncated.includes(first)||!marker.test(rows[0]||''))throw Error('数式ブロックの開始位置が変わりました。')
+  const omitted=new Set(truncated), parts=[]
+  let size=0
+  for(let i=1;i<Math.min(rows.length,66);i++){
+    if(omitted.has(first+i) || (size+=rows[i].length+1)>2048)break
+    if(marker.test(rows[i]))return parts.join('\n')
+    parts.push(rows[i])
+  }
+  throw Error('数式ブロックが未終了か、64行・2048文字の表示上限を超えています。')
+}
+
 export function openMathPreview(source){
   const previous=document.activeElement, dialog=document.createElement('dialog')
   dialog.className='math-dialog'

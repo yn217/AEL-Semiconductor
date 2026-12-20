@@ -32,10 +32,18 @@ export function createMarkdownRenderCache({maxEntries=4096,maxChars=2*1024*1024}
 export function markdownFenceRows(rows,first,initial=null,truncated=null){
   let state=Array.isArray(initial)?initial:initial?.fence||null
   let comment=!!initial?.comment
+  let math=!!initial?.math
   const fenced=new Set()
   fenced.comments=new Map()
+  fenced.mathStarts=new Set()
   for(let i=0;i<rows.length;i++){
     const text=rows[i], n=first+i
+    const mathMarker=!truncated?.has(n)&&/^ {0,3}\$\$[ \t]*$/.test(text)
+    if(!state&&!comment&&(math||mathMarker)){
+      fenced.add(n)
+      if(mathMarker){if(!math)fenced.mathStarts.add(n);math=!math}
+      continue
+    }
     const opening=!state&&!comment&&/^ {0,3}<!--/.exec(text)
     if(comment||opening){
       const close=text.indexOf('-->',opening?opening[0].length:0)

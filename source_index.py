@@ -244,7 +244,7 @@ class Source:
         self._empty_searches = OrderedDict()
         self._empty_scans = OrderedDict()
         self._fence_states = LexStateCache(None)
-        self._markdown_block_states = LexStateCache((None, False))
+        self._markdown_block_states = LexStateCache((None, False, False))
         self._sv_states = LexStateCache({"block": False, "string": False})
 
     def __init__(self, path, stamp, cancel_event=None):
@@ -737,13 +737,13 @@ class Source:
             self.check(stream)
         return dict(state)
 
-    def markdown_blocks(self, first):
+    def markdown_blocks(self, first, include_math=False):
         """Fence and HTML-comment state before a line, with bounded checkpoints."""
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid Markdown line")
         with self._fence_scan_lock:
             with self._cache_lock:
-                line, (fence, comment) = self._markdown_block_states.checkpoint(first)
+                line, (fence, comment, math) = self._markdown_block_states.checkpoint(first)
             with self.path.open("rb") as stream:
                 self.check(stream)
                 self._seek_line(stream, line)
@@ -754,10 +754,10 @@ class Source:
                         size = self.offsets[block + 1] - self.offsets[block]
                         if size <= LIMIT:
                             raw = stream.read(size)
-                            if not any(marker in raw for marker in (b"<!--", b"-->", b"```", b"~~~")):
+                            if not any(marker in raw for marker in (b"<!--", b"-->", b"```", b"~~~", b"$$")):
                                 line += STRIDE
                                 with self._cache_lock:
-                                    self._markdown_block_states[line] = (fence, comment)
+                                    self._markdown_block_states[line] = (fence, comment, math)
                                 continue
                             stream.seek(-size, os.SEEK_CUR)
                     prefix = stream.readline(64 * 1024)
@@ -768,11 +768,13 @@ class Source:
                     if fence:
                         if marker:
                             fence = advance_fence(fence, *marker.groups())
-                    elif comment or opening:
+                    elif comment or (opening and not math):
                         start = opening.end() if opening else 0
                         comment = b"-->" not in prefix[start:]
-                    elif marker:
+                    elif marker and not math:
                         fence = advance_fence(None, *marker.groups())
+                    elif re.fullmatch(rb" {0,3}\$\$[ \t]*(?:\r?\n)?", prefix):
+                        math = not math
                     tail = prefix
                     while tail and not tail.endswith(b"\n"):
                         chunk = stream.readline(64 * 1024)
@@ -782,9 +784,12 @@ class Source:
                     line += 1
                     if (line - 1) % STRIDE == 0:
                         with self._cache_lock:
-                            self._markdown_block_states[line] = (fence, comment)
+                            self._markdown_block_states[line] = (fence, comment, math)
                 self.check(stream)
-            return dict(fence=fence, comment=comment)
+            result = dict(fence=fence, comment=comment)
+            if include_math:
+                result["math"] = math
+            return result
 
     def markdown_fence(self, first):
         if not 1 <= first <= self.lines:

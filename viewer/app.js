@@ -9,7 +9,7 @@ import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHigh
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
-import {mathExpressions,openMathPreview} from './math-preview.mjs'
+import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
@@ -1725,7 +1725,7 @@ function warmFenceContext(file,first){
   if(!formattedMarkdown||file.artifactKind!=='spec'||first<=1)return
   const key=file.id+'/'+file.hash+'/'+first
   if(fenceContexts.has(key)||pendingFenceContexts.has(key)||pendingFenceContexts.size>=3)return
-  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first),blocks:'1'})
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first),blocks:'1',math:'1'})
   const task=fetch('/api/v1/markdown-context?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
     .then(response=>{if(!response.ok)throw Error('Markdown context');return response.json()})
     .then(state=>{
@@ -1956,7 +1956,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       try{return await pendingFenceContexts.get(key)}
       catch(error){if(controller.signal.aborted)throw error}
     }
-    const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first),blocks:'1'})
+    const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first),blocks:'1',math:'1'})
     const state=await json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
     if(controller.signal.aborted)return null
     return remember(fenceContexts,key,state,128)
@@ -2418,7 +2418,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const math=!inFence&&commentEnd===null&&text.includes('$')?mathExpressions(text):[]
       const previews=math.map((expression,i)=>'<button type="button" class="md-math-preview" data-math-source="'+
         esc(expression)+'" aria-label="数式 '+(i+1)+' を表示">数式 '+(i+1)+'</button>').join('')
-      return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+previews+'</div>'
+      const block=fenced?.mathStarts?.has(n)?'<button type="button" class="md-math-preview" data-math-block="'+n+'" data-math-art="'+art+'">数式ブロック</button>':''
+      return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+previews+block+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
     if(!matched.length)return prefix+(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
@@ -4495,6 +4496,18 @@ for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e
   if(target)warmRelatedRtl(target.anchor)
 })
 document.addEventListener('click',event=>{
+  const block=event.target.closest('[data-math-block]')
+  if(block){
+    event.stopPropagation()
+    const view=mounted.get('spec'), line=Number(block.dataset.mathBlock)
+    if(view?.art!==block.dataset.mathArt)return
+    const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(line),count:'66'})
+    fetch('/api/v1/source-preview?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      .then(response=>{if(!response.ok)throw Error('数式原文を取得できません。');return response.json()})
+      .then(data=>{if(block.isConnected)openMathPreview(extractMathBlock(data.rows,data.truncated,line))})
+      .catch(error=>{$('notice').textContent=error.message})
+    return
+  }
   const math=event.target.closest('[data-math-source]')
   if(math){event.stopPropagation();openMathPreview(math.dataset.mathSource);return}
   const artifact=event.target.closest('[data-artifact-open]')
