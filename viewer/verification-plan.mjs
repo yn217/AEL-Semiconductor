@@ -170,10 +170,37 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       if(signal.aborted)return
       target.replaceChildren()
       for(const item of payload.data.drafts){
-        const line=document.createElement('p')
+        const line=document.createElement('div')
         line.textContent=item.result.axis+' '+item.result.lower+' ～ '+item.result.upper+' · '+
           item.result.partitions.map(p=>'['+p.lower+','+p.upper+']').join(' ')+
-          ' · '+item.actor+' · '+item.reason+' · 未承認'
+          ' · '+item.actor+' · '+item.reason+' · '+item.status
+        const evidence=document.createElement('p')
+        evidence.textContent='根拠 '+item.proposal.sourceAnchorRefs.join(', ')+' · 比較 '+
+          (item.proposal.comparisons.map(c=>c.operator+' '+c.constant).join(', ')||'なし')+
+          ' · 境界 '+(item.proposal.boundaries.join(', ')||'なし')+' · '+item.result.scopeDigest
+        line.append(evidence)
+        if(item.review)line.append(document.createTextNode(' · '+item.review.actor+' · '+item.review.reason))
+        if(item.status==='draft'){
+          const review=document.createElement('form')
+          review.innerHTML='<label>確認者 <input type="text" required maxlength="100"></label>'+
+            '<label>確認理由 <input type="text" required maxlength="2000"></label>'+
+            '<button type="submit" value="approved">分割を承認</button>'+
+            '<button type="submit" value="rejected">却下</button>'
+          review.onsubmit=async event=>{
+            event.preventDefault()
+            const [actor,reason]=review.querySelectorAll('input')
+            try{
+              const response=await request('/api/v1/partition-review',{method:'POST',signal,
+                headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+                body:JSON.stringify({snapshotId:snapshot.snapshotId,...key,scopeDigest:item.result.scopeDigest,
+                  decision:event.submitter.value,actor:actor.value,reason:reason.value})})
+              const payload=await response.json()
+              if(!response.ok)throw Error(payload.message||'レビューを保存できません')
+              if(!signal.aborted)saved()
+            }catch(error){if(!signal.aborted)line.append(document.createTextNode(' · '+error.message))}
+          }
+          line.append(review)
+        }
         target.append(line)
       }
       if(!target.children.length)target.textContent='保存済み候補なし'

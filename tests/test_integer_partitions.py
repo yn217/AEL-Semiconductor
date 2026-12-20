@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 import integer_partitions as ip
 import model_loader
 import partition_drafts
+from plan_assessments import Conflict
 
 
 class PartitionTests(unittest.TestCase):
@@ -71,3 +72,16 @@ class PartitionTests(unittest.TestCase):
                              [first])
             with self.assertRaises(ValueError):
                 partition_drafts.save(local, dict(request, scopeDigest="wrong"))
+            review = dict(snapshotId=local.snapshot_id, requirementId=body["requirementId"],
+                          acceptanceId=body["acceptanceId"], viewpoint="BND", scopeDigest=request["scopeDigest"],
+                          actor="engineer", reason="Checked boundaries", decision="approved")
+            with self.assertRaises(ValueError):
+                partition_drafts.review(local, review)
+            reviewed = partition_drafts.review(local, dict(review, actor="reviewer"))
+            self.assertEqual(reviewed["status"], "approved")
+            self.assertEqual(partition_drafts.list_drafts(local, body["requirementId"], body["acceptanceId"], "BND"),
+                             [reviewed])
+            with self.assertRaises(Conflict):
+                partition_drafts.review(local, dict(review, actor="another"))
+            with self.assertRaises(Conflict):
+                partition_drafts.review(local, dict(review, actor="another", snapshotId="old"))
