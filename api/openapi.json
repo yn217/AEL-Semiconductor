@@ -298,8 +298,167 @@
           {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}}
         ],
         "responses": {
-          "200": {"description": "SVA page or non-running job state", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "202": {"description": "SVA indexing in progress or busy"},
+          "200": {
+            "description": "SVA page or non-running job state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "stale",
+                        "total",
+                        "nextOffset",
+                        "items",
+                        "conditional",
+                        "unexpandedMacros",
+                        "parseDiagnostics",
+                        "level"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "ready"
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextOffset": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "span"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "scope": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "startColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              },
+                              "components": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        },
+                        "conditional": {
+                          "type": "boolean"
+                        },
+                        "unexpandedMacros": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "parseDiagnostics": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "level": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "failed",
+                            "canceled"
+                          ]
+                        },
+                        "message": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "SVA indexing in progress or busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "running",
+                        "busy"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {"description": "Invalid SVA page"},
           "403": {"description": "Session or origin rejected"},
           "404": {"description": "Registered SystemVerilog source not found"}
@@ -318,8 +477,163 @@
           {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}}
         ],
         "responses": {
-          "200": {"description": "UVM page or non-running job state", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "202": {"description": "UVM indexing in progress or busy"},
+          "200": {
+            "description": "UVM page or non-running job state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "stale",
+                        "total",
+                        "nextOffset",
+                        "items",
+                        "conditional",
+                        "parseDiagnostics",
+                        "level",
+                        "macrosExpanded"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "ready"
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextOffset": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "span"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "type": "string"
+                              },
+                              "scope": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "startColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "conditional": {
+                          "type": "boolean"
+                        },
+                        "parseDiagnostics": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "level": {
+                          "type": "string"
+                        },
+                        "macrosExpanded": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "failed",
+                            "canceled"
+                          ]
+                        },
+                        "message": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "UVM indexing in progress or busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "running",
+                        "busy"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {"description": "Invalid UVM page"},
           "403": {"description": "Session or origin rejected"},
           "404": {"description": "Registered verification source not found"}
@@ -416,8 +730,150 @@
           {"name": "retry", "in": "query", "required": false, "schema": {"type": "string", "enum": ["0", "1"]}}
         ],
         "responses": {
-          "200": {"description": "SDC page or non-running job state", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "202": {"description": "SDC indexing in progress or busy"},
+          "200": {
+            "description": "SDC page or non-running job state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "stale",
+                        "total",
+                        "nextOffset",
+                        "items"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "ready"
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "nextOffset": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "command",
+                              "firstLine",
+                              "lastLine",
+                              "status",
+                              "selectors",
+                              "text",
+                              "truncated"
+                            ],
+                            "properties": {
+                              "command": {
+                                "type": "string"
+                              },
+                              "firstLine": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "lastLine": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "selectors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "kind",
+                                    "expression"
+                                  ],
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "expression": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "truncated": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "failed",
+                            "canceled"
+                          ]
+                        },
+                        "message": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "SDC indexing in progress or busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "running",
+                        "busy"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {"description": "Invalid SDC page"},
           "403": {"description": "Session or origin rejected"},
           "404": {"description": "Registered SDC not found"}
@@ -698,8 +1154,291 @@
           {"name": "retry", "in": "query", "required": false, "schema": {"type": "string", "enum": ["0", "1"]}}
         ],
         "responses": {
-          "200": {"description": "Waveform signal list or transitions", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "202": {"description": "Waveform indexing in progress or busy"},
+          "200": {
+            "description": "Waveform signal list or transitions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "runs",
+                        "meta",
+                        "signals",
+                        "nextOffset"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "ready"
+                        },
+                        "runs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "runId",
+                              "profileId",
+                              "freshness"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "runId": {
+                                "type": "string"
+                              },
+                              "profileId": {
+                                "type": "string"
+                              },
+                              "freshness": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "maxItems": 20
+                        },
+                        "meta": {
+                          "type": "object",
+                          "required": [
+                            "hash",
+                            "scale",
+                            "end",
+                            "skipped"
+                          ],
+                          "properties": {
+                            "hash": {
+                              "type": "string"
+                            },
+                            "scale": {
+                              "type": "string"
+                            },
+                            "end": {
+                              "type": "string"
+                            },
+                            "skipped": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "signals": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "width",
+                              "type"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "nextOffset": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "runs",
+                        "meta",
+                        "signals",
+                        "start",
+                        "end",
+                        "truncated"
+                      ],
+                      "properties": {
+                        "state": {
+                          "const": "ready"
+                        },
+                        "runs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "runId",
+                              "profileId",
+                              "freshness"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "runId": {
+                                "type": "string"
+                              },
+                              "profileId": {
+                                "type": "string"
+                              },
+                              "freshness": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "maxItems": 20
+                        },
+                        "meta": {
+                          "type": "object",
+                          "required": [
+                            "hash",
+                            "scale",
+                            "end",
+                            "skipped"
+                          ],
+                          "properties": {
+                            "hash": {
+                              "type": "string"
+                            },
+                            "scale": {
+                              "type": "string"
+                            },
+                            "end": {
+                              "type": "string"
+                            },
+                            "skipped": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "signals": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name",
+                              "width",
+                              "initial",
+                              "changes",
+                              "validBefore"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "width": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "initial": {
+                                "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                              },
+                              "changes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "minItems": 2,
+                                  "maxItems": 2,
+                                  "prefixItems": [
+                                          {"type": "string"},
+                                          {"type": ["string", "null"]}
+                                        ]
+                                }
+                              },
+                              "validBefore": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "start": {
+                          "type": "string"
+                        },
+                        "end": {
+                          "type": "string"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "state"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "failed",
+                            "canceled"
+                          ]
+                        },
+                        "message": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Waveform indexing in progress or busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "state"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "running",
+                        "busy"
+                      ]
+                    },
+                    "message": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {"description": "Invalid waveform query"},
           "403": {"description": "Session or origin rejected"},
           "404": {"description": "Registered VCD not found"}

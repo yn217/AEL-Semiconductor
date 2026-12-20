@@ -13,12 +13,7 @@ from pathlib import Path
 
 API = json.loads((Path(__file__).resolve().parents[1] / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
-UNSCHEMATIZED = {
-    'GET /api/v1/sdc/{snapshotId}/{artifactId}',
-    'GET /api/v1/sva/{snapshotId}/{artifactId}',
-    'GET /api/v1/uvm/{snapshotId}/{artifactId}',
-    'GET /api/v1/waveform/{snapshotId}/{artifactId}',
-}
+UNSCHEMATIZED = set()  # every operation with a documented success response now has a schema
 
 
 METHODS = ('get', 'post', 'put', 'patch', 'delete')
