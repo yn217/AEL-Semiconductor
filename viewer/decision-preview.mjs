@@ -1,3 +1,5 @@
+import {createDecisionEditor} from './decision-editor.mjs'
+
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const CSV_ROW_LIMIT=200n
 const CSV_PAGE_SIZE=100n
@@ -163,12 +165,14 @@ export function setupDecisionPreview(button,{request,snapshot}){
   editor.setAttribute('aria-label','決定表のローカル候補編集')
   editor.innerHTML='<header><strong>決定表のローカル候補</strong><button data-close>閉じる</button></header>'+
     '<p>仕様原文と候補元ファイルは変更しません。保存しても承認されません。</p>'+
-    '<label>条件軸・出力・規則（JSON）<textarea data-table rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>'+
+    '<section data-editor-form></section>'+
+    '<label hidden>条件軸・出力・規則（JSON）<textarea data-table rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>'+
     '<label>変更理由 <input data-reason maxlength="2000"></label>'+
     '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><p role="status"></p>'
   document.body.append(editor)
   let draftContext=null
   const draftStatus=editor.querySelector('[role=status]'), draftText=editor.querySelector('[data-table]')
+  const candidateEditor=createDecisionEditor(editor.querySelector('[data-editor-form]'),draftText)
   const saveDraft=editor.querySelector('[data-save]')
   const rebaseDraft=editor.querySelector('[data-rebase]')
   let rebasing=false
@@ -183,7 +187,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。')
       draftContext=await response.json()
-      draftText.value=JSON.stringify(draftContext.table,null,2)
+      candidateEditor.load(draftContext.table)
       draftStatus.textContent=draftContext.stale?'元の版が変わっています。候補を再確認してください。':
         '候補版 '+draftContext.revision
       saveDraft.disabled=!!draftContext.stale
@@ -201,7 +205,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(!draftContext)return
     saveDraft.disabled=true
     try{
-      const table=JSON.parse(draftText.value),reason=editor.querySelector('[data-reason]').value
+      const table=candidateEditor.read(),reason=editor.querySelector('[data-reason]').value
       if(!reason.trim())throw Error('変更理由を入力してください。')
       const response=await request('/api/v1/decision-draft',{method:'POST',headers:{
         'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
