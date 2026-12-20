@@ -29,7 +29,7 @@ from project_write_lock import publication_lock
 import reviews
 import task_router
 import source_index
-from browse import BrowseIndex, EAGER_LIMIT, SelectionBuildError
+from browse import BrowseIndex, EAGER_LIMIT, PATTERN_LINK_DEFER, SelectionBuildError
 from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
 from pattern_checkpoint import PatternCheckpoints
 from source_index import Changed, PAGE
@@ -515,6 +515,21 @@ def _deserialize_task_plan(value):
     if task.digest != plan.task_digest or task.snapshot_id != plan.snapshot_id:
         raise ValueError("persisted task checkpoint digest is invalid")
     return task, plan
+
+
+def requires_pattern_windows(rows):
+    """Bound eager payloads even when a small project has many trace ranges."""
+    counts = {}
+    for row in rows:
+        if row.get("kind") != "Trace" or row.get("relation") not in ("observed_by", "realized_by"):
+            continue
+        if row.get("reviewState") in ("rejected", "stale"):
+            continue
+        owner = row.get("from", {}).get("id")
+        counts[owner] = counts.get(owner, 0) + len(row.get("anchors", ()))
+        if counts[owner] > PATTERN_LINK_DEFER:
+            return True
+    return False
 
 
 def display_records(model, *, compact_reviews=False):
@@ -1065,7 +1080,8 @@ class State:
             rows = None
         else:
             rows = list(display_records(model))
-            model.browse = BrowseIndex(rows, cancel_event=cancel_event) if len(rows) > EAGER_LIMIT else None
+            model.browse = (BrowseIndex(rows, cancel_event=cancel_event)
+                            if len(rows) > EAGER_LIMIT or requires_pattern_windows(rows) else None)
         # Small projects still expose paged trace reviews without switching
         # their source/navigation payload to windowed mode.
         model.trace_dock_index = model.browse or BrowseIndex(rows, cancel_event=cancel_event)

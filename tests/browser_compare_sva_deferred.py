@@ -22,7 +22,19 @@ def main():
             picker.wait_for()
             assert picker.locator('option').count() <= 20
             assert int(nav.locator('small').inner_text().split('/')[-1].strip()) > 1024
+            failures = []
+
+            def fail_once(route):
+                if 'start=20' in route.request.url and not failures:
+                    failures.append(route.request.url)
+                    route.abort()
+                else:
+                    route.continue_()
+
+            page.route('**/pattern-field/**', fail_once)
             nav.get_by_role('button', name='次へ').click()
+            compare.get_by_role('button', name='再試行').click(timeout=5000)
+            assert failures, 'The second page must be fetched on demand'
             picker.wait_for()
             picker.select_option(index=1)
             nav.get_by_text('21–40 /', exact=False).wait_for()
