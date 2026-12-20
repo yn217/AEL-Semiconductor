@@ -73,6 +73,40 @@ class ResponseSchemaRatchet(unittest.TestCase):
         self.assertEqual(sorted(UNSCHEMATIZED - existing), [])
 
 
+class ErrorResponseSchemas(unittest.TestCase):
+    """Every documented 4xx/5xx response carries the shared Error body, except the listed bare-state replies.
+
+    Handler.error() produces the Error body, but not every error-status reply: selection-page answers 429 with a bare
+    {state}, and the stock BaseHTTPRequestHandler sends HTML for 414/431/501, which are undocumented here."""
+
+    BARE_STATE = {'GET /api/browse/{snapshot}/selection-page 429': 'busy'}
+
+    @staticmethod
+    def error_responses():
+        for path, methods in API['paths'].items():
+            for method, operation in methods.items():
+                if method not in METHODS:
+                    continue
+                for code, response in operation.get('responses', {}).items():
+                    if code[0] in '45':
+                        yield f'{method.upper()} {path} {code}', response
+
+    def test_every_error_response_documents_the_error_body(self):
+        missing = [name for name, response in self.error_responses()
+                   if name not in self.BARE_STATE and response.get('content', {}).get('application/json', {}).get('schema')
+                   != {'$ref': '#/components/schemas/Error'}]
+        self.assertEqual(missing, [])
+
+    def test_bare_state_replies_are_documented_as_such(self):
+        found = dict(self.error_responses())
+        for name, state in self.BARE_STATE.items():
+            schema = found[name]['content']['application/json']['schema']
+            self.assertEqual(schema['properties']['state'], {'const': state}, name)
+
+    def test_there_are_error_responses_to_check(self):
+        self.assertGreater(len(list(self.error_responses())), 300)
+
+
 class InformativeJudgement(unittest.TestCase):
     """The ratchet's own criterion, on synthetic schemas, so loose shapes cannot slip through as 'real'."""
 
