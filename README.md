@@ -16,6 +16,11 @@
 
 ![仕様と RTL の複数範囲比較](docs/images/workbench/spec-rtl.png)
 
+関連線を本文の外側に配置した比較画面の実操作例。FIFO の未承認候補を表示しています。
+[ダーク](docs/images/workbench/trace-gutters-dark.png) /
+[ライト](docs/images/workbench/trace-gutters-light.png)。
+`python tests/capture_trace_gutters.py` で再撮影できます。
+
 ### 仕様と検証パタン
 
 ![仕様と検証パタンの比較](docs/images/workbench/spec-pattern.png)
