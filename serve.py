@@ -322,10 +322,26 @@ def rtl_checkpoint_due(completed_since_write, elapsed_seconds):
     return completed_since_write >= 8 or elapsed_seconds >= 1.0
 
 
-def order_rtl_proposals(proposals, slices):
+def order_rtl_proposals(proposals, slices, *, task=None):
     """Restore task order after provider batches group non-adjacent ranges."""
     def key(item):
         return (item.get("to", {}).get("id"), item.get("extensions", {}).get("rangeId"))
+    dense = task._dense_slice_index if task is not None else None
+    if dense is not None:
+        def dense_position(item):
+            artifact, range_id = key(item)
+            group = dense.get(artifact)
+            if group is None or not isinstance(range_id, str):
+                return len(slices)
+            prefix, separator, suffix = range_id.rpartition("-")
+            if (not separator or prefix != group[0] or len(suffix) != 8
+                    or not suffix.isascii() or not suffix.isdecimal()):
+                return len(slices)
+            number = int(suffix)
+            positions = group[1]
+            return positions[number] - 1 if number < len(positions) and positions[number] else len(slices)
+        proposals.sort(key=dense_position)
+        return
     wanted = {key(item) for item in proposals}
     positions = {}
     for position, ref in (enumerate(slices) if wanted else ()):
@@ -2399,7 +2415,7 @@ class State:
                 diagnostics.append(f"{transport_failures - 100} additional assignments failed validation or transport")
             # Restore task order for the final candidate list without building
             # an index for every range in a large task.
-            order_rtl_proposals(proposals, task.slices)
+            order_rtl_proposals(proposals, task.slices, task=task)
             with self.task_lock:
                 canceled = self.task_jobs[job_id]["_cancelRequested"]
                 stale = self.task_jobs[job_id].get("_staleRequested", False)

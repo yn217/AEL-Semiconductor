@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from serve import _task_slice_position_lookup
+from serve import _task_slice_position_lookup, order_rtl_proposals
 from task_router import ContextSlice, TaskRequest
 
 
@@ -20,6 +20,12 @@ class CheckpointSlicePositions(unittest.TestCase):
             lookup(replace(refs[0], digest='b' * 64))
         with self.assertRaises(KeyError):
             lookup(replace(refs[0], range_id='RTL-99999999'))
+        def proposal(range_id):
+            return {'to': {'id': 'ART-RTL'}, 'extensions': {'rangeId': range_id}}
+        proposals = [proposal(refs[-1].range_id), proposal('UNKNOWN'), proposal(refs[0].range_id)]
+        order_rtl_proposals(proposals, refs, task=task)
+        self.assertEqual([p['extensions']['rangeId'] for p in proposals],
+                         [refs[0].range_id, refs[-1].range_id, 'UNKNOWN'])
 
     def test_sparse_fallback(self):
         ref = ContextSlice('ART-RTL', 'CUSTOM', 0, 1, 'a' * 64)
