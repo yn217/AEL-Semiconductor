@@ -602,6 +602,29 @@ try{
     await waitFor(()=>targetLine&&find('#rtl [data-source-line="'+targetLine+'"] mark'),'focused related link')
     check(!!find('#rtl [data-source-line="'+targetLine+'"] mark'),'Focused related link opens highlighted RTL')
   }
+  const context=await (await fetch('/api/snapshot')).json()
+  window.dispatchEvent(new CustomEvent('sael:ai-review',{detail:{snapshotId:context.snapshotId,
+    profileId:context.profileId,requirementId:find('#jump').value,targetId:'TEST-TRACE',inputDigest:'test',
+    modelId:'probe',verdict:'insufficient',summary:'Browser probe candidate',limitations:[],
+    findings:[{sourceKind:'rtl',artifactId:rtl.id,span:{startLine:1,startColumn:1,endLine:1,endColumn:2},
+      severity:'low',category:'probe',issue:'test',quote:'test',impact:'test'}]}}))
+  const ai=find('#ai-review-dock')
+  check(!ai.hidden&&ai.textContent.includes('Browser probe candidate'),'AI review opens beside comparison')
+  const draft=ai.querySelector('textarea');draft.value='question draft';draft.dispatchEvent(new Event('input'))
+  const maximize=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='最大化')
+  maximize.click()
+  check(ai.classList.contains('maximized')&&ai.querySelector('textarea').value==='question draft',
+    'AI dock preserves draft when maximized')
+  ;[...ai.querySelectorAll('header button')].find(b=>b.textContent==='元に戻す').click()
+  check(ai.querySelector('textarea').value==='question draft','AI dock restores draft after layout change')
+  const freeze=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='選択に追従 ON')
+  freeze.click()
+  check(ai.textContent.includes('固定対象')&&ai.querySelector('textarea').value==='question draft',
+    'AI dock pins its question scope')
+  ai.querySelector('article button').click()
+  await waitFor(()=>find('#rtl [data-source-line="1"] mark'),'AI finding source jump')
+  check(!!find('#rtl [data-source-line="1"] mark'),'AI finding opens its cited source')
+  ai.querySelector('header button:last-child').click()
 
   }
   }

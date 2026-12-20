@@ -266,6 +266,12 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         const title=document.createElement('strong');title.textContent=`${result.targetId} · ${result.verdict==='contradicted'?'反証あり':result.verdict==='supported'?'現入力で支持':'判断材料不足'}`
         const summary=document.createElement('p');summary.textContent=result.summary
         card.append(title,summary)
+        const dock=document.createElement('button');dock.textContent='比較画面に表示'
+        dock.onclick=()=>{
+          window.dispatchEvent(new CustomEvent('sael:ai-review',{detail:result}))
+          dialog.close()
+        }
+        card.append(dock)
         for(const finding of result.findings){
           const detail=document.createElement('p');detail.textContent=`${finding.severity} / ${finding.category}: ${finding.issue} · 影響: ${finding.impact}`
           const quote=document.createElement('blockquote');quote.textContent=`${finding.sourceKind==='rtl'?'RTL':'仕様'} L${finding.span.startLine}–${finding.span.endLine}: ${finding.quote}`

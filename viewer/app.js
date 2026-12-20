@@ -11,6 +11,7 @@ import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projec
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
+import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
@@ -2639,6 +2640,10 @@ const inspector=setupInspector(inspectorToggle,$('workspace'),{
     $('trace-dock').scrollIntoView({block:'nearest'})
   }
 })
+const aiDockToggle=document.createElement('button')
+aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
+inspectorToggle.after(aiDockToggle)
+const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
@@ -2667,6 +2672,7 @@ function render(jump){
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
   inspector.update(r,shownImpact,jump)
+  aiDock.update(r.id)
   const stepper=$('related-stepper')
   stepper.hidden=!['rtl','sva','test'].includes(rightKind)
   for(const button of stepper.querySelectorAll('button')){

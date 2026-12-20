@@ -2367,11 +2367,13 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
             normalized_payload = payload.decode("utf8").replace("\r\n", "\n").replace("\r", "\n")
             if not ref.start_byte <= start < end <= ref.end_byte or item["quote"] != actual or actual not in normalized_payload:
                 raise ValueError("RTL finding quote does not match assigned source")
+            artifact_id = ref.artifact_id
         else:
             evidence = spec_evidence.get(item["anchorId"])
             if not evidence or item["rangeId"] is not None:
                 raise ValueError("spec finding is outside supplied source evidence")
             source = model.sources[evidence["artifactId"]]
+            artifact_id = evidence["artifactId"]
             actual = _span_text(source, span)
             original = evidence["span"]
             if ((span["startLine"], span["startColumn"]) < (original["startLine"], original["startColumn"])
@@ -2380,13 +2382,14 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
                 raise ValueError("spec finding quote does not match supplied source evidence")
         signature = (item["sourceKind"], item["rangeId"], item["anchorId"], tuple(span.values()), item["category"])
         if signature in seen: raise ValueError("duplicate independent review finding")
-        seen.add(signature); findings.append(dict(item))
+        seen.add(signature); findings.append(dict(item, artifactId=artifact_id))
     if response["verdict"] == "supported" and findings:
         raise ValueError("supported verdict cannot include unresolved findings")
     if response["verdict"] == "contradicted" and not findings:
         raise ValueError("contradicted verdict requires source-bound findings")
     return {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
         "inputDigest": assignment.input_digest, "targetId": identity["reviewTarget"]["traceId"],
+        "requirementId": identity["reviewTarget"]["requirementId"],
         "verdict": response["verdict"], "summary": response["summary"], "findings": findings,
         "limitations": response["limitations"], "modelId": assignment.model_id,
         "templateVersion": response["templateVersion"], "generatedAt": response["generatedAt"],
