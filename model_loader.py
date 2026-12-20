@@ -721,11 +721,12 @@ class Model:
                 items.append(dict(name=name, line=line, column=column, endLine=end_line))
         return dict(items=items, overflow=hi - lo > 100)
 
-    def sv_module_index(self, art, name):
+    def sv_module_index(self, art, name, cancel_event=None):
         from sv_adapter import parse_module
         key = (art, name)
         return self.sv_module_indexes.get_or_build(key, lambda: parse_module(
-            self.sources[art], name, unit_ranges=self.sv_units(art).get(name, [])))
+            self.sources[art], name, unit_ranges=self.sv_units(art, cancel_event).get(name, []),
+            cancel=cancel_event), cancel=cancel_event)
 
     def sv_fold_detail_window(self, art, module_line, first, last):
         """Index nested foldable statements only for an explicitly selected module."""

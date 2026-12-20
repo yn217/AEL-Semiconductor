@@ -1,7 +1,8 @@
 """Snapshot-local, weighted LRU for selective SystemVerilog indexes."""
 from collections import OrderedDict
-from concurrent.futures import Future
+from concurrent.futures import Future, TimeoutError
 from threading import RLock
+from source_index import IndexCancelled
 
 
 class ModuleIndexCache:
@@ -39,19 +40,39 @@ class ModuleIndexCache:
         with self._lock:
             return [(key, entry[0]) for key, entry in self._entries.items()]
 
-    def get_or_build(self, key, build):
-        with self._lock:
-            cached = self.get(key)
-            if cached is not None:
-                return cached
-            future = self._builds.get(key)
-            owner = future is None
+    def get_or_build(self, key, build, cancel=None):
+        while True:
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled("SV index request canceled")
+            with self._lock:
+                cached = self.get(key)
+                if cached is not None:
+                    return cached
+                future = self._builds.get(key)
+                owner = future is None
+                if owner:
+                    future = self._builds[key] = Future()
             if owner:
-                future = self._builds[key] = Future()
-        if not owner:
-            return future.result()
+                break
+            try:
+                while True:
+                    if cancel is not None and cancel.is_set():
+                        raise IndexCancelled("SV index request canceled")
+                    try:
+                        return future.result(timeout=.05 if cancel is not None else None)
+                    except TimeoutError:
+                        if future.done():
+                            raise
+            except IndexCancelled:
+                # The shared owner may have canceled its own build. An active
+                # waiter can take ownership and build with its own signal.
+                if cancel is not None and cancel.is_set():
+                    raise
+                continue
         try:
             index = build()
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled("SV index request canceled")
         except BaseException as error:
             with self._lock:
                 self._builds.pop(key, None)
