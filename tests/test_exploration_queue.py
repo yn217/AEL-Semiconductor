@@ -233,6 +233,32 @@ class DependencyAndFinalizeTests(unittest.TestCase):
         self.assertEqual((row['diagnostic_json'], row['evaluation_status']), ('{"blockedBy": ["T1"]}', 'unknown'))
         self.assertEqual(acquire(self.conn, 'R', 'b', T1, T3)['targetKey'], 'T2')
 
+    def test_target_keys_with_commas_are_kept_whole_and_retry_under_a_failed_dependency_re_blocks_with_a_reason(self):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='3'), T0)
+        save_page(conn, 'R', '0', [('0', 'A,B'), ('1', 'C'), ('2', 'D')], '3', True, T1)
+        add_dependency(conn, 'R', 'C', 'A,B')
+        lease = acquire(conn, 'R', 'x', T1, T3)
+        self.assertEqual(lease['targetKey'], 'A,B')
+        commit_item(conn, 'R', 'A,B', 'x', 'failed', T2, '{}')
+        diag = conn.execute("SELECT diagnostic_json FROM exploration_item WHERE target_key='C'").fetchone()[0]
+        self.assertEqual(diag, '{"blockedBy": ["A,B"]}')
+        retry(conn, 'R', 'C', T3)                                                      # dependency still failed
+        row = conn.execute("SELECT status, diagnostic_json FROM exploration_item WHERE target_key='C'").fetchone()
+        self.assertEqual((row['status'], row['diagnostic_json']), ('blocked', '{"blockedBy": ["A,B"]}'))
+        retry(conn, 'R', 'A,B', T3)
+        self.assertEqual(status_of(conn)['A,B'], 'queued')
+
+    def test_retrying_an_item_reopens_a_completed_run(self):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='1'), T0)
+        save_page(conn, 'R', '0', page(0, 1), '1', True, T1)
+        lease = acquire(conn, 'R', 'w', T1, T3)
+        commit_item(conn, 'R', lease['targetKey'], 'w', 'failed', T2, '{}')
+        conn.execute("UPDATE exploration_run SET state='completed' WHERE run_id='R'")   # as if finalized earlier
+        retry(conn, 'R', 'T0', T3)
+        self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'partial')
+
     def test_cycles_self_edges_and_unknown_targets_are_refused_without_changes(self):
         add_dependency(self.conn, 'R', 'T0', 'T1')
         add_dependency(self.conn, 'R', 'T1', 'T2')

@@ -168,7 +168,7 @@ def _propagate_blocks(conn, run_id):
     Items with no such dependency are untouched, so independent work continues."""
     while True:
         rows = conn.execute(
-            "SELECT i.target_key, group_concat(p.target_key) AS causes FROM exploration_item i "
+            "SELECT i.target_key, json_group_array(p.target_key) AS causes FROM exploration_item i "
             'JOIN exploration_dependency d ON d.run_id=i.run_id AND d.target_key=i.target_key '
             'JOIN exploration_item p ON p.run_id=d.run_id AND p.target_key=d.depends_on '
             "WHERE i.run_id=? AND i.status='queued' AND p.status IN ('blocked','failed','canceled') GROUP BY i.target_key",
@@ -178,7 +178,7 @@ def _propagate_blocks(conn, run_id):
         for row in rows:
             conn.execute("UPDATE exploration_item SET status='blocked', evaluation_status='unknown', diagnostic_json=? "
                          'WHERE run_id=? AND target_key=?',
-                         (json.dumps({'blockedBy': sorted(row['causes'].split(','))}), run_id, row['target_key']))
+                         (json.dumps({'blockedBy': sorted(json.loads(row['causes']))}), run_id, row['target_key']))
 
 
 def add_dependency(conn, run_id, target_key, depends_on):
@@ -275,7 +275,10 @@ def retry(conn, run_id, target_key, now):
         if run['state'] in ('stale', 'canceled') or row['status'] not in ('blocked', 'failed', 'canceled'):
             raise QueueError('Only a blocked, failed or canceled item of a live run can be retried')
         conn.execute("UPDATE exploration_item SET status='queued', revision=revision+1, output_json=NULL, "
-                     "evaluation_status='not_evaluated' WHERE run_id=? AND target_key=?", (run_id, target_key))
+                     "evaluation_status='not_evaluated', diagnostic_json='{}' WHERE run_id=? AND target_key=?", (run_id, target_key))
+        if run['state'] == 'completed':           # a re-queued item means the run is no longer complete
+            conn.execute("UPDATE exploration_run SET state='partial', updated_at=? WHERE run_id=?", (now, run_id))
+        _propagate_blocks(conn, run_id)           # still-failed dependencies re-block it at once, with a reason
         conn.execute('COMMIT')
     except BaseException:
         conn.execute('ROLLBACK')
