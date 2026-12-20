@@ -5,6 +5,8 @@ Four-state data (X/Z in a value), an unobserved reference, an unsupported constr
 a typing/width error and a resource limit are reported as different statuses.
 Nothing is inferred from RTL, and M2 predicate text is never executed.
 """
+import re
+
 from spec_expression import parse_condition
 
 MAX_DEPTH = 128
@@ -153,6 +155,21 @@ def evaluate(tree, bindings=None):
     if value is None:
         return dict(status='unknown', diagnostics=diagnostics)
     return dict(status='value', value=value, diagnostics=diagnostics)
+
+
+def binding_from_text(text):
+    """Parse one --bind value for the CLI: true/false, a decimal integer or a sized literal such as 8'b01xx_0011.
+    Anything else is a ValueError, never a silently guessed value."""
+    if text in ('true', 'false'):
+        return _bool(text == 'true')
+    try:
+        if not re.fullmatch(r"(?:[0-9]+|[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+)", text):
+            raise ValueError(f'unsupported binding literal: {text!r}')
+        return _literal(text)
+    except _Stop as stop:
+        raise ValueError(f'{stop.code}: {stop.message}') from None
+    except (ValueError, IndexError) as exc:
+        raise ValueError(str(exc)) from None
 
 
 def evaluate_condition(text, bindings=None):
