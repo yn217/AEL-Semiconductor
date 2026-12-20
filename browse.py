@@ -290,7 +290,12 @@ class BrowseIndex:
             raise ValueError("Invalid source window")
         index = self.anchor_indexes.get(artifact)
         if not index:
-            return []
+            lines = set()
+            for anchor in self.small_anchors_by_artifact.get(artifact, ()):
+                span = anchor["snapshot"]["span"]
+                last_line = span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1)
+                lines.update(range(max(first, span["startLine"]), min(last, last_line) + 1))
+            return sorted(lines)
         _, _, _, _, starts, ends = index
         pos = bisect_left(ends, first)
         result = []
@@ -335,7 +340,15 @@ class BrowseIndex:
             raise ValueError("Invalid anchor page")
         index = self.anchor_indexes.get(artifact)
         if not index:
-            return dict(items=[], total=0)
+            anchors = []
+            for anchor in self.small_anchors_by_artifact.get(artifact, ()):
+                span = anchor["snapshot"]["span"]
+                if (span["startLine"] <= line <= span["endLine"]
+                        and (line != span["endLine"] or span["endColumn"] > 1)):
+                    anchors.append(anchor)
+            anchors.sort(key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                        a["snapshot"]["span"]["endLine"], a["id"]))
+            return dict(items=[a["id"] for a in anchors[start:start + size]], total=len(anchors))
         anchors, starts, ends, tree, _, _ = index
         stop = bisect_right(starts, line)
         total = stop - bisect_left(ends, line)

@@ -31,6 +31,24 @@ class LazyAnchorTest(unittest.TestCase):
             index = BrowseIndex([anchor])
         self.assertFalse(index.lazy_anchors)
         self.assertEqual(index.catalog, [anchor])
+        self.assertEqual(index.anchor_page("ART-ONE", 2), dict(items=["ANC-ONE"], total=1))
+        self.assertEqual(index.anchor_page("ART-ONE", 4), dict(items=[], total=0))
+        self.assertEqual(index.mapped_lines("ART-ONE", 1, 5), [2, 3])
+
+    def test_small_and_large_line_queries_agree(self):
+        anchors = [dict(id=f"ANC-{i}", kind="Anchor", valid=True, artifact="ART-ONE",
+                        snapshot=dict(span=dict(startLine=i+1, startColumn=1,
+                                                endLine=i+3, endColumn=1 if i % 2 else 2)))
+                   for i in range(20)]
+        with patch("browse.LAZY_ANCHOR_LIMIT", 100):
+            small = BrowseIndex(anchors)
+        with patch("browse.LAZY_ANCHOR_LIMIT", 0):
+            large = BrowseIndex(anchors)
+        for line in range(1, 25):
+            self.assertEqual(small.anchor_page("ART-ONE", line, 2, 3),
+                             large.anchor_page("ART-ONE", line, 2, 3))
+            self.assertEqual(small.mapped_lines("ART-ONE", line, line),
+                             large.mapped_lines("ART-ONE", line, line))
 
     def test_mapped_lines_and_pages_match_intervals(self):
         rng = random.Random(8)
