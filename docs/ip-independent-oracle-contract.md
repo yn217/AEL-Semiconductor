@@ -13,6 +13,6 @@ OracleResult={caseId,checkpointId,requirementRefs,expected,actual,status,reason,
 ## 6. L2 MSHR
 2 bank、共有4 entry、各2 waiter。独立line mapとwaiter queue、command受理ledger、refill data、response ledger。pre状態で新規/merge/stall判定。最低番号FREEは評価案。mergeと同entry refillはmergeを含めてRESPONDへ。最後responseと新規要求同edgeではpre FREEのみ利用。同line RESPONDはstall。command/response stall保持。未知refillは環境違反。reset前応答の廃棄は環境契約と分離。公平性上限未定。
 ## 7. NoC
-2 input×2 VC、1 output、各VC容量4。独立credit ledgerとpacket owner、pending output、flit順序を管理。pre credit>0のみ送信候補、returnは同edgeの0を救済しない。credit更新はVC別。tail/single受理のみ解放、stall中保持。Cでsend+returnの算術と到達性を分離。違反回復TBD、飽和で隠さない。ネットワーク全体deadlock freedomは対象外。
+2 input×2 VC、1 output、各VC容量4。独立credit ledgerとpacket owner、pending output、flit順序を管理。pre credit>0のみ送信候補、returnは同edgeの0を救済しない。credit更新はVC別。tail/single受理のみ解放、stall中保持。Cでsend+returnの算術と到達性を分離。違反回復TBD、飽和で隠さない。ネットワーク全体deadlock freedomは対象外。評価用RTLでの実行: `tests/noc_credit_oracle.py` が `verif/noc_credit_trace_tb.sv` のポート記録だけを読み、VC別credit ledgerと入力VC別のflit列で判定する（#208）。各flitのdataは一意で、出力flitは先頭が一致する入力VC列に対応づける。C時の送信なしreturnは環境違反として記録し、DUTのviolation flagを照合したうえで、そのVCのcredit判定をresetまで止める。
 ## 8. 実装順と合格条件
 (1) 固定局所vector、(2) resetからの合法sequence、(3) 正常対照、(4) RTL変異、(5) 仕様変異の独立レビュー。各変異は基準digest、変更箇所、意図した検出checkpointを固定。compile失敗はkilledではない。正常対照FAILは無効。仕様漏れ検出とRTL故障検出を別集計。33シナリオのpre/expectedは人可読契約であり機械実行可能な完全event列ではない。次工程でtyped vector、runner、独立gold、実RTL/SVAを作成する。
