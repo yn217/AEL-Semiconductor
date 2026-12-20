@@ -3,6 +3,7 @@ from pathlib import Path
 from threading import Thread
 import os
 import re
+import time
 import sys
 
 from playwright.sync_api import expect, sync_playwright
@@ -56,6 +57,25 @@ def main():
                 expect(crumb).to_contain_text(re.compile(r"\.sv · L[1-9](?:\D|$)"))
                 crumb.get_by_role("button", name="追跡を停止").click()
                 expect(crumb).to_be_hidden()
+                page.locator("details:has(#code-minimap-toggle) > summary").click()
+                page.locator("#code-minimap-toggle").click()
+                minimap = page.get_by_role("slider", name="表示範囲のミニマップ")
+                expect(minimap).to_be_visible()
+                if output := os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=str(Path(output) / "rtl-minimap.png"))
+                minimap.focus()
+                minimap.press("End")
+                end_scroll = page.locator("#rtl").evaluate("el => el.scrollTop")
+                assert end_scroll > 0
+                minimap.press("Home")
+                for _ in range(30):
+                    if page.locator("#rtl").evaluate("el => el.scrollTop") < end_scroll:
+                        break
+                    time.sleep(.1)
+                assert page.locator("#rtl").evaluate("el => el.scrollTop") < end_scroll
+                page.locator("details:has(#code-minimap-toggle) > summary").click()
+                page.locator("#code-minimap-toggle").click()
+                expect(minimap).to_be_hidden()
                 browser.close()
         finally:
             server.shutdown()

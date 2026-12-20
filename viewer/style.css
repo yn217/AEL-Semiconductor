@@ -400,6 +400,13 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   padding:3px 8px;border-bottom:1px solid var(--line);background:var(--bar);white-space:nowrap}
 .sv-breadcrumb[hidden]{display:none}
 .sv-breadcrumb button{padding:2px 6px}
+#rtl.has-code-minimap{margin-right:68px}
+.code-minimap{position:fixed;z-index:3;background:var(--bar);border-left:1px solid var(--line);
+  overflow:hidden;display:flex;flex-direction:column;align-items:center}
+.code-minimap[hidden]{display:none}
+.code-minimap canvas{display:block;width:64px;cursor:crosshair;touch-action:none}
+.code-minimap canvas:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+.code-minimap small{font:9px system-ui;color:var(--dim);white-space:nowrap}
 .wave-panel {
   position: fixed;
   inset: auto 2vw 2vh;

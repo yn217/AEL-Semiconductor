@@ -1651,6 +1651,10 @@ bindLazyButton($('sv-outline-open'),async()=>{
     request:fetch,session:()=>snapshot.session
   })
 },error=>{$('notice').textContent=error.message})
+bindLazyButton($('code-minimap-toggle'),async()=>{
+  const {setupCodeMinimap}=await import('./code-minimap.mjs')
+  setupCodeMinimap($('code-minimap-toggle'),()=>rightKind==='rtl'?mounted.get('rtl'):null)
+},error=>{$('notice').textContent=error.message})
 const detachedWindows=new Map()
 let searchHighlight=null
 function clearSearchHighlight(){
@@ -3252,6 +3256,7 @@ function render(jump){
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
   $('sv-outline-open').hidden=(manual?.kind||rightKind)!=='rtl'
   $('sv-fold-enable').hidden=(manual?.kind||rightKind)!=='rtl'
+  $('code-minimap-toggle').hidden=(manual?.kind||rightKind)!=='rtl'
   definitionButton.hidden=(manual?.kind||rightKind)!=='rtl'
   if(manual){
     rightKind=manual.kind
