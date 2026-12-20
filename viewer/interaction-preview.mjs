@@ -1,3 +1,12 @@
+import {formatDecisionCsvCell} from './decision-preview.mjs'
+export function interactionExport(cases,kind,gapsOnly){
+  // Spec-side gap state only. Execution/verification state is a separate axis and is not exported here.
+  const rows=cases.map(c=>({id:c.id,title:c.title,specificationGaps:c.gaps||[]}))
+  if(kind==='json')return JSON.stringify({gapsOnly,verified:false,cases:rows},null,2)+'\n'
+  const lines=[['case_id','title','specification_gaps'].map(formatDecisionCsvCell).join(',')]
+  for(const r of rows)lines.push([r.id,r.title,r.specificationGaps.join(' ')].map(formatDecisionCsvCell).join(','))
+  return lines.join('\r\n')+'\r\n'
+}
 // Each value belongs to a specific edge and phase. Empty cells stay empty.
 export function timelineGrid(interaction){
   const steps=[...interaction.steps].sort((a,b)=>a.edge-b.edge)
@@ -75,7 +84,9 @@ export function setupInteractionPreview(button,{request,snapshot}){
   dialog.setAttribute('aria-label','動作組合せ候補')
   dialog.innerHTML=`<header><strong>動作組合せ候補</strong><button data-close>閉じる</button></header>
     <p>手動候補の期待です。実測結果や承認を表しません。</p>
-    <label>時間関係 <select data-kind></select></label><p role="status"></p>
+    <label>時間関係 <select data-kind></select></label>
+    <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
+    <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button><p role="status"></p>
     <nav><button data-up>行の前へ</button><button data-down>行の次へ</button>
       <button data-left>列の前へ</button><button data-right>列の次へ</button></nav>
     <div data-matrix class="decision-scroll"></div><section data-cases></section>
@@ -84,7 +95,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
   const el=key=>dialog.querySelector('[data-'+key+']')
   const status=dialog.querySelector('[role=status]'), size=12
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
-  let controller=null, row=0, col=0, kind='same_edge', digest=null
+  let controller=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   function action(text,fn){const b=node('button',text);b.onclick=fn;return b}
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
@@ -137,13 +148,34 @@ export function setupInteractionPreview(button,{request,snapshot}){
     const signal=begin()
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
-      const data=await get({left,right,relation:kind,start:String(start),size:'20'},signal)
+      const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{})},signal)
       const list=el('cases');list.append(node('h3',left+' / '+right+' · '+data.total+' 件'))
-      for(const c of data.cases)list.append(action(c.id+' · '+c.title,()=>detail(c.id)))
+      for(const c of data.cases)list.append(action(c.id+' · '+c.title+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>cases(left,right,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
   }
+  async function exportAll(type){
+    const signal=begin(), all=[]
+    status.textContent='出力を準備中…'
+    try{
+      let start=0
+      for(let page=0;page<20&&start!==null;page++){
+        const data=await get({start:String(start),size:'100',...(gapsOnly?{gaps:'1'}:{})},signal)
+        all.push(...data.cases);start=data.next
+        if(start===null)break
+        if(page===19){status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
+      }
+      const text=interactionExport(all,type,gapsOnly)
+      const url=URL.createObjectURL(new Blob([text],{type:type==='json'?'application/json':'text/csv;charset=utf-8'}))
+      const a=document.createElement('a');a.href=url;a.download='interaction-cases.'+type;a.click()
+      setTimeout(()=>URL.revokeObjectURL(url),1000)
+      if(!status.textContent.includes('不完全'))status.textContent=all.length+' 件を出力しました。'
+    }catch(error){fail(error,signal)}
+  }
+  el('gaps').onchange=e=>{gapsOnly=e.target.checked;matrix()}
+  el('export-csv').onclick=()=>exportAll('csv')
+  el('export-json').onclick=()=>exportAll('json')
   function jump(artifact,span,relatedIds=[]){
     dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true}}))

@@ -95,6 +95,49 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertIn(dict(code='conflicting_literals', expectationIds=['E0', 'E9']), page['diagnostics'])
         self.assertFalse(page['behaviorVerified'])
 
+    def test_gaps_only_separates_stated_cases_from_missing_and_unanchored_ones(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        ids = [c['id'] for c in data['cases']]
+        clean, empty, blank = ids[0], ids[1], ids[2]
+        anchor = 'ANC-TEST'
+        for case in data['cases']:
+            for e in case['expectations']:
+                e['sourceAnchorRefs'] = [anchor]
+        for case in data['cases']:
+            if case['id'] == empty:
+                case['expectations'] = []
+            if case['id'] == blank:
+                case['expectations'][0]['value'] = ''
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S',
+                                    records={anchor: dict(kind='Anchor', artifact='A')},
+                                    resolved={anchor}, anchor_spans={anchor: dict(start=0, end=1)})
+            everything = interaction_page(model, size=100)
+            gaps = interaction_page(model, size=100, gaps_only=True)
+            unanchored = SimpleNamespace(**dict(vars(model), resolved=set()))
+            lost = interaction_page(unanchored, size=100, gaps_only=True)
+        by_id = {c['id']: c['gaps'] for c in everything['cases']}
+        self.assertEqual(by_id[clean], [])
+        self.assertEqual(by_id[empty], ['no_expectation'])
+        self.assertIn('missing_value', by_id[blank])
+        self.assertEqual(everything['total'], len(ids))
+        self.assertEqual({c['id'] for c in gaps['cases']}, {k for k, v in by_id.items() if v})
+        self.assertNotIn(clean, {c['id'] for c in gaps['cases']})
+        self.assertEqual(gaps['total'], len(gaps['cases']))
+        # When the anchor stops resolving, previously clean cases become gaps (basis unresolved).
+        self.assertIn(clean, {c['id'] for c in lost['cases']})
+        self.assertIn('unresolved_basis', {g for c in lost['cases'] if c['id'] == clean for g in c['gaps']})
+
+    def test_gaps_only_filters_a_pair_listing_too(self):
+        everything = interaction_page(self.model, pair=('same_edge', 'WRITE', 'READ'), size=100)
+        gaps = interaction_page(self.model, pair=('same_edge', 'WRITE', 'READ'), size=100, gaps_only=True)
+        self.assertEqual(everything['total'], 4)
+        self.assertTrue(all(c['gaps'] for c in gaps['cases']))
+        self.assertLessEqual(gaps['total'], everything['total'])
+
 
 if __name__ == '__main__':
     unittest.main()

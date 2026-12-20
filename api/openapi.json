@@ -253,6 +253,13 @@
             "in": "query",
             "required": false,
             "schema": {"type": "string", "enum": ["same_edge", "before", "during", "overlap", "interrupted_by"]}
+          },
+          {
+            "name": "gaps",
+            "in": "query",
+            "required": false,
+            "description": "1 limits the case list (all cases, or one left/right pair) to cases with specification gaps. Not valid with case or row/col.",
+            "schema": {"type": "string", "enum": ["0", "1"]}
           }
         ],
         "responses": {

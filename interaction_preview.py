@@ -54,7 +54,22 @@ def interaction_observation(model, case_id, expectation_id):
     return matches[0], digest
 
 
-def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None):
+def case_gaps(model, case):
+    """Spec-side gap codes for one case; empty means every expectation is stated and anchored.
+
+    A case without any expectation is its own gap: absence is never read as PASS.
+    """
+    if not case['expectations']:
+        return ['no_expectation']
+    anchors = {}
+    for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
+        record = model.records.get(key)
+        if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+            anchors[key] = True
+    return sorted({f['code'] for f in interaction_diagnostics(case['expectations'], anchors)})
+
+
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False):
     data, cases, pairs, preview_digest = load_interaction(model)
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
@@ -81,12 +96,17 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if kind == 'same_edge':
             left, right = sorted((left, right))
         ids = pairs.get((kind, left, right), ())
+        if gaps_only:
+            ids = [key for key in ids if case_gaps(model, cases[key])]
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[dict(id=key, title=cases[key]['title']) for key in ids[start:start+size]])
+                    cases=[dict(id=key, title=cases[key]['title'], gaps=case_gaps(model, cases[key]))
+                           for key in ids[start:start+size]])
     if case_id is None:
         rows = sorted(cases.values(), key=lambda case: case['id'])
+        if gaps_only:
+            rows = [c for c in rows if case_gaps(model, c)]
         return dict(common, total=len(rows), next=start+size if start+size < len(rows) else None,
-                    cases=[dict(id=c['id'], title=c['title']) for c in rows[start:start+size]])
+                    cases=[dict(id=c['id'], title=c['title'], gaps=case_gaps(model, c)) for c in rows[start:start+size]])
     if case_id not in cases:
         raise KeyError('Unknown interaction case')
     case = cases[case_id]

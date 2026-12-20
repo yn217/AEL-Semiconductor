@@ -118,6 +118,25 @@ class BrowseHTTPTest(unittest.TestCase):
                 fetch(query, authenticated)
             self.assertEqual(error.exception.code, status)
 
+    def test_interaction_preview_gaps_flag_http(self):
+        def fetch(query):
+            request = Request(self.base_url + '/api/v1/interaction-preview?' + urlencode(dict(snapshot=self.revision, **query)),
+                              headers={'X-SAEL-Session': self.state.token})
+            with urlopen(request, timeout=10) as response:
+                return json.loads(response.read())
+
+        everything = fetch(dict(start=0, size=100))
+        gaps = fetch(dict(start=0, size=100, gaps=1))
+        self.assertTrue(everything['cases'])
+        self.assertTrue(all('gaps' in c for c in everything['cases']))
+        self.assertEqual({c['id'] for c in gaps['cases']}, {c['id'] for c in everything['cases'] if c['gaps']})
+        self.assertEqual(gaps['total'], len(gaps['cases']))
+        for query in (dict(start=0, size=100, gaps=2), dict(case='OPC-FIFO-01', start=0, size=5, gaps=1),
+                      dict(row=0, col=0, size=5, relation='same_edge', gaps=1)):
+            with self.subTest(query=query), self.assertRaises(HTTPError) as error:
+                fetch(query)
+            self.assertEqual(error.exception.code, 400)
+
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
         status = self.get("/api/status")
