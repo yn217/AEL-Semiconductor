@@ -75,6 +75,27 @@ class FormalReportTests(unittest.TestCase):
         self.assertEqual([x['taskRef'] for x in out['rejected']], ['B'])
         self.assertEqual((out['verified'], out['kind']), (False, 'formal'))
 
+    def test_malformed_entries_are_rejected_never_crash_and_loose_types_do_not_pass_as_booleans(self):
+        out = normalize_report(report(5, 'x', None, dict(GOOD, taskRef='ok')), 'S', 'default')
+        self.assertEqual([r['taskRef'] for r in out['results']], ['ok'])
+        self.assertEqual([x['reason'] for x in out['rejected']], ['entry_not_an_object'] * 3)
+        for bad in (dict(assumptions=5), dict(assumptions=[1]), dict(counterexample=5), dict(blackboxes=5),
+                    dict(assumptions=[dict(id='a', satisfiable='false')]), dict(assumptions=[dict(id='a', satisfiable=0)]),
+                    dict(vacuous='false'), dict(vacuous=0), dict(coverReached='true'), dict(depth=True), dict(depth=1.5)):
+            out = normalize_report(report(dict(GOOD, taskRef='B', **bad)), 'S', 'default')
+            self.assertEqual((out['results'], [x['taskRef'] for x in out['rejected']]), ([], ['B']), bad)
+        with self.assertRaises(ValueError):
+            normalize_report(dict(report(), results=5), 'S', 'default')
+
+    def test_zero_depth_bound_and_provenance_spelling(self):
+        zero = one(dict(GOOD, toolStatus='bounded_pass', depth=0))
+        self.assertEqual((zero['normalizedStatus'], zero['acceptance']), ('bounded_no_cex', 'incomplete'))
+        self.assertIn('zero_depth_bound', zero['incomplete'])
+        for source in ('DEMO', ' demo ', 'Synthetic', 'NOT_RUN', '', '   ', 7):
+            self.assertFalse(one(dict(GOOD, provenance=source))['countable'], repr(source))
+        # Blackboxes are listed (FORM-D04 asks to show them); they do not by themselves block review.
+        self.assertEqual(one(dict(GOOD, blackboxes=['u_mem']))['acceptance'], 'reviewable')
+
     def test_the_input_is_not_modified(self):
         source = report(deepcopy(GOOD), deepcopy(GOOD))
         snapshot = deepcopy(source)
