@@ -3925,7 +3925,10 @@ class Handler(BaseHTTPRequestHandler):
                                 or model.profile not in requirement["applicability"]["profiles"]):
                             return self.error(409, "Requirement unavailable in profile")
                         acceptance = requirement.get("acceptance", [])
-                        signals = sorted({s for ac in acceptance for s in ac["observables"]})
+                        from spec_expression import describe_acceptance, acceptance_references
+                        conditions = [describe_acceptance(ac) for ac in acceptance]
+                        references = acceptance_references(acceptance, conditions)
+                        signals = sorted(references)
                         valid = [s for s in signals if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", s)]
                         if len(valid) > 32:
                             return self.error(409, "Requirement exceeds signal search budget")
@@ -3935,16 +3938,15 @@ class Handler(BaseHTTPRequestHandler):
                                 page = index.search([signal], mode, snapshot_id=model.snapshot_id,
                                     profile_id=model.profile, scope=module, limit=5)
                                 groups.append(dict(signal=signal, mode=mode, **page,
-                                    acceptanceIds=[ac["id"] for ac in acceptance if signal in ac["observables"]]))
+                                    acceptanceIds=references[signal]["acceptanceIds"],
+                                    signalRoles=references[signal]["roles"]))
                         sources = []
                         for anchor_id in requirement["sourceAnchors"]:
                             anchor = model.records.get(anchor_id)
                             span = model.anchor_spans.get(anchor_id)
                             if anchor and span and anchor_id in model.resolved:
                                 sources.append(dict(anchorId=anchor_id, artifact=anchor["artifact"], span=span))
-                        from spec_expression import describe_acceptance
-                        conditions = [describe_acceptance(ac) for ac in acceptance]
-                        from boolean_trace_check import check_assignment, check_four_state
+                        from boolean_trace_check import assignment_source, check_assignment, check_four_state
                         checks = four_checks = 0
                         for group in groups:
                             if group["mode"] != "write":
@@ -3952,7 +3954,10 @@ class Handler(BaseHTTPRequestHandler):
                             for candidate in group["candidates"]:
                                 candidate["checks"] = []
                                 for ac in acceptance:
-                                    if ac["id"] not in group["acceptanceIds"]:
+                                    if (ac["id"] not in group["acceptanceIds"] or
+                                            group["signal"] not in ac["observables"] and not any(
+                                                d["acceptanceId"] == ac["id"] and d["expected"]["kind"] == "observed_equality"
+                                                and d["expected"]["target"]["text"] == group["signal"] for d in conditions)):
                                         continue
                                     if checks >= 64:
                                         candidate["checks"].append(dict(acceptanceId=ac["id"], status="unknown",
@@ -3963,6 +3968,7 @@ class Handler(BaseHTTPRequestHandler):
                                     try:
                                         quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
                                             span["endLine"], span["endColumn"], 4096)
+                                        quote = assignment_source(quote, candidate["assignmentForm"])
                                         result = check_assignment(ac["condition"], ac["expected"], quote)
                                         if result["status"] == "consistent_two_state":
                                             if four_checks < 16:

@@ -1,0 +1,46 @@
+"""Verify condition-only RTL candidates in the actual Workbench."""
+from pathlib import Path
+from threading import Thread
+import os
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+
+
+def main():
+    with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server, sync_playwright() as pw:
+        server.project = serve.PROJECT
+        server.state = serve.State(server)
+        server.state.refresh()
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(channel='msedge', headless=True)
+        try:
+            page = browser.new_page(viewport={'width': 1920, 'height': 1080})
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+            page.locator('#jump').select_option('REQ-FIFO-002')
+            page.locator('#spec-trace-open').click()
+            dialog = page.locator('#source-search')
+            dialog.locator('[data-trace] [name=module]').fill('sync_fifo')
+            dialog.get_by_role('button', name='対応候補を検索').click()
+            expect(dialog.locator('[data-results] strong').filter(has_text='empty · 条件').first).to_be_visible()
+            if os.environ.get('SAEL_UI_EVIDENCE'):
+                out = Path(os.environ['SAEL_UI_EVIDENCE']); out.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(out / 'dark.png'))
+                dialog.locator('[data-close]').click()
+                page.locator('details').filter(has=page.locator('#theme')).last.evaluate('e => e.open = true')
+                page.locator('#theme').click()
+                page.locator('#spec-trace-open').click()
+                dialog.locator('[data-trace] [name=module]').fill('sync_fifo')
+                dialog.get_by_role('button', name='対応候補を検索').click()
+                expect(dialog.locator('[data-results] strong').filter(has_text='empty · 条件').first).to_be_visible()
+                page.screenshot(path=str(out / 'light.png'))
+        finally:
+            browser.close()
+            server.shutdown()
+
+
+if __name__ == '__main__':
+    main()

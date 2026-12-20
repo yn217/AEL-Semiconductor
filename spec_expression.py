@@ -129,3 +129,27 @@ def describe_acceptance(ac):
                 expected=parse_expected(ac['expected']), timing=parse_timing(ac['timing']),
                 exceptions=[dict(kind='unresolved', text=t) for t in ac.get('exceptions', [])],
                 reviewState='candidate')
+
+
+def acceptance_references(acceptance, descriptions):
+    """Collect explicit identifiers for search, keeping their source roles separate."""
+    refs = {}
+    def add(name, role, aid):
+        entry = refs.setdefault(name, dict(roles=set(), acceptanceIds=set()))
+        entry['roles'].add(role)
+        entry['acceptanceIds'].add(aid)
+    def visit(tree, aid):
+        if tree['kind'] == 'ref':
+            add(tree['text'], 'condition', aid)
+        for key in ('left', 'right', 'operand'):
+            if key in tree:
+                visit(tree[key], aid)
+    for ac, description in zip(acceptance, descriptions):
+        for signal in ac['observables']:
+            add(signal, 'observable', ac['id'])
+        visit(description['tree'], ac['id'])
+        expected = description['expected']
+        if expected['kind'] == 'observed_equality':
+            add(expected['target']['text'], 'expected', ac['id'])
+    return {name: dict(roles=sorted(entry['roles']), acceptanceIds=sorted(entry['acceptanceIds']))
+            for name, entry in refs.items()}

@@ -252,7 +252,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       if(!response.ok)throw Error('要求とRTLの版、モジュールを確認してください。')
       const page=await response.json()
       if(current.signal.aborted)return
-      status.textContent=page.requirementId+' · 信号名と構文による候補 · 意味照合・承認は未実施'
+      status.textContent=page.requirementId+' · 仕様の識別子と構文による候補 · 承認は未実施'
       const dependency=document.createElement('section')
       dependency.hidden=true
       results.append(dependency)
@@ -328,7 +328,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         }
         if(!group.total)continue
         const heading=document.createElement('strong')
-        heading.textContent=group.signal+' · '+group.mode+' · '+group.total+' 件'+(group.truncated?'（先頭5件）':'')+
+        const roles={condition:'条件',observable:'観測点',expected:'期待値の対象'}
+        heading.textContent=group.signal+' · '+(group.signalRoles||[]).map(r=>roles[r]||r).join(' / ')+
+          ' · '+group.mode+' · '+group.total+' 件'+(group.truncated?'（先頭5件）':'')+
           ' · '+group.acceptanceIds.join(', ')
         results.append(heading)
         for(const candidate of group.candidates){

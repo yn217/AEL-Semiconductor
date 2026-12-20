@@ -46,6 +46,7 @@ class RtlCandidateIndex:
             if j >= 0 and b <= continuous[j][1]:
                 children[continuous[j]].append((a, b))
                 parent[(a, b)] = continuous[j]
+        self._continuous_expressions = set(parent)
         ranges = {}
         for node in assignments:
             symbol = node['locator']['symbol']
@@ -149,9 +150,12 @@ class RtlCandidateIndex:
 
     def _add(self, symbol, mode, node):
         key = (node['startByte'], node['endByte'], mode)
+        kind = node['locator']['nodeKind']
+        form = ('continuous_statement' if kind == 'ContinuousAssign' else
+                'continuous_expression' if key[:2] in self._continuous_expressions else 'other')
         self.by_symbol[(symbol, mode)][key] = dict(
             artifact=self.artifact, symbol=node['locator']['symbol'],
-            mode=mode, kind=node['locator']['nodeKind'], span=node['span'],
+            mode=mode, kind=kind, assignmentForm=form, span=node['span'],
             byteStart=key[0], byteEnd=key[1])
 
     def search(self, symbols, mode, *, snapshot_id, profile_id, scope=None, limit=20):

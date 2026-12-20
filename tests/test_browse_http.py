@@ -284,6 +284,8 @@ class BrowseHTTPTest(unittest.TestCase):
                             for g in page["groups"]))
         self.assertTrue(any(g["signal"] == "rd_ptr" and g["mode"] == "write" and g["total"]
                             for g in page["groups"]))
+        self.assertTrue(any(g["signal"] == "empty" and g["mode"] == "read" and g["total"]
+                            and g["signalRoles"] == ["condition"] for g in page["groups"]))
         query["requirement"] = "REQ-FIFO-003-A"
         request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(query),
                           headers={"X-SAEL-Session": self.state.token})

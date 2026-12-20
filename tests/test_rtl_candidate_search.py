@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_index
 import sv_adapter
 from rtl_candidate_search import RtlCandidateIndex
+from boolean_trace_check import assignment_source, check_assignment, check_four_state
 
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
@@ -49,8 +50,17 @@ class RtlCandidateSearchTest(unittest.TestCase):
                 self.assertEqual(write[0]['symbol'], 'm.' + target)
                 self.assertEqual(search(read, 'read')[0]['symbol'], 'm.' + target)
                 span = write[0]['span']
-                self.assertEqual(source.range_text(span['startLine'], span['startColumn'],
-                                                   span['endLine'], span['endColumn']).strip(), text)
+                quote = source.range_text(span['startLine'], span['startColumn'],
+                                          span['endLine'], span['endColumn'])
+                self.assertEqual(quote.strip(), text)
+                self.assertEqual(write[0]['assignmentForm'], 'continuous_expression')
+                normalized = assignment_source(quote, write[0]['assignmentForm'])
+                self.assertEqual(check_assignment('1', target+'=0', normalized)['status'],
+                                 'counterexample_two_state')
+                self.assertEqual(check_four_state('!'+read, target+'=0', normalized)['status'],
+                                 'consistent_when_guard_true')
+                self.assertEqual(check_assignment('1', target+'=0', assignment_source(quote, 'other'))['status'],
+                                 'unknown')
             trace = index.trace('d', 'downstream', 'm', snapshot_id='S', profile_id='P')
             self.assertEqual([(e['source'], e['target']) for e in trace['edges']], [('d', 'c')])
 

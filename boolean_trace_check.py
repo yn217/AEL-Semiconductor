@@ -8,6 +8,15 @@ import re
 from spec_expression import parse_condition, parse_expected
 
 
+def assignment_source(quote, form):
+    """Normalize only an expression identified as continuous by the syntax index.
+
+    The caller retains the original span for display. Procedural expressions
+    remain unchanged and are rejected by the combinational checker.
+    """
+    return 'assign ' + quote.strip() + ';' if form == 'continuous_expression' else quote
+
+
 def _literal(text):
     if text in ('0', "1'b0", "1'B0"):
         return False

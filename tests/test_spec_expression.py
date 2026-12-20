@@ -3,10 +3,23 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from spec_expression import describe_acceptance, parse_condition, parse_expected, parse_timing
+from spec_expression import acceptance_references, describe_acceptance, parse_condition, parse_expected, parse_timing
 
 
 class SpecExpressionTest(unittest.TestCase):
+    def test_search_references_preserve_roles_and_acceptance(self):
+        cases = [dict(id='AC-1', condition='empty && rd_en', expected='accept=0',
+                      timing='sample[n]', observables=['accept']),
+                 dict(id='AC-2', condition='empty', expected='ptr=0',
+                      timing='post[n]', observables=['ptr'])]
+        refs = acceptance_references(cases, [describe_acceptance(ac) for ac in cases])
+        self.assertEqual(refs['empty'], dict(roles=['condition'], acceptanceIds=['AC-1', 'AC-2']))
+        self.assertEqual(refs['accept'], dict(roles=['expected', 'observable'], acceptanceIds=['AC-1']))
+        self.assertEqual(refs['rd_en']['roles'], ['condition'])
+        cases[0]['condition'] = 'unknown natural language'
+        refs = acceptance_references(cases, [describe_acceptance(ac) for ac in cases])
+        self.assertNotIn('unknown', refs)
+
     def test_precedence_and_spans(self):
         text = ' !empty && (count >= 2 || ready == 1\'b1) '
         root = parse_condition(text)
