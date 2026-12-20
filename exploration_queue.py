@@ -171,7 +171,7 @@ def mark_stale(conn, run_id, current_input_digest, now):
         run = conn.execute('SELECT input_digest, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
-        if run['input_digest'] == current_input_digest:
+        if run['input_digest'] == current_input_digest or run['state'] == 'stale':   # nothing new to invalidate
             conn.execute('COMMIT')
             return 0
         conn.execute("UPDATE exploration_attempt SET ended_at=?, result='stale' WHERE run_id=? AND ended_at IS NULL", (now, run_id))

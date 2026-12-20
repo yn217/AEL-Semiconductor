@@ -167,7 +167,8 @@ class StaleAndRetryTests(unittest.TestCase):
         with self.assertRaises(QueueError):                                        # the old worker's late commit is refused
             commit_item(conn, 'R', key, 'tok-1', 'proposed', T2, '{}')
         self.assertEqual(conn.execute("SELECT result FROM exploration_attempt WHERE lease_token='tok-1'").fetchone()[0], 'stale')
-        self.assertEqual(mark_stale(conn, 'R', 'd3', T3), 0)                       # already stale: no item changes
+        self.assertEqual(mark_stale(conn, 'R', 'd3', T3), 0)                       # already stale: nothing changes
+        self.assertEqual(conn.execute('SELECT run_revision FROM exploration_run').fetchone()[0], revision + 1)
         for bad in ('', None, 5):
             with self.assertRaises(QueueError):
                 mark_stale(conn, 'R', bad, T3)
