@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from exploration_queue import (QueueError, acquire, add_dependency, commit_item, create_run, finalize, mark_stale, open_queue,
-                               progress, retry, save_page)
+                               progress, retry, save_page, submit_request)
 
 T0, T1, T2, T3 = ('2026-01-01T00:00:0%dZ' % n for n in range(4))
 RUN = dict(runId='R', projectId='P', snapshotId='S', profileId='default', planId='PL', planRevision=1,
@@ -351,6 +351,60 @@ class DependencyAndFinalizeTests(unittest.TestCase):
         with self.assertRaises(QueueError):
             finalize(self.conn, 'NOPE', T3)
 
+
+class ReceiptTests(unittest.TestCase):
+    def test_a_repeated_request_returns_the_stored_response_without_running_again(self):
+        conn = fresh()
+        calls = []
+
+        def make():
+            calls.append(1)
+            return dict(created=len(calls))
+        first = submit_request(conn, 'P', 'req-1', 'dig-1', 'R', make)
+        again = submit_request(conn, 'P', 'req-1', 'dig-1', 'R', make)
+        self.assertEqual((first, again, len(calls)), ({'created': 1}, {'created': 1}, 1))
+        self.assertEqual(conn.execute('SELECT COUNT(*) FROM work_request').fetchone()[0], 1)
+
+    def test_the_producer_may_use_the_queue_itself_and_the_run_must_belong_to_the_project(self):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='2'), T0)
+
+        def make():                                   # the request creates the items and finalizes: own transactions
+            save_page(conn, 'R', '0', page(0, 2), '2', True, T1)
+            return dict(state=finalize(conn, 'R', T2), enumerated=progress(conn, 'R')['enumerated'])
+        self.assertEqual(submit_request(conn, 'P', 'req', 'd', 'R', make), {'enumerated': '2', 'state': 'partial'})
+        self.assertEqual(submit_request(conn, 'P', 'req', 'd', 'R', make), {'enumerated': '2', 'state': 'partial'})  # no second save_page
+        self.assertEqual(len(rows(conn)), 2)
+        with self.assertRaises(QueueError):           # RUN belongs to project P
+            submit_request(conn, 'OTHER', 'req', 'd', 'R', lambda: {})
+        self.assertEqual(conn.execute('SELECT COUNT(*) FROM work_request').fetchone()[0], 1)
+
+    def test_when_another_caller_stores_the_same_request_first_that_response_wins(self):
+        conn = fresh()
+
+        def racing():                                  # a concurrent caller stores the request while this one produces
+            submit_request(conn, 'P', 'req', 'd', 'R', lambda: {'winner': 1})
+            return {'loser': 2}
+        self.assertEqual(submit_request(conn, 'P', 'req', 'd', 'R', racing), {'winner': 1})
+        self.assertEqual(submit_request(conn, 'P', 'req', 'd', 'R', lambda: {'again': 3}), {'winner': 1})
+        self.assertEqual(conn.execute('SELECT COUNT(*) FROM work_request').fetchone()[0], 1)
+
+    def test_the_same_id_with_other_content_conflicts_and_bad_input_stores_nothing(self):
+        conn = fresh()
+        submit_request(conn, 'P', 'req-1', 'dig-1', 'R', lambda: {'ok': True})
+        with self.assertRaises(QueueError):
+            submit_request(conn, 'P', 'req-1', 'dig-2', 'R', lambda: {'ok': False})
+        for args in (('', 'r', 'd', 'R'), ('P', '', 'd', 'R'), ('P', 'r', '', 'R'), ('P', 'r', 'd', 'NOPE'), ('P', 'r', 5, 'R')):
+            with self.assertRaises(QueueError, msg=args):
+                submit_request(conn, *args, lambda: {})
+        with self.assertRaises(QueueError):                                            # not JSON: nothing is stored
+            submit_request(conn, 'P', 'req-2', 'd', 'R', lambda: {'x': float('nan')})
+        with self.assertRaises(RuntimeError):                                          # a failing producer stores nothing
+            submit_request(conn, 'P', 'req-3', 'd', 'R', lambda: (_ for _ in ()).throw(RuntimeError('boom')))
+        self.assertEqual(conn.execute('SELECT request_id FROM work_request').fetchall()[0][0], 'req-1')
+        self.assertEqual(conn.execute('SELECT COUNT(*) FROM work_request').fetchone()[0], 1)
+        self.assertEqual(submit_request(conn, 'P', 'req-3', 'd', 'R', lambda: {'retry': 1}), {'retry': 1})   # id is reusable
+        
 
 if __name__ == '__main__':
     unittest.main()
