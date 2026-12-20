@@ -1,6 +1,7 @@
 """Opt-in backward trace navigation benchmark; index construction excluded."""
 import json
 import sys
+from itertools import islice
 from pathlib import Path
 from time import perf_counter
 
@@ -20,18 +21,22 @@ def run(count=100_000):
     index.trace_dock_page('REQ', 0)
     index.trace_dock_page('REQ', max(0, count - 100))
     cursor = index.dock_cursors['REQ', 'all']
-    samples = {'rewindMs': [], 'cachedMs': []}
+    samples = {'legacyScanMs': [], 'indexedMs': [], 'cachedMs': []}
     target = max(0, count - 200)
     for _ in range(3):
         cursor['pages'].clear()
-        index.trace_dock_page('REQ', max(0, count - 100))
         for name in samples:
-            if name == 'rewindMs':
-                cursor['pages'].pop(target, None)
+            if name == 'indexedMs':
+                cursor.update(iterator=None, position=0)
             start = perf_counter()
-            page = index.trace_dock_page('REQ', target)
+            if name == 'legacyScanMs':
+                refs = ((trace, ref) for trace in index.implementation_review_links['REQ']
+                        for ref in trace['anchors'])
+                page = list(islice(refs, target, target + 100))
+            else:
+                page = index.trace_dock_page('REQ', target)['items']
             samples[name].append(round((perf_counter() - start) * 1000, 2))
-            if len(page['items']) != min(100, count - target):
+            if len(page) != min(100, count - target):
                 raise AssertionError('Unexpected page size')
     return dict(traces=count, scope='backward page; index and count excluded', **samples)
 

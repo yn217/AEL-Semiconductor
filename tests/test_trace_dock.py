@@ -1,6 +1,8 @@
 import sys
 import unittest
+import random
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from browse import BrowseIndex
@@ -51,6 +53,44 @@ class TraceDockTest(unittest.TestCase):
         for start in range(20):
             self.index.trace_dock_page('REQ', start, 'all')
         self.assertLessEqual(len(cursor['pages']), 16)
+
+    def test_sparse_seek_matches_all_states_and_multiple_refs(self):
+        rng = random.Random(17)
+        states = ('approved', 'proposed', 'stale', 'rejected')
+        rows = [dict(id='REQ', kind='Requirement', sourceAnchors=[]),
+                dict(id='CHILD', kind='Requirement', parent='REQ', sourceAnchors=[]),
+                dict(id='ART', kind='Artifact', artifactKind='rtl', path='rtl.sv')]
+        for i in range(180):
+            rows.append(dict(id=f'TR-{i}', kind='Trace', relation='implemented_by',
+                reviewState=rng.choice(states), **{'from': {'id': rng.choice(('REQ', 'CHILD'))},
+                'to': {'id': 'ART'}}, anchors=[dict(anchorId=f'ANC-{j}', role='guard')
+                for j in range(rng.randrange(1, 5))]))
+        index = BrowseIndex(rows)
+        with patch('browse.DOCK_CHECKPOINT_STRIDE', 7):
+            for state in ('all', *states):
+                expected = [(owner, trace['id'], ref['anchorId']) for owner in ('REQ', 'CHILD')
+                    for trace in index.implementation_review_links.get(owner, ())
+                    if state == 'all' or trace['reviewState'] == state for ref in trace['anchors']]
+                for start in [len(expected), *rng.sample(range(len(expected)), 20), 0]:
+                    page = index.trace_dock_page('REQ', start, state)
+                    self.assertEqual(page['total'], len(expected))
+                    self.assertEqual([(x['owner'], x['trace']['id'], x['ref']['anchorId']) for x in page['items']],
+                                     expected[start:start + 100])
+
+    def test_sparse_seek_does_not_read_all_preceding_traces(self):
+        class Counted(list):
+            reads = 0
+            def __getitem__(self, key):
+                self.reads += 1
+                return super().__getitem__(key)
+
+        with patch('browse.DOCK_CHECKPOINT_STRIDE', 7):
+            self.index.trace_dock_page('REQ', 0, 'all')
+            traces = Counted(self.index.implementation_review_links['CHILD'])
+            self.index.implementation_review_links['CHILD'] = traces
+            page = self.index.trace_dock_page('REQ', 190, 'all')
+            self.assertEqual(len(page['items']), 15)
+            self.assertLessEqual(traces.reads, 21)
 
     def test_requirement_source_pages_preserve_unresolved_anchors(self):
         refs = [f"SRC-{i}" for i in range(205)]

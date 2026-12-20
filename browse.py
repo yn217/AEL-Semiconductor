@@ -23,6 +23,7 @@ TRACE_WINDOW_REF_BUDGET = 4096
 VERIFIED_WINDOW_LIMIT = 100
 PATTERN_OWNER_LIMIT = 1024
 IMPACT_PAGE = 100
+DOCK_CHECKPOINT_STRIDE = 4096
 LAZY_ANCHOR_LIMIT = 20_000
 REASON_INDEX_LIMIT = 200_000
 _SELECTION_BUILD_SLOTS = BoundedSemaphore(2)
@@ -1007,27 +1008,44 @@ class BrowseIndex:
                 "all", "approved", "proposed", "stale", "rejected"}:
             raise ValueError("Invalid trace dock page")
 
-        def entries(selected):
+        def count():
             queue, seen = [rid], {rid}
             for owner in queue:
                 for child in self.parents.get(owner, ()):
                     if child not in seen:
                         seen.add(child)
                         queue.append(child)
-                for trace in self.implementation_review_links.get(owner, ()):
-                    if selected != "all" and trace["reviewState"] != selected:
-                        continue
-                    for ref in trace["anchors"]:
-                        yield owner, trace, ref
-
-        def count():
             counts = dict.fromkeys(("all", "approved", "proposed", "stale", "rejected"), 0)
-            for _, trace, _ in entries("all"):
-                counts["all"] += 1
-                counts[trace["reviewState"]] += 1
-            return {"counts": counts}
+            points = {name: [] for name in counts}
+            for owner_index, owner in enumerate(queue):
+                for trace_index, trace in enumerate(self.implementation_review_links.get(owner, ())):
+                    size = len(trace["anchors"])
+                    for selected in ("all", trace["reviewState"]):
+                        ordinal = counts[selected]
+                        first = (-ordinal) % DOCK_CHECKPOINT_STRIDE
+                        for ref_index in range(first, size, DOCK_CHECKPOINT_STRIDE):
+                            points[selected].append((owner_index, trace_index, ref_index))
+                        counts[selected] += size
+            return {"counts": counts, "owners": tuple(queue), "points": points}
 
-        total = self._cached_impact(("trace-dock-count", rid), count)["counts"][state]
+        index = self._cached_impact(("trace-dock-count", rid), count)
+        total = index["counts"][state]
+
+        def entries(point):
+            first_owner, first_trace, first_ref = point
+            owners = index["owners"]
+            for owner_index in range(first_owner, len(owners)):
+                owner = owners[owner_index]
+                traces = self.implementation_review_links.get(owner, ())
+                trace_start = first_trace if owner_index == first_owner else 0
+                for trace_index in range(trace_start, len(traces)):
+                    trace = traces[trace_index]
+                    if state != "all" and trace["reviewState"] != state:
+                        continue
+                    ref_start = first_ref if (owner_index, trace_index) == (first_owner, first_trace) else 0
+                    for ref_index in range(ref_start, len(trace["anchors"])):
+                        yield owner, trace, trace["anchors"][ref_index]
+
         from itertools import islice
         key = (rid, state)
         with self.impact_lock:
@@ -1041,8 +1059,12 @@ class BrowseIndex:
         with cursor["lock"]:
             page = cursor["pages"].get(start)
             if page is None:
-                if cursor["iterator"] is None or start < cursor["position"]:
-                    cursor.update(iterator=entries(state), position=0)
+                if start >= total:
+                    return dict(items=[], total=total, offset=start)
+                if cursor["iterator"] is None or start < cursor["position"] or start - cursor["position"] >= DOCK_CHECKPOINT_STRIDE:
+                    checkpoint = start // DOCK_CHECKPOINT_STRIDE
+                    cursor.update(iterator=entries(index["points"][state][checkpoint]),
+                                  position=checkpoint * DOCK_CHECKPOINT_STRIDE)
                 skip = start - cursor["position"]
                 try:
                     page = tuple(islice(cursor["iterator"], skip, skip + IMPACT_PAGE))
