@@ -32,7 +32,8 @@ def main():
             expect(pane.locator(".compare-evidence strong")).to_have_text("実行証跡 · PASS")
             expect(pane.locator(".compare-evidence")).to_contain_text("コマンド記録一致")
             pane.get_by_role("button", name="証跡原文 ·", exact=False).click()
-            expect(page.get_by_text("CASE_PASS", exact=False).first).to_be_visible()
+            expect(pane.locator("mark")).to_have_text("CASE_PASS VP-FIFO-002-01")
+            expect(pane.locator("mark")).to_be_in_viewport()
             expect(page.locator("#jump")).to_have_value("REQ-FIFO-002")
         finally:
             browser.close()

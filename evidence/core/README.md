@@ -19,6 +19,9 @@ SVA アダプターを含む入力に対し、32 checkpoint が current とし�
 実行済みプロジェクトに対するブラウザ確認は
 `python tests/browser_fifo_run.py <実行先>` で行う。
 REQ-FIFO-002 の実行証跡表示、コマンド記録の一致、ログ原文への移動を確認する。
+新しく実行した記録には、各ケースの一意な `CASE_PASS` 行の範囲を保存する。
+同じケースの checkpoint はそのケース結果行へ移動する。行自体は個別の
+checkpoint 出力ではない。過去の記録には範囲を遡及追加しない。
 
 ## DEV-001 Linux 起動スパイク
 
