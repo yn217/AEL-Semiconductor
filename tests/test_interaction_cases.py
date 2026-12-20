@@ -32,6 +32,31 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_interaction(self.case, self.ops)
 
+    def test_edges_of_different_domains_are_never_treated_as_simultaneous(self):
+        """OPC-D03 / OPC-AT-09: equal edge numbers in different clock domains say nothing about timing."""
+        ops = {"WRITE": {"phases": [dict(id="accept", domainRef="WCLK")]},
+               "READ": {"phases": [dict(id="accept", domainRef="RCLK")]}}
+        case = dict(steps=[dict(id="S0", edge=0, domainRef="RCLK"), dict(id="S1", edge=0, domainRef="WCLK")],
+                    occurrences=[dict(id="A", operationId="READ", phaseId="accept", stepRef="S0"),
+                                 dict(id="B", operationId="WRITE", phaseId="accept", stepRef="S1")],
+                    relations=[], resourceBindings=[], resourceRelations=[], expectations=[])
+        # Without a relation the two occurrences are merely unrelated: structurally valid, nothing implied.
+        self.assertFalse(validate_interaction(case, ops)["behaviorVerified"])
+        # Each shape is otherwise valid (before: S1 is one edge later), so only the domain can be at fault.
+        shapes = (("same_edge", 0, dict(minOffset=0, maxOffset=0)), ("before", 1, dict(minOffset=1, maxOffset=1)))
+        for kind, second_edge, extra in shapes:
+            steps = [dict(id="S0", edge=0, domainRef="RCLK"), dict(id="S1", edge=second_edge, domainRef="WCLK")]
+            for domain in ("RCLK", "WCLK"):
+                relation = dict(kind=kind, domainRef=domain, **{"from": "A", "to": "B"}, **extra)
+                with self.subTest(kind=kind, domain=domain), self.assertRaisesRegex(ValueError, "shared domain"):
+                    validate_interaction(dict(case, steps=steps, relations=[relation]), ops)
+        # Control: the same `before` shape inside one domain is accepted.
+        ops["WRITE"]["phases"][0]["domainRef"] = "RCLK"
+        same = [dict(id="S0", edge=0, domainRef="RCLK"), dict(id="S1", edge=1, domainRef="RCLK")]
+        relation = dict(kind="before", domainRef="RCLK", **{"from": "A", "to": "B"}, minOffset=1, maxOffset=1)
+        self.assertEqual(validate_interaction(dict(case, steps=same, relations=[relation]), ops)["status"],
+                         "structurally_valid")
+
     def test_resource_contradiction_is_transitive(self):
         self.case["resourceRelations"] = [
             dict(leftLabel="a", rightLabel="b", kind="same"),
