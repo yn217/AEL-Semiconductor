@@ -1,5 +1,10 @@
 # 35 受入証跡の確認
 
+大規模な検証パタンの前提・刺激・期待結果は、各20件ずつ表示します。
+RTL併記とパタン詳細の双方でページ移動でき、選択した期待結果に対応するページを開きます。
+合成パタンを用いたブラウザ確認は `python tests/browser_pattern_sections.py` で実行できます。
+ライト・ダーク画像は `SAEL_UI_EVIDENCE` に出力先を指定すると保存されます。
+
 AT-004 の切替後スクロール保持は `python tests/browser_compare_scroll.py` で確認できます。
 同期FIFOのローカルサーバーを起動し、RTL・パタン・SVAを切り替えて左の要求と位置を照合します。
 既定は Edge です。別の Playwright ブラウザは `--channel` で指定します。

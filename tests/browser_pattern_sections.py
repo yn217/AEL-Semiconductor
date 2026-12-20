@@ -1,0 +1,91 @@
+"""Verify bounded rendering and navigation within a large verification pattern."""
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import serve
+
+
+@contextmanager
+def fixture_server():
+    with TemporaryDirectory() as temp:
+        project = shutil.copytree(ROOT / 'examples/sync_fifo', Path(temp) / 'fixture',
+                                  ignore=shutil.ignore_patterns('.sael-cache'))
+        path = project / '.sael/patterns/VP-FIFO-003-03.json'
+        pattern = json.loads(path.read_text(encoding='utf8'))
+        for section, prefix in [('preconditions', 'PRE'), ('stimulus', 'ST'), ('expected', 'CP')]:
+            template = pattern[section][0]
+            pattern[section].extend(dict(template, id=f'{prefix}-EXTRA-{i:03}') for i in range(45))
+        path.write_text(json.dumps(pattern, ensure_ascii=False), encoding='utf8')
+        with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
+            server.project = project
+            server.state = serve.State(server)
+            server.state.refresh()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                yield f'http://127.0.0.1:{server.server_port}/'
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+def main():
+    with fixture_server() as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel='msedge', headless=True)
+        try:
+            page = browser.new_page(viewport={'width': 2560, 'height': 1440})
+            page.goto(url)
+            page.locator('#jump option[value="REQ-FIFO-003-A"]').wait_for(state='attached')
+            page.locator('#jump').select_option('REQ-FIFO-003-A')
+            page.locator('#right-kind').select_option('pattern')
+            card = page.locator('#verification .pattern-card[data-id="VP-FIFO-003-03"]')
+            card.wait_for(timeout=30000)
+            assert card.locator('[data-checkpoint]').count() == 20
+            for section in ('preconditions', 'stimulus', 'expected'):
+                card.locator(f'[data-section="{section}"][data-section-page="20"]').click()
+                assert card.locator(f'[data-section="{section}"]').count() == 2
+            assert card.locator('[data-checkpoint="CP-EXTRA-019"]').count() == 1
+            card.locator('[data-checkpoint="CP-EXTRA-019"]').click()
+            assert card.locator('[data-checkpoint="CP-EXTRA-019"]').get_attribute('aria-pressed') == 'true'
+            card.locator('[data-section="expected"][data-section-page="40"]').click()
+            assert card.locator('[data-checkpoint="CP-EXTRA-044"]').count() == 1
+            assert card.locator('[data-checkpoint]').count() <= 20
+            page.locator('#compare-preset').select_option('spec-rtl')
+            page.locator('details').filter(has=page.locator('#compare-pattern-toggle')).last.evaluate(
+                'e => e.open = true')
+            page.locator('#compare-pattern-toggle').click()
+            compare = page.locator('#compare-patterns')
+            compare.locator('select[aria-label="併記する検証パタン"]').select_option('VP-FIFO-003-03')
+            previous = compare.locator('[data-section="expected"] button').first
+            for _ in range(3):
+                if previous.is_disabled():
+                    break
+                previous.click()
+            compare.locator('[data-section="expected"] button').last.click()
+            assert compare.locator('[data-compare-cp="CP-EXTRA-019"]').count() == 1
+            compare.locator('[data-compare-cp="CP-EXTRA-019"]').click()
+            assert compare.locator('[data-compare-cp="CP-EXTRA-019"]').get_attribute('aria-pressed') == 'true'
+            if os.environ.get('SAEL_UI_EVIDENCE'):
+                output = Path(os.environ['SAEL_UI_EVIDENCE'])
+                output.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(output / 'pattern-pages-dark.png'))
+                page.locator('details').filter(has=page.locator('#theme')).last.evaluate('e => e.open = true')
+                page.locator('#theme').click()
+                page.screenshot(path=str(output / 'pattern-pages-light.png'))
+        finally:
+            browser.close()
+    print('Pattern section paging: PASS')
+
+
+if __name__ == '__main__':
+    main()

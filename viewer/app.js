@@ -2491,24 +2491,48 @@ function fieldLinks(p,kind,field){
   return '<span data-field-pattern="'+esc(p.id)+'" data-field-kind="'+kind+'" data-field-id="'+esc(field)+'">'+
     fieldContents(p,kind,field)+'</span>'
 }
+const patternSectionOffsets=new Map(), checkpointFocus=new Map()
+function rememberPatternSection(key,offset){
+  patternSectionOffsets.delete(key);patternSectionOffsets.set(key,offset)
+  while(patternSectionOffsets.size>768)patternSectionOffsets.delete(patternSectionOffsets.keys().next().value)
+}
+function patternSection(p,section){
+  const key=p.id+'/'+section, items=p[section]||[]
+  if(section==='expected'&&selectedPattern===p.id&&selectedCheckpoint&&checkpointFocus.get(p.id)!==selectedCheckpoint){
+    const index=items.findIndex(item=>item.id===selectedCheckpoint)
+    if(index>=0)rememberPatternSection(key,Math.floor(index/20)*20)
+    checkpointFocus.set(p.id,selectedCheckpoint)
+    while(checkpointFocus.size>256)checkpointFocus.delete(checkpointFocus.keys().next().value)
+  }
+  return fieldPage(items,patternSectionOffsets.get(key)||0)
+}
+function patternSectionControls(section,page){
+  if(page.total<=20)return ''
+  return '<span class="pattern-section-pages"><button data-section="'+section+'" data-section-page="'+(page.previous??0)+'" '+
+    (page.previous===null?'disabled':'')+'>前へ</button><small>'+section+' '+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total+
+    '</small><button data-section="'+section+'" data-section-page="'+(page.next??page.start)+'" '+(page.next===null?'disabled':'')+'>次へ</button></span>'
+}
 function pattern(p){
+  const pre=patternSection(p,'preconditions'), stim=patternSection(p,'stimulus'), expected=patternSection(p,'expected')
   const refLinks=fieldLinks(p,'requirements','requirements')
-  const stimulus=p.stimulus.map(step=>
+  const stimulus=stim.items.map(step=>
     '<span>'+esc(step.action)+'</span> <span data-stimulus="'+esc(step.id)+'">'+
     fieldLinks(p,'stimulus',step.id)+'</span>').join(' / ')
   return '<article data-id="'+esc(p.id)+'" class="pattern-card'+(selectedPattern===p.id?' active':'')+'"><small>'+p.id+'　/　'+esc(p.method)+'</small><strong>'+esc(p.title)+'</strong>'+
     (deferredPatterns.has(p.id)?'<small>大量リンクのため、各項目のリンクを必要時に取得します。</small>':'')+
     refLinks+
-    '<p><small>前提　</small>'+esc(p.preconditions.map(x=>x.text).join(' / '))+'</p>'+
-    '<p><small>刺激　</small>'+stimulus+'</p>'+
-    p.expected.map(cp=>{
+    '<p><small>前提　</small>'+esc(pre.items.map(x=>x.text).join(' / '))+patternSectionControls('preconditions',pre)+'</p>'+
+    '<p><small>刺激　</small>'+stimulus+patternSectionControls('stimulus',stim)+'</p>'+
+    expected.items.map(cp=>{
       return '<div class="cp'+(selectedPattern===p.id&&selectedCheckpoint===cp.id?' selected-cp':'')+'"><button class="cp-select" data-checkpoint="'+esc(cp.id)+'" aria-pressed="'+(selectedPattern===p.id&&selectedCheckpoint===cp.id)+'">'+cp.id+'</button><span>'+esc(cp.expected)+'</span></div><small>'+
         esc(cp.observables.join(', '))+'<br>'+esc(cp.timing)+'</small><br>'+
         '<span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span>'
-    }).join('')+'</article>'
+    }).join('')+patternSectionControls('expected',expected)+'</article>'
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let threePane=false, priorCompare=false, priorRightKind='rtl'
+const compareSectionOffsets=new Map()
+let compareCheckpointFocus=''
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
@@ -2680,6 +2704,7 @@ function renderComparePatterns(r,allPatterns){
   comparePreviewRequest?.abort()
   compareEvidenceRequest?.abort()
   const scroll=comparePanel.dataset.owner===r.id?comparePanel.scrollTop:0
+  const contextOpen=comparePanel.dataset.owner===r.id&&!!comparePanel.querySelector('article details')?.open
   comparePanel.dataset.owner=r.id
   compareKey=key
   const heading=document.createElement('header'), title=document.createElement('strong')
@@ -2734,19 +2759,51 @@ function renderComparePatterns(r,allPatterns){
   const body=document.createElement('article'), name=document.createElement('strong')
   name.textContent=selected.title
   body.append(name)
+  const focus=selected.id+'|'+(selectedPattern===selected.id?selectedCheckpoint||'':'')
+  if(focus!==compareCheckpointFocus){
+    compareCheckpointFocus=focus
+    const index=selectedPattern===selected.id?selected.expected.findIndex(cp=>cp.id===selectedCheckpoint):-1
+    if(index>=0)compareSectionOffsets.set(selected.id+'/expected',Math.floor(index/20)*20)
+  }
+  function sectionPage(section,items){
+    return fieldPage(items,compareSectionOffsets.get(selected.id+'/'+section)||0)
+  }
+  function sectionNav(parent,section,page){
+    if(page.total<=20)return
+    const nav=document.createElement('span');nav.className='pattern-section-pages';nav.dataset.section=section
+    for(const [label,offset] of [['前へ',page.previous],['次へ',page.next]]){
+      const b=document.createElement('button');b.textContent=label;b.disabled=offset===null
+      b.onclick=()=>{
+        const key=selected.id+'/'+section
+        compareSectionOffsets.delete(key);compareSectionOffsets.set(key,offset)
+        while(compareSectionOffsets.size>768)compareSectionOffsets.delete(compareSectionOffsets.keys().next().value)
+        compareKey='';renderComparePatterns(r,allPatterns)
+        const buttons=[...comparePanel.querySelectorAll('[data-section="'+section+'"] button:not(:disabled)')]
+        ;(label==='次へ'?buttons.at(-1):buttons[0])?.focus({preventScroll:true})
+      }
+      nav.append(b)
+    }
+    const count=document.createElement('small')
+    count.textContent=section+' '+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total
+    nav.append(count);parent.append(nav)
+  }
   const context=document.createElement('details'), summary=document.createElement('summary')
+  context.open=contextOpen
   summary.textContent='前提・刺激 · '+selected.method
   context.append(summary)
-  for(const [label,items] of [['前提',selected.preconditions],['刺激',selected.stimulus]]){
-    for(const item of items.slice(0,10)){
+  for(const [label,section,items] of [['前提','preconditions',selected.preconditions],['刺激','stimulus',selected.stimulus]]){
+    const page=sectionPage(section,items)
+    for(const item of page.items){
       const p=document.createElement('p')
       p.textContent=label+' '+(item.text||item.action||'')
       context.append(p)
     }
+    sectionNav(context,section,page)
   }
   body.append(context)
   let selectedRow=null
-  for(const cp of selected.expected.slice(0,20)){
+  const expectedPage=sectionPage('expected',selected.expected)
+  for(const cp of expectedPage.items){
     const row=document.createElement('div'), pick=document.createElement('button'), description=document.createElement('span')
     row.className='compare-check'
     if(selectedPattern===selected.id&&selectedCheckpoint===cp.id)selectedRow=row
@@ -2760,11 +2817,7 @@ function renderComparePatterns(r,allPatterns){
     description.textContent=cp.expected+' · '+cp.timing+' · '+cp.observables.join(', ')
     row.append(pick,description);body.append(row)
   }
-  if(selected.expected.length>20){
-    const more=document.createElement('small')
-    more.textContent='残り '+(selected.expected.length-20)+' 件は全パタン表示で確認できます。'
-    body.append(more)
-  }
+  sectionNav(body,'expected',expectedPage)
   if(selectedPattern===selected.id&&selectedCheckpoint){
     const approvedIds=new Set(approvedChecks(selected,selectedCheckpoint,['sva']).map(a=>a.id))
     const anchors=anchorsOfKind(sva(selected,selectedCheckpoint),['sva']).filter(a=>a.valid)
@@ -3421,6 +3474,20 @@ $('rtl').setAttribute('aria-label','比較原文。Alt+Enter で RTL 定義を�
 definitionButton.onclick=()=>openDefinitionPicker(definitionButton)
 document.onclick=async e=>{
   selectionLookup.cancel()
+  const sectionPage=e.target.closest('[data-section-page]')
+  if(sectionPage){
+    const card=sectionPage.closest('.pattern-card'), p=card&&db.get(card.dataset.id)
+    const section=sectionPage.dataset.section, offset=Number(sectionPage.dataset.sectionPage)
+    if(!p||!['preconditions','stimulus','expected'].includes(section)||!Number.isSafeInteger(offset))return
+    const forward=offset>(patternSectionOffsets.get(p.id+'/'+section)||0)
+    rememberPatternSection(p.id+'/'+section,offset)
+    const template=document.createElement('template');template.innerHTML=pattern(p)
+    const replacement=template.content.firstElementChild
+    card.replaceWith(replacement)
+    const controls=[...replacement.querySelectorAll('[data-section="'+section+'"]:not(:disabled)')]
+    ;(controls[forward?controls.length-1:0]||controls[0])?.focus({preventScroll:true})
+    return
+  }
   const definitionRow=(e.ctrlKey||e.metaKey)&&e.target.closest('#rtl .row')
   if(definitionRow){await openDefinition(e,definitionRow);return}
   if(e.target.closest('dialog'))return
