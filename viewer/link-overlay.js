@@ -69,6 +69,7 @@ export function setupLinkOverlay(){
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry=''
   let traceState=null
+  let patternCard=null
   const sourceCache=new Map()
   const traceResolution=createTraceResolutionCache()
   function hide(){
@@ -125,7 +126,11 @@ export function setupLinkOverlay(){
   }
   function drawPattern(left,right,a,b){
     const reference=traceState.pattern
-    const card=[...right.querySelectorAll('.pattern-card')].find(node=>node.dataset.id===reference.id)
+    // Scroll frames reuse the selected card while it remains mounted.
+    if(!patternCard||!right.contains(patternCard)||patternCard.dataset.id!==reference.id){
+      patternCard=right.querySelector('.pattern-card[data-id="'+CSS.escape(reference.id)+'"]')
+    }
+    const card=patternCard
     if(!card||!a.width||!a.height||!b.width||!b.height){hide();return}
     // The reference belongs to the whole pattern. Its header may be scrolled
     // out of view while a checkpoint in the same card remains visible.
