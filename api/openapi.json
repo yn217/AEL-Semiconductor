@@ -12988,6 +12988,270 @@
       }
     },
     "/api/v1/plan-assessment": {
+      "get": {
+        "operationId": "getPlanAssessment",
+        "description": "Latest local applicability assessment for one requirement/acceptance/viewpoint (revision 0 and assessment null when none). Use the revision as the expected revision of POST plan-assessment.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "acceptance",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "viewpoint",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "FUNC",
+                "BND",
+                "CONC",
+                "RES",
+                "BP",
+                "SEQ",
+                "FSM",
+                "RST",
+                "ARB",
+                "ERR",
+                "CFG",
+                "CDC",
+                "RDC",
+                "CLK",
+                "PWR",
+                "PERF",
+                "END"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "revision",
+                        "assessment",
+                        "sourceAnchorRefs",
+                        "snapshotId"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "assessment": {
+                          "oneOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "status",
+                                "decision",
+                                "actor",
+                                "reason",
+                                "sourceAnchorRefs",
+                                "revision",
+                                "createdAt"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "status": {
+                                  "enum": [
+                                    "draft",
+                                    "approved",
+                                    "rejected"
+                                  ]
+                                },
+                                "decision": {
+                                  "enum": [
+                                    "applicable",
+                                    "NA",
+                                    "undecided"
+                                  ]
+                                },
+                                "actor": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "sourceAnchorRefs": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  }
+                                },
+                                "revision": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "createdAt": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "reviewer": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "reviewReason": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "sourceAnchorRefs": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "snapshotId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "submitPlanAssessment",
         "description": "Record a draft applicability assessment, or a second person's review of it, for one requirement/acceptance/viewpoint. The response is the bare assessment (no data envelope). A different reviewer than the drafter is required; a stale revision is a 409. Requires the local session, same origin and X-SAEL-Confirm: yes.",
@@ -13559,6 +13823,230 @@
       }
     },
     "/api/v1/partition-drafts": {
+      "get": {
+        "operationId": "listPartitionDrafts",
+        "description": "Newest-first (at most 100) stored integer partition drafts of this snapshot and target, with review state applied.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "acceptance",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "viewpoint",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "FUNC",
+                "BND",
+                "CONC",
+                "RES",
+                "BP",
+                "SEQ",
+                "FSM",
+                "RST",
+                "ARB",
+                "ERR",
+                "CFG",
+                "CDC",
+                "RDC",
+                "CLK",
+                "PWR",
+                "PERF",
+                "END"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "drafts"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "drafts": {
+                          "type": "array",
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "status",
+                              "proposal",
+                              "result",
+                              "actor",
+                              "reason",
+                              "createdAt"
+                            ],
+                            "properties": {
+                              "status": {
+                                "enum": [
+                                  "draft",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "proposal": {
+                                "type": "object"
+                              },
+                              "result": {
+                                "type": "object"
+                              },
+                              "actor": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "reason": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "createdAt": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "review": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "savePartitionDraft",
         "description": "Store an immutable local draft of a previewed partition; the scopeDigest must equal the recomputed preview digest. Saving an existing digest returns the stored record. Requires the local session, same origin and X-SAEL-Confirm: yes.",
@@ -14687,6 +15175,297 @@
       }
     },
     "/api/v1/partition-frontier": {
+      "get": {
+        "operationId": "listPartitionFrontierTargets",
+        "description": "Page through the registered targets of a resumable partition enumeration frontier (start is a decimal cursor, limit 1..100). Registered means enumerated, not evaluated or covered.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,255})$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "scopeDigest",
+                        "total",
+                        "registered",
+                        "budget",
+                        "rows",
+                        "next",
+                        "counts",
+                        "enumerationComplete",
+                        "evaluationComplete",
+                        "reviewComplete"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "scopeDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "total": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "registered": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "budget": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "targetKey",
+                              "state",
+                              "revision",
+                              "assessment",
+                              "ordinal",
+                              "selections"
+                            ],
+                            "properties": {
+                              "targetKey": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "state": {
+                                "enum": [
+                                  "queued",
+                                  "proposed",
+                                  "needs_input",
+                                  "approved",
+                                  "rejected"
+                                ]
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "assessment": {
+                                "type": [
+                                  "object",
+                                  "null"
+                                ]
+                              },
+                              "ordinal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]{0,255})$"
+                              },
+                              "selections": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "next": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]{0,255})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "queued",
+                            "proposed",
+                            "approved",
+                            "rejected",
+                            "needs_input"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "queued": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "proposed": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "approved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "rejected": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "needs_input": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "enumerationComplete": {
+                          "type": "boolean"
+                        },
+                        "evaluationComplete": {
+                          "type": "boolean"
+                        },
+                        "reviewComplete": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "updatePartitionFrontier",
         "description": "Open or advance a resumable enumeration frontier with a monotone budget. advance requires the current expectedNext cursor. Requires the local session, same origin and X-SAEL-Confirm: yes.",
@@ -15289,6 +16068,640 @@
             }
           },
           "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/source-inventory": {
+      "get": {
+        "operationId": "getSourceInventory",
+        "description": "Read-only inventory of a Markdown specification: every heading, paragraph, list item, table header/cell, footnote and code block as a SourceUnit with a disposition (extracted: a requirement anchor of the same artifact contains its whole span; partial: an anchor covers part of it; unprocessed: no anchor). Unprocessed units are never hidden behind generated candidates; complete is true only when every unit is extracted. unprocessed counts units that are not extracted (partial included). Candidate contract (docs/verification-obligation-discovery-contract.md): the unit fields are not an adopted schema. Page with cursor/nextCursor.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "artifact",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "disposition",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "extracted",
+                "partial",
+                "unprocessed"
+              ]
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "artifactId",
+                        "parserVersion",
+                        "inventoryDigest",
+                        "unitCount",
+                        "kinds",
+                        "dispositions",
+                        "unprocessed",
+                        "complete",
+                        "snapshotId",
+                        "profileId",
+                        "contentHash",
+                        "unavailableArtifacts",
+                        "units"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "artifactId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "parserVersion": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "inventoryDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "unitCount": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "kinds": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "dispositions": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "unprocessed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "snapshotId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "profileId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "contentHash": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "unavailableArtifacts": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "units": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "artifactRef",
+                              "kind",
+                              "ordinal",
+                              "parentUnitId",
+                              "startLine",
+                              "endLine",
+                              "startColumn",
+                              "endColumn",
+                              "contentDigest",
+                              "empty",
+                              "anchorRefs",
+                              "disposition"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "artifactRef": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "kind": {
+                                "enum": [
+                                  "heading",
+                                  "paragraph",
+                                  "list_item",
+                                  "table_header",
+                                  "table_cell",
+                                  "footnote",
+                                  "code_block"
+                                ]
+                              },
+                              "ordinal": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "parentUnitId": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "startLine": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "endLine": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "startColumn": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "endColumn": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "contentDigest": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "empty": {
+                                "type": "boolean"
+                              },
+                              "anchorRefs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                }
+                              },
+                              "disposition": {
+                                "enum": [
+                                  "extracted",
+                                  "partial",
+                                  "unprocessed"
+                                ]
+                              },
+                              "level": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 6
+                              },
+                              "row": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "column": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/verification-plan": {
+      "get": {
+        "operationId": "getVerificationPlan",
+        "description": "Verification plan matrix: one row per requirement acceptance, one cell per viewpoint with its derived state and the local applicability assessment state. A candidate is not an approved applicability; not_assessed is the denominator that still needs a decision. Page with cursor/limit.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "viewpoints",
+                        "counts",
+                        "total",
+                        "denominator",
+                        "rows",
+                        "assessmentCounts"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "viewpoints": {
+                          "type": "array",
+                          "items": {
+                            "enum": [
+                              "FUNC",
+                              "BND",
+                              "CONC",
+                              "RES",
+                              "BP",
+                              "SEQ",
+                              "FSM",
+                              "RST",
+                              "ARB",
+                              "ERR",
+                              "CFG",
+                              "CDC",
+                              "RDC",
+                              "CLK",
+                              "PWR",
+                              "PERF",
+                              "END"
+                            ]
+                          }
+                        },
+                        "counts": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "denominator": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "requirementId",
+                              "acceptanceId",
+                              "cells"
+                            ],
+                            "additionalProperties": true,
+                            "properties": {
+                              "requirementId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "acceptanceId": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "cells": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "viewpoint",
+                                    "state",
+                                    "obligations",
+                                    "assessmentState"
+                                  ],
+                                  "additionalProperties": true,
+                                  "properties": {
+                                    "viewpoint": {
+                                      "enum": [
+                                        "FUNC",
+                                        "BND",
+                                        "CONC",
+                                        "RES",
+                                        "BP",
+                                        "SEQ",
+                                        "FSM",
+                                        "RST",
+                                        "ARB",
+                                        "ERR",
+                                        "CFG",
+                                        "CDC",
+                                        "RDC",
+                                        "CLK",
+                                        "PWR",
+                                        "PERF",
+                                        "END"
+                                      ]
+                                    },
+                                    "state": {
+                                      "enum": [
+                                        "not_assessed",
+                                        "candidate",
+                                        "applicable",
+                                        "NA",
+                                        "conflict"
+                                      ]
+                                    },
+                                    "obligations": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object"
+                                      }
+                                    },
+                                    "assessmentState": {
+                                      "enum": [
+                                        "not_assessed",
+                                        "candidate",
+                                        "applicable",
+                                        "NA"
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "assessmentCounts": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
             "description": "Error response",
             "content": {
               "application/json": {

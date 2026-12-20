@@ -54,7 +54,7 @@ def validate_post_allowlist(server_source, document):
     """Check literal POST allowlist entries against the OpenAPI contract."""
     tree = ast.parse(server_source)
     handlers = [node for node in ast.walk(tree)
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "do_POST"]
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "handle_post"]   # do_POST only adds the 500 catch-all around it
     if len(handlers) != 1:
         raise ValueError("Expected one POST handler")
     routes = set()
