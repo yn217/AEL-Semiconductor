@@ -244,31 +244,46 @@ def finalize(conn, run_id, now, budget_stopped=False):
 
 
 def submit_request(conn, project_id, request_id, request_digest, run_id, make_response):
-    """Idempotent request receipt (work_request). The first call stores make_response() (a JSON-serialisable value)
-    and returns it; a repeat with the same id and digest returns the STORED response without calling
-    make_response again; the same id with a different digest is a conflict and changes nothing."""
+    """Idempotent request receipt (work_request).
+
+    First call: make_response() runs OUTSIDE any transaction (so it may itself save pages, acquire, finalize...) and its
+    JSON-serialisable result is stored and returned. A repeat with the same project, id, digest and run returns the
+    STORED response and does not call make_response again. The same id with a different digest or run is a conflict.
+    If two callers race on a new id, both may run make_response, but only the first stored response is ever returned.
+    The run must belong to project_id.
+    """
     for name, value in (('project_id', project_id), ('request_id', request_id), ('request_digest', request_digest)):
         if not isinstance(value, str) or not value:
             raise QueueError(name + ' must be a non-empty string')
-    conn.execute('BEGIN IMMEDIATE')
-    try:
-        if conn.execute('SELECT 1 FROM exploration_run WHERE run_id=?', (run_id,)).fetchone() is None:
-            raise QueueError('Unknown run')
+
+    def lookup():
+        run = conn.execute('SELECT project_id FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None or run['project_id'] != project_id:
+            raise QueueError('Unknown run for this project')
         row = conn.execute('SELECT request_digest, run_id, response_json FROM work_request WHERE project_id=? AND request_id=?',
                            (project_id, request_id)).fetchone()
-        if row is not None:
-            if row['request_digest'] != request_digest or row['run_id'] != run_id:
-                raise QueueError('Request id was already used with different content')
-            conn.execute('COMMIT')
-            return json.loads(row['response_json'])
-        try:
-            response_json = json.dumps(make_response(), sort_keys=True, allow_nan=False)
-        except (TypeError, ValueError) as error:
-            raise QueueError('Response is not serialisable') from error
-        conn.execute('INSERT INTO work_request(project_id,request_id,request_digest,run_id,response_json) VALUES(?,?,?,?,?)',
-                     (project_id, request_id, request_digest, run_id, response_json))
+        if row is None:
+            return None
+        if row['request_digest'] != request_digest or row['run_id'] != run_id:
+            raise QueueError('Request id was already used with different content')
+        return json.loads(row['response_json'])
+
+    stored = lookup()
+    if stored is not None:
+        return stored
+    try:
+        response_json = json.dumps(make_response(), sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        raise QueueError('Response is not serialisable') from error
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        stored = lookup()                       # another caller may have stored it meanwhile: theirs wins
+        if stored is None:
+            conn.execute('INSERT INTO work_request(project_id,request_id,request_digest,run_id,response_json) VALUES(?,?,?,?,?)',
+                         (project_id, request_id, request_digest, run_id, response_json))
+            stored = json.loads(response_json)
         conn.execute('COMMIT')
-        return json.loads(response_json)
+        return stored
     except BaseException:
         conn.execute('ROLLBACK')
         raise
