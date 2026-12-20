@@ -2687,13 +2687,26 @@
         },
         "responses": {
           "200": {
-            "description": "Rendered review text"
+            "description": "Rendered review text",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["text", "snapshotId"], "properties": {"text": {"type": "string", "minLength": 1}, "snapshotId": {"type": "string"}}}}}}}
+          },
+          "400": {
+            "description": "Body is not {snapshotId, requirements (1..100 strings), kind json|csv|markdown|html, optional runId}"
+          },
+          "403": {
+            "description": "Session, origin or X-SAEL-Confirm rejected"
           },
           "409": {
-            "description": "Snapshot is no longer retained"
+            "description": "Snapshot is no longer retained, or a changed/OSError conflict while reading evidence"
           },
           "422": {
-            "description": "Invalid requirement or run"
+            "description": "Invalid requirement or run (unknown or not current for this profile)"
+          },
+          "429": {
+            "description": "RuntimeError from the common handler (busy limit)"
+          },
+          "503": {
+            "description": "Storage unavailable (sqlite3.Error)"
           }
         }
       }

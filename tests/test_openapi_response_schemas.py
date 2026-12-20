@@ -47,7 +47,6 @@ UNSCHEMATIZED = {
     'POST /api/v1/ai-answer-preview',
     'POST /api/v1/ai-question-preview',
     'POST /api/v1/manual-requirements',
-    'POST /api/v1/review-export',
     'POST /api/v1/spec-import',
     'POST /api/v1/tasks/checkpoints/execute',
     'POST /api/v1/tasks/checkpoints/save',
