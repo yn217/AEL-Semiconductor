@@ -69,6 +69,12 @@ class BoundedSolverTests(unittest.TestCase):
         got = solve(big)
         self.assertEqual((got['status'], got['assumptionStatus']), ('timeout', 'unknown'))
         self.assertIn('SEARCH_SPACE_LIMIT', [d['code'] for d in got['diagnostics']])
+        # A huge domain is rejected from its arithmetic size, before any value list is built.
+        with patch.object(bounded_solver, '_values', side_effect=AssertionError('materialized')):
+            huge = solve(dict(id='T', kind='satisfiability', variables={'x': dict(type='Int', min=0, max=10**12)},
+                              queries=['x < 0'], maxAssignments=10))
+        self.assertEqual(huge['status'], 'timeout')
+        self.assertEqual(huge['searchSpace'], 10**12 + 1)
         clock = iter([0.0, 0.0] + [100.0] * 50)
         with patch.object(bounded_solver.time, 'monotonic', lambda: next(clock)):
             slow = solve(dict(task('satisfiability', ['x < 0']), timeoutMs=10))
