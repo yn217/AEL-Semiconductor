@@ -10,6 +10,30 @@ export function* ancestors(id,parents){
   }
 }
 
+// What an elaboration result says besides the selected hierarchy (ELAB-D06, REM-032). Branches that the
+// selected parameters/defines did not elaborate and unresolved references are returned apart from the
+// instances so they cannot be read as selected hierarchy or as an error-free build.
+export function elaborationNotes(data){
+  // Only a registered artifact ID can be opened; elaboration falls back to a raw file name when it cannot map one.
+  const id=value=>typeof value==='string'&&/^[A-Z][A-Z0-9_-]*$/.test(value)?value:null
+  const KIND={module:'モジュール',package:'package',interface:'interface',class:'class',member:'メンバ',identifier:'識別子'}
+  const unresolved=(Array.isArray(data.unresolved)?data.unresolved:[]).map(item=>({
+    label:(KIND[item.kind]||item.kind||'参照')+' '+(item.name?"'"+item.name+"'":'(名前不明)')+' が未解決',
+    artifactId:id(item.file),line:Number.isInteger(item.line)?item.line:null}))
+  const rows=Array.isArray(data.unselected)?data.unselected:[]
+  const total=Number.isInteger(data.unselectedTotal)?data.unselectedTotal:rows.length
+  return {
+    partial:data.status==='partial',
+    partialText:data.status==='partial'
+      ?'未解決の参照があるため部分結果です。解決できた階層だけを表示しています（エラー '+(data.errorCount||0)+' 件）。':'',
+    limited:data.status==='limit'||Boolean(data.truncated),
+    unresolved,
+    unselected:{total,shown:rows.length,truncated:Boolean(data.unselectedTruncated)||total>rows.length,capped:Boolean(data.unselectedTruncated),
+      items:rows.map(item=>({label:item.path+(item.name?'':' (無名)'),artifactId:id(item.artifactId),
+        line:Number.isInteger(item.line)?item.line:null}))}
+  }
+}
+
 export function setupHierarchy(panel,snapshotId,session,openSource){
   function element(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node}
   const headers={'X-SAEL-Session':session||''}
@@ -89,6 +113,29 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
       container.replaceChildren(element('strong','展開階層 · '+data.status))
       if(data.diagnostics)container.append(element('pre',data.diagnostics))
       if(data.truncated)container.append(element('small','解析上限に達したため結果は部分的です。'))
+      const notes=elaborationNotes(data)
+      if(notes.partial)container.append(element('p',notes.partialText))
+      if(notes.unresolved.length){
+        const list=element('details'), title=element('summary','未解決の参照 '+notes.unresolved.length+' 件')
+        list.append(title)
+        for(const item of notes.unresolved){
+          const line=element('div',item.label+(item.line?' · '+item.line+' 行':''))
+          if(item.artifactId&&item.line){const open=element('button','該当箇所を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
+          list.append(line)
+        }
+        container.append(list)
+      }
+      if(notes.unselected.total){
+        const list=element('details'), title=element('summary','非選択の枝 '+notes.unselected.total+' 件（選択した parameter / define では展開されていません）')
+        list.append(title)
+        for(const item of notes.unselected.items){
+          const line=element('div',item.label+(item.line?' · '+item.line+' 行':''))
+          if(item.artifactId&&item.line){const open=element('button','定義を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
+          list.append(line)
+        }
+        if(notes.unselected.truncated)list.append(element('small','先頭 '+notes.unselected.shown+' 件のみ表示しています（全体 '+notes.unselected.total+(notes.unselected.capped?' 件以上':' 件')+'）。'))
+        container.append(list)
+      }
       for(const item of data.items){
         const row=element('details'), title=element('summary',item.path+' · '+item.module)
         row.append(title)
