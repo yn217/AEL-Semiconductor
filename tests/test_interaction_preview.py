@@ -41,6 +41,11 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(first['previewDigest'], last['previewDigest'])
         self.assertFalse(last['behaviorVerified'])
         self.assertTrue(last['case']['expectations'][0]['sourceAnchorRefs'])
+        relation = first['case']['relations'][0]
+        self.assertEqual(relation['kind'], 'before')
+        self.assertEqual(first['case']['relatedOccurrences'][relation['to']]['edge'], 1)
+        self.assertEqual(first['case']['relatedOccurrences'][relation['to']]['stepIndex'], 1)
+        self.assertEqual(last['case']['relations'][0], relation)
 
     def test_invalid_profile_and_window(self):
         self.model.profile = 'other'

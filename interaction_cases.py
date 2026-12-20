@@ -43,6 +43,7 @@ def validate_interaction(case, operations):
             if not 1 <= low <= delta <= high:
                 raise ValueError("Invalid before offset")
         elif kind in ("during", "overlap", "interrupted_by"):
+            ends = []
             for field, begin in (("fromEnd", left), ("toEnd", right)):
                 end = occurrences.get(relation[field])
                 if not end:
@@ -50,6 +51,13 @@ def validate_interaction(case, operations):
                 end_step = steps[end["stepRef"]]
                 if end_step["domainRef"] != begin["domainRef"] or end_step["edge"] < begin["edge"]:
                     raise ValueError("Invalid interval end")
+                ends.append(end_step["edge"])
+            # Check interval geometry only. Whether these phases actually
+            # represent a running or interrupted operation remains a review.
+            if kind in ("during", "interrupted_by") and not left["edge"] <= right["edge"] <= ends[0]:
+                raise ValueError("Second occurrence is outside the first interval")
+            if kind == "overlap" and max(left["edge"], right["edge"]) > min(ends):
+                raise ValueError("Intervals do not overlap")
         else:
             raise ValueError("Unsupported temporal relation")
     labels = {binding["label"] for binding in case.get("resourceBindings", [])}

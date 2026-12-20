@@ -245,12 +245,40 @@ export function setupInteractionPreview(button,{request,snapshot}){
     try{
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
+      const relations=node('details','')
+      relations.append(node('summary','時間関係・資源関係'))
+      function occurrenceButton(key){
+        const occurrence=c.relatedOccurrences[key]
+        if(!occurrence)return node('span',key+' · 未解決')
+        const label=[occurrence.operationId,occurrence.phaseId,'E'+occurrence.edge,
+          occurrence.transactionLabel,occurrence.resourceLabel].filter(Boolean).join(' · ')
+        return action(key+' · '+label+(c.steps.some(s=>s.id===occurrence.stepRef)?'':' · 別ページ'),()=>{
+          const page=Math.floor(occurrence.stepIndex/50)*50
+          if(page!==start)detail(id,page)
+          else{
+            const heading=[...table.querySelectorAll('[data-step]')].find(n=>n.dataset.step===occurrence.stepRef)
+            heading?.focus();heading?.scrollIntoView({block:'nearest',inline:'nearest'})
+          }
+        })
+      }
+      for(const relation of c.relations){
+        const row=node('p',labels[relation.kind]||relation.kind)
+        row.append(' ',occurrenceButton(relation.from),' → ',occurrenceButton(relation.to))
+        if(relation.fromEnd)row.append(' · 終端 ',occurrenceButton(relation.fromEnd))
+        if(relation.toEnd)row.append(' / ',occurrenceButton(relation.toEnd))
+        if(relation.minOffset!==undefined)row.append(' · offset '+relation.minOffset+'–'+relation.maxOffset)
+        relations.append(row)
+      }
+      for(const relation of c.resourceRelations)
+        relations.append(node('p',relation.leftLabel+' / '+relation.rightLabel+' · '+relation.kind))
+      if(c.relations.length||c.resourceRelations.length)out.append(relations)
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
       const corner=node('th','信号 / 動作');corner.rowSpan=2;header.append(corner)
       for(const step of grid.steps){
-        const edge=node('th','E'+step.edge+' · '+step.domainRef);edge.colSpan=4;header.append(edge)
+        const edge=node('th','E'+step.edge+' · '+step.domainRef)
+        edge.colSpan=4;edge.tabIndex=-1;edge.dataset.step=step.id;header.append(edge)
         for(const phase of grid.columns)phaseRow.append(node('th',phaseLabels[phase]))
       }
       const head=document.createElement('thead'),body=document.createElement('tbody')

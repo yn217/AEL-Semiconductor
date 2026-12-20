@@ -39,3 +39,28 @@ class InteractionTest(unittest.TestCase):
             dict(leftLabel="a", rightLabel="c", kind="distinct")]
         with self.assertRaises(ValueError):
             validate_interaction(self.case, self.ops)
+
+    def test_interval_geometry_rejects_disjoint_and_reversed_events(self):
+        case = deepcopy(self.case)
+        case["steps"] += [dict(id="S2", edge=2, domainRef="CLK"),
+                          dict(id="S3", edge=3, domainRef="CLK")]
+        case["occurrences"] += [dict(id="AE", operationId="READ", phaseId="accept", stepRef="S2"),
+                                dict(id="BE", operationId="WRITE", phaseId="accept", stepRef="S3")]
+        relation = dict(kind="during", domainRef="CLK", **{"from": "A", "to": "B"},
+                        fromEnd="AE", toEnd="BE")
+        case["relations"] = [relation]
+        for kind in ("during", "overlap", "interrupted_by"):
+            relation["kind"] = kind
+            self.assertFalse(validate_interaction(case, self.ops)["behaviorVerified"])
+        case["occurrences"][1]["stepRef"] = "S3"
+        for kind in ("during", "overlap", "interrupted_by"):
+            relation["kind"] = kind
+            with self.assertRaises(ValueError):
+                validate_interaction(case, self.ops)
+        # Overlap is symmetric; during and interruption are directional.
+        case["occurrences"][1]["stepRef"] = "S1"
+        relation.update(kind="overlap", **{"from": "B", "to": "A"}, fromEnd="BE", toEnd="AE")
+        validate_interaction(case, self.ops)
+        relation["kind"] = "during"
+        with self.assertRaises(ValueError):
+            validate_interaction(case, self.ops)

@@ -498,6 +498,11 @@ try{
   find(interaction+' [data-cases] button').click()
   await waitFor(()=>find(interaction+' .timing-grid button'),'interaction timeline')
   check(!!find(interaction+' [data-timeline] table'),'Interaction timeline')
+  const temporal=find(interaction+' [data-timeline] details')
+  check(!!temporal?.querySelector('button'),'Interaction temporal endpoints available')
+  temporal.open=true
+  temporal.querySelector('button').click()
+  check(document.activeElement?.matches('.timing-grid [data-step]'),'Temporal endpoint focuses its edge')
   check(!!find(interaction+' .timing-grid thead th[colspan="4"]')&&
     !!find(interaction+' .timing-grid tbody th'),'Horizontal timing phases')
   const wavePoint=find(interaction+' .timing-waves g[role=button]')

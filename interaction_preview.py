@@ -98,8 +98,20 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     step_ids = {step['id'] for step in window}
     observations = [e for e in case['expectations'] if e['stepRef'] in step_ids]
     occurrences = [o for o in case['occurrences'] if o['stepRef'] in step_ids]
+    by_occurrence = {o['id']: o for o in case['occurrences']}
+    step_positions = {step['id']: i for i, step in enumerate(steps)}
+    relations = [r for r in case['relations'] if any(
+        by_occurrence[r[k]]['stepRef'] in step_ids for k in ('from', 'to'))]
+    endpoints = {r[k] for r in relations for k in ('from', 'to', 'fromEnd', 'toEnd') if k in r}
+    related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
+                                     edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
+                           for key in endpoints}
+    labels = {o.get('resourceLabel') for o in occurrences if o.get('resourceLabel') is not None}
+    resources = [r for r in case.get('resourceRelations', [])
+                 if r['leftLabel'] in labels or r['rightLabel'] in labels]
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
-                   occurrences=occurrences, expectations=observations)
+                   occurrences=occurrences, expectations=observations, relations=relations,
+                   relatedOccurrences=related_occurrences, resourceRelations=resources)
     refs = {a for e in observations for a in e['sourceAnchorRefs']}
     anchors = {}
     for key in refs:
