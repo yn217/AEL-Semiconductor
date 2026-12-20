@@ -1,1 +1,4 @@
 evidence/core/fifo-sva-coverage.dat -text
+examples/async_fifo/specs/*.md text eol=lf
+examples/async_fifo/rtl/*.sv text eol=lf
+examples/async_fifo/verif/*.sv text eol=lf

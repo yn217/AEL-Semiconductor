@@ -18,6 +18,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 RTL = ROOT / "examples/async_fifo/rtl/async_fifo.sv"
 TB = ROOT / "examples/async_fifo/verif/async_fifo_smoke_tb.sv"
+SVA = ROOT / "examples/async_fifo/verif/async_fifo_sva.sv"
 
 # (destination clock, destination reset, source Gray pointer, stage 1, stage 2, flag)
 CROSSINGS = (("wclk", "w_ready", "rgray", "wq1_rgray", "wq2_rgray", "full"),
@@ -103,13 +104,14 @@ def synchronizer_problems(text):
     return problems
 
 
-def run_smoke(rtl_text, workdir):
+def run_smoke(rtl_text, workdir, *, with_sva=False):
     """Build and run the smoke bench against rtl_text; return (exit code, output)."""
     rtl = Path(workdir) / "async_fifo.sv"
     rtl.write_text(rtl_text, encoding="utf8")
+    options = ["--assert", str(SVA)] if with_sva else []
     build = subprocess.run(
         ["verilator", "--binary", "--timing", "--top-module", "async_fifo_smoke_tb",
-         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", str(rtl), str(TB)],
+         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", str(rtl), str(TB), *options],
         capture_output=True, text=True, cwd=workdir)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
@@ -150,6 +152,22 @@ class SynchronizerStructureTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class AsyncFifoSmokeTest(unittest.TestCase):
+    def test_bound_assertions_pass(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(RTL.read_text(encoding="utf8"), workdir, with_sva=True)
+            self.assertEqual(code, 0, output)
+            self.assertIn("PASS", output)
+
+    def test_bound_assertion_rejects_empty_read_fault(self):
+        rtl = RTL.read_text(encoding="utf8")
+        old = "assign rd_accept = r_ready && rd_en && !empty;"
+        self.assertEqual(rtl.count(old), 1)
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(rtl.replace(old, "assign rd_accept = r_ready && rd_en;"),
+                                     workdir, with_sva=True)
+            self.assertNotEqual(code, 0, output)
+            self.assertIn("a_read_accept", output)
+
     def test_two_clock_smoke_passes(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, output = run_smoke(RTL.read_text(encoding="utf8"), workdir)

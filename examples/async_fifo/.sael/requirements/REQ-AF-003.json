@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-003",
+  "title": "CDC",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "write Gray pointerをread clockで2段、read Gray pointerをwrite clockで2段同期。各bitの同期段構造、domain、resetを明示し、第1段からの直接機能使用を禁止。物理的なGray busのskew/max delay制約はEDAフローで別途定義/確認する。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "write Gray pointerをread clockで2段、read Gray pointerをwrite clockで2段同期。各bitの同期段構造、domain、resetを明示し、第1段からの直接機能使用を禁止。物理的なGray busのskew/max delay制約はEDAフローで別途定義/確認する。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

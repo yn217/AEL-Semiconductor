@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-007",
+  "title": "クロック停止/再開",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-007"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "一方のclock停止中も他方のローカル受付規約を維持。資源不足で停止する場合は相手clock再開・同期反映後に回復可能。clock停止中の固定時間進行性を保証しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "一方のclock停止中も他方のローカル受付規約を維持。資源不足で停止する場合は相手clock再開・同期反映後に回復可能。clock停止中の固定時間進行性を保証しない。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-002",
+  "title": "Pointer",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-002"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "受理時のみ自domainのbinary pointerを1増加し、2*DEPTH境界でwrap。未受理時は保持（reset除く）。memoryアドレスは下位bit。Grayはbinary値から b ^ (b >> 1) を生成し、送信側で登録。連続する受理pointer更新でGrayは1bitだけ変化する。受信domainの連続sampleは複数の送信更新を飛び越えるため、受信値の1bit変化は要求しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "受理時のみ自domainのbinary pointerを1増加し、2*DEPTH境界でwrap。未受理時は保持（reset除く）。memoryアドレスは下位bit。Grayはbinary値から b ^ (b >> 1) を生成し、送信側で登録。連続する受理pointer更新でGrayは1bitだけ変化する。受信domainの連続sampleは複数の送信更新を飛び越えるため、受信値の1bit変化は要求しない。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}
