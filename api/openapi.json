@@ -7886,7 +7886,68 @@
         },
         "responses": {
           "200": {
-            "description": "Draft saved; it is not approved."
+            "description": "Draft saved; it is not approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "The save result is returned inside data (current wire shape: data repeats snapshotId/profileId and carries the record).",
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "data"
+                      ],
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "recordId",
+                            "newSnapshotId"
+                          ],
+                          "properties": {
+                            "recordId": {
+                              "type": "string"
+                            },
+                            "newSnapshotId": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array"
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "Explicit confirmation required"
@@ -8450,7 +8511,68 @@
         },
         "responses": {
           "200": {
-            "description": "Draft saved; it is not approved."
+            "description": "Draft saved; it is not approved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "The save result is returned inside data (current wire shape: data repeats snapshotId/profileId and carries the record).",
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "data"
+                      ],
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "recordId",
+                            "newSnapshotId"
+                          ],
+                          "properties": {
+                            "recordId": {
+                              "type": "string"
+                            },
+                            "newSnapshotId": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array"
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "Explicit confirmation required"
@@ -8947,7 +9069,68 @@
         },
         "responses": {
           "200": {
-            "description": "Unapproved draft saved and a new snapshot published."
+            "description": "Unapproved draft saved and a new snapshot published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "description": "The save result is returned inside data (current wire shape: data repeats snapshotId/profileId and carries the record).",
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "data"
+                      ],
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "recordId",
+                            "newSnapshotId"
+                          ],
+                          "properties": {
+                            "recordId": {
+                              "type": "string"
+                            },
+                            "newSnapshotId": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array"
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Snapshot or candidate changed"
