@@ -56,6 +56,10 @@ DT-AT-06 条件追加・変更で新規行と旧承認の影響を差分表示�
 DT-AT-07 大規模展開の中断や部分評価を明示。架空のPASSや仕様を生成しない。
 DT-AT-08 不足のみ表示、2軸マトリクス、キーボード選択、CSV出力。実ブラウザで確認。
 
+CSV 出力は保存先選択 API が利用できる環境で、現在のフィルタの全ページを順次書き込む。
+中止・取得失敗時は書き込みを破棄する。API が利用できない環境では最大200行の部分出力を使用し、
+走査範囲と出力件数を表示する。
+
 ## 10. M2詳細実装契約（v0.18、レビュー対象）
 ### 10.1 型と不変条件
 Table: id, revision, componentRef, profileId, snapshotId, axes[], outputs[], rules[]。IDは空でない文字列、revisionは1以上。axes/outputsは各1以上、各配列内ID一意。Axis: id, label, phase(pre/sample/post), domainRef, partitions[]。Partition: id,label, predicateText, sourceAnchorRefs[], reviewState。M2のpredicateTextは説明であり実行しない。各partitionは人が排他性と全域性を確認する。未確認なら分母暫定。

@@ -28,6 +28,30 @@ export async function collectDecisionExport(fetchPage,gapsOnly,signal){
   }
   return {rows,axes,outputs,total,scanned:cursor,complete}
 }
+
+// Write one bounded page at a time. Gap pages may contain no rows while
+// advancing the cursor; they must still be followed to the end.
+export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onProgress=()=>{}){
+  let cursor=0n,total=null,count=0n,first=true
+  while(true){
+    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    const data=await fetchPage(cursor,CSV_PAGE_SIZE,gapsOnly)
+    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    const currentTotal=BigInt(data.total)
+    if((total!==null&&total!==currentTotal)||currentTotal<cursor||data.rows.length>Number(CSV_PAGE_SIZE))
+      throw Error('CSV 出力のページ位置が無効です。')
+    total=currentTotal
+    const next=data.next===null?total:BigInt(data.next)
+    if(next<cursor||next>total||(data.next!==null&&next===cursor))
+      throw Error('CSV 出力のページ位置が無効です。')
+    await write(buildDecisionCsv(data.axes,data.outputs,data.rows,{header:first}))
+    first=false
+    count+=BigInt(data.rows.length)
+    cursor=next
+    onProgress({scanned:cursor,total,count})
+    if(data.next===null)return {scanned:cursor,total,count}
+  }
+}
 function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
@@ -93,9 +117,9 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
   }
   return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete}
 }
-export function buildDecisionCsv(axes,outputs,rows){
-  const header=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
-  const lines=[header.map(formatDecisionCsvCell).join(',')]
+export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
+  const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
+  const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
   for(const row of rows){
     const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
     const values=[row.id,...axes.map(axis=>row.selections[axis]??'')]
@@ -107,7 +131,7 @@ export function buildDecisionCsv(axes,outputs,rows){
     values.push(rowHasGap(row)?'true':'false')
     lines.push(values.map(formatDecisionCsvCell).join(','))
   }
-  return '\ufeff'+lines.join('\r\n')+'\r\n'
+  return (header?'\ufeff':'')+(lines.length?lines.join('\r\n')+'\r\n':'')
 }
 
 export function setupDecisionPreview(button,{request,snapshot}){
@@ -483,8 +507,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const active=exportController=new AbortController()
     exportCsv.disabled=true
     const exportFilters=new Map(filters), exportGaps=gapsOnly.checked
+    let writable=null
     try{
-      const {rows,axes,outputs,total,scanned,complete}=await collectDecisionExport(async(cursor,batch,gaps)=>{
+      const fetchPage=async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         if(gaps)query.set('gaps','1')
@@ -496,7 +521,21 @@ export function setupDecisionPreview(button,{request,snapshot}){
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         digest=data.previewDigest
         return data
-      },exportGaps,active.signal)
+      }
+      if(typeof window.showSaveFilePicker==='function'){
+        const handle=await window.showSaveFilePicker({suggestedName:'decision-preview.csv',
+          types:[{description:'CSV',accept:{'text/csv':['.csv']}}]})
+        if(active.signal.aborted)return
+        writable=await handle.createWritable()
+        const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),exportGaps,active.signal,
+          ({scanned,total,count})=>{status.textContent='CSV 出力中 · '+scanned+' / '+total+' 行、出力 '+count+' 行'})
+        if(active.signal.aborted)throw Error('CSV 出力を中止しました。')
+        await writable.close()
+        writable=null
+        status.textContent='CSV を出力しました（走査 '+result.scanned+' / '+result.total+' 行、出力 '+result.count+' 行）。'
+        return
+      }
+      const {rows,axes,outputs,total,scanned,complete}=await collectDecisionExport(fetchPage,exportGaps,active.signal)
       if(active.signal.aborted)return
       const csv=buildDecisionCsv(axes,outputs,rows)
       const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
@@ -508,7 +547,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
       status.textContent=complete?
         'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
         'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
-    }catch(error){if(!active.signal.aborted)status.textContent=error.message}
+    }catch(error){
+      if(writable){try{await writable.abort()}catch{}}
+      if(!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
+    }
     finally{if(exportController===active)exportCsv.disabled=false}
   }
   button.onclick=()=>{digest=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}

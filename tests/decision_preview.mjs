@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix} from '../viewer/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport} from '../viewer/decision-preview.mjs'
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')
@@ -49,6 +49,24 @@ assert.deepEqual(matrix.cells.get('1\x00=bad').states,{needs_review:1})
 
 console.log('Decision preview: PASS')
 const signal=new AbortController().signal
+const chunks=[],streamCursors=[]
+const streamed=await streamDecisionExport(async(cursor,size,gaps)=>{
+  streamCursors.push(cursor)
+  assert.equal(size,100n);assert.equal(gaps,true)
+  return {axes:['rst','wr'],outputs:['wr_accept','rd_accept'],total:'1200',
+    rows:cursor===0n?[definedRow]:cursor===1000n?[]:[gapRow],
+    next:cursor===0n?'100':cursor===100n?'1000':null}
+},async chunk=>{chunks.push(chunk)},true,signal)
+assert.deepEqual(streamCursors,[0n,100n,1000n])
+assert.equal(chunks.join(''),csv)
+assert.deepEqual(streamed,{scanned:1200n,total:1200n,count:2n})
+await assert.rejects(()=>streamDecisionExport(async()=>({
+  axes:[],outputs:[],total:'5',rows:[],next:'0'
+}),async()=>assert.fail('invalid page written'),true,signal))
+const streamCancel=new AbortController()
+await assert.rejects(()=>streamDecisionExport(async()=>({
+  axes:[],outputs:[],total:'2',rows:[],next:'1'
+}),async()=>streamCancel.abort(),true,streamCancel.signal))
 const cursors=[]
 const sparse=await collectDecisionExport(async(cursor,size,gaps)=>{
   cursors.push(cursor);assert.equal(gaps,true);assert.ok(size<=100n)
