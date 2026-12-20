@@ -112,6 +112,32 @@ class TaskExecutionTests(unittest.TestCase):
     def test_rtl_failed_range_remains_unprocessed_without_leaking_provider_error(self):
         self.check_rolling_queue(fail_third=True)
 
+    def test_many_rtl_failures_keep_all_ranges_with_bounded_diagnostics(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(105))
+        task = TaskRequest("TASK-FAILURES", "propose_rtl_links", "IP-FIFO", "snap", "default", refs,
+                           external_allowed=True)
+        provider = ProviderSpec("ASTRA", "Astra-Large", frozenset({"propose_rtl_links"}),
+                                1, frozenset({"internal"}), is_local=False)
+        plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(
+            task, [provider], external_send_enabled=True)
+        adapter = SimpleNamespace(provider_id="ASTRA", model_id=provider.model_id, is_local=False)
+        state = self.make_state(provider, adapter)
+        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap", profile="default", sources={})
+        state.versions = (model,)
+        self.assertTrue(state.task_slots.acquire(blocking=False))
+        state.task_jobs["JOB-FAILURES"] = dict(jobId="JOB-FAILURES", taskId=task.task_id,
+            snapshotId="snap", profileId="default", state="queued", completedUnits=0,
+            totalUnits=len(plan.assignments), message="queued", data=None, diagnostics=[],
+            _task=task, _plan=plan, _model=model, _finishedAssignments=set(), _cancelRequested=False)
+        with patch.object(serve.task_router, "execute_assignment", side_effect=RuntimeError("private")):
+            state._run_rtl_task("JOB-FAILURES")
+        job = state.task_jobs["JOB-FAILURES"]
+        self.assertEqual(job["state"], "completed")
+        self.assertEqual(job["data"]["status"], "incomplete_search")
+        self.assertEqual(job["_unprocessedRefs"], refs)
+        self.assertEqual(len(job["diagnostics"]), 101)
+        self.assertIn("5 additional assignments", job["diagnostics"][-1])
+
     def check_rolling_queue(self, fail_third):
         refs = tuple(ContextSlice("ART-RTL", f"RANGE-{index}", index, index + 1, "a" * 64)
                      for index in range(4))

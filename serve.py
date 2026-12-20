@@ -6,6 +6,8 @@ import zlib
 import getpass
 import base64
 import sqlite3
+from array import array
+from itertools import chain, islice
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
@@ -2192,9 +2194,17 @@ class State:
                                    diagnostics=["task checkpoint write failed"])
             self.task_slots.release()
             return
-        failed = []
+        failed = array('I' if len(plan.assignments) < 2**32 else 'Q')
+        def mark_failed(index):
+            # Results are consumed in plan order. A truncated result can hit
+            # both limits, so keep its assignment only once.
+            if not failed or failed[-1] != index:
+                failed.append(index)
+        def failed_ranges():
+            return (ref for index in failed for ref in plan.assignments[index].slices)
         output_truncated = False
         diagnostics = list(plan.diagnostics)
+        transport_failures = 0
         checkpoint_completed = 0
         checkpoint_time = time.monotonic()
 
@@ -2215,7 +2225,10 @@ class State:
         try:
             with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
                                     thread_name_prefix="sael-provider") as pool:
-                pending = [index for index in range(len(plan.assignments)) if index not in finished]
+                # Assignment positions are bounded integers. Avoid retaining a
+                # Python integer and list slot for every pending assignment.
+                pending = array('I' if len(plan.assignments) < 2**32 else 'Q',
+                                (index for index in range(len(plan.assignments)) if index not in finished))
                 # Keep workers busy across uneven provider latencies, but bound
                 # buffered replies behind a slow earlier range to one extra wave.
                 limit = MAX_PARALLEL_ASSIGNMENTS_PER_JOB
@@ -2231,7 +2244,8 @@ class State:
                                 submitted += 1
                     if not futures:
                         if at_limit:
-                            failed.extend(ref for index in pending[offset:] for ref in plan.assignments[index].slices)
+                            for index in islice(pending, offset, None):
+                                mark_failed(index)
                             diagnostics.append("candidate limit reached; remaining ranges were not processed")
                         break
                     done, _ = wait(futures, return_when=FIRST_COMPLETED)
@@ -2254,17 +2268,19 @@ class State:
                         assignment = plan.assignments[index]
                         result = ready.pop(index)
                         if result is False:
-                            failed.extend(assignment.slices)
+                            mark_failed(index)
                             continue
                         if result is None:
-                            failed.extend(assignment.slices)
-                            diagnostics.append(f"assignment {index + 1} failed validation or transport")
+                            mark_failed(index)
+                            transport_failures += 1
+                            if transport_failures <= 100:
+                                diagnostics.append(f"assignment {index + 1} failed validation or transport")
                             continue
                         available = 500 - len(proposals)
                         proposals.extend(result["proposals"][:available])
                         if len(result["proposals"]) > available:
                             output_truncated = True
-                            failed.extend(assignment.slices)
+                            mark_failed(index)
                             diagnostics.append("validated proposal limit reached; remaining ranges are incomplete")
                         for item in result["unresolved"]:
                             key = item["requirementId"]
@@ -2272,7 +2288,7 @@ class State:
                                 continue
                             if len(unresolved) >= 500:
                                 output_truncated = True
-                                failed.extend(assignment.slices)
+                                mark_failed(index)
                                 diagnostics.append("unresolved result limit reached; remaining ranges are incomplete")
                                 break
                             unresolved[key] = item
@@ -2297,10 +2313,12 @@ class State:
                                 checkpoint_completed = 0
                                 checkpoint_time = now
                     if output_truncated:
-                        failed.extend(ref for index in pending[offset:]
-                                      for ref in plan.assignments[index].slices)
+                        for index in islice(pending, offset, None):
+                            mark_failed(index)
                         break
             # Provider batches may contain non-contiguous source ranges.
+            if transport_failures > 100:
+                diagnostics.append(f"{transport_failures - 100} additional assignments failed validation or transport")
             # Restore task order for the final candidate list without building
             # an index for every range in a large task.
             order_rtl_proposals(proposals, task.slices)
@@ -2310,15 +2328,14 @@ class State:
             if canceled:
                 # Failed assignments are already represented by failed, including
                 # truncated ranges. Only append the untouched suffix once.
-                remaining = [*plan.unprocessed, *failed]
-                remaining.extend(ref for index in pending[offset:] for ref in plan.assignments[index].slices)
-                remaining = list(dict.fromkeys(remaining))
+                remaining = tuple(dict.fromkeys(chain(plan.unprocessed, failed_ranges(),
+                    (ref for index in islice(pending, offset, None) for ref in plan.assignments[index].slices))))
                 data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": "canceled", "proposals": proposals,
                     "unresolved": list(unresolved.values()), "searchedArtifactIds": sorted(searched),
                     "diagnostics": diagnostics}
                 with self.task_lock:
-                    self.task_jobs[job_id]["_unprocessedRefs"] = tuple(remaining)
+                    self.task_jobs[job_id]["_unprocessedRefs"] = remaining
                     self.task_jobs[job_id].update(state="stale" if stale else "canceled",
                         message="snapshotが変わりました。最新版で新しいタスクを作成してください" if stale else
                             "キャンセルしました。途中候補を確認して再開できます。",
@@ -2335,7 +2352,7 @@ class State:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current:
-                    current["_unprocessedRefs"] = (*plan.unprocessed, *failed)
+                    current["_unprocessedRefs"] = tuple(chain(plan.unprocessed, failed_ranges()))
                     current.update(state="completed", message="処理結果を確認できます",
                                    data=data, diagnostics=diagnostics)
                     self._persist_rtl_job_locked(current)
