@@ -30,10 +30,7 @@ UNSCHEMATIZED = {
     'POST /api/v1/manual-requirements',
     'POST /api/v1/spec-import',
     'POST /api/v1/tasks/checkpoints/execute',
-    'POST /api/v1/tasks/checkpoints/save',
     'POST /api/v1/tasks/impacts/execute',
-    'POST /api/v1/tasks/patterns/save',
-    'POST /api/v1/tasks/requirements/save',
     'POST /api/v1/tasks/rtl/jobs/{jobId}/cancel',
     'POST /api/v1/tasks/rtl/jobs/{jobId}/resume',
 }
