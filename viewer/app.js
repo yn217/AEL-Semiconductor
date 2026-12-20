@@ -1589,7 +1589,7 @@ const fenceContexts=new Map()
 const pendingFenceContexts=new Map()
 function warmFenceContext(file,first){
   if(!formattedMarkdown||file.artifactKind!=='spec'||first<=1)return
-  const key=file.id+'/'+first
+  const key=file.id+'/'+file.hash+'/'+first
   if(fenceContexts.has(key)||pendingFenceContexts.has(key)||pendingFenceContexts.size>=3)return
   const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
   const task=fetch('/api/v1/markdown-context?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -1792,7 +1792,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   let fenced=keep?prior.fenced:null
   const fenceTask=async()=>{
     if(file.artifactKind!=='spec'||!formattedMarkdown||fenced||first<=1)return null
-    const key=art+'/'+first
+    const key=art+'/'+file.hash+'/'+first
     if(fenceContexts.has(key))return fenceContexts.get(key)
     if(pendingFenceContexts.has(key)){
       try{return await pendingFenceContexts.get(key)}
@@ -2075,7 +2075,7 @@ function prefetchSource(view,first){
           .then(items=>save(prefetchedRangeData,rangeKey,items,8)))
       }
     }
-    const fenceKey=file.id+'/'+first
+    const fenceKey=file.id+'/'+file.hash+'/'+first
     if(file.artifactKind==='spec'&&formattedMarkdown&&first>1&&!fenceContexts.has(fenceKey)){
       warmFenceContext(file,first)
       if(pendingFenceContexts.has(fenceKey))tasks.push(pendingFenceContexts.get(fenceKey))

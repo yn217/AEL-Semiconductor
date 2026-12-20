@@ -257,7 +257,7 @@ export function createSourcePageCache({maxBytes=2*1024*1024,maxPages=8}={}){
 // Prefetch is independent of a selection's lifetime. A cancelled consumer must
 // stop waiting without cancelling a prefetch that another pane may still use.
 export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={}){
-  const values=new Map(), pending=new Map()
+  const values=new Map(), pending=new Map(), warming=new Set()
   const keyOf=(file,first)=>[file.id,file.hash,first].join('/')
   const aborted=signal=>signal?.reason||new DOMException('Aborted','AbortError')
   function remember(key,value){
@@ -266,32 +266,54 @@ export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={
     while(values.size>=maxEntries)values.delete(values.keys().next().value)
     values.set(key,value);return value
   }
-  function waitFor(task,signal){
-    if(!signal)return task
-    if(signal.aborted)return Promise.reject(aborted(signal))
+  function waitFor(flight,key,signal){
+    flight.users++
     return new Promise((resolve,reject)=>{
-      const cancel=()=>reject(aborted(signal))
-      signal.addEventListener('abort',cancel,{once:true})
-      task.then(resolve,reject).finally(()=>signal.removeEventListener('abort',cancel))
+      let released=false
+      const release=()=>{
+        if(released)return
+        released=true
+        signal?.removeEventListener('abort',cancel)
+        flight.users--
+        if(!flight.users&&!flight.done){
+          if(pending.get(key)===flight)pending.delete(key)
+          flight.controller.abort()
+        }
+      }
+      const cancel=()=>{release();reject(aborted(signal))}
+      signal?.addEventListener('abort',cancel,{once:true})
+      flight.promise.then(value=>{release();resolve(value)},error=>{release();reject(error)})
     })
   }
   async function read(file,first,signal){
     if(signal?.aborted)throw aborted(signal)
     const key=keyOf(file,first)
     if(values.has(key))return remember(key,values.get(key))
-    if(pending.has(key)){
-      try{return await waitFor(pending.get(key),signal)}
-      catch(error){if(signal?.aborted)throw error}
+    let flight=pending.get(key)
+    if(!flight){
+      const controller=new AbortController()
+      flight={controller,users:0,done:false}
+      pending.set(key,flight)
+      let request
+      try{request=Promise.resolve(fetchContext(file,first,controller.signal))}
+      catch(error){request=Promise.reject(error)}
+      const finish=()=>{
+        flight.done=true
+        if(pending.get(key)===flight)pending.delete(key)
+      }
+      flight.promise=request.then(value=>{
+        finish()
+        if(!controller.signal.aborted)remember(key,value)
+        return value
+      },error=>{finish();throw error})
     }
-    const value=await fetchContext(file,first,signal)
-    if(signal?.aborted)throw aborted(signal)
-    return remember(key,value)
+    return waitFor(flight,key,signal)
   }
   function warm(file,first){
     const key=keyOf(file,first)
-    if(first<=1||values.has(key)||pending.has(key)||pending.size>=maxPending)return
-    const task=read(file,first).finally(()=>pending.delete(key))
-    pending.set(key,task);task.catch(()=>{})
+    if(first<=1||values.has(key)||pending.has(key)||warming.size>=maxPending)return
+    warming.add(key)
+    read(file,first).finally(()=>warming.delete(key)).catch(()=>{})
   }
   return {read,warm}
 }
