@@ -847,13 +847,18 @@ function linkBar(r,result=implementation(r),offset=0){
   const total=result.targetCount??targets.length
   const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved},index)=>{
+    const ordinal=offset+index+1
+    const position=ordinal+'/'+total
     const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
-    if(!a?.valid)return '<small>'+esc(detail)+' 未解決</small>'
-    const label=(allApproved?'承認済':'候補')+' · L'+line(a)+' · '+refs[0].ref.role
+    if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
+    const file=db.get(a.artifact)
+    const direct=refs.some(x=>x.node.id===r.id)
+    const label=position+' · '+(allApproved?'承認済':'候補')+' · '+(direct?'直接':'子要求経由')+
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role
     return '<button title="'+esc(detail)+'" data-id="'+a.id+'">'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
-      (files.length>3?' · '+esc(db.get(a.artifact).path):'')+'</button>'+
+      '</button>'+
       '<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'" aria-label="'+a.id+' の関連理由">根拠</button>'
   }).join('')
   const page=total>100?'<div class="link-pages"><button data-link-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+

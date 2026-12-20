@@ -594,6 +594,8 @@ try{
   check(inspector.hidden&&document.activeElement===inspectorToggle,'Inspector closes and restores focus')
   const related=find('#links button[data-id]')
   if(related){
+    check(/^\d+\/\d+ · (承認済|候補) · (直接|子要求経由) · .+ L\d+ · .+/.test(related.textContent),
+      'Related range shows position, ownership, file and role')
     const selected=find('#jump').value
     const targetLine=related.textContent.match(/L(\d+)/)?.[1]
     related.dispatchEvent(new FocusEvent('focusin',{bubbles:true}))
