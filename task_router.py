@@ -371,6 +371,11 @@ class ContextSlice:
     end_line: int | None = None
     json_text_bytes: int | None = None
 
+    def __hash__(self):
+        # Range identity is unique within a task. Equality still checks every
+        # field, so a changed digest or coordinate cannot pass membership.
+        return hash((self.artifact_id, self.range_id))
+
     def __post_init__(self):
         if not ID.fullmatch(self.artifact_id) or not ID.fullmatch(self.range_id):
             raise ValueError("invalid context reference")
@@ -464,17 +469,25 @@ class TaskRequest:
             raise ValueError("invalid or oversized structured task context")
         if not self.slices:
             raise ValueError("task requires bounded context references")
-        range_keys = {(s.artifact_id, s.range_id) for s in self.slices}
-        if len(range_keys) != len(self.slices):
-            raise ValueError("duplicate context reference")
+        # Group IDs by artifact while checking uniqueness. A separate tuple
+        # allocation per range is costly for million-range RTL plans.
+        ranges_by_artifact = {}
+        for ref in self.slices:
+            ids = ranges_by_artifact.get(ref.artifact_id)
+            if ids is None:
+                ids = ranges_by_artifact[ref.artifact_id] = set()
+            if ref.range_id in ids:
+                raise ValueError("duplicate context reference")
+            ids.add(ref.range_id)
         if self.heavy_ranges is not None:
             if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, frozenset):
                 raise ValueError("invalid RTL routing scope")
-            if not self.heavy_ranges <= range_keys:
+            if any(not isinstance(key, tuple) or len(key) != 2
+                   or key[1] not in ranges_by_artifact.get(key[0], ()) for key in self.heavy_ranges):
                 raise ValueError("unknown RTL routing range")
         if (not isinstance(self.heavy_artifacts, frozenset)
                 or self.heavy_artifacts and self.kind != "propose_rtl_links"
-                or self.heavy_artifacts and not self.heavy_artifacts <= {artifact for artifact, _ in range_keys}):
+                or self.heavy_artifacts and not self.heavy_artifacts <= ranges_by_artifact.keys()):
             raise ValueError("invalid RTL routing artifacts")
 
     @cached_property

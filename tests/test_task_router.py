@@ -32,6 +32,25 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_range_identity_hash_does_not_accept_changed_content(self):
+        ref = part("RTL-1", 100)
+        changed = replace(ref, digest="b" * 64)
+        self.assertEqual(hash(ref), hash(changed))
+        self.assertNotEqual(ref, changed)
+        self.assertNotIn(changed, frozenset({ref}))
+
+    def test_range_uniqueness_is_scoped_to_artifact(self):
+        first = part("RTL-1", 100)
+        second = replace(first, artifact_id="ART-OTHER")
+        task = TaskRequest("TASK-A", "propose_rtl_links", "IP-A", "snap", "default", (first, second))
+        self.assertEqual(len(task.slices), 2)
+        with self.assertRaises(ValueError):
+            replace(task, slices=(first, replace(first, digest="b" * 64)))
+        with self.assertRaises(ValueError):
+            replace(task, heavy_ranges=frozenset({1}))
+        with self.assertRaises(ValueError):
+            replace(task, heavy_ranges=frozenset({("ART-OTHER", "UNKNOWN")}))
+
     def test_fast_range_encoding_matches_json_contract(self):
         for first, last in ((None, None), (1, 1), (123, 100000)):
             ref = ContextSlice("ART-RTL", "RTL-12", 123, 98765, "a" * 64,
