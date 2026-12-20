@@ -16,6 +16,8 @@ SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
 PAGE = 192
 LIMIT = 2**20
 OFFSET_CACHE_LIMIT = 8192
+PREVIEW_CACHE_BYTES = 8 * 1024 * 1024
+PREVIEW_CACHE_PAGES = 64
 INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
 
@@ -225,6 +227,9 @@ class Source:
         self._sv_scan_lock = threading.Lock()
         self._fence_scan_lock = threading.Lock()
         self._search_builds = {}
+        self._preview_builds = {}
+        self._preview_pages = OrderedDict()
+        self._preview_bytes = 0
         self._column_offsets = OrderedDict()
         self._byte_offset_cache = OrderedDict()
         self._search_pages = OrderedDict()
@@ -452,6 +457,53 @@ class Source:
                 break
 
     def preview(self, first, size):
+        """Share bounded previews across callers of this source version."""
+        from concurrent.futures import Future
+        if not 1 <= first <= self.lines or not 1 <= size <= PAGE:
+            raise ValueError("Invalid line window")
+        key = first, size
+        with self._cache_lock:
+            entry = self._preview_pages.get(key)
+            if entry is not None:
+                self._preview_pages.move_to_end(key)
+                future, owner = None, False
+            else:
+                future = self._preview_builds.get(key)
+                owner = future is None
+                if owner:
+                    future = self._preview_builds[key] = Future()
+        if owner:
+            try:
+                page = self._preview(first, size)
+                rows, truncated = tuple(page['rows']), tuple(page['truncated'])
+                weight = (sys.getsizeof(rows) + sys.getsizeof(truncated)
+                          + sum(map(sys.getsizeof, rows)) + sum(map(sys.getsizeof, truncated)))
+            except BaseException as error:
+                with self._cache_lock:
+                    self._preview_builds.pop(key, None)
+                    future.set_exception(error)
+                raise
+            with self._cache_lock:
+                if weight <= PREVIEW_CACHE_BYTES:
+                    self._preview_pages[key] = rows, truncated, weight
+                    self._preview_bytes += weight
+                    while (self._preview_bytes > PREVIEW_CACHE_BYTES
+                           or len(self._preview_pages) > PREVIEW_CACHE_PAGES):
+                        _, (_, _, removed) = self._preview_pages.popitem(last=False)
+                        self._preview_bytes -= removed
+                self._preview_builds.pop(key, None)
+                future.set_result((rows, truncated))
+            return dict(rows=list(rows), truncated=list(truncated))
+        if entry is None:
+            rows, truncated = future.result()
+        else:
+            rows, truncated, _ = entry
+        # Cached pages and shared results must still match the current file.
+        with self.path.open('rb') as stream:
+            self.check(stream)
+        return dict(rows=list(rows), truncated=list(truncated))
+
+    def _preview(self, first, size):
         """Read bounded line prefixes, consuming long lines in chunks."""
         if not 1 <= first <= self.lines or not 1 <= size <= PAGE:
             raise ValueError("Invalid line window")

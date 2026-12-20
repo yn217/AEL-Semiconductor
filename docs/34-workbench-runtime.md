@@ -314,6 +314,8 @@ Windows測定結果は [viewer benchmark](benchmarks/viewer-windows-2026-12-16.j
 
 `python tests/test_source_preview.py` と `python tests/viewer_index_preview.py` で範囲制限、版変更、パス拒否、索引待機中の画面を確認する。
 
+原文の行プレビューは同一 Source 版の窓を共有し、同時要求の重複読み取りをまとめる。キャッシュは最大64窓、行文字列等の推定サイズ8 MiBまでの LRU とし、再利用時もファイル版を検査する。返却するリストは要求ごとに複製する。`python -B -m unittest discover -s tests -p test_source_preview_cache.py` で並行取得、版変更、上限、失敗後の再試行を確認する。
+
 ## 比較ファイルの固定タブ
 
 右ペインの「＋ ファイル」から RTL、テスト、SVA、checker、coverage を固定タブとして開く。同一 snapshot・profile・成果物のタブは再利用する。要求の選択を変えても固定タブを保持し、「追従表示」で通常の関連表示へ戻る。タブ切替時は表示行と横スクロール位置を保持する。固定状態は画面セッション内で保持する。
