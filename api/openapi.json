@@ -8005,14 +8005,29 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/RtlTaskJob"
-                    }
-                  },
                   "required": [
+                    "snapshotId",
+                    "profileId",
                     "data"
-                  ]
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TaskJobAccepted"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
@@ -9900,7 +9915,37 @@
         },
         "responses": {
           "202": {
-            "description": "Job accepted"
+            "description": "Job accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TaskJobAccepted"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "Provider or external-send policy disallows execution"
@@ -10217,7 +10262,37 @@
         },
         "responses": {
           "202": {
-            "description": "Job accepted"
+            "description": "Job accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TaskJobAccepted"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "403": {
             "description": "Provider or external-send policy disallows execution"
@@ -11875,6 +11950,56 @@
           "artifactIds"
         ],
         "additionalProperties": false
+      },
+      "TaskJobAccepted": {
+        "type": "object",
+        "description": "Job accepted by an execute route. Poll the snapshot-bound job URL for state, data and diagnostics.",
+        "required": [
+          "jobId",
+          "taskId",
+          "snapshotId",
+          "profileId",
+          "state",
+          "completedUnits",
+          "totalUnits",
+          "message"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "snapshotId": {
+            "type": "string"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "canceled",
+              "stale"
+            ]
+          },
+          "completedUnits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalUnits": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          }
+        }
       },
       "RtlTaskJob": {
         "type": "object",
