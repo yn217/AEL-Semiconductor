@@ -1864,7 +1864,15 @@
         ],
         "responses": {
           "200": {
-            "description": "JSON boolean."
+            "description": "JSON boolean.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean",
+                  "description": "Whether the anchor is reachable from the requirement"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid anchor ID."
@@ -2011,7 +2019,30 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 64 anchor IDs and total count."
+            "description": "Up to 64 anchor IDs and total count.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid page."
@@ -2045,7 +2076,88 @@
         ],
         "responses": {
           "200": {
-            "description": "Anchor record."
+            "description": "Anchor record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "kind",
+                    "artifact",
+                    "locator",
+                    "snapshot",
+                    "valid"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "artifact": {
+                      "type": "string"
+                    },
+                    "anchorKind": {
+                      "type": "string"
+                    },
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "locator": {
+                      "type": "object",
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "snapshot": {
+                      "type": "object",
+                      "required": [
+                        "contentHash"
+                      ],
+                      "properties": {
+                        "contentHash": {
+                          "type": "string"
+                        },
+                        "span": {
+                          "type": "object",
+                          "required": [
+                            "startLine",
+                            "startColumn",
+                            "endLine",
+                            "endColumn"
+                          ],
+                          "properties": {
+                            "startLine": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "startColumn": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "endLine": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "endColumn": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "description": "Unknown anchor."
@@ -2092,7 +2204,190 @@
         ],
         "responses": {
           "200": {
-            "description": "Object with active, activeCount, followActive and followCount."
+            "description": "Object with active, activeCount, followActive and followCount.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "active",
+                    "activeCount",
+                    "followActive",
+                    "followCount"
+                  ],
+                  "properties": {
+                    "active": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "artifact",
+                          "locator",
+                          "snapshot",
+                          "valid"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "artifact": {
+                            "type": "string"
+                          },
+                          "anchorKind": {
+                            "type": "string"
+                          },
+                          "valid": {
+                            "type": "boolean"
+                          },
+                          "locator": {
+                            "type": "object",
+                            "required": [
+                              "type"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "snapshot": {
+                            "type": "object",
+                            "required": [
+                              "contentHash"
+                            ],
+                            "properties": {
+                              "contentHash": {
+                                "type": "string"
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "startColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "activeCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "followActive": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "artifact",
+                          "locator",
+                          "snapshot",
+                          "valid"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "artifact": {
+                            "type": "string"
+                          },
+                          "anchorKind": {
+                            "type": "string"
+                          },
+                          "valid": {
+                            "type": "boolean"
+                          },
+                          "locator": {
+                            "type": "object",
+                            "required": [
+                              "type"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "snapshot": {
+                            "type": "object",
+                            "required": [
+                              "contentHash"
+                            ],
+                            "properties": {
+                              "contentHash": {
+                                "type": "string"
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "startColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "followCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "description": "Unknown requirement."
@@ -2355,7 +2650,40 @@
         ],
         "responses": {
           "200": {
-            "description": "Object containing items, total and start. Each item contains ref, node.id and t with id, reviewState and rationale."
+            "description": "Object containing items, total and start. Each item contains ref, node.id and t with id, reviewState and rationale.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total",
+                    "start"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "ref",
+                          "node",
+                          "t"
+                        ]
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid page or anchor."
@@ -2405,7 +2733,63 @@
         ],
         "responses": {
           "200": {
-            "description": "Target page with targets, targetCount and offset."
+            "description": "Target page with targets, targetCount and offset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "targets",
+                    "targetCount",
+                    "offset"
+                  ],
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "anchor",
+                          "refs",
+                          "count",
+                          "allApproved",
+                          "anyApproved"
+                        ],
+                        "properties": {
+                          "anchor": {
+                            "type": "object"
+                          },
+                          "refs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "allApproved": {
+                            "type": "boolean"
+                          },
+                          "anyApproved": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "targetCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "offset": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid page."
