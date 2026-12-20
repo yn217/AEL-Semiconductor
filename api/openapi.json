@@ -363,7 +363,7 @@
             "properties": {
               "snapshotId": {"type": "string"},
               "artifactId": {"type": "string"},
-              "reason": {"type": "string"},
+              "reason": {"type": "string", "maxLength": 1000},
               "planDigest": {"type": "string"}
             }
           }}}
@@ -373,10 +373,12 @@
             "type": "object", "required": ["data"],
             "properties": {"data": {"type": "object", "properties": {"planDigest": {"type": "string"}, "newSnapshotId": {"type": "string"}}}}
           }}}},
-          "400": {"description": "Body is not bounded JSON object"},
-          "403": {"description": "X-SAEL-Confirm is not yes"},
-          "409": {"description": "Snapshot is not current, or the plan changed since preview"},
-          "422": {"description": "Invalid request keys or types"}
+          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object"},
+          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError"},
+          "409": {"description": "Snapshot is not current, the plan changed since preview, or another conflict/OSError"},
+          "422": {"description": "Invalid keys or types, malformed JSON, invalid reason (1..1000 chars), Artifact not stale/plain/unambiguous, or fatal project diagnostics"},
+          "429": {"description": "RuntimeError (for example a busy limit)"},
+          "503": {"description": "Storage unavailable (sqlite3.Error)"}
         }
       }
     },
@@ -436,10 +438,12 @@
           "200": {"description": "Resulting journal state", "content": {"application/json": {"schema": {
             "type": "object", "required": ["state"], "properties": {"state": {"type": "object"}, "applied": {"type": "boolean"}}
           }}}},
-          "400": {"description": "Invalid review fields or body"},
-          "403": {"description": "X-SAEL-Confirm is not yes"},
-          "409": {"description": "Snapshot/profile/revision/digest conflict"},
-          "422": {"description": "Project has fatal diagnostics"}
+          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object"},
+          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError"},
+          "409": {"description": "Snapshot/profile/revision/digest conflict, or another conflict/OSError"},
+          "422": {"description": "Invalid review fields (including missing confirmedByUser or an unexpected expectedCurrentDigest), malformed JSON, unknown gap, or fatal project diagnostics"},
+          "429": {"description": "RuntimeError (for example a busy limit)"},
+          "503": {"description": "Storage unavailable (sqlite3.Error)"}
         }
       }
     },

@@ -41,6 +41,25 @@ class ReviewRouteContract(unittest.TestCase):
             self.assertTrue(header[0]['required'])
             self.assertIn('403', operation['responses'])
 
+    def test_post_status_codes_match_the_exception_mapping_in_serve(self):
+        serve = (ROOT / 'serve.py').read_text(encoding='utf8')
+        tail = serve[serve.index('except PermissionError as exc:'):]
+        mapping = dict(re.findall(r'except \(?([\w., ]+?)\)?(?: as \w+)?:\s*\n\s*self\.error\((\d+),', tail))
+        self.assertEqual(mapping.get('PermissionError'), '403')
+        self.assertEqual(mapping.get('sqlite3.Error'), '503')
+        self.assertEqual(mapping.get('RuntimeError'), '429')
+        self.assertEqual(mapping.get('ValueError, TypeError, KeyError'), '422')
+        self.assertEqual(mapping.get('Changed, reviews.Conflict, OSError'), '409')
+        for path in ('/api/v1/artifact-refresh', '/api/v1/gap-review'):
+            self.assertEqual(set(API['paths'][path]['post']['responses']),
+                             {'200', '400', '403', '409', '422', '429', '503'}, path)
+
+    def test_artifact_refresh_reason_limit_matches_plan(self):
+        source = (ROOT / 'artifact_refresh.py').read_text(encoding='utf8')
+        limit = int(re.search(r'len\(reason\) > (\d+)', source).group(1))
+        schema = body_schema('/api/v1/artifact-refresh')
+        self.assertEqual(schema['properties']['reason']['maxLength'], limit)
+
     def test_gap_review_get_documents_context_errors(self):
         operation = API['paths']['/api/v1/gap-review']['get']
         self.assertEqual({p['name'] for p in operation['parameters']}, {'snapshot', 'gap'})
