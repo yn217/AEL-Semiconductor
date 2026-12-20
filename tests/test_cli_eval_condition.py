@@ -59,6 +59,27 @@ class EvalConditionCli(unittest.TestCase):
                 self.assertEqual(body['status'], 'unsupported', body)
             self.assertFalse(marker.exists(), 'the evaluator executed predicate text')
 
+    def test_text_format_prints_evaluator_diagnostics_without_a_traceback(self):
+        done = subprocess.run([sys.executable, '-B', str(ROOT / 'sael.py'), '--format', 'text', 'eval-condition',
+                               "a == 8'd5", '--bind', "a=8'bx"], capture_output=True, text=True, encoding='utf8', timeout=60)
+        self.assertEqual(done.returncode, 3, done.stderr)
+        self.assertNotIn('Traceback', done.stderr)
+        self.assertIn('FOUR_STATE', done.stdout)
+
+    def test_binding_digits_are_validated_per_base(self):
+        for binding in ("a=8'b2", "a=8'b102", "a=8'o9", "a=8'd1x", "a=8'dfa", "a=0'd0", "a=0'b0", "a=8'b_", "a=8'd_", "a=8'h"):
+            with self.subTest(binding=binding):
+                rc, body, err = run('a', binding)
+                self.assertEqual(rc, 2, (body, err))
+                self.assertNotIn('Traceback', err)
+                self.assertNotIn('index out of range', err)
+        for binding, bits in (("a=8'b0101_0x?1", '01010xz1'), ("a=4'hF", '1111'), ("a=4'sb1x00", '1x00'), ("a=8'O17", '00001111')):
+            with self.subTest(accepted=binding):
+                rc, body, err = run('a', binding)                              # a bare reference evaluates to the binding
+                self.assertEqual((rc, body['status']), (0, 'value'), (body, err))
+                self.assertEqual(body['value']['bits'], bits)
+        self.assertEqual(run("a == 4'hf", "a=4'hF")[1]['value'], {'type': 'Bool', 'value': True})
+
     def test_bad_bindings_are_refused_not_guessed(self):
         for binding in ('zzz', 'a=zzz', "a=8'd300", '=1', "a=99999'd1"):
             with self.subTest(binding=binding):

@@ -35,7 +35,7 @@ def parse(argv):
     index = commands.add_parser("index")
     index.add_argument("--full", action="store_true")
     index.add_argument("--dry-run", action="store_true")
-    evaluate = commands.add_parser("eval-condition", help="evaluate a conservative condition; value/unknown/unsupported/error/limit stay distinct")
+    evaluate = commands.add_parser("eval-condition", help="evaluate a conservative condition; value/unknown/unsupported/error/limit stay distinct (reads no project: --project and --profile are ignored)")
     evaluate.add_argument("condition")
     evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
                           help="true/false, an integer or a sized literal like 8'b01xx0011 (x/z are four-state)")
@@ -320,7 +320,11 @@ def main(argv=None):
         for key, value in result.items():
             if key == "diagnostics":
                 for d in value:
-                    print(f"{d['severity']} {d['ruleId']} {d['entityId']}: {d['message']}")
+                    if "severity" in d:
+                        print(f"{d['severity']} {d['ruleId']} {d['entityId']}: {d['message']}")
+                    else:           # evaluator diagnostics: {code, message?, ...}
+                        print(f"{d.get('code', 'DIAGNOSTIC')}: " + json.dumps({k: v for k, v in d.items() if k != 'code'},
+                                                                                ensure_ascii=False, sort_keys=True))
             else:
                 print(key, json.dumps(value, ensure_ascii=False, indent=2))
     return code
