@@ -1960,6 +1960,42 @@
         }
       }
     },
+    "/api/v1/source-diff-columns": {
+      "get": {
+        "operationId": "compareSourceColumns",
+        "description": "Reads up to 4096 Unicode code points from one line of a registered Git or current source. Coordinates are one-based.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "revision", "in": "query", "required": true, "schema": {"type": "string", "maxLength": 128}},
+          {"name": "side", "in": "query", "required": true, "schema": {"type": "string", "enum": ["old", "new"]}},
+          {"name": "line", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 9999999999}},
+          {"name": "column", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1, "maximum": 9999999999}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Version-bound source column window",
+            "content": {"application/json": {"schema": {
+              "type": "object", "required": ["snapshotId", "data"],
+              "properties": {
+                "snapshotId": {"type": "string"},
+                "data": {
+                  "type": "object", "required": ["commit", "side", "line", "column", "text", "next"],
+                  "properties": {
+                    "commit": {"type": "string"}, "side": {"type": "string", "enum": ["old", "new"]},
+                    "line": {"type": "integer"}, "column": {"type": "integer"},
+                    "text": {"type": "string"}, "next": {"type": ["integer", "null"]}
+                  }
+                }
+              }
+            }}}
+          },
+          "400": {"description": "Invalid parameters"},
+          "409": {"description": "Snapshot or source changed"},
+          "422": {"description": "Invalid source window"}
+        }
+      }
+    },
     "/api/v1/source-diff": {
       "get": {
         "operationId": "compareSourceWindow",

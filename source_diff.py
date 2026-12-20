@@ -257,6 +257,22 @@ def change_neighbors(segments, begin, end):
     return previous, following
 
 
+def source_columns(model, project, artifact, revision, side, line, column=1):
+    """Read a bounded Unicode window from either version of a registered file."""
+    record = model.records.get(artifact)
+    if not record or record.get("kind") != "Artifact" or artifact not in model.sources:
+        raise ValueError("Unknown artifact")
+    if side not in ("old", "new") or type(line) is not int or type(column) is not int:
+        raise ValueError("Invalid source column window")
+    commit = resolve_commit(project, revision)
+    if side == "new":
+        result = model.sources[artifact].columns(line, column)
+    else:
+        with open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
+            result = before.columns(line, column)
+    return dict(result, commit=commit, side=side, line=line, column=column)
+
+
 def compare(model, project, artifact, revision, first=1):
     if not 1 <= first <= 10**9:
         raise ValueError("Invalid source window")

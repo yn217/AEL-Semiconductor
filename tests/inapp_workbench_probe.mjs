@@ -114,6 +114,22 @@ try{
     part('next-change').click()
     await waitFor(()=>part('rows').textContent.includes('// second changed line')&&
       part('next-change').disabled,'second change jump')
+    const longRows=[...part('rows').querySelectorAll('button')].filter(b=>b.textContent==='長行の続きを表示')
+    check(longRows.length===2,'Both versions offer long-line inspection')
+    const columns=find('#source-diff-columns-dialog'),columnPart=key=>columns.querySelector('[data-'+key+']')
+    for(const [kind,character] of [['removed','界'],['added','新']]){
+      const button=longRows.find(b=>b.closest('.diff-cell')?.classList.contains(kind))
+      check(!!button,'Long-line '+kind+' version available')
+      button.click()
+      await waitFor(()=>columns.open&&columnPart('text').textContent.includes(character),'long source window')
+      columnPart('next').click()
+      await waitFor(()=>columnPart('status').textContent.includes('列 4097'),'next Unicode columns')
+      const expected=Array.from('// '+(character+'😀').repeat(5000)).slice(4096,8192).join('')
+      check(columnPart('text').textContent===expected,'Long-line Unicode columns preserved')
+      columnPart('prev').click()
+      await waitFor(()=>columnPart('status').textContent.includes('列 1 から'),'previous Unicode columns')
+      columnPart('close').click()
+    }
     part('prev-change').click()
     await waitFor(()=>part('rows').textContent.includes('// first changed line'),'previous change jump')
     check(part('prev-change').disabled&&!part('next-change').disabled,'Change navigation returns to first change')

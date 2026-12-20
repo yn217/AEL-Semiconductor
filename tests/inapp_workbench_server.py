@@ -119,6 +119,7 @@ def main():
             source = server.project / "rtl/sync_fifo.sv"
             with source.open("ab") as stream:
                 stream.write(b"\n" + b"// baseline padding\n" * 800)
+                stream.write(("// " + "界😀" * 5000 + "\n").encode("utf8"))
             def fixture_git(*arguments):
                 subprocess.run(["git", "-C", str(server.project), *arguments],
                                check=True, capture_output=True)
@@ -129,6 +130,7 @@ def main():
             lines = source.read_bytes().splitlines(keepends=True)
             lines[-500] = b"// first changed line\n"
             lines[-100] = b"// second changed line\n"
+            lines[-1] = ("// " + "新😀" * 5000 + "\n").encode("utf8")
             source.write_bytes(b"".join(lines))
             artifact = server.project / ".sael/artifacts/ART-RTL.json"
             record = json.loads(artifact.read_text(encoding="utf8"))

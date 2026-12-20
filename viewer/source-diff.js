@@ -26,6 +26,54 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       <button data-prev-change disabled>前の変更へ</button><button data-next-change disabled>次の変更へ</button></nav>`
   document.body.append(dialog)
   const el=name=>dialog.querySelector('[data-'+name+']')
+  const columnsDialog=document.createElement('dialog')
+  columnsDialog.id='source-diff-columns-dialog'
+  columnsDialog.setAttribute('aria-label','長い行の原文')
+  columnsDialog.innerHTML=`<header><strong>長い行の原文</strong><button data-close>閉じる</button></header>
+    <p data-status role="status"></p><pre data-text style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></pre>
+    <nav><button data-prev>前の列</button><button data-next>次の列</button></nav>`
+  document.body.append(columnsDialog)
+  const columnPart=name=>columnsDialog.querySelector('[data-'+name+']')
+  let columnRequest=null, columnContext=null, columnHistory=[]
+  async function readColumns(column){
+    columnRequest?.abort();columnRequest=new AbortController()
+    const signal=columnRequest.signal, context=columnContext
+    columnPart('prev').disabled=columnPart('next').disabled=true
+    columnPart('status').textContent='取得中…'
+    columnPart('text').textContent=''
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,...context,column:String(column)})
+      const response=await fetch('/api/v1/source-diff-columns?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'原文を取得できません。')
+      if(signal.aborted||!columnsDialog.open)return
+      const data=result.data
+      columnPart('text').textContent=data.text
+      columnPart('status').textContent=(context.side==='old'?'Git 版':'登録原文')+' · L'+context.line+
+        ' · 列 '+column+' から · '+data.commit.slice(0,12)
+      columnPart('prev').disabled=!columnHistory.length
+      columnPart('next').disabled=data.next===null
+      columnPart('next').onclick=()=>{if(data.next!==null){columnHistory.push(column);readColumns(data.next)}}
+      columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.pop())}
+    }catch(error){
+      if(!signal.aborted){
+        columnPart('status').textContent=error.message
+        columnPart('prev').disabled=!columnHistory.length
+        columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.pop())}
+        columnPart('next').textContent='再取得';columnPart('next').disabled=false
+        columnPart('next').onclick=()=>readColumns(column)
+      }
+    }
+  }
+  function showColumns(side,line,revision,file){
+    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[]
+    columnPart('next').textContent='次の列'
+    columnsDialog.showModal();readColumns(1)
+  }
+  function cancelColumns(){columnRequest?.abort();columnContext=null}
+  columnPart('close').onclick=()=>{cancelColumns();columnsDialog.close()}
+  columnsDialog.onclose=()=>{if(!columnsDialog.open)cancelColumns()}
   const select=el('file'), search=el('search')
   let first=1, next=null, pinned=null, artifact=null, request=null, ticket=0, mode='source'
   let previousChange=null, nextChange=null
@@ -61,15 +109,20 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   el('close').onclick=()=>dialog.close()
   dialog.onclose=()=>{request?.abort();ticket++;cancelSearch();select.disabled=false}
   document.getElementById('diff-open').onclick=()=>dialog.showModal()
-  function cell(line,text,kind,truncated=false){
+  function cell(line,text,kind,truncated=false,openFull=null){
     const node=document.createElement('div')
     node.className='diff-cell '+kind
     const number=document.createElement('span'), content=document.createElement('code')
     number.textContent=line??'';content.textContent=(text??'')+(truncated?' …':'')
-    if(truncated)content.title='長い行の先頭4096バイトを表示しています。原文ビューで全文を確認できます。'
+    if(truncated)content.title='長い行の先頭4096バイトを表示しています。'
     if(text?.length>60)content.tabIndex=0
     node.append(number,content)
-    if(truncated){const badge=document.createElement('small');badge.textContent='長行省略';badge.title=content.title;node.append(badge)}
+    if(truncated){
+      const badge=document.createElement(openFull?'button':'small')
+      badge.textContent=openFull?'長行の続きを表示':'長行省略';badge.title=content.title
+      if(openFull)badge.onclick=openFull
+      node.append(badge)
+    }
     return node
   }
   function sourceColumns(){
@@ -95,8 +148,10 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       el('prev-change').disabled=previousChange==null;el('next-change').disabled=nextChange==null
       const rows=document.createDocumentFragment()
       for(const row of data.rows){
-        rows.append(cell(row.oldLine,row.oldText,row.oldLine===null?'empty':row.kind==='equal'?'equal':'removed',row.oldTruncated),
-          cell(row.newLine,row.newText,row.newLine===null?'empty':row.kind==='equal'?'equal':'added',row.newTruncated))
+        rows.append(cell(row.oldLine,row.oldText,row.oldLine===null?'empty':row.kind==='equal'?'equal':'removed',row.oldTruncated,
+          ()=>showColumns('old',row.oldLine,data.commit,file)),
+          cell(row.newLine,row.newText,row.newLine===null?'empty':row.kind==='equal'?'equal':'added',row.newTruncated,
+          ()=>showColumns('new',row.newLine,data.commit,file)))
       }
       el('rows').replaceChildren(rows);el('rows').scrollTop=0
       el('status').textContent=pinned.slice(0,12)+' → '+data.contentHash.slice(0,12)+

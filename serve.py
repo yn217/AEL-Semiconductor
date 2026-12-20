@@ -3604,6 +3604,20 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = src.columns(int(numbers["line"]), int(numbers["column"]))
                 return self.send(encode(result))
+            if url.path == "/api/v1/source-diff-columns":
+                import source_diff
+                required = {"snapshot", "artifact", "revision", "side", "line", "column"}
+                if set(params) != required or not all(params.get(key) for key in required):
+                    return self.error(400, "Source column parameters are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                if any(not params[key].isascii() or not params[key].isdecimal()
+                       or len(params[key]) > 10 for key in ("line", "column")):
+                    return self.error(400, "Invalid source column")
+                result = source_diff.source_columns(model, self.state.project, params["artifact"],
+                    params["revision"], params["side"], int(params["line"]), int(params["column"]))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/source-diff":
                 import source_diff
                 if set(params) - {"snapshot", "artifact", "revision", "first"} or not all(

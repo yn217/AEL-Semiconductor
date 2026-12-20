@@ -13,6 +13,38 @@ from source_index import open_source
 
 
 class SourceDiffTest(unittest.TestCase):
+    def test_column_windows_read_both_versions_without_splitting_unicode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            def git(*args):
+                subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True)
+            git("init")
+            path = root / "fifo.sv"
+            old = "😀界" * 5000
+            new = "新😀" * 5000
+            path.write_text(old + "\n", encoding="utf8")
+            git("add", "fifo.sv")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "commit", "-m", "baseline")
+            path.write_text(new + "\n", encoding="utf8")
+            model = SimpleNamespace(records={"ART": {"kind": "Artifact", "path": "fifo.sv"}},
+                                    sources={"ART": open_source(path)})
+            for side, expected in (("old", old), ("new", new)):
+                first = source_diff.source_columns(model, root, "ART", "HEAD", side, 1)
+                self.assertEqual(first["next"], 4097)
+                second = source_diff.source_columns(model, root, "ART", first["commit"],
+                                                    side, 1, first["next"])
+                self.assertEqual(first["text"] + second["text"] + expected[8192:], expected)
+                self.assertEqual(second["text"], expected[4096:8192])
+                last = source_diff.source_columns(model, root, "ART", first["commit"],
+                                                  side, 1, second["next"])
+                self.assertEqual(last["text"], expected[8192:])
+                self.assertIsNone(last["next"])
+            with self.assertRaises(ValueError):
+                source_diff.source_columns(model, root, "ART", "HEAD", "other", 1)
+            with self.assertRaises(ValueError):
+                source_diff.source_columns(model, root, "ART", "HEAD", "old", 3)
+
     def test_change_navigation_skips_unchanged_windows(self):
         segments = [(0, 400, 1, 400, 1, 400, "equal"),
                     (400, 2, 401, 2, 401, 2, "replace"),
