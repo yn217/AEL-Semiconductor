@@ -13,7 +13,7 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
-RUNTIME = ("api_read.py", "browse.py", "coverage_report.py", "evidence.py", "hierarchy.py", "matrix_index.py",
+RUNTIME = ("api_read.py", "browse.py", "coverage_report.py", "evidence.py", "hierarchy.py", "matrix_index.py", "release_gate.py",
            "model_loader.py", "pattern_diff.py", "project_init.py", "providers.py", "resolver.py", "reviews.py", "review_export.py", "rtl_diff.py", "spec_diff.py", "spec_import.py",
            "sael.py", "semiconductor_model.py", "serve.py", "source_archive.py", "source_diff.py",
            "source_index.py", "source_preview.py", "static_assets.py", "sv_adapter.py", "task_router.py", "release_bundle.py")
