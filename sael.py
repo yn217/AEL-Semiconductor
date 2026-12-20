@@ -50,6 +50,10 @@ def parse(argv):
     relocate.add_argument("anchor")
     relocate.add_argument("--baseline", dest="baseline_source", required=True, type=Path,
                           help="old source file matching the anchor snapshot")
+    refresh = commands.add_parser("refresh-artifact", help="preview or apply a source hash registration update")
+    refresh.add_argument("artifact")
+    refresh.add_argument("--reason", required=True)
+    refresh.add_argument("--apply", metavar="PLAN-DIGEST")
     contract = commands.add_parser("contract")
     contract.add_argument("path")
     contract.add_argument("--line", type=int)
@@ -259,6 +263,10 @@ def execute(args):
         data = relocate_from_baseline(m.sources[anchor["artifact"]], anchor, open_source(args.baseline_source))
         result["data"] = dict(anchorId=args.anchor, artifactId=anchor["artifact"], **data)
         return result, 0 if data["status"] == "candidate" else 1
+    elif args.command == "refresh-artifact":
+        import artifact_refresh
+        result["data"] = (artifact_refresh.apply(m, args.artifact, args.reason, args.apply)
+                          if args.apply else artifact_refresh.plan(m, args.artifact, args.reason)[0])
     elif args.command == "contract":
         result["data"] = contract(m, at_source(m, args.path, args.line))
     elif args.command == "coverage":

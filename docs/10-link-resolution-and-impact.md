@@ -82,3 +82,13 @@ LF と CRLF の識別子は、保持時に照合可能な参照として保存�
 既存の範囲順序と役割を引き継ぐ。登録 Artifact の contentHash が旧版のままの場合、
 保存操作を停止する。登録メタデータを現行原文に合わせて Git レビューし、
 Workbench を再読み込みしてから草案を作成する。旧 Trace は保持する。
+### 原文変更後の Artifact 登録更新
+
+旧原文による再配置候補を確認した後、`refresh-artifact` で登録ハッシュを更新できます。
+
+```powershell
+python sael.py --project <project> --format json refresh-artifact ART-RTL --reason "原文変更を確認"
+python sael.py --project <project> --format json refresh-artifact ART-RTL --reason "原文変更を確認" --apply <planDigest>
+```
+
+プレビューと同じ理由・版・内容の場合に限り、単独の Artifact 登録を改版します。原文は変更しません。文書変換由来の登録と bundle は対象外です。旧メタデータと更新理由はローカルキャッシュに保存されます。更新後も既存アンカーの確認と関連付けの再レビューが必要です。共有履歴には登録差分を Git で確認して記録してください。
