@@ -35,6 +35,30 @@ def _compile(raw):
     return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}
 
 
+def relation_pairs(case, kind=None, left=None, right=None):
+    """Distinct (operation, transaction) pairs of a case's relations.
+
+    The same operation in two transactions is two different pairs, and `before` keeps its
+    direction. Only same_edge is symmetric. A missing transactionRef stays None: it is
+    never guessed from names or order.
+    """
+    occurrences = {o['id']: o for o in case['occurrences']}
+    result, seen = [], set()
+    for relation in case['relations']:
+        ends = [dict(operationId=occurrences[relation[k]]['operationId'],
+                     transactionRef=occurrences[relation[k]].get('transactionRef')) for k in ('from', 'to')]
+        if relation['kind'] == 'same_edge':
+            ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
+        if kind and (relation['kind'], ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
+            continue
+        label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
+        pair_id = f"{relation['kind']}:{label(ends[0])}>{label(ends[1])}"
+        if pair_id not in seen:
+            seen.add(pair_id)
+            result.append(dict(id=pair_id, kind=relation['kind'], left=ends[0], right=ends[1]))
+    return sorted(result, key=lambda p: p['id'])
+
+
 def load_interaction(model):
     path = safe_path(model.root, 'analysis/interaction-preview.json')
     raw, digest = read_preview(path)
@@ -150,7 +174,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if gaps_only:
             ids = [key for key in ids if case_gaps(model, cases[key])]
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[dict(id=key, title=cases[key]['title'], gaps=case_gaps(model, cases[key]))
+                    cases=[dict(id=key, title=cases[key]['title'], gaps=case_gaps(model, cases[key]),
+                                pairs=relation_pairs(cases[key], kind, left, right))
                            for key in ids[start:start+size]])
     if case_id is None:
         rows = sorted(cases.values(), key=lambda case: case['id'])

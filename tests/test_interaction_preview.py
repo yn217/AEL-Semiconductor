@@ -218,6 +218,52 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertNotIn('OPC-FIFO-01', {c['id'] for c in before['cases']})
         self.assertTrue(counts[('READ', 'WRITE')])
 
+    def test_same_operation_in_different_transactions_keeps_distinct_and_directional_pairs(self):
+        """OPC-AT-05 / OPC-D02: WRITE x WRITE is not collapsed, and before keeps its direction."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+
+        def case(case_id, kind, first, second, offset=None):
+            steps = [dict(id='S0', edge=0, domainRef='CLK'), dict(id='S1', edge=0 if kind == 'same_edge' else 1,
+                                                                    domainRef='CLK')]
+            if kind == 'same_edge':
+                steps = steps[:1]
+            return dict(id=case_id, title=case_id, initial='', steps=steps, expectations=[], resourceRelations=[],
+                        occurrences=[dict(id='A', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef=first),
+                                     dict(id='B', operationId='WRITE', phaseId='request', stepRef=steps[-1]['id'],
+                                          transactionRef=second)],
+                        relations=[dict(kind=kind, domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                        minOffset=0 if kind == 'same_edge' else 1, maxOffset=0 if kind == 'same_edge' else 1)])
+        base['cases'] = [case('OPC-AXX-01', 'before', 'T1', 'T2'), case('OPC-AXX-02', 'before', 'T2', 'T1'),
+                         case('OPC-AXX-03', 'same_edge', 'T2', 'T1'), case('OPC-AXX-04', 'same_edge', 'T1', 'T2'),
+                         case('OPC-AXX-05', 'before', None, None)]
+        with TemporaryDirectory() as folder:
+            (Path(folder) / 'analysis').mkdir()
+            (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(base), encoding='utf8')
+            model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+            before = {c['id']: c['pairs'] for c in interaction_page(
+                model, pair=('before', 'WRITE', 'WRITE'), size=100)['cases']}
+            same = {c['id']: c['pairs'] for c in interaction_page(
+                model, pair=('same_edge', 'WRITE', 'WRITE'), size=100)['cases']}
+            cell = interaction_page(model, matrix=(0, 0, 'before'), size=10)['cells']
+        ids = lambda pairs: [p['id'] for p in pairs]
+        self.assertEqual(ids(before['OPC-AXX-01']), ['before:WRITE[T1]>WRITE[T2]'])
+        self.assertEqual(ids(before['OPC-AXX-02']), ['before:WRITE[T2]>WRITE[T1]'])  # reversed order: another ID
+        self.assertEqual(ids(before['OPC-AXX-05']), ['before:WRITE>WRITE'])           # no guess without a transaction
+        self.assertEqual(before['OPC-AXX-05'][0]['left']['transactionRef'], None)
+        # same_edge is symmetric: T2/T1 and T1/T2 are one pair.
+        self.assertEqual(ids(same['OPC-AXX-03']), ids(same['OPC-AXX-04']))
+        self.assertEqual(ids(same['OPC-AXX-03']), ['same_edge:WRITE[T1]>WRITE[T2]'])
+        self.assertEqual(len({p['id'] for pairs in before.values() for p in pairs}), 3)
+        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3)])  # the operation matrix keeps its meaning
+        for bad in ('', '  ', 5, 'x' * 129):
+            base['cases'] = [case('OPC-AXX-09', 'before', bad, 'T2')]
+            with TemporaryDirectory() as folder:
+                (Path(folder) / 'analysis').mkdir()
+                (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(base), encoding='utf8')
+                model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+                with self.assertRaises(ValueError, msg=repr(bad)):
+                    interaction_page(model, size=5)
+
 
 if __name__ == '__main__':
     unittest.main()
