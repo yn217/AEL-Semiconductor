@@ -18,7 +18,7 @@ from task_router import ContextSlice, ProviderSpec, TaskRequest, TaskRouter
 
 class TaskExecutionTests(unittest.TestCase):
     def test_rtl_other_provider_runs_when_astra_slot_is_busy(self):
-        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(3))
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(51))
         task = TaskRequest("TASK-FAIR", "propose_rtl_links", "IP-FIFO", "snap", "default",
                            refs, external_allowed=True)
         astra = ProviderSpec("ASTRA", "A", frozenset({task.kind}), 1, frozenset({"internal"}),
@@ -28,7 +28,7 @@ class TaskExecutionTests(unittest.TestCase):
         plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(
             task, [astra], external_send_enabled=True)
         assignments = list(plan.assignments)
-        assignments[2] = replace(assignments[2], provider_id=other.provider_id, model_id=other.model_id)
+        assignments[-1] = replace(assignments[-1], provider_id=other.provider_id, model_id=other.model_id)
         plan = replace(plan, assignments=tuple(assignments))
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -42,7 +42,7 @@ class TaskExecutionTests(unittest.TestCase):
         state.versions = (model,)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         state.task_jobs["JOB-FAIR"] = dict(jobId="JOB-FAIR", taskId=task.task_id, snapshotId="snap",
-            profileId="default", state="queued", completedUnits=0, totalUnits=3, message="queued",
+            profileId="default", state="queued", completedUnits=0, totalUnits=51, message="queued",
             data=None, diagnostics=[], _task=task, _plan=plan, _model=model,
             _finishedAssignments=set(), _cancelRequested=False)
         other_started = Event()
@@ -56,7 +56,7 @@ class TaskExecutionTests(unittest.TestCase):
         with patch.object(serve.task_router, "execute_assignment", side_effect=execute):
             state._run_rtl_task("JOB-FAIR")
         self.assertTrue(other_started.is_set())
-        self.assertEqual(state.task_jobs["JOB-FAIR"]["completedUnits"], 3)
+        self.assertEqual(state.task_jobs["JOB-FAIR"]["completedUnits"], 51)
         self.assertEqual(state.task_jobs["JOB-FAIR"]["state"], "completed")
 
     def test_rtl_uses_configured_provider_concurrency(self):

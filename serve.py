@@ -2652,27 +2652,41 @@ class State:
                 # Python integer and list slot for every pending assignment.
                 pending = array('I' if len(plan.assignments) < 2**32 else 'Q',
                                 (index for index in range(len(plan.assignments)) if index not in finished))
-                # Keep workers busy across uneven provider latencies, but bound
-                # buffered replies behind a slow earlier range to one extra wave.
+                # Index pending positions by provider so a long run for one
+                # model cannot hide other models beyond the lookahead window.
+                queues, cursors = {}, {}
+                for index in pending:
+                    provider = plan.assignments[index].provider_id
+                    if provider not in queues:
+                        queues[provider] = array(pending.typecode)
+                        cursors[provider] = 0
+                    queues[provider].append(index)
+                # Bound submitted and buffered replies while retaining the
+                # original order for checkpoint commits.
                 limit = parallelism
-                offset = submitted = 0
-                futures, ready, waiting, active = {}, {}, [], {}
+                offset = outstanding = 0
+                futures, ready, active = {}, {}, {}
                 while offset < len(pending):
                     with self.task_lock:
                         if not self.task_jobs[job_id]["_cancelRequested"]:
-                            while submitted < min(len(pending), offset + 2 * limit):
-                                waiting.append(pending[submitted])
-                                submitted += 1
                             while len(futures) < limit:
-                                position = next((i for i, index in enumerate(waiting)
-                                    if active.get(plan.assignments[index].provider_id, 0)
-                                    < capacities.get(plan.assignments[index].provider_id, 1)), None)
-                                if position is None:
+                                eligible = []
+                                for provider, queue in queues.items():
+                                    cursor = cursors[provider]
+                                    if cursor >= len(queue) or active.get(provider, 0) >= capacities.get(provider, 1):
+                                        continue
+                                    index = queue[cursor]
+                                    # Always admit the earliest unsubmitted
+                                    # range, even when later replies fill the buffer.
+                                    if outstanding < 2 * limit or index == pending[offset]:
+                                        eligible.append((index, provider))
+                                if not eligible:
                                     break
-                                index = waiting.pop(position)
+                                index, provider = min(eligible)
+                                cursors[provider] += 1
                                 assignment = plan.assignments[index]
-                                provider = assignment.provider_id
                                 active[provider] = active.get(provider, 0) + 1
+                                outstanding += 1
                                 futures[pool.submit(execute_one, index, assignment)] = index
                     if not futures:
                         break
@@ -2695,6 +2709,7 @@ class State:
                     while offset < len(pending) and pending[offset] in ready:
                         index = pending[offset]
                         offset += 1
+                        outstanding -= 1
                         assignment = plan.assignments[index]
                         result = ready.pop(index)
                         if result is False:
