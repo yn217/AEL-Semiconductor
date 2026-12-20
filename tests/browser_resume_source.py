@@ -35,6 +35,15 @@ def main():
             field.press('Enter')
             page.locator('#rtl [data-source-line="25"]').wait_for()
             assert field.input_value() == '25', field.input_value()
+            # The delayed layout-settling callback must not restore line 12
+            # after the user has already navigated elsewhere.
+            page.wait_for_timeout(600)
+            geometry = page.locator('#rtl [data-source-line="25"]').evaluate("""row => {
+              const r=row.getBoundingClientRect(), p=row.parentElement.getBoundingClientRect()
+              return {top:r.top,bottom:r.bottom,paneTop:p.top,paneBottom:p.bottom}
+            }""")
+            assert geometry['top'] >= geometry['paneTop'] and geometry['bottom'] <= geometry['paneBottom'], geometry
+            assert field.input_value() == '25', field.input_value()
         finally:
             browser.close()
 
