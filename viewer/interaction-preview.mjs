@@ -90,13 +90,14 @@ export function setupInteractionPreview(button,{request,snapshot}){
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button><p role="status"></p>
     <nav><button data-up>行の前へ</button><button data-down>行の次へ</button>
       <button data-left>列の前へ</button><button data-right>列の次へ</button></nav>
+    <section data-gaplist aria-label="仕様不足の候補"></section>
     <div data-matrix class="decision-scroll"></div><section data-cases></section>
     <section data-timeline></section><section data-detail></section>`
   document.body.append(dialog)
   const el=key=>dialog.querySelector('[data-'+key+']')
   const status=dialog.querySelector('[role=status]'), size=12
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
-  let controller=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   function action(text,fn){const b=node('button',text);b.onclick=fn;return b}
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
@@ -158,6 +159,39 @@ export function setupInteractionPreview(button,{request,snapshot}){
       for(const c of data.cases)list.append(action(c.id+' · '+c.title+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>cases(left,right,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
+    }catch(error){fail(error,signal)}
+  }
+  const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
+  async function gapList(group,start=0){
+    gapController?.abort();gapController=new AbortController()
+    const signal=gapController.signal, box=el('gaplist')
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{})})
+      const res=await request('/api/v1/gaps?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!res.ok)throw Error('仕様不足の候補を取得できません。')
+      const data=await res.json()
+      if(signal.aborted)return
+      if(data.snapshotId!==snapshot.snapshotId)throw Error('候補の版が変わりました。閉じて開き直してください。')
+      box.replaceChildren(node('p','候補のみです。確認済み '+data.confirmed+' · 解決済み '+data.resolved+'。実測結果や承認を表しません。'))
+      const bar=node('div','')
+      for(const key of Object.keys(groupLabels)){
+        const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>gapList(key,0))
+        b.setAttribute('aria-pressed',String(group===key));b.dataset.gapGroup=key;bar.append(b)
+      }
+      box.append(bar)
+      if(group){
+        const list=node('ul','')
+        for(const g of data.gaps){
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>first&&detail(first)))
+          if(!first)li.firstChild.disabled=true
+          list.append(li)
+        }
+        if(!data.gaps.length)list.append(node('li','この区分の候補はありません。'))
+        box.append(list)
+        if(start)box.append(action('前の候補',()=>gapList(group,Math.max(0,start-20))))
+        if(data.next!==null)box.append(action('次の候補',()=>gapList(group,data.next)))
+      }
+      if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
     }catch(error){fail(error,signal)}
   }
   async function exportAll(type){
@@ -484,6 +518,6 @@ export function setupInteractionPreview(button,{request,snapshot}){
   el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}
   el('right').onclick=()=>{col+=size;selectedPair=null;matrix()}
   el('close').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>controller?.abort())
-  button.onclick=()=>{row=col=0;kind='same_edge';digest=null;selectedPair=null;dialog.showModal();matrix()}
+  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort()})
+  button.onclick=()=>{row=col=0;kind='same_edge';digest=null;selectedPair=null;dialog.showModal();matrix();gapList(null)}
 }
