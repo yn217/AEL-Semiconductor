@@ -6,6 +6,7 @@ from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -93,6 +94,29 @@ class BrowseRouteResponses(unittest.TestCase):
         body = self.check('/api/browse/{snapshot}/anchor/{anchor}', anchor=self.A)
         self.assertEqual(body['id'], self.A)
         self.assertEqual(body['artifact'], 'ART-RTL')
+
+    def test_decision_draft_read_contract(self):
+        route = '/api/v1/decision-draft'
+        status, body = self.get(route + '?snapshot=' + self.model.snapshot_id)
+        self.assertEqual(status, 200, body)
+        validator(route, 200).validate(body)
+        self.assertEqual(body['status'], 'draft')
+        status, _ = self.get(route + '?snapshot=' + '0' * 64)
+        self.assertEqual(status, 409)
+
+    def test_decision_draft_write_contract_and_conflict(self):
+        route = '/api/v1/decision-draft'
+        with TemporaryDirectory() as tmp, patch('decision_drafts._path', return_value=Path(tmp) / 'draft.sqlite'):
+            status, context = self.get(route + '?snapshot=' + self.model.snapshot_id)
+            self.assertEqual(status, 200)
+            body = dict(snapshotId=self.model.snapshot_id, baseDigest=context['baseDigest'],
+                        revision=0, table=context['table'], reason='Review candidate')
+            status, result = self.post(route, body)
+            self.assertEqual(status, 200, result)
+            validator(route, 200, 'post').validate(result)
+            self.assertEqual(result['revision'], 1)
+            status, _ = self.post(route, body)
+            self.assertEqual(status, 409)
 
     def test_impact_and_reasons(self):
         impact = self.check('/api/browse/{snapshot}/impact/{requirement}', requirement=self.R)

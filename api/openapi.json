@@ -21,6 +21,271 @@
     }
   ],
   "paths": {
+      "/api/v1/decision-draft": {
+        "get": {
+          "summary": "Read local decision draft",
+          "parameters": [
+            {
+              "name": "snapshot",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Local unapproved decision draft",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "revision",
+                      "baseDigest",
+                      "snapshotId",
+                      "status",
+                      "table"
+                    ],
+                    "properties": {
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "baseDigest": {
+                        "type": "string"
+                      },
+                      "snapshotId": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "const": "draft"
+                      },
+                      "table": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "profileId",
+                          "title",
+                          "axes",
+                          "outputs",
+                          "rules"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "profileId": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "axes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "outputs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "rules": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "stale": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "Preview unavailable"
+            },
+            "409": {
+              "description": "Snapshot unavailable"
+            }
+          }
+        },
+        "post": {
+          "summary": "Save an unapproved local decision draft",
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "baseDigest",
+                    "revision",
+                    "table",
+                    "reason"
+                  ],
+                  "properties": {
+                    "rebase": {
+                      "type": "boolean"
+                    },
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "baseDigest": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "table": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "profileId",
+                        "title",
+                        "axes",
+                        "outputs",
+                        "rules"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "axes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "outputs": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "rules": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Local unapproved decision draft",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "revision",
+                      "baseDigest",
+                      "snapshotId",
+                      "status",
+                      "table"
+                    ],
+                    "properties": {
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "baseDigest": {
+                        "type": "string"
+                      },
+                      "snapshotId": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "const": "draft"
+                      },
+                      "table": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "profileId",
+                          "title",
+                          "axes",
+                          "outputs",
+                          "rules"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "profileId": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "axes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "outputs": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "rules": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "stale": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "Revision or source conflict"
+            },
+            "422": {
+              "description": "Invalid candidate"
+            }
+          }
+        }
+      },
     "/api/v1/sva/{snapshotId}/{artifactId}": {
       "get": {
         "operationId": "getSvaArtifact",
@@ -484,6 +749,8 @@
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "start", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{1,128}$"}},
           {"name": "size", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{1,3}$"}},
+          {"name": "draft", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}},
+          {"name": "gaps", "in": "query", "required": false, "schema": {"type": "string", "enum": ["0", "1"]}},
           {"name": "filter", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 2048}}
         ],
         "responses": {

@@ -3729,10 +3729,25 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError):
                     return self.error(400, "Invalid interaction preview")
                 return self.send(encode(result))
+            if url.path == "/api/v1/decision-draft":
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "Invalid decision draft context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                import decision_drafts
+                try:
+                    return self.send(encode(decision_drafts.load(model)))
+                except FileNotFoundError:
+                    return self.error(404, "Decision preview unavailable")
+                except decision_drafts.DecisionDraftConflict as exc:
+                    return self.error(409, str(exc))
             if url.path == "/api/v1/decision-preview":
                 required = {"snapshot", "start", "size"}
-                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps"}
+                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps", "draft"}
                         or params.get("gaps", "0") not in ("0", "1")
+                        or "draft" in params and (not params["draft"].isascii() or not params["draft"].isdecimal()
+                                                   or not 1 <= len(params["draft"]) <= 15 or int(params["draft"]) < 1)
                         or len(params.get("filter", "")) > 2048
                         or not params["start"].isascii() or not params["start"].isdecimal() or len(params["start"]) > 128
                         or not params["size"].isdecimal() or len(params["size"]) > 3):
@@ -3742,11 +3757,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from combination_preview import decision_page
+                    from decision_drafts import DecisionDraftConflict
                     filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
                     result = decision_page(model, int(params["start"]), int(params["size"]), filters,
-                                           params.get("gaps") == "1")
+                                           params.get("gaps") == "1", int(params["draft"]) if "draft" in params else False)
                 except FileNotFoundError:
                     return self.error(404, "Decision preview unavailable")
+                except DecisionDraftConflict as exc:
+                    return self.error(409, str(exc))
                 except (ValueError, KeyError, TypeError):
                     return self.error(400, "Invalid decision preview")
                 return self.send(encode(result))
@@ -3996,7 +4014,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -4062,6 +4080,25 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         result = gap_workbench.submit(model, body)
                     except GapConflict as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(result))
+            if self.path == "/api/v1/decision-draft":
+                import decision_drafts
+                required = {"snapshotId", "baseDigest", "revision", "table", "reason"}
+                if set(body) not in (required, required | {"rebase"}):
+                    return self.error(400, "Invalid decision draft request")
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = decision_drafts.save(model, expected_snapshot=body["snapshotId"],
+                            expected_digest=body["baseDigest"], expected_revision=body["revision"],
+                            table=body["table"], reason=body["reason"], rebase=body.get("rebase", False))
+                    except decision_drafts.DecisionDraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-drafts":

@@ -76,9 +76,18 @@ def related_links(model, anchor_ids):
     return result
 
 
-def decision_page(model, start=0, size=50, filters=None, gaps_only=False):
-    path = safe_path(model.root, "analysis/decision-table-preview.json")
-    raw, digest = read_preview(path)
+def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False):
+    if draft:
+        import decision_drafts
+        from hashlib import sha256
+        candidate = decision_drafts.load(model)
+        if candidate["revision"] != draft or candidate.get("stale"):
+            raise decision_drafts.DecisionDraftConflict("Current draft unavailable")
+        raw = json.dumps(candidate["table"], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        digest = sha256(raw).hexdigest()
+    else:
+        path = safe_path(model.root, "analysis/decision-table-preview.json")
+        raw, digest = read_preview(path)
     table, preview, ids = _compile_preview(raw)
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")

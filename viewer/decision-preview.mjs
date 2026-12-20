@@ -144,7 +144,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
     '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
     '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
-    '<button data-export-csv>CSV 出力</button><span data-filters></span></div>'+
+    '<button data-export-csv>CSV 出力</button><button data-edit>候補を編集</button>'+
+    '<label><input type="checkbox" data-draft-view> 保存候補を表示</label><span data-filters></span></div>'+
     '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス</label>'+
     '<label>行軸 <select data-matrix-row></select></label>'+
     '<label>列軸 <select data-matrix-col></select></label>'+
@@ -157,6 +158,66 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
     '<section data-detail aria-label="セルの根拠"></section>'
   document.body.append(dialog)
+  const editor=document.createElement('dialog')
+  editor.className='decision-preview'
+  editor.setAttribute('aria-label','決定表のローカル候補編集')
+  editor.innerHTML='<header><strong>決定表のローカル候補</strong><button data-close>閉じる</button></header>'+
+    '<p>仕様原文と候補元ファイルは変更しません。保存しても承認されません。</p>'+
+    '<label>条件軸・出力・規則（JSON）<textarea data-table rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>'+
+    '<label>変更理由 <input data-reason maxlength="2000"></label>'+
+    '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><p role="status"></p>'
+  document.body.append(editor)
+  let draftContext=null
+  const draftStatus=editor.querySelector('[role=status]'), draftText=editor.querySelector('[data-table]')
+  const saveDraft=editor.querySelector('[data-save]')
+  const rebaseDraft=editor.querySelector('[data-rebase]')
+  let rebasing=false
+  const draftView=dialog.querySelector('[data-draft-view]')
+  let draftRevision=null
+  dialog.querySelector('[data-edit]').onclick=async()=>{
+    draftContext=null;rebasing=false;rebaseDraft.hidden=true;saveDraft.disabled=true;draftText.value=''
+    editor.querySelector('[data-reason]').value=''
+    draftStatus.textContent='候補を読み込み中…';editor.showModal()
+    try{
+      const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('候補を取得できません。')
+      draftContext=await response.json()
+      draftText.value=JSON.stringify(draftContext.table,null,2)
+      draftStatus.textContent=draftContext.stale?'元の版が変わっています。候補を再確認してください。':
+        '候補版 '+draftContext.revision
+      saveDraft.disabled=!!draftContext.stale
+      rebaseDraft.hidden=!draftContext.stale
+    }catch(error){draftStatus.textContent=error.message}
+  }
+  editor.querySelector('[data-close]').onclick=()=>editor.close()
+  rebaseDraft.onclick=()=>{
+    if(!draftContext?.stale)return
+    draftContext.baseDigest=draftContext.currentBaseDigest
+    rebasing=true;rebaseDraft.hidden=true;saveDraft.disabled=false
+    draftStatus.textContent='現行の原文と候補を照合し、変更理由を入力して保存してください。'
+  }
+  saveDraft.onclick=async()=>{
+    if(!draftContext)return
+    saveDraft.disabled=true
+    try{
+      const table=JSON.parse(draftText.value),reason=editor.querySelector('[data-reason]').value
+      if(!reason.trim())throw Error('変更理由を入力してください。')
+      const response=await request('/api/v1/decision-draft',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:draftContext.baseDigest,
+          revision:draftContext.revision,table,reason,rebase:rebasing})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。閉じて開き直してください。':'候補を保存できません。JSONと参照を確認してください。')
+      draftContext=await response.json()
+      rebasing=false
+      draftStatus.textContent='候補版 '+draftContext.revision+' を保存しました。未承認です。'
+      draftRevision=draftContext.revision
+      draftView.checked=true
+      digest=null;history.length=0;filters.clear()
+      editor.close();page(0n)
+    }catch(error){draftStatus.textContent=error.message}
+    finally{saveDraft.disabled=false}
+  }
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
@@ -181,7 +242,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
-  let partitions={}, pivot=null
+  let partitions={}, pivot=null, axisSignature=null
   const table=dialog.querySelector('table'), cols=table.querySelector('colgroup')
   function suggestions(){
     const term=valueInput.value.toLocaleLowerCase(),matches=[]
@@ -430,6 +491,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     prev.disabled=next.disabled=true
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
+      if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
       if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
       if(gapsOnly.checked)query.set('gaps','1')
       const response=await request('/api/v1/decision-preview?'+query,{
@@ -442,7 +504,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       digest=data.previewDigest
       partitions=data.partitions
       lastData=data
-      if(!axisSelect.options.length){
+      const signature=JSON.stringify([data.axes,data.outputs])
+      if(axisSignature!==signature){
+        axisSignature=signature
         const makeOpts=list=>list.map(item=>{const o=document.createElement('option');o.value=item;o.textContent=item;return o})
         axisSelect.replaceChildren(...makeOpts(data.axes))
         matrixRow.replaceChildren(...makeOpts(data.axes))
@@ -468,6 +532,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     try{
       const result=await collectDecisionMatrix(async cursor=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
+        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
         if(selectedFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(selectedFilters)))
         if(gaps)query.set('gaps','1')
         const response=await request('/api/v1/decision-preview?'+query,{
@@ -511,6 +576,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     try{
       const fetchPage=async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
+        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         if(gaps)query.set('gaps','1')
         const response=await request('/api/v1/decision-preview?'+query,{
@@ -553,7 +619,20 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     finally{if(exportController===active)exportCsv.disabled=false}
   }
-  button.onclick=()=>{digest=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
+  draftView.onchange=async()=>{
+    if(draftView.checked){
+      try{
+        const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('保存候補を取得できません。')
+        const ctx=await response.json()
+        if(!ctx.revision||ctx.stale)throw Error('現行版の保存候補がありません。')
+        draftRevision=ctx.revision
+      }catch(error){draftView.checked=false;status.textContent=error.message;return}
+    }
+    digest=null;history.length=0;filters.clear();filterLabels();page(0n)
+  }
+  button.onclick=()=>{digest=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{
     if(detail.childNodes.length||selected.size){
