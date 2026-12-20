@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 import model_loader, serve
+import change_impact
 from task_router import ProviderSpec
 
 class ImpactProvider:
@@ -28,6 +29,22 @@ class ImpactProvider:
                 'recommendedChecks':['Rerun the directed full/empty regression.']}], 'unresolved':[]}
 
 class ChangeImpactTests(unittest.TestCase):
+    def test_review_actions_preserve_uncertainty_and_removed_targets(self):
+        cases = [
+            ("Anchor", True, "unchanged", "investigate"),
+            ("Anchor", True, "changed", "relink"),
+            ("Anchor", True, "unresolved", "reparse"),
+            ("Anchor", False, "removed", "relink"),
+            ("Trace", False, None, "relink"),
+            ("Trace", True, None, "review"),
+            ("EvidenceRun", True, None, "retest"),
+            ("VerificationPattern", True, None, "retest"),
+            ("Requirement", True, None, "review"),
+        ]
+        for kind, present, state, expected in cases:
+            with self.subTest(kind=kind, present=present, state=state):
+                self.assertEqual(change_impact.review_action(kind, present, state), expected)
+
     def test_incremental_review_reuses_unchanged_record_identity(self):
         import task_router
         with tempfile.TemporaryDirectory() as tmp:
@@ -36,6 +53,9 @@ class ChangeImpactTests(unittest.TestCase):
             rtl=project/'rtl/sync_fifo.sv'
             with rtl.open('ab') as stream: stream.write(b'\n// impact revision\n')
             current=model_loader.load(project, previous=baseline, verify=True)
+            rows=change_impact.compare(baseline,current)
+            self.assertTrue(any(row['requiredAction']=='review' for row in rows))
+            self.assertTrue(any(row['requiredAction']=='retest' for row in rows))
             shared={id(record) for key,record in baseline.records.items()
                     if current.records.get(key) is record}
             self.assertTrue(shared)

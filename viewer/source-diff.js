@@ -326,6 +326,8 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
         trace_owner:'関連元',trace_target:'関連先',verification_pattern:'検証パタン',
         obligation_pattern:'検証義務のパタン',verification_obligation:'検証義務',
         execution_evidence:'実行証跡',evidence_artifact:'証跡ファイル'}
+      const actions={relink:'再関連付け候補',reparse:'再解析候補',review:'再レビュー候補',
+        retest:'再検証候補',investigate:'影響調査候補'}
       for(const item of data.items){
         const detail=item.reason?item.root+' → '+item.via+' → '+item.id+' · '+(reasons[item.reason]||item.reason):
           '変更元 · '+(item.beforeDigest||'なし').slice(0,12)+' → '+(item.afterDigest||'なし').slice(0,12)
@@ -336,7 +338,8 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
           c.id+' ('+({pattern:'パタン範囲',linked:'義務リンク',unmapped:'対応未確定'}[c.scope])+')'+
           (c.evidenceCount?' 旧新版の関連証跡 '+c.evidenceCount+'件 '+c.evidenceRunIds.join(', '):' 関連証跡なし')).join(' / ')+
           (cp.total>cp.items.length?' / 以降省略':''):''
-        const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+checks,'equal')
+        const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
+          (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
         if(cp&&item.present&&cp.items.length){
           const list=document.createElement('details'), summary=document.createElement('summary')
           summary.textContent='比較画面で確認';list.append(summary)

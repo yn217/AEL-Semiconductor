@@ -5,6 +5,28 @@ KINDS = {"Artifact", "Anchor", "Requirement", "Trace", "VerificationPattern",
          "VerificationObligation", "EvidenceRun"}
 
 
+def review_action(kind, present, anchor_state, change="review_candidate"):
+    """Suggest a review step without changing approval or execution evidence."""
+    if not present:
+        return "relink" if kind in {"Anchor", "Trace"} else "investigate"
+    if kind == "Anchor":
+        if anchor_state in {"unresolved", "unknown"}:
+            return "reparse"
+        if anchor_state == "changed":
+            return "relink"
+        # Matching text alone cannot prove unchanged dependencies or semantics.
+        return "investigate"
+    if kind == "Artifact":
+        return "reparse" if change in {"source_changed", "added", "record_changed"} else "investigate"
+    if kind == "Trace":
+        return "review"
+    if kind in {"VerificationPattern", "VerificationObligation", "EvidenceRun"}:
+        return "retest"
+    if kind == "Requirement":
+        return "review"
+    return "investigate"
+
+
 def compare(baseline, current):
     if baseline.root != current.root or baseline.profile != current.profile:
         raise ValueError("Snapshots must belong to the same project and profile")
@@ -149,6 +171,7 @@ def compare(baseline, current):
                                       current.record_digests.get(key)) if key in changed and key in after else None,
                          resolved=(key in current.resolved) if record.get("kind") == "Anchor" else None,
                          anchorTextState=anchor_states.get(key))
+        row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
         if record.get("kind") == "VerificationPattern":
             row["checkpointReview"] = checkpoint_review(key, record)
         rows.append(row)
