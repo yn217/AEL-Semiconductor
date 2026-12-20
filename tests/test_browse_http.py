@@ -159,6 +159,16 @@ class BrowseHTTPTest(unittest.TestCase):
                 fetch(query)
             self.assertEqual(error.exception.code, 400)
 
+    def test_elaboration_reports_config_digest_and_unresolved_list(self):
+        request = Request(self.base_url + '/api/elaboration/' + self.revision, headers={'X-SAEL-Session': self.state.token})
+        with urlopen(request, timeout=60) as response:
+            first = json.loads(response.read())
+        self.assertRegex(first['configDigest'], r'^[0-9a-f]{64}$')
+        self.assertIsInstance(first['unresolved'], list)
+        self.assertEqual(first['errorCount'] >= len(first['unresolved']), True)
+        with urlopen(request, timeout=60) as response:
+            self.assertEqual(json.loads(response.read())['configDigest'], first['configDigest'])
+
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
         status = self.get("/api/status")

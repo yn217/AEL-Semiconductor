@@ -99,5 +99,58 @@ endmodule
         self.assertFalse(result["items"])
 
 
+def _model(root, files, profile):
+    records = {"ART-" + str(i): dict(kind="Artifact", path=path, profiles=["default"])
+               for i, path in enumerate(files)}
+    for path, text in files.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(text, encoding="utf-8")
+    records = {"ART-" + str(i): dict(kind="Artifact", path=path, profiles=["default"])
+               for i, path in enumerate(files)}
+    return SimpleNamespace(root=root, profile="default", records=records, profiles={"default": profile},
+                           sources={aid: open_source(root / r["path"]) for aid, r in records.items()})
+
+
+class ElaborationConfigTests(unittest.TestCase):
+    PROFILE = dict(orderedSources=["rtl/top.sv"], includeDirs=[], topModules=["top"], defines={}, parameterOverrides={})
+
+    def digest(self, text, **changes):
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), {"rtl/top.sv": text}, dict(self.PROFILE, **changes))
+            return elaboration.config_digest(elaboration.payload(model))
+
+    def test_config_digest_follows_every_selecting_input(self):
+        base = "module top #(parameter W=1); endmodule\n"
+        same = self.digest(base)
+        self.assertEqual(same, self.digest(base))
+        for name, other in (("source text", self.digest(base + "// x\n")),
+                            ("define", self.digest(base, defines={"A": "1"})),
+                            ("parameter override", self.digest(base, parameterOverrides={"W": "2"})),
+                            ("include dir", self.digest(base, includeDirs=["inc"])),
+                            ("top", self.digest(base, topModules=["other"]))):
+            with self.subTest(name):
+                self.assertNotEqual(same, other)
+
+    def test_unresolved_references_are_listed_apart_from_other_errors(self):
+        text = "module top; missing_mod u(); import nopkg::*; wire w = 1'b0 +; endmodule\n"
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), {"rtl/top.sv": text}, self.PROFILE)
+            result = elaboration.compile_profile(elaboration.payload(model))
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["items"], [])
+        found = {(u["kind"], u["name"]) for u in result["unresolved"]}
+        self.assertIn(("module", "missing_mod"), found)
+        self.assertIn(("package", "nopkg"), found)
+        self.assertTrue(all(u["line"] == 1 and u["file"] for u in result["unresolved"]))
+        self.assertGreaterEqual(result["errorCount"], len(result["unresolved"]))
+
+    def test_clean_design_has_no_unresolved_list(self):
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), {"rtl/top.sv": "module top; endmodule\n"}, self.PROFILE)
+            result = elaboration.compile_profile(elaboration.payload(model))
+        self.assertEqual(result["status"], "elaborated")
+        self.assertNotIn("unresolved", result)
+
+
 if __name__ == "__main__":
     unittest.main()
