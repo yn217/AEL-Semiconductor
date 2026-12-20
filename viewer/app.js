@@ -1394,6 +1394,19 @@ function choose(r){
     }
     load('spec',preview.artifact,[preview],line(preview))
   }
+  // Warm an approved direct RTL window in parallel. The hydrated impact
+  // remains authoritative, including inherited links and review state.
+  const rtlHint=r.rtlPrefetch
+  if(snapshot.windowed&&!loaded.has(r.id)&&follow&&!pinned&&rightKind==='rtl'&&
+    !artifactTabs.current&&rtlHint){
+    const file=db.get(rtlHint.artifact)
+    if(file?.artifactKind==='rtl'){
+      const first=sourceWindowFirst(line(rtlHint),file.lines,page)
+      sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+      svContextCache.warm(file,first)
+      warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
+    }
+  }
   scheduleRender()
 }
 const syntaxWindows=new WeakMap()
