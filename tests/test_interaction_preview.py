@@ -175,6 +175,11 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual({r['group'] for r in only_conflict}, {'conflict'})
         self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {None})
         self.assertEqual([r['kind'] for r in only_conflict], ['conflicting_rules'])
+        # Both sides of a conflict are returned verbatim and no priority is invented.
+        pair = only_conflict[0]
+        self.assertEqual(sorted(e['id'] for e in pair['expectations']), sorted(pair['expectationRefs']))
+        self.assertEqual({e['value'] for e in pair['expectations']}, {'1', '2'})
+        self.assertIsNone(pair['priorityBasis'])
 
 
 if __name__ == '__main__':
