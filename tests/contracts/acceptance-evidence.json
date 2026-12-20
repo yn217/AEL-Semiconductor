@@ -1,5 +1,6 @@
 {
   "AT-001": {
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "viewer_artifact_tabs.py"
@@ -16,6 +17,7 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-003": {
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "test_matrix_index.py"
@@ -24,6 +26,7 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-004": {
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "browser_compare_scroll.py"

@@ -12,6 +12,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 MAP = ROOT / "tests/contracts/acceptance-evidence.json"
+FOCUSED_COMPARE_CASES = {"AT-001", "AT-003", "AT-004"}
+FOCUSED_COMPARE_SCRIPT = "browser_acceptance_compare.py"
 
 
 def load_map():
@@ -23,6 +25,10 @@ def load_map():
     if set(entries) != required:
         raise ValueError(f"Acceptance IDs differ: {sorted(set(entries) ^ required)}")
     for case, entry in entries.items():
+        if "focusedTest" in entry:
+            if (entry["focusedTest"] != FOCUSED_COMPARE_SCRIPT or case not in FOCUSED_COMPARE_CASES
+                    or not (ROOT / "tests" / FOCUSED_COMPARE_SCRIPT).is_file()):
+                raise ValueError(f"{case}: invalid focused test")
         for name in entry["tests"]:
             path = ROOT / "tests" / name
             if path.parent != ROOT / "tests" or not path.is_file() or path.suffix not in {".py", ".mjs", ".cjs"}:
@@ -87,14 +93,20 @@ def main():
     for case, entry in selected.items():
         result = dict(entry, acceptance="unverified", executions=[])
         if args.run:
-            for name in entry["tests"]:
+            names = [entry["focusedTest"]] if entry.get("focusedTest") else entry["tests"]
+            for name in names:
                 argv = command(name)
+                if entry.get("focusedTest"):
+                    argv.extend(["--case", case])
                 started = datetime.now(timezone.utc).isoformat()
                 structured = name.startswith("test_") and name.endswith(".py")
                 proc = subprocess.run(argv, cwd=ROOT, check=False, capture_output=structured,
                                       text=True, encoding="utf8", errors="replace")
                 execution = {"test": name, "command": argv, "startedAt": started,
                              "endedAt": datetime.now(timezone.utc).isoformat(), "exitCode": proc.returncode}
+                if entry.get("focusedTest"):
+                    execution["scope"] = "focused"
+                    result["notRun"] = entry["tests"]
                 if structured:
                     marker = "SAEL_UNITTEST_RESULT="
                     lines = proc.stdout.splitlines()
