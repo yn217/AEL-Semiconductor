@@ -27,6 +27,28 @@ MUTATIONS = (
     ('MUT-08', "rd_valid <= 1'b0;", 'rd_valid <= rd_valid;', 'registered response'),
 )
 
+DATA_ORDER = ('data-order-mutant', 'rd_data <= mem[rd_ptr];',
+              'rd_data <= mem[next_ptr(rd_ptr)];', 'CP-01 data order')
+
+
+def mutation_cases(raw, *, all_mutations=False, selected=None):
+    """Select isolated mutations without silently running unrelated cases."""
+    if all_mutations and selected:
+        raise ValueError('Choose all mutations or specific mutations')
+    catalog = {name: (name, before, after, expected) for name, before, after, expected in MUTATIONS}
+    catalog['DATA-ORDER'] = DATA_ORDER
+    names = (['DATA-ORDER', *(name for name, *_ in MUTATIONS)] if all_mutations else
+             list(dict.fromkeys(selected)) if selected else ['DATA-ORDER'])
+    cases = [('baseline', raw, None)]
+    for name in names:
+        if name not in catalog:
+            raise ValueError('Unknown mutation: ' + name)
+        mode, before, after, expected = catalog[name]
+        if raw.count(before) != 1:
+            raise ValueError('Review mutation against current RTL: ' + name)
+        cases.append((mode, raw.replace(before, after), expected))
+    return cases
+
 
 def header(rows):
     expected_inputs = {(rst, occ, wr, rd) for rst in (0, 1) for occ in (0, 4, 8)
@@ -52,11 +74,11 @@ def header(rows):
             'static const DecisionRow decision_rows[] = {\n' + ',\n'.join(lines) + '\n};\n')
 
 
-def run(verilator, make, make_args=(), sva=False, mutations=False):
+def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None):
     raw = RTL.read_text(encoding='utf8')
-    old = 'rd_data <= mem[rd_ptr];'
-    if raw.count(old) != 1:
-        raise ValueError('Review the data-order mutation against current RTL')
+    if sva and (mutations or mutation_ids):
+        raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
+    cases = mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
@@ -70,14 +92,6 @@ def run(verilator, make, make_args=(), sva=False, mutations=False):
             prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
         version = subprocess.run([verilator, '--version'], capture_output=True, text=True,
                                  check=True, timeout=30).stdout.strip()
-        cases = [('baseline', raw, None), ('data-order-mutant', raw.replace(old, "rd_data <= mem[next_ptr(rd_ptr)];"), 'CP-01 data order')]
-        if mutations:
-            if sva:
-                raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
-            for name, before, after, expected in MUTATIONS:
-                if raw.count(before) != 1:
-                    raise ValueError('Review mutation against current RTL: ' + name)
-                cases.append((name, raw.replace(before, after), expected))
         for mode, source, expected in cases:
             folder = base / mode
             folder.mkdir()
@@ -119,10 +133,13 @@ def main():
     parser.add_argument('--make', default='make')
     parser.add_argument('--make-arg', action='append', default=[])
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
-    parser.add_argument('--mutations', action='store_true', help='Run isolated behavioral mutations MUT-01 through MUT-08')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
+    selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER'],
+                           help='Run a specific mutation; repeat to select more')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations)
+    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

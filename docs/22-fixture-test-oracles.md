@@ -75,5 +75,9 @@ WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付�
 
 SVA 原文を選ぶと、同名の `assert` 候補を検索して原文の範囲を表示できる。同名だけでは実行時の対応を保証しない。重複候補は個別に選択する。
 
+故障を限定して実行する場合は `python -B tests/run_fifo_decisions.py --mutation MUT-02 --mutation MUT-06`
+のように指定する。正常版と指定した故障だけを隔離実行する。データ順序の故障は
+`--mutation DATA-ORDER` で選択できる。行動故障の選択実行では `--sva` を併用しない。
+
 ## 7. 将来の複雑fixture
 M3で非同期FIFO（domain/Gray同期、独立reset方針）とAXI Arbiter（複数channel/lock/公平性）を追加。M5でL2 Cache/MSHR、NoC/creditを追加。既存プロジェクトの回路を無断転用しない。各fixtureは仕様→RTL→パタン→SVA→実証跡の正解を別途レビューする。
