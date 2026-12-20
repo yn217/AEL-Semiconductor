@@ -169,6 +169,28 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertNotEqual(base, digest(["rtl/a.sv", "rtl/b.sv"], "// two\n"))
         self.assertEqual(base, digest(["rtl/a.sv", "rtl/b.sv"], "// one\n"))
 
+    def test_unselected_generate_branches_are_listed_apart_from_instances(self):
+        text = ("module leaf; endmodule\n"
+                "module top #(parameter N=3, parameter SEL=0);\n"
+                " genvar i;\n for (i=0;i<N;i++) begin: g leaf u(); end\n"
+                " if (SEL) begin: on leaf a(); end else begin: off leaf b(); end\n"
+                " case (N) 2: begin: c2 leaf x(); end 3: begin: c3 leaf y(); end endcase\n"
+                "endmodule\n")
+        def run(**overrides):
+            with TemporaryDirectory() as tmp:
+                model = _model(Path(tmp), {"rtl/top.sv": text}, dict(self.PROFILE, parameterOverrides=overrides))
+                return elaboration.compile_profile(elaboration.payload(model))
+        base = run()
+        self.assertEqual(base["status"], "elaborated", base.get("diagnostics"))
+        modules = [i["path"] for i in base["items"]]
+        self.assertEqual(sum(p.endswith(".u") for p in modules), 3)
+        self.assertEqual({u["name"] for u in base["unselected"]}, {"on", "c2"})
+        self.assertTrue(all(u["parent"] == "top" and u["line"] for u in base["unselected"]))
+        self.assertFalse(any(p.endswith((".a", ".x")) for p in modules))
+        flipped = run(SEL="1", N="2")
+        self.assertEqual({u["name"] for u in flipped["unselected"]}, {"off", "c3"})
+        self.assertEqual(sum(i["path"].endswith(".u") for i in flipped["items"]), 2)
+
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:
             model = _model(Path(tmp), {"rtl/top.sv": "module top; endmodule\n"}, self.PROFILE)
