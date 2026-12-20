@@ -2764,6 +2764,120 @@
         }
       }
     },
+    "/api/v1/gaps": {
+      "get": {
+        "operationId": "listGapCandidates",
+        "description": "Lists unreviewed GapRecord candidates derived from interaction cases. The three groups stay separate: undefined (missing statement), basis_unconfirmed (stated but the source basis is absent or unresolved) and conflict (contradicting literals). Every record is reviewState=candidate, disposition=open; nothing is confirmed, resolved or counted as PASS. basis_unconfirmed has no contract kind (kind is null).",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,10}$"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,3}$"
+            },
+            "description": "1..100"
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "basis_unconfirmed",
+                "conflict"
+              ]
+            },
+            "description": "Omitted: all groups"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page of candidates with per-group counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "total",
+                    "counts",
+                    "next",
+                    "gaps",
+                    "confirmed",
+                    "resolved"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer"
+                      }
+                    },
+                    "next": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "gaps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "confirmed": {
+                      "type": "integer",
+                      "const": 0
+                    },
+                    "resolved": {
+                      "type": "integer",
+                      "const": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid gap arguments"
+          },
+          "404": {
+            "description": "Interaction preview unavailable"
+          },
+          "409": {
+            "description": "Snapshot unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/index/cancel": {
       "post": {
         "operationId": "cancelIndexRefresh",

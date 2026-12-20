@@ -137,6 +137,28 @@ class BrowseHTTPTest(unittest.TestCase):
                 fetch(query)
             self.assertEqual(error.exception.code, 400)
 
+    def test_gaps_http_lists_unreviewed_candidates_by_group(self):
+        def fetch(query):
+            request = Request(self.base_url + '/api/v1/gaps?' + urlencode(dict(snapshot=self.revision, **query)),
+                              headers={'X-SAEL-Session': self.state.token})
+            with urlopen(request, timeout=10) as response:
+                return json.loads(response.read())
+
+        page = fetch(dict(start=0, size=100, group='basis_unconfirmed'))
+        self.assertEqual({g['group'] for g in page['gaps']} - {'basis_unconfirmed'}, set())
+        self.assertEqual(page['total'], len(page['gaps']))
+        self.assertEqual({g['reviewState'] for g in page['gaps']} - {'candidate'}, set())
+        self.assertEqual((page['confirmed'], page['resolved']), (0, 0))
+        whole = fetch(dict(start=0, size=100))
+        self.assertEqual(whole['total'], sum(whole['counts'].values()))
+        self.assertEqual(sum(page['counts'].values()), sum(fetch(dict(start=0, size=1, group=g))['total']
+                                                         for g in ('undefined', 'basis_unconfirmed', 'conflict')))
+        for query in (dict(start=0, size=100, group='resolved'), dict(start=0, size=0), dict(start=0, size=101),
+                      dict(start=0, size=5, extra=1)):
+            with self.subTest(query=query), self.assertRaises(HTTPError) as error:
+                fetch(query)
+            self.assertEqual(error.exception.code, 400)
+
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
         status = self.get("/api/status")

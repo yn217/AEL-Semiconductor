@@ -3376,6 +3376,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "RTL candidate index unavailable")
                 finally:
                     self.state.search_slots.release()
+            if url.path == "/api/v1/gaps":
+                allowed = {"snapshot", "start", "size", "group"}
+                if (not {"snapshot", "start", "size"} <= set(params) or not set(params) <= allowed
+                        or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 10
+                               for k in ("start", "size"))
+                        or not 1 <= int(params["size"]) <= 100
+                        or params.get("group", "undefined") not in ("undefined", "basis_unconfirmed", "conflict")):
+                    return self.error(400, "Invalid gap arguments")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                try:
+                    from interaction_preview import gap_candidates
+                    records = gap_candidates(model, params.get("group"))
+                except FileNotFoundError:
+                    return self.error(404, "Interaction preview unavailable")
+                start, size = int(params["start"]), int(params["size"])
+                counts = {}
+                for item in gap_candidates(model):
+                    counts[item["group"]] = counts.get(item["group"], 0) + 1
+                return self.send(encode(dict(
+                    snapshotId=model.snapshot_id, total=len(records), counts=counts,
+                    next=start + size if start + size < len(records) else None,
+                    gaps=records[start:start + size], confirmed=0, resolved=0)))
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
                 if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"})
