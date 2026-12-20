@@ -1036,6 +1036,25 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
         if progress:
             progress("sources", len(result), len(paths))
         worker_count = max(1, min(workers, 8))
+        # A failed worker must stop other large scans before the executor
+        # joins them. Keep this internal signal separate from caller cancellation.
+        stop_workers = threading.Event()
+
+        class WorkerCancellation:
+            def is_set(self):
+                return stop_workers.is_set() or cancel_event.is_set()
+
+            def wait(self, timeout=None):
+                from time import monotonic
+                deadline = None if timeout is None else monotonic() + timeout
+                while not self.is_set():
+                    remaining = .05 if deadline is None else deadline - monotonic()
+                    if remaining <= 0:
+                        return False
+                    stop_workers.wait(min(.05, remaining))
+                return True
+
+        worker_cancel = WorkerCancellation()
         with ThreadPoolExecutor(max_workers=worker_count) as pool:
             pending, work = {}, iter(missing.items())
             exhausted = False
@@ -1051,9 +1070,9 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                         else:
                             if verify:
                                 prior = cached.get(key) or (previous.get(key) if previous else None)
-                                future = pool.submit(_verified_source, *args, prior, cancel_event)
+                                future = pool.submit(_verified_source, *args, prior, worker_cancel)
                             else:
-                                future = pool.submit(Source, *args, cancel_event)
+                                future = pool.submit(Source, *args, worker_cancel)
                             pending[future] = key
                     if not pending:
                         break
@@ -1063,8 +1082,8 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                         result[pending.pop(task)] = task.result()
                     if progress:
                         progress("sources", len(result), len(paths))
-            except KeyboardInterrupt:
-                cancel_event.set()
+            except BaseException:
+                stop_workers.set()
                 for task in pending:
                     task.cancel()
                 raise
