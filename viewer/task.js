@@ -1,5 +1,5 @@
 import {request as fetch} from './connection.mjs'
-import {taskPicker,taskPageWindow} from './task-catalog.mjs'
+import {taskPicker,taskPageWindow,buildTaskCatalogs} from './task-catalog.mjs'
 export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   const button=document.getElementById('ai-open')
   const dialog=document.createElement('dialog')
@@ -24,30 +24,20 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   const el=key=>dialog.querySelector('[data-'+key+']')
   const summary=el('summary'), assignments=el('assignments'), candidates=el('candidates')
   const artifact=el('artifact'), traceSelect=el('trace'), external=el('external'), run=el('run'), cancel=el('cancel')
-  const artifacts=[], sourceArtifacts=[], verifyArtifacts=[], specArtifacts=[]
   const patternSelect=el('pattern')
   const artifactPicker=taskPicker(artifact), patternPicker=taskPicker(patternSelect), tracePicker=taskPicker(traceSelect)
-  const catalog=(records,label)=>records.map(item=>{const text=label(item)
-    return {id:item.id,label:text,search:(item.id+' '+text).toLocaleLowerCase()}})
-  let catalogsReady=false
+  let catalogs=null, catalogJob=null
   function initializeCatalogs(){
-    if(catalogsReady)return
-    const patterns=[], traces=[]
-    const sourceKinds=new Set(['spec','rtl','sva','checker','coverage','test','uvm','constraint'])
-    const verifyKinds=new Set(['sva','checker','coverage','test','uvm'])
-    for(const item of snapshot.records){
-      if(item.kind==='Artifact'){
-        if(item.artifactKind==='rtl')artifacts.push(item)
-        if(item.artifactKind==='spec')specArtifacts.push(item)
-        if(sourceKinds.has(item.artifactKind))sourceArtifacts.push(item)
-        if(verifyKinds.has(item.artifactKind))verifyArtifacts.push(item)
-      }else if(item.kind==='VerificationPattern'&&item.lifecycle!=='deprecated'&&item.profiles?.includes(snapshot.profileId))patterns.push(item)
-      else if(item.kind==='Trace'&&item.relation==='implemented_by')traces.push(item)
-    }
-    patternPicker.set(catalog(patterns,item=>`${item.id} · ${item.title}`),{initial:true})
-    tracePicker.set(catalog(traces,item=>`${item.id} · ${item.from.id} → ${item.to.id}`),{initial:true})
-    catalogsReady=true
-    el('kind').onchange()
+    if(catalogs)return Promise.resolve()
+    if(!catalogJob)catalogJob=buildTaskCatalogs(snapshot.records,snapshot.profileId).then(result=>{
+      catalogs=result
+      for(const [picker,key] of [[patternPicker,'pattern'],[tracePicker,'trace']]){
+        const {rows,byId}=catalogs[key]
+        picker.set(rows,{initial:true,lookup:byId})
+      }
+      el('kind').onchange()
+    }).finally(()=>{catalogJob=null})
+    return catalogJob
   }
   let plan=null, proposalRows=[], proposalOffset=0, generation=0, taskKind='propose_rtl_links', rtlUnprocessedCount=0
   let patternCoverage=null, coverageOffset=0, unresolvedOffset=0
@@ -146,8 +136,8 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     }
     if(taskKind==='propose_rtl_links'&&data.artifactIds?.length>1){
       const files=document.createElement('p')
-      const paths=new Map(artifacts.map(item=>[item.id,item.path||item.id]))
-      files.textContent=`横断調査 ${data.artifactIds.length} files · ${data.artifactIds.map(id=>paths.get(id)||id).join(', ')}`
+      const paths=catalogs.rtl.byId
+      files.textContent=`横断調査 ${data.artifactIds.length} files · ${data.artifactIds.map(id=>paths.get(id)?.label||id).join(', ')}`
       assignments.append(files)
     }
     if(taskKind==='review_change_impact'){
@@ -570,9 +560,11 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   }
   el('kind').onchange=()=>{
     taskKind=el('kind').value
-    const choices=taskKind==='extract_requirement'?specArtifacts:taskKind==='propose_checkpoint_links'?verifyArtifacts:taskKind==='review_change_impact'?sourceArtifacts:artifacts
+    if(!catalogs)return
+    const key=taskKind==='extract_requirement'?'spec':taskKind==='propose_checkpoint_links'?'verify':taskKind==='review_change_impact'?'source':'rtl'
+    const choices=catalogs[key]
     const multiple=taskKind==='review_change_impact'||taskKind==='propose_rtl_links'
-    artifactPicker.set(catalog(choices,item=>item.path||item.id),{multiple,initial:taskKind!=='review_change_impact'})
+    artifactPicker.set(choices.rows,{multiple,initial:taskKind!=='review_change_impact',lookup:choices.byId})
     el('artifact-label').hidden=taskKind==='propose_pattern'||taskKind==='review_conflict'||taskKind==='review_change_impact'
     if(taskKind==='review_change_impact'){
       el('artifact-label').hidden=false
@@ -586,8 +578,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     tracePicker.show(!el('trace-label').hidden)
     el('plan').textContent=taskKind==='propose_pattern'?'要求・義務からパタン案を計画':taskKind==='propose_checkpoint_links'?'checkpointと検証コードの範囲をプレビュー':taskKind==='review_change_impact'?'直近snapshotの変更範囲をプレビュー':taskKind==='extract_requirement'?'仕様範囲と割当をプレビュー':taskKind==='review_conflict'?'根拠非開示で独立レビューを計画':'範囲と割当をプレビュー'
   }
-  button.onclick=()=>{
-    initializeCatalogs()
+  button.onclick=async()=>{
     if(activeJobId){
       dialog.showModal()
       if(activeJobState==='running'||activeJobState==='queued')
@@ -597,6 +588,18 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     }
     reset();message('snapshotと選択要求を固定します。プレビューはproviderへ送信しません。')
     dialog.showModal()
+    if(!catalogs){
+      el('plan').disabled=true;el('kind').disabled=true
+      message('対象ファイルと検証項目の一覧を準備しています…')
+      try{
+        await initializeCatalogs()
+        el('plan').disabled=false;el('kind').disabled=false
+        message('snapshotと選択要求を固定します。プレビューはproviderへ送信しません。')
+      }catch(error){
+        message('一覧の準備に失敗しました。画面を開き直してください。')
+        el('kind').disabled=false
+      }
+    }
   }
   window.addEventListener('sael:draft-saved',()=>{
     candidatesStale=true

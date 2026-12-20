@@ -1,4 +1,32 @@
 // Page large task catalogs without creating an option for every artifact.
+export async function buildTaskCatalogs(records,profile,{
+  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),current=()=>true
+}={}){
+  const catalogs=Object.fromEntries(['rtl','spec','source','verify','pattern','trace'].map(key=>
+    [key,{rows:[],byId:new Map()}]))
+  const sourceKinds=new Set(['spec','rtl','sva','checker','coverage','test','uvm','constraint'])
+  const verifyKinds=new Set(['sva','checker','coverage','test','uvm'])
+  function add(key,id,label){
+    const item={id,label,search:(id+' '+label).toLocaleLowerCase()}
+    catalogs[key].rows.push(item);catalogs[key].byId.set(id,item)
+  }
+  for(let i=0;i<records.length;i++){
+    if(i&&i%1024===0){await yieldControl();if(!current())return null}
+    const item=records[i]
+    if(item.kind==='Artifact'){
+      const kind=item.artifactKind, label=item.path||item.id
+      if(kind==='rtl')add('rtl',item.id,label)
+      if(kind==='spec')add('spec',item.id,label)
+      if(sourceKinds.has(kind))add('source',item.id,label)
+      if(verifyKinds.has(kind))add('verify',item.id,label)
+    }else if(item.kind==='VerificationPattern'&&item.lifecycle!=='deprecated'&&item.profiles?.includes(profile))
+      add('pattern',item.id,item.id+' · '+item.title)
+    else if(item.kind==='Trace'&&item.relation==='implemented_by')
+      add('trace',item.id,item.id+' · '+item.from.id+' → '+item.to.id)
+  }
+  return current()?catalogs:null
+}
+
 export async function taskCatalogPage(items,query,start=0,size=50,isCurrent=()=>true,
   yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
   const needle=query.trim().toLocaleLowerCase(), rows=[]
@@ -55,8 +83,8 @@ export function taskPicker(select){
   prev.onclick=()=>{if(history.length){cursor=history.pop();load()}}
   next.onclick=()=>{if(following!==null){history.push(cursor);cursor=following;load()}}
   return {
-    set(rows,{multiple=false,initial=false}={}){
-      items=rows;byId=new Map(rows.map(item=>[item.id,item]));select.multiple=multiple
+    set(rows,{multiple=false,initial=false,lookup=null}={}){
+      items=rows;byId=lookup||new Map(rows.map(item=>[item.id,item]));select.multiple=multiple
       chosen=new Set(initial&&rows.length?[rows[0].id]:[])
       search.value='';cursor=0;history=[];load()
     },
