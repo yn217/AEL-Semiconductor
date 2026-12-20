@@ -4,12 +4,18 @@ export function parseTimingChart(text){
   const doc=JSON.parse(text)
   if(doc.formatVersion!==2)throw Error('対応形式は tcd v2 です。')
   if(!Array.isArray(doc.signals)||doc.signals.length>10000)throw Error('信号一覧が不正です。')
-  const signals=[], unsupported=[], ids=new Set()
+  const signals=[], unsupported=[], notes=[], ids=new Set()
   let end=1, clockEnd=1, count=0
   for(const s of doc.signals){
     if(!s||typeof s.id!=='string'||!s.id||s.id.length>256||ids.has(s.id))
       throw Error('信号 ID が不正または重複しています。')
     ids.add(s.id)
+    if(s.type==='commentRow'){
+      notes.push({id:s.id,name:String(s.title||s.name||s.id).slice(0,256),text:String(s.body||'').slice(0,2000)})
+      continue
+    }
+    const source=s.source&&typeof s.source.signalName==='string'&&
+      /^[A-Za-z_][A-Za-z0-9_$]*$/.test(s.source.signalName)?s.source.signalName:null
     if(s.type==='clock'){
       const g=s.generator, enable=s.enable||[], suppressed=g?.suppressedPeriods||[]
       const inactive=g?.polarity==='positive'?0:1
@@ -31,13 +37,13 @@ export function parseTimingChart(text){
       })
       count+=gates.length+suppressed.length
       if(count>100000)throw Error('変化点が上限を超えています。')
-      signals.push({id:s.id,name:String(s.name||s.id).slice(0,256),type:'clock',
+      signals.push({id:s.id,name:String(s.name||s.id).slice(0,256),source,type:'clock',
         clock:{...g,gates,suppressed:new Set(suppressed)}})
       end=Math.max(end,g.start+1)
       clockEnd=Math.max(clockEnd,g.start+g.period)
       continue
     }
-    if(!['binary','bus','state'].includes(s.type)){
+    if(!['binary','bus','state','logic','event','pulse'].includes(s.type)){
       unsupported.push(s.id);continue
     }
     if(!Array.isArray(s.values))throw Error('変化点が不正です。')
@@ -49,18 +55,18 @@ export function parseTimingChart(text){
         throw Error('変化点の時刻が不正です。')
       if(typeof value!=='string'&&(typeof value!=='number'||!Number.isFinite(value)))throw Error('信号値が不正です。')
       const v=String(value)
-      if(v.length>256||s.type==='binary'&&!/^[01xz]$/i.test(v))throw Error('信号値が不正です。')
+      if(v.length>256||['binary','logic','pulse'].includes(s.type)&&!/^[01xz]$/i.test(v))throw Error('信号値が不正です。')
       previous=start;end=Math.max(end,start+1)
       return [String(start),v]
     })
-    signals.push({id:s.id,name:String(s.name||s.id).slice(0,256),type:s.type,changes})
+    signals.push({id:s.id,name:String(s.name||s.id).slice(0,256),source,type:s.type,changes})
   }
   const timelineEnd=doc.timeline?.end
   if(timelineEnd!==undefined){
     if(!Number.isSafeInteger(timelineEnd)||timelineEnd<end)throw Error('チャートの終了時刻が不正です。')
     end=timelineEnd
   }else end=Math.max(end,clockEnd)
-  return {signals,unsupported,end}
+  return {signals,unsupported,notes,end}
 }
 
 // Return only transitions in the requested source-time window.
@@ -71,7 +77,7 @@ export function timingWindow(signal,start,end,limit=5000){
   const changes=signal.changes
   let lo=0,hi=changes.length
   while(lo<hi){const mid=(lo+hi)>>>1;if(Number(changes[mid][0])<start)lo=mid+1;else hi=mid}
-  const initial=lo?changes[lo-1][1]:null, visible=[]
+  const initial=signal.type==='event'?null:lo?changes[lo-1][1]:null, visible=[]
   while(lo<changes.length&&Number(changes[lo][0])<=end&&visible.length<limit)visible.push(changes[lo++])
   const validBefore=lo<changes.length&&Number(changes[lo][0])<=end?changes[lo][0]:null
   return {...signal,initial,changes:visible,validBefore}
@@ -81,7 +87,7 @@ export function timingValueAt(signal,time){
   if(!Number.isFinite(time)||time<0||time>Number.MAX_SAFE_INTEGER)throw Error('時刻が不正です。')
   const window=timingWindow(signal,Math.floor(time),Math.ceil(time),10)
   let value=window.initial
-  for(const [t,v] of window.changes)if(Number(t)<=time)value=v
+  for(const [t,v] of window.changes)if(signal.type==='event'?Number(t)===time:Number(t)<=time)value=v
   return value
 }
 

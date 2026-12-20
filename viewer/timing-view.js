@@ -10,7 +10,8 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
   panel.innerHTML='<header><strong>Timing Chart · 仕様図</strong><button data-close>閉じる</button></header>'+
     '<p>ローカルの tcd v2 を読み取り専用で表示します。時刻はチャートの source-time です。実測証跡ではありません。</p>'+
     '<label>チャート <input data-file type="file" accept=".tcd,application/json"></label>'+
-    '<p data-status role="status"></p><section data-context></section><div class="wave-layout"><aside>'+
+    '<p data-status role="status"></p><section data-context></section><details data-notes hidden>'+
+    '<summary>チャート注記</summary><div></div></details><div class="wave-layout"><aside>'+
     '<label>信号検索 <input data-search type="search"></label><div data-list></div>'+
     '<button data-more hidden>次の信号</button><div data-chosen></div></aside>'+
     '<main><form data-window><label>開始 source-time <input data-start value="0" inputmode="numeric"></label>'+
@@ -41,9 +42,10 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
       const remove=element('button',s.name+' ×')
       remove.onclick=()=>{chosen.delete(s.id);render()}
       selection.append(remove)
-      if(/^[A-Za-z_][A-Za-z0-9_$]*$/.test(s.name)){
-        const jump=element('button','RTL 名を検索 · '+s.name)
-        jump.onclick=()=>{panel.close();searchRtl(s.name)}
+      const term=s.source||s.name
+      if(/^[A-Za-z_][A-Za-z0-9_$]*$/.test(term)){
+        const jump=element('button','RTL 名を検索 · '+term)
+        jump.onclick=()=>{panel.close();searchRtl(term)}
         selection.append(jump)
       }
     }
@@ -71,13 +73,21 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
       const window=timingWindow(s,start,end,budget)
       budget-=window.changes.length
       if(window.validBefore!==null)limited=true
+      if(s.type==='event'){
+        for(const [time,value] of window.changes){
+          const x=px(time)
+          ctx.strokeStyle='#efae58';ctx.beginPath();ctx.moveTo(x,y+4);ctx.lineTo(x,y+32);ctx.stroke()
+          if(width-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(value,x+3,y+20,Math.max(1,width-x-6))}
+        }
+        continue
+      }
       const points=[[start,window.initial],...window.changes.map(([t,v])=>[Number(t),v])]
       const stop=window.validBefore===null?end:Number(window.validBefore)
       for(let i=0;i<points.length;i++){
         const [t,v]=points[i],right=i+1<points.length?points[i+1][0]:stop
         if(right<=t)continue
         ctx.strokeStyle=v===null?'#83929c':'#58d9aa';ctx.beginPath()
-        if((s.type==='binary'||s.type==='clock')&&(v==='0'||v==='1')){
+        if(['binary','clock','logic','pulse'].includes(s.type)&&(v==='0'||v==='1')){
           const level=y+(v==='1'?5:29)
           ctx.moveTo(px(t),y+5);ctx.lineTo(px(t),y+29);ctx.moveTo(px(t),level);ctx.lineTo(px(right),level)
         }else{
@@ -119,13 +129,19 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
   $('cursor').onchange=()=>{if($('cursor').value!=='')setCursor(Number($('cursor').value))}
   $('file').onchange=async()=>{
     const current=++ticket,file=$('file').files[0]
-    chart=null;cursor=null;$('cursor').value='';chosen.clear();offset=0;list();render()
+    chart=null;cursor=null;$('cursor').value='';chosen.clear();offset=0
+    $('notes').hidden=true;$('notes').querySelector('div').replaceChildren();list();render()
     if(!file)return
     try{
       if(file.size>4*1024*1024)throw Error('4 MiB 以下のファイルを選択してください。')
       const parsed=parseTimingChart(await file.text())
       if(current!==ticket)return
       chart=parsed;$('start').value='0';$('end').value=String(chart.end)
+      const notes=$('notes').querySelector('div')
+      for(const note of chart.notes.slice(0,100))notes.append(element('p',note.name+' · '+note.text))
+      $('notes').querySelector('summary').textContent='チャート注記 · '+chart.notes.length+
+        (chart.notes.length>100?' 件（先頭100件を表示）':' 件')
+      $('notes').hidden=!chart.notes.length
       list();render()
     }catch(error){if(current===ticket)$('status').textContent=error.message}
   }

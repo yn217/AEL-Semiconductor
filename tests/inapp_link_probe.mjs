@@ -72,7 +72,9 @@ try{
     const input=panel.querySelector('[data-file]'), files=new DataTransfer()
     files.items.add(new File([JSON.stringify({formatVersion:2,signals:[
       {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1}]},
-      {id:'clk',name:'clk',type:'clock',generator:{start:0,period:2,duty:.5,phase:0,initial:0,polarity:'positive'}}
+      {id:'clk',name:'clk',type:'clock',generator:{start:0,period:2,duty:.5,phase:0,initial:0,polarity:'positive'}},
+      {id:'evt',name:'evt',type:'event',values:[{start:1,value:'rise'}]},
+      {id:'note',type:'commentRow',title:'Note',body:'Example'}
     ]})],'probe.tcd',{type:'application/json'}))
     input.files=files.files;input.dispatchEvent(new Event('change'))
     await wait(()=>panel.querySelector('[data-list] button'),'Timing signal loaded')
@@ -85,6 +87,11 @@ try{
     const cursor=panel.querySelector('[data-cursor]')
     cursor.value='1';cursor.dispatchEvent(new Event('change'))
     await wait(()=>panel.querySelector('[data-values]')?.textContent.includes('clk=0'),'Timing cursor value displayed')
+    const event=[...panel.querySelectorAll('[data-list] button')].find(b=>b.textContent.includes('evt'))
+    if(!event)throw Error('Timing event unavailable')
+    event.click()
+    await wait(()=>panel.querySelector('[data-values]')?.textContent.includes('evt=rise'),'Timing event at cursor displayed')
+    await wait(()=>!panel.querySelector('[data-notes]').hidden,'Timing notes displayed')
     panel.querySelector('[data-close]').click()
   }
   if(params.has('rtlRangeProbe')){

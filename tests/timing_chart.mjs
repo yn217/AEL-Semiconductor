@@ -33,4 +33,15 @@ assert.equal(timingValueAt(chart.signals[1],1),null)
 assert.equal(timingValueAt(clocks.signals[0],1.49),'1')
 assert.equal(timingValueAt(clocks.signals[0],1.5),'0')
 assert.equal(timingValueAt(clocks.signals[0],4),'0')
+const typed=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:16},signals:[
+  {id:'logic',name:'display',type:'logic',source:{signalName:'scan_enable'},values:[{start:0,value:'X'}]},
+  {id:'pulse',type:'pulse',values:[{start:0,value:0},{start:4,value:1},{start:5,value:0}]},
+  {id:'event',type:'event',values:[{start:8,value:'rise'},{start:12,value:'fall'}]},
+  {id:'note',type:'commentRow',title:'Note',body:'Text'}
+]}))
+assert.equal(typed.signals[0].source,'scan_enable')
+assert.equal(timingValueAt(typed.signals[1],4),'1')
+assert.equal(timingValueAt(typed.signals[2],8),'rise')
+assert.equal(timingValueAt(typed.signals[2],9),null)
+assert.equal(typed.notes[0].text,'Text')
 console.log('Timing chart projection: PASS')
