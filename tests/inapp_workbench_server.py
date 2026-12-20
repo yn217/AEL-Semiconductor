@@ -104,6 +104,7 @@ def main():
     parser.add_argument("--port", type=int, default=8892)
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
     parser.add_argument("--relocation-sandbox", action="store_true", help="Pin and edit an isolated specification for relocation review")
+    parser.add_argument("--rtl-range-sandbox", action="store_true", help="Seed an isolated RTL range result for browser inspection")
     parser.add_argument("--review-sandbox", action="store_true",
                         help="Permit review writes only in a temporary fixture copy")
     parser.add_argument("--gap-sandbox", action="store_true",
@@ -132,7 +133,7 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))
@@ -242,6 +243,21 @@ def main():
         server.source_fingerprint = evidence_fingerprint()
         server.state = serve.State(server)
         server.state.refresh()
+        if args.rtl_range_sandbox:
+            from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
+            model = server.state.versions[0]
+            refs = tuple(ContextSlice('ART-RTL', f'RANGE-{i}', i * 100, (i + 1) * 100, 'a' * 64)
+                         for i in range(123))
+            task = TaskRequest('TASK-RANGE-PROBE', 'propose_rtl_links', model.config['projectId'],
+                               model.snapshot_id, model.profile, refs)
+            provider = ProviderSpec('ASTRA', 'Synthetic', frozenset({task.kind}), 16384,
+                                    frozenset({'internal'}), is_local=True)
+            plan = TaskRouter(envelope_reserve=0).plan(task, [provider])
+            server.state.task_jobs['JOB-RANGE-PROBE'] = dict(jobId='JOB-RANGE-PROBE', taskId=task.task_id,
+                snapshotId=model.snapshot_id, profileId=model.profile, state='completed', completedUnits=0,
+                totalUnits=len(plan.assignments), message='Synthetic range probe', diagnostics=[],
+                data=dict(status='incomplete_search', proposals=[]), _task=task, _plan=plan,
+                _finishedAssignments=set(), _unprocessedRefs=refs)
         if args.relocation_sandbox:
             original = server.state.versions[0].sources["ART-SPEC"]
             server.state.archive.pin("ART-SPEC", original)

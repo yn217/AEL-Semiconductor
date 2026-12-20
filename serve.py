@@ -272,6 +272,20 @@ def _range_wire(ref):
             "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
 
 
+def _rtl_job_range_page(job, start, size):
+    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+        raise ValueError("invalid range page")
+    if job["state"] not in {"completed", "canceled", "stale"}:
+        raise Changed("range results are not ready")
+    refs = job.get("_unprocessedRefs")
+    if refs is not None:
+        return dict(start=start, total=len(refs), items=[dict(_range_wire(r), startLine=r.start_line,
+            endLine=r.end_line) for r in refs[start:start+size]])
+    # Older checkpoints may already contain expanded ranges.
+    rows = (job.get("data") or {}).get("unprocessedRanges", [])
+    return dict(start=start, total=len(rows), items=rows[start:start+size])
+
+
 def rtl_checkpoint_due(completed_since_write, elapsed_seconds):
     """Bound replay after a crash while batching fast assignment checkpoints."""
     return completed_since_write >= 8 or elapsed_seconds >= 1.0
@@ -3331,6 +3345,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Index job lookup does not accept a query")
                 result = self.state.index_job(index_job_route.group(1))
                 return self.send(encode(dict(data=result)))
+            range_route = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/ranges", url.path)
+            if range_route:
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"snapshot", "start", "size"}
+                        or not params.get("snapshot") or any(not re.fullmatch(r"[0-9]{1,10}", params[k])
+                            for k in ("start", "size") if k in params)):
+                    return self.error(400, "Invalid range page")
+                with self.state.task_lock:
+                    self.state.task_job(range_route[1], params["snapshot"], compact=True)
+                    job = self.state.task_jobs[range_route[1]]
+                    if not job.get("_task") or job["_task"].kind != "propose_rtl_links":
+                        return self.error(404, "RTL job required")
+                    page = _rtl_job_range_page(job, int(params.get("start", 0)), int(params.get("size", 50)))
+                return self.send(encode(dict(data=page)))
             task_job_route = re.fullmatch(r"/api/v1/tasks/(?:rtl|patterns|requirements|reviews|checkpoints|impacts)/jobs/([A-Z][A-Z0-9_-]*)", url.path)
             if task_job_route:
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)

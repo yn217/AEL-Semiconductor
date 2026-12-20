@@ -1,4 +1,13 @@
 const checks=[]
+const params=new URLSearchParams(location.search)
+if(params.has('rtlRangeProbe')&&!params.has('seeded')){
+  const snapshot=await (await fetch('/api/snapshot')).json()
+  localStorage.setItem(`sael:last-rtl-job:${snapshot.projectId}:${snapshot.profileId}`,
+    JSON.stringify({jobId:'JOB-RANGE-PROBE',snapshotId:snapshot.snapshotId}))
+  params.set('seeded','1')
+  location.replace(location.pathname+'?'+params.toString())
+  await new Promise(()=>{})
+}
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 async function wait(test,label){
   const end=performance.now()+30000
@@ -46,6 +55,18 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  if(params.has('rtlRangeProbe')){
+    document.querySelector('#ai-open').click()
+    const section=()=>[...document.querySelectorAll('#task-dialog details')]
+      .find(el=>el.querySelector('summary')?.textContent.includes('未処理範囲 123'))
+    await wait(section,'Unprocessed range section restored')
+    section().open=true
+    await wait(()=>section()?.textContent.includes('RANGE-0 · bytes'),'First range page displayed')
+    const next=[...section().querySelectorAll('button')].find(b=>b.textContent==='次へ')
+    if(!next||next.disabled)throw Error('Range next page unavailable')
+    next.click()
+    await wait(()=>section()?.textContent.includes('RANGE-50 · bytes'),'Next range page displayed')
+  }
 }catch(error){checks.push({check:error.message,passed:false})}
 const snapshot=await (await fetch('/api/snapshot')).json()
 await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},

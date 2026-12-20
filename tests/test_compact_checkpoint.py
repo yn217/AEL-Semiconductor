@@ -14,6 +14,21 @@ from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_unprocessed_job_pages_only_expand_requested_ranges(self):
+        job = dict(state='completed', _unprocessedRefs=self.refs)
+        with patch.object(serve, '_range_wire', wraps=serve._range_wire) as wire:
+            page = serve._rtl_job_range_page(job, 2, 3)
+        self.assertEqual(page['total'], 8)
+        self.assertEqual([r['rangeId'] for r in page['items']], ['RTL-2', 'RTL-3', 'RTL-4'])
+        self.assertEqual(wire.call_count, 3)
+        self.assertEqual(serve._rtl_job_range_page(job, 99, 3)['items'], [])
+        with self.assertRaises(ValueError):
+            serve._rtl_job_range_page(job, 0, 101)
+        with self.assertRaises(serve.Changed):
+            serve._rtl_job_range_page(dict(job, state='running'), 0, 3)
+        legacy = dict(state='canceled', data={'unprocessedRanges': [{'rangeId': 'OLD'}]})
+        self.assertEqual(serve._rtl_job_range_page(legacy, 0, 1)['items'], [{'rangeId': 'OLD'}])
+
     def test_internal_ranges_expand_only_for_full_response(self):
         refs = (self.refs[5], self.refs[1], self.refs[5])
         self.assertEqual(serve._checkpoint_ref_indices(refs, self.task), [5, 1, 5])
