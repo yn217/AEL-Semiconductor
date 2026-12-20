@@ -37,7 +37,7 @@ def load_map():
 
 def command(name):
     if name.startswith("test_") and name.endswith(".py"):
-        return [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", name]
+        return [sys.executable, str(ROOT / "unittest_evidence.py"), name]
     if name.endswith((".mjs", ".cjs")):
         return ["node", str(ROOT / "tests" / name)]
     return [sys.executable, str(ROOT / "tests" / name)]
@@ -90,10 +90,27 @@ def main():
             for name in entry["tests"]:
                 argv = command(name)
                 started = datetime.now(timezone.utc).isoformat()
-                proc = subprocess.run(argv, cwd=ROOT, check=False)
-                result["executions"].append({"test": name, "command": argv, "startedAt": started,
-                                             "endedAt": datetime.now(timezone.utc).isoformat(),
-                                             "exitCode": proc.returncode})
+                structured = name.startswith("test_") and name.endswith(".py")
+                proc = subprocess.run(argv, cwd=ROOT, check=False, capture_output=structured,
+                                      text=True, encoding="utf8", errors="replace")
+                execution = {"test": name, "command": argv, "startedAt": started,
+                             "endedAt": datetime.now(timezone.utc).isoformat(), "exitCode": proc.returncode}
+                if structured:
+                    marker = "SAEL_UNITTEST_RESULT="
+                    lines = proc.stdout.splitlines()
+                    records = [line[len(marker):] for line in lines if line.startswith(marker)]
+                    print("\n".join(line for line in lines if not line.startswith(marker)))
+                    print(proc.stderr, file=sys.stderr, end="")
+                    try:
+                        counts = json.loads(records[0]) if len(records) == 1 else {}
+                        complete = (counts["run"] > 0 and all(counts[k] == 0 for k in
+                            ("skipped", "failures", "errors", "expectedFailures", "unexpectedSuccesses")))
+                    except (ValueError, KeyError, TypeError):
+                        counts, complete = {}, False
+                    execution["counts"] = counts
+                    execution["executionComplete"] = complete
+                    failed |= not complete
+                result["executions"].append(execution)
                 failed |= proc.returncode != 0
         report["cases"][case] = result
         print(case, "checks=" + str(len(entry["tests"])), "review=" + entry["review"])

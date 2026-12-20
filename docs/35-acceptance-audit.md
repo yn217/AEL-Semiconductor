@@ -11,6 +11,8 @@ python acceptance_audit.py --run AT-007 --report .sael-cache/at-007.json
 
 既定では参照先とIDの整合だけを確認する。指定IDの試験だけを実行できる。JSONには終了コード、実行時刻、ソースツリーの指紋を記録する。指紋対象はリポジトリの Python、UI、スキーマ、文書、試験、FIFO fixture の対象拡張子のファイルで、生成キャッシュとベンチマーク出力は除外する。
 
+`test_*.py` の unittest 実行では実行数、skip、失敗、エラー、期待失敗、予期しない成功を記録する。0件または skip 等を含む実行は `executionComplete=false` とし、監査コマンドは非0で終了する。ブラウザ等の単独スクリプトは終了コードのみを記録する。どちらも受入承認を意味しない。
+
 受入判定には操作全体、対象版、実行環境、PR、独立レビューの照合が必要。現在の一覧はすべて未承認。AT-028 は M4、AT-029 は M3 の範囲で、MVP 判定時は段階を明記する。UIA-10 の操作録画と独立レビューの PR 添付は未確認。
 
 1920×1080 の操作画像と録画は `python tests/capture_workbench_evidence.py` で取得する。既定の保存先は `.sael-cache/ui-evidence/mvp`。DEMO FIFO を使用し、テーマ別の画面と操作時刻を記録する。欠落・stale・FAIL の画面は `python tests/capture_workbench_states.py` で隔離した模擬入力から取得する。保存先は `.sael-cache/ui-evidence/status`。実際の EDA 結果と独立レビューは別途必要。

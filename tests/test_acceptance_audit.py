@@ -24,7 +24,8 @@ class AcceptanceAuditTest(unittest.TestCase):
             with patch.object(audit, "load_map", return_value=entries), \
                  patch.object(audit, "evidence_fingerprint", side_effect=["before", "after"]), \
                  patch.object(audit.platform, "platform", return_value="test"), \
-                 patch.object(audit.subprocess, "run", return_value=SimpleNamespace(returncode=0)), \
+                 patch.object(audit.subprocess, "run", return_value=SimpleNamespace(returncode=0,
+                     stdout='SAEL_UNITTEST_RESULT={"run":1,"skipped":0,"failures":0,"errors":0,"expectedFailures":0,"unexpectedSuccesses":0}', stderr='')), \
                  patch.object(sys, "argv", ["audit", "--run", "AT-001", "--report", str(report)]), \
                  contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(audit.main(), 1)
@@ -33,6 +34,22 @@ class AcceptanceAuditTest(unittest.TestCase):
             self.assertEqual(data["finalSourceFingerprint"], "after")
             self.assertEqual(data["cases"]["AT-001"]["acceptance"], "unverified")
             self.assertEqual(data["cases"]["AT-001"]["executions"][0]["exitCode"], 0)
+
+    def test_skipped_tests_do_not_count_as_complete_execution(self):
+        counts = dict(run=1, skipped=1, failures=0, errors=0, expectedFailures=0, unexpectedSuccesses=0)
+        proc = SimpleNamespace(returncode=0, stdout='SAEL_UNITTEST_RESULT=' + json.dumps(counts), stderr='')
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / 'report.json'
+            entries = {'AT-001': {'tests': ['test_example.py'], 'review': 'required'}}
+            with patch.object(audit, 'load_map', return_value=entries), \
+                 patch.object(audit, 'evidence_fingerprint', return_value='same'), \
+                 patch.object(audit.subprocess, 'run', return_value=proc), \
+                 patch.object(sys, 'argv', ['audit', '--run', 'AT-001', '--report', str(report)]), \
+                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(audit.main(), 1)
+            execution = json.loads(report.read_text('utf8'))['cases']['AT-001']['executions'][0]
+            self.assertFalse(execution['executionComplete'])
+            self.assertEqual(execution['counts']['skipped'], 1)
 
     def test_fingerprint_includes_api_and_scoreboard(self):
         with tempfile.TemporaryDirectory() as tmp:
