@@ -54,11 +54,12 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   let patternBatchStart=0
   let activeJobId=null, activeJobState=null
   let planningJob=null
+  const planningKind=()=>taskKind==='extract_requirement'?'requirements':'rtl'
   el('plan-cancel').onclick=async()=>{
     if(!planningJob)return
     el('plan-cancel').disabled=true
     try{
-      const response=await fetch(`/api/v1/tasks/rtl/plan-jobs/${encodeURIComponent(planningJob)}/cancel`,{
+      const response=await fetch(`/api/v1/tasks/${planningKind()}/plan-jobs/${encodeURIComponent(planningJob)}/cancel`,{
         method:'POST',headers:header(),body:JSON.stringify({snapshotId:snapshot.snapshotId})})
       if(!response.ok)throw Error('計画のキャンセルを要求できません。')
       message('計画の停止を要求しました。')
@@ -95,7 +96,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       async function load(offset){
         inspect.disabled=true
         try{
-          const response=await fetch(`/api/v1/tasks/rtl/plans/${encodeURIComponent(data.taskId)}?snapshot=${encodeURIComponent(data.snapshotId)}&unprocessed=1&start=${offset}&size=50`,
+          const response=await fetch(`/api/v1/tasks/${planningKind()}/plans/${encodeURIComponent(data.taskId)}?snapshot=${encodeURIComponent(data.snapshotId)}&unprocessed=1&start=${offset}&size=50`,
             {headers:{'X-SAEL-Session':snapshot.session||''}})
           const result=await response.json()
           if(!response.ok)throw Error(result.message||'未割当範囲を取得できません。')
@@ -143,7 +144,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           async function loadRanges(offset){
             inspect.disabled=true
             try{
-              const response=await fetch(`/api/v1/tasks/rtl/plans/${encodeURIComponent(data.taskId)}?snapshot=${encodeURIComponent(data.snapshotId)}&assignment=${index}&start=${offset}&size=50`,
+              const response=await fetch(`/api/v1/tasks/${planningKind()}/plans/${encodeURIComponent(data.taskId)}?snapshot=${encodeURIComponent(data.snapshotId)}&assignment=${index}&start=${offset}&size=50`,
                 {headers:{'X-SAEL-Session':snapshot.session||''}})
               const result=await response.json()
               if(!response.ok)throw Error(result.message||'範囲を取得できません。')
@@ -173,7 +174,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           button.onclick=async()=>{
             button.disabled=true
             try{
-              const response=await fetch(`/api/v1/tasks/rtl/plans/${encodeURIComponent(data.taskId)}?snapshot=${encodeURIComponent(data.snapshotId)}&start=${offset}&size=50`,
+              const response=await fetch(`/api/v1/tasks/${planningKind()}/plans/${encodeURIComponent(data.taskId)}?snapshot=${encodeURIComponent(data.snapshotId)}&start=${offset}&size=50`,
                 {headers:{'X-SAEL-Session':snapshot.session||''}})
               const result=await response.json()
               if(!response.ok)throw Error(result.message||'割当を取得できません。')
@@ -537,17 +538,18 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         {snapshotId:snapshot.snapshotId,summaryOnly:true,
           ...(artifactPicker.values().length>1?{artifactIds:artifactPicker.values()}:{artifactId:artifactPicker.value()}),
           requirementIds:[requirement.id],externalAllowed:external.checked}
-      const response=await fetch(taskKind==='propose_rtl_links'?'/api/v1/tasks/rtl/plan-jobs':`/api/v1/tasks/${path}/plan`,{method:'POST',headers:header(),
+      const asyncPlan=['propose_rtl_links','extract_requirement'].includes(taskKind)
+      const response=await fetch(asyncPlan?`/api/v1/tasks/${planningKind()}/plan-jobs`:`/api/v1/tasks/${path}/plan`,{method:'POST',headers:header(),
         body:JSON.stringify(request)})
       patternBatchStart=0
       let result=await response.json()
       if(!response.ok)throw Error(result.message||'計画を作成できません。')
-      if(taskKind==='propose_rtl_links'){
+      if(asyncPlan){
         planningJob=result.data.jobId
         el('plan-cancel').hidden=false;el('plan-cancel').disabled=false
         el('kind').disabled=true;artifactPicker.disable(true)
         while(true){
-          const poll=await fetch(`/api/v1/tasks/rtl/plan-jobs/${encodeURIComponent(planningJob)}?snapshot=${encodeURIComponent(snapshot.snapshotId)}`,
+          const poll=await fetch(`/api/v1/tasks/${planningKind()}/plan-jobs/${encodeURIComponent(planningJob)}?snapshot=${encodeURIComponent(snapshot.snapshotId)}`,
             {headers:{'X-SAEL-Session':snapshot.session||''}})
           const status=await poll.json()
           if(!poll.ok)throw Error(status.message||'計画状態を取得できません。')

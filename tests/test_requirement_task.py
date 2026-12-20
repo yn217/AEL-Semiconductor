@@ -1,4 +1,4 @@
-import json, shutil, sys, tempfile, time, unittest
+import json, shutil, sys, tempfile, time, unittest, threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -28,6 +28,20 @@ class RequirementTaskTests(unittest.TestCase):
    with patch.object(serve.task_router,'MAX_RTL_PLAN_RANGES',1):
     with self.assertRaisesRegex(ValueError,'range limit'):
      serve.task_router.prepare_requirement_task(model,'ART-SPEC','TASK-TEST',max_slice_bytes=1024)
+   canceled=threading.Event();canceled.set()
+   with self.assertRaises(serve.source_index.IndexCancelled):
+    serve.task_router.prepare_requirement_task(model,'ART-SPEC','TASK-TEST',cancel_event=canceled)
+   ref=state.start_rtl_plan({'snapshotId':model.snapshot_id,'artifactId':'ART-SPEC'},kind='requirements')
+   with self.assertRaises(serve.Changed):state.rtl_plan_job(ref['jobId'],model.snapshot_id)
+   for _ in range(300):
+    preview=state.rtl_plan_job(ref['jobId'],model.snapshot_id,kind='requirements')
+    if preview['state'] in {'completed','failed','canceled'}:break
+    time.sleep(.01)
+   self.assertEqual(preview['state'],'completed',preview)
+   self.assertIn('assignmentCount',preview['result'])
+   self.assertNotIn('ranges',preview['result']['assignments'][0])
+   task=state.task_plans[preview['result']['taskId']][2]
+   self.assertEqual(serve._rtl_plan_page(task,state.task_adapters,assignment=0)['total'],len(task.assignments[0].slices))
    plan=state.plan_requirement_task({'snapshotId':model.snapshot_id,'artifactId':'ART-SPEC','maxSliceBytes':1024})
    self.assertGreaterEqual(len(plan['assignments']),1)
    with patch.object(serve.task_router,'execute_requirement_assignment',return_value={'proposals':[{}]*101}) as execute:

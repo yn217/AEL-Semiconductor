@@ -130,3 +130,4 @@ AI-AT-06: 仕様未定義と実装不足を区別し、勝手な期待結果を�
 探索結果は候補の優先順位にのみ使用し、リンクの承認を意味しない。
 RTL job の未処理範囲は内部では不変の範囲参照として保持し、checkpoint には task 内の位置を保存する。compact 応答では件数だけを返し、全範囲の辞書は詳細応答を要求した際に生成する。再起動時も範囲参照を復元する。
 仕様要求抽出は最大 1,000,000 slice を計画上限とし、超過時は範囲サイズの増加を求める。途中経過では未処理範囲を毎回展開せず、compact 応答と `/api/v1/tasks/requirements/jobs/{jobId}/ranges` のページ取得を利用する。候補 100 件または未解決 500 件に達した場合は追加割当を停止し、未処理範囲を残す。未解決の理由はレビュー画面に表示する。
+要求抽出のビューワーは `POST /api/v1/tasks/requirements/plan-jobs` で計画をバックグラウンド実行する。状態取得とキャンセルには同じ job ID を使う。計画概要は割当件数と先頭ページを返し、残りは `/api/v1/tasks/requirements/plans/{taskId}` の start、size、assignment、unprocessed で取得する。従来の同期 plan API も利用できる。

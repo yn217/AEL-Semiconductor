@@ -1107,14 +1107,14 @@ class State:
                 if job["state"] == "canceled":
                     self._persist_rtl_job_locked(job)
 
-    def start_rtl_plan(self, body):
+    def start_rtl_plan(self, body, kind="rtl"):
         if not isinstance(body.get("snapshotId"), str) or not 1 <= len(body["snapshotId"]) <= 256:
             raise ValueError("snapshotId is required")
         if not self.plan_job_slots.acquire(blocking=False):
-            raise RuntimeError("RTL planning capacity is full")
+            raise RuntimeError("task planning capacity is full")
         job_id = "PLANJOB-" + uuid.uuid4().hex.upper()
         event = threading.Event()
-        job = {"jobId": job_id, "snapshotId": body.get("snapshotId"), "state": "queued", "_cancel": event}
+        job = {"jobId": job_id, "snapshotId": body.get("snapshotId"), "state": "queued", "_cancel": event, "_kind": kind}
         with self.task_lock:
             self.plan_jobs[job_id] = job
             while len(self.plan_jobs) > 16:
@@ -1124,7 +1124,8 @@ class State:
             try:
                 with self.task_lock:
                     job["state"] = "running"
-                result = self.plan_rtl_task(dict(body, summaryOnly=True), cancel_event=event)
+                planner = self.plan_rtl_task if kind == "rtl" else self.plan_requirement_task
+                result = planner(dict(body, summaryOnly=True), cancel_event=event)
                 with self.task_lock:
                     job.update(state="completed", result=result)
             except source_index.IndexCancelled:
@@ -1133,7 +1134,7 @@ class State:
             except Exception as exc:
                 with self.task_lock:
                     job.update(state="failed", message=str(exc) if isinstance(exc, (ValueError, Changed))
-                               else "RTL planning failed")
+                               else "task planning failed")
             finally:
                 self.plan_job_slots.release()
         try:
@@ -1145,10 +1146,10 @@ class State:
             raise
         return {"jobId": job_id, "snapshotId": job["snapshotId"], "state": "queued"}
 
-    def rtl_plan_job(self, job_id, snapshot_id, cancel=False):
+    def rtl_plan_job(self, job_id, snapshot_id, cancel=False, kind="rtl"):
         with self.task_lock:
             job = self.plan_jobs.get(job_id)
-            if not job or job["snapshotId"] != snapshot_id:
+            if not job or job["snapshotId"] != snapshot_id or job.get("_kind", "rtl") != kind:
                 raise Changed("RTL plan job is unavailable")
             if cancel and job["state"] in {"queued", "running"}:
                 job["_cancel"].set()
@@ -1296,10 +1297,13 @@ class State:
                 self.task_plans.popitem(last=False)
         return result
 
-    def plan_requirement_task(self, body):
-        allowed = {"snapshotId", "artifactId", "taskId", "sensitivity", "externalAllowed", "maxSliceBytes"}
+    def plan_requirement_task(self, body, *, cancel_event=None):
+        allowed = {"snapshotId", "artifactId", "taskId", "sensitivity", "externalAllowed", "maxSliceBytes", "summaryOnly"}
         if not isinstance(body, dict) or set(body) - allowed:
             raise ValueError("invalid requirement task plan fields")
+        summary_only = body.get("summaryOnly", False)
+        if type(summary_only) is not bool:
+            raise ValueError("summaryOnly must be boolean")
         snapshot_id, artifact_id = body.get("snapshotId"), body.get("artifactId")
         if not isinstance(snapshot_id, str) or not snapshot_id or len(snapshot_id) > 256:
             raise ValueError("snapshotId is required")
@@ -1316,7 +1320,7 @@ class State:
         if model is None:
             raise Changed("requested snapshot is not loaded")
         task, context = task_router.prepare_requirement_task(model, artifact_id, task_id,
-            sensitivity=sensitivity, external_allowed=external_allowed, max_slice_bytes=max_slice_bytes)
+            sensitivity=sensitivity, external_allowed=external_allowed, max_slice_bytes=max_slice_bytes, cancel_event=cancel_event)
         plan = task_router.TaskRouter().plan(task, self.routing_providers(),
             external_send_enabled=self.external_send_enabled)
         def ref_data(ref):
@@ -1328,12 +1332,19 @@ class State:
             "sourceBytes": context.source_bytes, "coveredBytes": context.covered_bytes,
             "complete": context.complete, "contextBytes": task.context_bytes,
             "externalSendEnabled": self.external_send_enabled,
-            "assignments": [{"providerId": a.provider_id, "modelId": a.model_id, "isLocal": a.is_local,
+            "assignments": (_rtl_plan_page(plan, self.task_adapters)["items"] if summary_only else [{"providerId": a.provider_id, "modelId": a.model_id, "isLocal": a.is_local,
                 "contextBytes": a.context_bytes, "inputDigest": a.input_digest,
                 "executionAvailable": a.provider_id in self.task_adapters,
-                "ranges": [ref_data(ref) for ref in a.slices]} for a in plan.assignments],
-            "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed], "diagnostics": list(plan.diagnostics)}
+                "ranges": [ref_data(ref) for ref in a.slices]} for a in plan.assignments]),
+            "unprocessedRanges": ([] if summary_only else [ref_data(ref) for ref in plan.unprocessed]), "diagnostics": list(plan.diagnostics)}
+        if summary_only:
+            result.update(assignmentCount=len(plan.assignments), unprocessedRangeCount=len(plan.unprocessed),
+                providerIds=sorted({a.provider_id for a in plan.assignments if not a.is_local}),
+                hasRemote=any(not a.is_local for a in plan.assignments),
+                canExecute=bool(plan.assignments) and all(a.provider_id in self.task_adapters for a in plan.assignments))
         with self.task_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("specification planning canceled")
             if task.task_id in self.task_plans or task.task_id in self.task_jobs:
                 raise ValueError("taskId already exists")
             self.task_plans[task.task_id] = (model, task, plan, context)
@@ -2508,12 +2519,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
-        plan_job = re.fullmatch(r"/api/v1/tasks/rtl/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
+        plan_job = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
         if plan_job:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
             if len(pairs) != 1 or pairs[0][0] != "snapshot" or not pairs[0][1]:
                 return self.error(400, "snapshot is required")
-            return self.send(encode(dict(data=self.state.rtl_plan_job(plan_job[1], pairs[0][1]))))
+            return self.send(encode(dict(data=self.state.rtl_plan_job(plan_job[2], pairs[0][1], kind=plan_job[1]))))
         if static_path in STATIC:
             from static_assets import assets, matches_etag
             name = static_path[1:] or "index.html"
@@ -3415,7 +3426,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.state.task_job(task_job_route.group(1), params["snapshot"], params.get("compact") == "1")
                 return self.send(encode(dict(snapshotId=result["snapshotId"],
                     profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)))
-            plan_route = re.fullmatch(r"/api/v1/tasks/rtl/plans/([A-Z][A-Z0-9_-]*)", url.path)
+            plan_route = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plans/([A-Z][A-Z0-9_-]*)", url.path)
             if plan_route:
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=5)
                 params = dict(pairs)
@@ -3426,8 +3437,9 @@ class Handler(BaseHTTPRequestHandler):
                             for k in ("start", "size", "assignment") if k in params)):
                     return self.error(400, "Invalid plan page")
                 with self.state.task_lock:
-                    entry = self.state.task_plans.get(plan_route[1])
-                    if not entry or entry[1].snapshot_id != params["snapshot"] or entry[1].kind != "propose_rtl_links":
+                    entry = self.state.task_plans.get(plan_route[2])
+                    expected = "propose_rtl_links" if plan_route[1] == "rtl" else "extract_requirement"
+                    if not entry or entry[1].snapshot_id != params["snapshot"] or entry[1].kind != expected:
                         return self.error(409, "Plan is unavailable")
                     page = _rtl_plan_page(entry[2], self.state.task_adapters, int(params.get("start", 0)),
                         int(params.get("size", 50)), int(params["assignment"]) if "assignment" in params else None,
@@ -3904,10 +3916,10 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/checkpoints/plan", "/api/v1/tasks/checkpoints/execute",
                              "/api/v1/tasks/checkpoints/save",
                              "/api/v1/tasks/impacts/plan", "/api/v1/tasks/impacts/execute",
-                             "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/execute",
+                             "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute") and not re.fullmatch(
-                                 r"/api/v1/tasks/rtl/(?:jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
+                                 r"/api/v1/tasks/(?:rtl/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -3981,11 +3993,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(result))
             if self.path == "/api/v1/tasks/rtl/plan-jobs":
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body))), 202)
-            plan_cancel = re.fullmatch(r"/api/v1/tasks/rtl/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
+            if self.path == "/api/v1/tasks/requirements/plan-jobs":
+                return self.send(encode(dict(data=self.state.start_rtl_plan(body, kind="requirements"))), 202)
+            plan_cancel = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
             if plan_cancel:
                 if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
                     raise ValueError("snapshotId is required")
-                return self.send(encode(dict(data=self.state.rtl_plan_job(plan_cancel[1], body["snapshotId"], cancel=True))))
+                return self.send(encode(dict(data=self.state.rtl_plan_job(plan_cancel[2], body["snapshotId"], cancel=True, kind=plan_cancel[1]))))
             if self.path == "/api/v1/waveform/cancel":
                 import waveform
                 if set(body) != {"snapshotId", "artifactId"} or not all(isinstance(v, str) for v in body.values()):

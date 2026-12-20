@@ -1839,7 +1839,7 @@ def pattern_obligation_coverage(context_ranges, candidates):
 
 
 def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="internal",
-                             external_allowed=False, max_slice_bytes=128 * 1024):
+                             external_allowed=False, max_slice_bytes=128 * 1024, cancel_event=None):
     """Prepare streaming, digest-bound specification extraction without loading the file."""
     artifact = model.records.get(artifact_id)
     source = model.sources.get(artifact_id)
@@ -1848,7 +1848,7 @@ def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="intern
     if max_slice_bytes < 1 or (source.stamp[2] + max_slice_bytes - 1) // max_slice_bytes > MAX_RTL_PLAN_RANGES:
         raise ValueError("specification plan range limit exceeded; increase maxSliceBytes")
     context = source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
-                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES)
+                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "extract_requirement", "artifactId": artifact_id,
