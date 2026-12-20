@@ -61,3 +61,20 @@ const cancelledFallback=unavailable.run('rtl','A',null,'owner',{spans:dense})
 const rejected=assert.rejects(cancelledFallback,{name:'AbortError'})
 unavailable.cancel('rtl')
 await rejected
+const failingWorkers=[]
+const recovering=createHighlightJobs(()=>{
+  const worker={postMessage(message,transfer){
+    this.sent=structuredClone(message,{transfer})
+  },terminate(){this.terminated=true}}
+  failingWorkers.push(worker);return worker
+})
+const recovered=recovering.run('rtl','A',null,'owner',{spans:dense})
+failingWorkers[0].onerror()
+assert.deepEqual(await recovered,fallbackIndex)
+assert.equal(failingWorkers[0].terminated,true)
+assert.equal(dense.length,12000*4)
+const cancelledRecovery=recovering.run('rtl','A',null,'owner',{spans:dense})
+failingWorkers[1].onerror()
+const stopped=assert.rejects(cancelledRecovery,{name:'AbortError'})
+recovering.cancel('rtl')
+await stopped

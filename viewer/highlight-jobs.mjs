@@ -59,14 +59,16 @@ export function createHighlightJobs(makeWorker) {
   function run(pane,artifact,ranges,owner,packed=null) {
     cancel(pane)
     return new Promise((resolve,reject)=>{
-      let worker
-      try{worker=idle.get(pane)||makeWorker()}catch{
-        const controller=new AbortController(), id=++ticket
+      function fallback(id){
+        const controller=new AbortController()
         active.set(pane,{controller,reject,ticket:id,owner,artifact})
         buildHighlightCooperatively(artifact,ranges,packed,controller.signal).then(value=>{
           if(active.get(pane)?.ticket===id){active.delete(pane);resolve(value)}
         },error=>{if(active.get(pane)?.ticket===id){active.delete(pane);reject(error)}})
-        return
+      }
+      let worker
+      try{worker=idle.get(pane)||makeWorker()}catch{
+        fallback(++ticket);return
       }
       idle.delete(pane)
       const id=++ticket
@@ -80,14 +82,15 @@ export function createHighlightJobs(makeWorker) {
       }
       active.set(pane,{worker,reject,ticket:id,owner,artifact})
       worker.onmessage=({data})=>{
-        if(data.ticket!==id||!finish(true))return
-        if(data.error)reject(Error(data.error))
+        if(data.ticket!==id||!finish(!data.error))return
+        if(data.error)fallback(id)
         else resolve(data.index)
       }
-      worker.onerror=()=>{if(finish(false))reject(Error('範囲索引を作成できません。'))}
+      worker.onerror=()=>{if(finish(false))fallback(id)}
       try {
         if(packed) {
-          const coordinates=packed.spans instanceof Float64Array?packed.spans:Float64Array.from(packed.spans)
+          // Retain the input until completion so a failed worker can be retried.
+          const coordinates=Float64Array.from(packed.spans)
           worker.postMessage({ticket:id,artifact,packed:coordinates},[coordinates.buffer])
         } else {
           // Transfer coordinates instead of cloning a tree of span objects.
@@ -99,7 +102,7 @@ export function createHighlightJobs(makeWorker) {
           }
           worker.postMessage({ticket:id,artifact,packed:coordinates},[coordinates.buffer])
         }
-      } catch(error) {if(finish(false))reject(error)}
+      } catch(error) {if(finish(false))fallback(id)}
     })
   }
   function close() {
