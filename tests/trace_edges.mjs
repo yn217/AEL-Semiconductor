@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict'
-import {createRowGeometry,createTracePageCache,createSourceRowCache} from '../viewer/trace-edges.mjs'
+import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterGeometry} from '../viewer/trace-edges.mjs'
+{
+  const a={left:0,right:400},b={left:410,right:900}
+  const source=[{x:100,y:40}],destination=[{x:700,y:80}]
+  const side=traceGutterGeometry(source,destination,a,b,false,true)
+  assert.deepEqual(side.endpoints,[[398,40],[412,80]])
+  assert.deepEqual(side.paths,['M398 40 H405','M405 80 H412','M405 40 V80'])
+  const swapped=traceGutterGeometry(source,destination,b,a,false,false)
+  assert.deepEqual(swapped.endpoints,[[412,40],[398,80]])
+  const stacked=traceGutterGeometry(source,destination,a,a,true,true)
+  assert.deepEqual(stacked.endpoints,[[398,40],[398,80]])
+  assert.equal(traceGutterGeometry(source,destination,b,a,false,true),null)
+}
 {
   const cache=createSourceRowCache(), window={}, other={}
   let queries=0, rows=[{dataset:{sourceArtifact:'A'}},{dataset:{sourceArtifact:'A'}},{dataset:{sourceArtifact:'B'}}]

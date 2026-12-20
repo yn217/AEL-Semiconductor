@@ -1,4 +1,4 @@
-import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -221,25 +221,13 @@ export function setupLinkOverlay(){
       const sources=[...group.sources.values()].map(anchor=>point(left,anchor,a,stacked||side?'right':'left')).filter(Boolean)
       const destinations=[...group.destinations.values()].map(anchor=>point(right,anchor,b,stacked||!side?'right':'left')).filter(Boolean)
       if(!sources.length||!destinations.length)continue
-      if(stacked){
-        const x=Math.min(a.right,b.right)-3
-        const points=[...sources,...destinations], ys=points.map(p=>p.y)
-        for(const p of points)paths.push(`M${p.x} ${p.y} H${x}`)
-        paths.push(`M${x} ${Math.min(...ys)} V${Math.max(...ys)}`)
-      }else{
-        const x1=side?a.right:a.left, x2=side?b.left:b.right, mid=(x1+x2)/2
-        if(side?x2<=x1:x1<=x2)continue
-        for(const p of sources)paths.push(`M${p.x} ${p.y} H${mid}`)
-        for(const q of destinations)paths.push(`M${mid} ${q.y} H${q.x}`)
-        const ys=[...sources,...destinations].map(p=>p.y)
-        paths.push(`M${mid} ${Math.min(...ys)} V${Math.max(...ys)}`)
-      }
-      // Multiple traces can share an anchor. Keep their paths and draw its
-      // endpoint once; point() returns the same object for that anchor/pane.
-      for(const p of [...sources,...destinations]){
-        if(drawnPoints.has(p))continue
-        drawnPoints.add(p)
-        endpoints.push([p.x,p.y])
+      const geometry=traceGutterGeometry(sources,destinations,a,b,stacked,side)
+      if(!geometry)continue
+      paths.push(...geometry.paths)
+      for(const p of geometry.endpoints){
+        const key=p.join(',')
+        if(drawnPoints.has(key))continue
+        drawnPoints.add(key);endpoints.push(p)
       }
     }
     if(!paths.length){hide();return}

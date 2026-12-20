@@ -223,6 +223,23 @@ export function createRowGeometry(){
   }
 }
 
+// Route traces along the pane boundaries. Text ranges supply the vertical
+// coordinates, while the gutter supplies the horizontal coordinates.
+export function traceGutterGeometry(sources,destinations,a,b,stacked,side){
+  if(!sources.length||!destinations.length)return null
+  const sourceX=stacked?a.right-2:side?a.right-2:a.left+2
+  const destX=stacked?b.right-2:side?b.left+2:b.right-2
+  if(!stacked&&(side?destX<sourceX:sourceX<destX))return null
+  const rail=stacked?Math.min(sourceX,destX):(sourceX+destX)/2
+  const ys=[...sources,...destinations].map(p=>p.y)
+  const paths=[
+    ...sources.map(p=>'M'+sourceX+' '+p.y+' H'+rail),
+    ...destinations.map(p=>'M'+rail+' '+p.y+' H'+destX),
+    'M'+rail+' '+Math.min(...ys)+' V'+Math.max(...ys)
+  ]
+  return {paths,endpoints:[...sources.map(p=>[sourceX,p.y]),...destinations.map(p=>[destX,p.y])]}
+}
+
 // Rows are mounted in source order. Index once per mounted window so repeated
 // endpoint checks do not rescan every row for each artifact and anchor.
 export function groupSourceRows(rows){
