@@ -72,3 +72,35 @@ class GapWorkbenchTest(unittest.TestCase):
         self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['acceptedRisk'], 0)
         with self.assertRaises(ValueError):
             gap_workbench.submit(self.model, dict(self.body(initial), id='GA-'+'D'*32, action='accept_risk'))
+
+    def test_resolution_requires_current_cleared_diagnostic(self):
+        self.gap.update(code='missing_value')
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
+                           value=None, sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        with patch.object(gap_workbench, 'gap_candidates', return_value=[]), patch.object(
+                gap_workbench, 'load_interaction', side_effect=lambda _: ({}, cases, {}, 'preview')):
+            self.assertEqual(len(gap_workbench.archived_gaps(self.model, [])), 1)
+            archived = gap_workbench.view(self.model, self.gap['id'])
+            self.assertTrue(archived['recheck']['diagnosticPresent'])
+            recheck = dict(self.body(archived), id='GA-'+'B'*32, action='recheck',
+                           expectedCurrentDigest=archived['recheck']['digest'])
+            gap_workbench.submit(self.model, recheck)
+            with self.assertRaises(GapConflict):
+                gap_workbench.submit(self.model, dict(recheck, id='GA-'+'C'*32, action='resolve'))
+            expectation['value'] = '1'
+            cleared = gap_workbench.view(self.model, self.gap['id'])
+            self.assertNotIn('resolve', cleared['actions'])
+            fresh = dict(self.body(cleared), id='GA-'+'D'*32, action='recheck',
+                         expectedCurrentDigest=cleared['recheck']['digest'])
+            gap_workbench.submit(self.model, fresh)
+            ready = gap_workbench.view(self.model, self.gap['id'])
+            self.assertIn('resolve', ready['actions'])
+            gap_workbench.submit(self.model, dict(self.body(ready), id='GA-'+'E'*32, action='resolve',
+                expectedCurrentDigest=ready['recheck']['digest']))
+            archived_rows = gap_workbench.archived_gaps(self.model, [])
+            self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 1)
+            self.model.snapshot_id = 'S2'
+            self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 0)

@@ -204,7 +204,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
           if(!first)li.firstChild.disabled=true
           li.append(action('手動レビュー',()=>reviewGap(g.id)))
           list.append(li)
@@ -232,7 +232,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const stale=state.review==='stale'
       const labels={reassess:'現行版で候補を再評価',confirm:'不足を確認',reject:'反証により却下',
         request_input:'追加情報を依頼',accept_risk:'理由を記録してリスクを受容',reopen:'レビューを再開',
-        awaiting_change:'変更待ちにする'}
+        awaiting_change:'変更待ちにする',recheck:'現行版で再確認',resolve:'診断解消を記録'}
       for(const value of data.actions){
         const label=labels[value]||value
         const o=node('option',label);o.value=value;decision.append(o)
@@ -246,6 +246,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
       const status=node('p',state.review+' · '+state.disposition+' · r'+state.revision)
       panel.replaceChildren(node('strong',id+' · '+gap.code),status)
+      if(data.recheck)panel.append(node('p',data.recheck.diagnosticPresent?
+        '現行版にも対象診断があります。':'現行版では対象診断を検出しませんでした。'))
       for(const e of gap.expectations||[]){
         const row=node('p',e.id+' · '+e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value))
         panel.append(row)
@@ -272,7 +274,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
           previousActionId:state.head,snapshotId:data.snapshotId,profileId:data.profileId,
           action:decision.value,reason:reason.value,actorId:actor.value,
           relatedRefs:ref.value?[ref.value]:[],limitedScopeAcknowledged:limited.checked,confirmedByUser:consent.checked,
-          ...(stale?{expectedCurrentDigest:data.currentDigest}:{})}
+          ...(stale?{expectedCurrentDigest:data.currentDigest}:
+            data.recheck?{expectedCurrentDigest:data.recheck.digest}:{})}
         const signature=JSON.stringify(fields)
         if(!pending||pending.signature!==signature)pending={signature,id:'GA-'+crypto.randomUUID().replaceAll('-','').toUpperCase()}
         submit.disabled=true

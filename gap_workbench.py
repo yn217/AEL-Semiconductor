@@ -8,7 +8,8 @@ import sqlite3
 
 from gap_journal import GapJournal
 from gap_review import GapConflict, GapState, current_view
-from interaction_preview import gap_candidates
+from interaction_preview import gap_candidates, load_interaction
+from interaction_cases import interaction_diagnostics
 from model_loader import safe_path
 
 
@@ -47,11 +48,24 @@ def review_counts(model, gaps):
         if gap['id'] not in rows:
             continue
         state = json.loads(rows[gap['id']])
-        if state['digest'] != _digest(gap) or state['profile'] != model.profile:
+        if state['profile'] != model.profile:
             continue
+        if gap.get('archived'):
+            basis = {k: v for k, v in gap.items() if k != 'archived'}
+            try:
+                digest, present = evaluate_basis(model, basis)
+            except GapConflict:
+                continue
+            current_resolution = (not present and state['recheck_snapshot'] == model.snapshot_id
+                                  and state['recheck_digest'] == digest)
+        else:
+            if state['digest'] != _digest(gap):
+                continue
+            current_resolution = True
         counts['confirmed'] += state['review'] == 'confirmed'
-        counts['resolved'] += state['review'] == 'confirmed' and state['disposition'] == 'resolved'
-        counts['acceptedRisk'] += state['review'] == 'confirmed' and state['disposition'] == 'accepted_risk'
+        counts['resolved'] += current_resolution and state['review'] == 'confirmed' and state['disposition'] == 'resolved'
+        counts['acceptedRisk'] += (not gap.get('archived') and state['review'] == 'confirmed'
+                                   and state['disposition'] == 'accepted_risk')
     return counts
 
 
@@ -75,9 +89,75 @@ def available_actions(state):
     return []
 
 
-def view(model, gap_id):
-    gap, candidate = _candidate(model, gap_id)
+def archived_gaps(model, current):
+    """Expose previously reviewed gaps that disappeared from the current diagnostics."""
     journal = _journal(model.root)
+    if not journal.path.exists():
+        return []
+    known = {g['id'] for g in current}
+    with closing(sqlite3.connect(journal.path.as_uri() + '?mode=ro', uri=True)) as db:
+        rows = db.execute('SELECT gap_id,state FROM gap_state').fetchall()
+    result = []
+    for gap_id, raw in rows:
+        state = json.loads(raw)
+        if gap_id in known or state['profile'] != model.profile or state['review'] != 'confirmed':
+            continue
+        try:
+            gap = journal.basis(gap_id, state['revision'])
+        except KeyError:
+            continue
+        result.append(dict(gap, archived=True))
+    return result
+
+
+def evaluate_basis(model, gap):
+    """Re-evaluate the original diagnostic against the current case and anchors."""
+    _, cases, _, preview_digest = load_interaction(model)
+    findings = []
+    for case_id in gap['caseRefs']:
+        if case_id not in cases:
+            raise GapConflict('Original case is unavailable')
+        expectations = cases[case_id]['expectations']
+        ids = {e['id'] for e in expectations}
+        if not set(gap['expectationRefs']) <= ids:
+            raise GapConflict('Original expectations are unavailable')
+        anchors = {a for e in expectations for a in e['sourceAnchorRefs']
+                   if a in model.resolved and a in model.anchor_spans}
+        diagnostics = interaction_diagnostics(expectations, anchors)
+        if not expectations:
+            diagnostics.append(dict(code='no_expectation', expectationIds=[]))
+        findings.extend(d for d in diagnostics if d['code'] == gap['code'] and
+                        (not gap['expectationRefs'] or set(d['expectationIds']) & set(gap['expectationRefs'])))
+    digest = sha256(json.dumps([model.snapshot_id, model.profile, preview_digest, _digest(gap), findings],
+                               sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return digest, bool(findings)
+
+
+def view(model, gap_id):
+    journal = _journal(model.root)
+    try:
+        gap, candidate = _candidate(model, gap_id)
+    except KeyError:
+        if not journal.path.exists():
+            raise
+        stored = journal.read(gap_id)
+        if stored.profile != model.profile:
+            raise GapConflict('Profile changed')
+        gap = journal.basis(gap_id, stored.revision)
+        digest, present = evaluate_basis(model, gap)
+        actions = []
+        if stored.review == 'confirmed' and stored.disposition in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck'):
+            actions = ['recheck']
+            if (stored.disposition == 'recheck' and stored.recheck_snapshot == model.snapshot_id
+                    and stored.recheck_digest == digest and not present):
+                actions.append('resolve')
+        elif stored.disposition == 'resolved':
+            actions = ['reopen']
+        anchors = {key: dict(artifact=model.records[key]['artifact'], span=model.anchor_spans[key])
+                   for key in gap['sourceAnchorRefs'] if key in model.resolved and key in model.anchor_spans}
+        return dict(gap=dict(gap, archived=True), state=asdict(stored), currentDigest=stored.digest,
+                    actions=actions, snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors,
+                    recheck=dict(digest=digest, diagnosticPresent=present))
     try:
         stored = journal.read(gap_id) if journal.path.exists() else candidate
     except KeyError:
@@ -107,12 +187,32 @@ def submit(model, body):
             or not isinstance(body['relatedRefs'], list)
             or not all(isinstance(x, str) for x in body['relatedRefs'])
             or body['action'] not in ('confirm', 'reject', 'request_input', 'reassess',
-                                      'accept_risk', 'reopen', 'awaiting_change')):
+                                      'accept_risk', 'reopen', 'awaiting_change', 'recheck', 'resolve')):
         raise ValueError('Invalid review fields')
     if (body['snapshotId'], body['profileId']) != (model.snapshot_id, model.profile):
         raise GapConflict('Snapshot or profile changed')
-    gap, candidate = _candidate(model, body['gapId'])
     journal = _journal(model.root)
+    if body['action'] in ('recheck', 'resolve') or (body['action'] == 'reopen' and 'expectedCurrentDigest' in body):
+        if not journal.path.exists():
+            raise GapConflict('Review unavailable')
+        state = journal.read(body['gapId'])
+        if state.profile != model.profile:
+            raise GapConflict('Profile changed')
+        gap = journal.basis(state.gap_id, state.revision)
+        digest, present = evaluate_basis(model, gap)
+        if body.get('expectedCurrentDigest') != digest:
+            raise GapConflict('Recheck basis changed')
+        if body['action'] == 'resolve' and present:
+            raise GapConflict('Diagnostic remains present')
+        action = dict(id=body['id'], gapRef=body['gapId'], gapRevision=body['expectedRevision'],
+            gapDigest=body['expectedDigest'], profileId=body['profileId'],
+            previousActionId=body['previousActionId'], action=body['action'], reason=body['reason'],
+            relatedRefs=[], actorId=body['actorId'], limitedScopeAcknowledged=body['limitedScopeAcknowledged'],
+            recheckSnapshotId=model.snapshot_id, evaluationDigest=digest)
+        result, applied = journal.submit(action, verify_review=lambda *a, **kw: True, references={},
+            snapshot_id=model.snapshot_id, rechecks={digest: (model.snapshot_id, model.profile, state.digest, present)})
+        return dict(state=asdict(result), applied=applied)
+    gap, candidate = _candidate(model, body['gapId'])
     if body['action'] == 'reassess':
         if not journal.path.exists() or body.get('expectedCurrentDigest') != candidate.digest:
             raise GapConflict('Current candidate changed')
@@ -123,9 +223,15 @@ def submit(model, body):
     if 'expectedCurrentDigest' in body:
         raise ValueError('Unexpected current digest')
     journal.path.parent.mkdir(exist_ok=True)
-    state = journal.initialize(candidate)
+    try:
+        state = journal.read(candidate.gap_id) if journal.path.exists() else journal.initialize(candidate)
+    except KeyError:
+        state = journal.initialize(candidate)
+    if state.digest != candidate.digest or state.profile != candidate.profile:
+        raise GapConflict('Gap basis changed')
     if (state.revision, state.digest) != (body['expectedRevision'], body['expectedDigest']):
         raise GapConflict('Gap revision changed')
+    journal.remember_basis(state, gap)
     refs = {key: model.records[key]['kind'] for key in gap['sourceAnchorRefs']
             if key in model.resolved and key in model.records}
     refs.update({key: 'Case' for key in gap['caseRefs']})

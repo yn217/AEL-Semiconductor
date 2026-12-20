@@ -29,7 +29,15 @@
       "passed": true
     },
     {
-      "check": "Risk recorded",
+      "check": "Recheck recorded",
+      "passed": true
+    },
+    {
+      "check": "Resolution form",
+      "passed": true
+    },
+    {
+      "check": "Resolution recorded",
       "passed": true
     }
   ],
@@ -39,7 +47,7 @@
     797
   ],
   "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
-  "sourceFingerprint": "34885ef85fa51a1aae37fddee8d88db7b977074e8cfecee93935543859d0a5e0",
+  "sourceFingerprint": "8f7051b097b3ac637c08f51ee5cf4eb42ac31ed18be5d2970e00ea878515296a",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-20T05:14:49.837326+00:00"
+  "receivedAt": "2026-12-20T05:20:55.877030+00:00"
 }

@@ -29,16 +29,26 @@ try{
   await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('記録済み'),'Review recorded')
   const next=await wait(()=>[...document.querySelectorAll(dialog+' [data-detail] button')]
     .find(b=>b.textContent==='次のレビュー操作'),'Follow-up action available')
+  const fix=await fetch('/__probe/gap-fix',{method:'POST',headers:{'X-SAEL-Confirm':'yes'}})
+  if(!fix.ok)throw Error('Isolated fixture update failed')
   next.click()
   const follow=await wait(()=>find(dialog+' [data-detail] form'),'Follow-up form')
   const decision=follow.querySelector('select')
-  decision.value='accept_risk';decision.dispatchEvent(new Event('change'))
-  if(!follow.textContent.includes('リスク受容は仕様や検証の合格を示しません。'))throw Error('Risk notice missing')
+  decision.value='recheck';decision.dispatchEvent(new Event('change'))
+  if(!find(dialog+' [data-detail]')?.textContent.includes('対象診断を検出しませんでした'))throw Error('Diagnostic not cleared')
   follow.querySelector('input[required]').value='isolated reviewer'
-  follow.querySelector('textarea').value='残存リスクを記録する隔離試験'
+  follow.querySelector('textarea').value='現行版の診断を再確認'
   for(const box of follow.querySelectorAll('input[type=checkbox]'))box.checked=true
   follow.querySelector('[type=submit]').click()
-  await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('accepted_risk · 記録済み'),'Risk recorded')
+  await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('recheck · 記録済み'),'Recheck recorded')
+  ;[...document.querySelectorAll(dialog+' [data-detail] button')].find(b=>b.textContent==='次のレビュー操作').click()
+  const resolution=await wait(()=>find(dialog+' [data-detail] form'),'Resolution form')
+  resolution.querySelector('select').value='resolve'
+  resolution.querySelector('input[required]').value='isolated reviewer'
+  resolution.querySelector('textarea').value='診断解消を確認'
+  for(const box of resolution.querySelectorAll('input[type=checkbox]'))box.checked=true
+  resolution.querySelector('[type=submit]').click()
+  await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('resolved · 記録済み'),'Resolution recorded')
   find(dialog+' [data-close]').click()
 }catch(error){checks.push({check:error.message,passed:false})}
 const snapshot=await (await fetch('/api/snapshot')).json()

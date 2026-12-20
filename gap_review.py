@@ -65,7 +65,7 @@ def apply_action(state, action, *, verify_review, references, snapshot_id, reche
         'request_input': ({candidate, confirmed}, (state.review, 'needs_input')),
         'draft_ready': ({confirmed, ('confirmed', 'needs_input')}, ('confirmed', 'draft_ready')),
         'awaiting_change': ({confirmed, ('confirmed', 'draft_ready')}, ('confirmed', 'awaiting_change')),
-        'recheck': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change')},
+        'recheck': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck')},
                     ('confirmed', 'recheck')),
         'resolve': ({('confirmed', 'recheck')}, ('confirmed', 'resolved')),
         'accept_risk': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck')},

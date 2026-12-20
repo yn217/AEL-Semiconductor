@@ -63,6 +63,31 @@ class GapJournal:
             raise KeyError(gap_id)
         return _state(row[0])
 
+    def remember_basis(self, state, gap):
+        """Keep the exact candidate basis for later independent re-evaluation."""
+        raw = _encode(gap)
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('''CREATE TABLE IF NOT EXISTS gap_basis (
+                gap_id TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL,
+                PRIMARY KEY(gap_id, revision))''')
+            prior = db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
+                               (state.gap_id, state.revision)).fetchone()
+            if prior and prior[0] != raw:
+                raise GapConflict('Gap basis changed')
+            db.execute('INSERT OR IGNORE INTO gap_basis VALUES (?,?,?)', (state.gap_id, state.revision, raw))
+
+    def basis(self, gap_id, revision):
+        with closing(self._connect()) as db:
+            try:
+                row = db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
+                                 (gap_id, revision)).fetchone()
+            except sqlite3.OperationalError:
+                row = None
+        if not row:
+            raise KeyError((gap_id, revision))
+        return json.loads(row[0])
+
     def advance_version(self, candidate, *, expected_revision, expected_digest, expected_head, review_event=None):
         """Start a new Core-derived candidate chain, retaining the previous head."""
         if (candidate.review, candidate.disposition, candidate.head, candidate.history) != (

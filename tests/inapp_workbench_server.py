@@ -44,6 +44,14 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
+        if self.path == "/__probe/gap-fix" and self.server.gap_sandbox:
+            if not self.authorize(write=True) or self.headers.get("X-SAEL-Confirm") != "yes":
+                return
+            preview = self.server.project / "analysis/interaction-preview.json"
+            data = json.loads(preview.read_text(encoding="utf8"))
+            data["cases"][0]["expectations"][0]["value"] = self.server.gap_original_value
+            preview.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+            return self.send(b'{"fixed":true}')
         if self.path in ("/api/v1/ai-answer-preview", "/api/v1/ai-question-preview"):
             return super().do_POST()  # Validation only, no writes or provider calls.
         if self.path == "/__probe/restart" and self.server.restart_sandbox:
@@ -121,6 +129,7 @@ def main():
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))
+            server.gap_original_value = data["cases"][0]["expectations"][0]["value"]
             data["cases"][0]["expectations"][0]["value"] = None
             preview.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
         if args.source_diff_sandbox:
@@ -218,6 +227,7 @@ def main():
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox or args.gap_sandbox
+        server.gap_sandbox = args.gap_sandbox
         server.evidence_sandbox = args.evidence_sandbox
         server.restart_sandbox = args.restart_sandbox
         server.simulated_restart = False

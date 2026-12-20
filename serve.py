@@ -3405,8 +3405,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from interaction_preview import gap_candidates
                     all_records = gap_candidates(model)
-                    records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
                     import gap_workbench
+                    all_records += gap_workbench.archived_gaps(model, all_records)
+                    records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
                     review_counts = gap_workbench.review_counts(model, all_records)
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
