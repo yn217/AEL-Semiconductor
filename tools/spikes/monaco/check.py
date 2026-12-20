@@ -16,6 +16,13 @@ ROOT = Path(__file__).resolve().parent
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript"}
 
+    def do_GET(self):
+        try:
+            super().do_GET()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # The browser can cancel an asset when an editor is disposed.
+            pass
+
     def translate_path(self, path):
         name = urlsplit(path).path
         if name in ("/trace-edges.mjs", "/interval-window.mjs"):
@@ -30,6 +37,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--channel", help="Playwright browser channel, e.g. msedge")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--render", action="store_true", help="Measure 10k/100k RTL line rendering, three samples each")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(ROOT))) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -86,6 +94,11 @@ def main():
                         raise RuntimeError("Unexpected Monaco package metadata")
                     result.update(os=platform.platform(), browser=browser.version,
                                   monaco=package["version"], license=package["license"], externalRequests=len(external))
+                    if args.render:
+                        result["render"] = page.evaluate("""async () =>
+                          (await import('/render.mjs')).measureRendering()""")
+                        if external:
+                            raise RuntimeError(f"External requests: {external}")
                 finally:
                     browser.close()
         finally:
