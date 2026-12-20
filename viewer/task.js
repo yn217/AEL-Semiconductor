@@ -633,6 +633,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       if(!response.ok)throw Error(result.message||'実行を開始できません。')
       const jobId=result.data.jobId||activeJobId
       activeJobId=jobId;activeJobState=result.data.state
+      if(resuming){resultPage=null;resultRequest++;resultCursors.clear();candidatesComplete=false}
       if(resumableKinds.has(taskKind))try{localStorage.setItem(recoveryKeyFor(taskKind),JSON.stringify({jobId,snapshotId:plan.snapshotId}))}catch{}
       let progressSignature=''
       while(ticket===generation){
@@ -671,12 +672,14 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           proposalRows=(taskKind==='review_conflict'?job.data?.reviews:taskKind==='review_change_impact'?job.data?.reports:job.data?.proposals)||[];proposalOffset=0;candidatesComplete=true
           if(['propose_checkpoint_links','extract_requirement'].includes(taskKind))plan.unresolved=job.data?.unresolved||[]
           candidateSignature=proposalRows.map(item=>taskKind==='extract_requirement'?item.record.id:taskKind==='review_conflict'||taskKind==='review_change_impact'?item.inputDigest:item.id).join('\0')
-          message(`処理完了: 候補 ${proposalRows.length} 件 · 状態 ${job.data?.status||'unknown'}`)
+          message(`処理完了: 候補 ${resultPage?.total??proposalRows.length} 件 · 状態 ${job.data?.status||'unknown'}`)
           renderCandidates();run.hidden=true;cancel.hidden=true;el('plan').disabled=false
           return
         }
         if(job.state==='canceled'||job.state==='stale'){
           if(job.data?.proposals){proposalRows=job.data.proposals;renderCandidates()}
+          if(taskKind==='propose_rtl_links'&&job.data?.resultStoreVersion&&job.state==='canceled')
+            await loadResultPage('proposals',0)
           run.textContent=job.state==='canceled'?'残りの割当を再開':'最新版で再計画'
           message(job.message);break
         }
@@ -706,7 +709,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           if(job.state==='completed')run.hidden=true
           message(job.state==='canceled'?'前回のcheckpointを復元しました。残りの割当を再開できます。':'前回のRTLタスクcheckpointを復元しました。')
           renderCandidates()
-          if(job.state==='completed'&&job.data?.resultStoreVersion)await loadResultPage('proposals',0)
+          if(['completed','canceled'].includes(job.state)&&job.data?.resultStoreVersion)await loadResultPage('proposals',0)
         }).catch(()=>{})
     }
   }catch{}

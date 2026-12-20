@@ -22,6 +22,7 @@ def main():
         try:
             page = browser.new_page()
             requests = []
+            job_state = "completed"
             page.route("**/test-page", lambda route: route.fulfill(
                 content_type="text/html", body='<button id="ai-open">Open</button>'))
             def api(route):
@@ -37,15 +38,17 @@ def main():
                         "start": start, "nextCursor": f"cursor-{start+20}" if kind == "proposals" and start < 40 else None}})
                 else:
                     route.fulfill(json={"data": {"jobId": "JOB-TEST", "taskId": "TASK", "snapshotId": "snap",
-                        "state": "completed", "data": {"resultStoreVersion": 1, "proposals": []}}})
+                        "state": job_state, "data": {"resultStoreVersion": 1, "proposals": []}}})
             page.route("**/api/v1/tasks/rtl/jobs/**", api)
-            page.goto(f"http://127.0.0.1:{server.server_port}/test-page")
-            page.evaluate("""async () => {
+            def initialize():
+                page.goto(f"http://127.0.0.1:{server.server_port}/test-page")
+                page.evaluate("""async () => {
               localStorage.setItem('sael:last-rtl-job:P:default', JSON.stringify({jobId:'JOB-TEST',snapshotId:'snap'}));
               const {setupTaskRunner}=await import('/task.js');
               setupTaskRunner({projectId:'P',profileId:'default',snapshotId:'snap',session:'test',records:[]},
                 ()=>null, record=>{window.reviewed=record.id});
             }""")
+            initialize()
             page.locator("#ai-open").click()
             dialog = page.locator("#task-dialog")
             expect(dialog.get_by_text("Candidate 0", exact=True)).to_be_visible()
@@ -60,6 +63,14 @@ def main():
             expect(dialog.get_by_text("Candidate 0", exact=True)).to_be_visible()
             dialog.get_by_role("button", name="根拠を確認してレビュー").first.click()
             assert page.evaluate("window.reviewed") == "C-0"
+            job_state = "canceled"
+            initialize()
+            page.locator("#ai-open").click()
+            expect(dialog.get_by_text("Candidate 0", exact=True)).to_be_visible()
+            expect(dialog.get_by_role("button", name="根拠を確認してレビュー").first).to_be_disabled()
+            dialog.locator("[data-candidates]").get_by_role("button", name="次へ", exact=True).click()
+            expect(dialog.get_by_text("Candidate 20", exact=True)).to_be_visible()
+            expect(dialog.locator("[data-run]")).to_be_visible()
         finally:
             browser.close()
             server.shutdown()
