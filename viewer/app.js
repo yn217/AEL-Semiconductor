@@ -4572,7 +4572,7 @@ if(snapshot.session){
     const range=sel.getRangeAt(0)
     function point(node,offset){
       const element=node.nodeType===1?node:node.parentElement
-      const row=element?.closest('#rtl .row,#spec .raw,#spec .row')
+      const row=element?.closest('#rtl .row,#verification .row,#spec .raw,#spec .row')
       if(!row||row.firstChild.contains(node))return
       const prefix=document.createRange()
       const mapped=element.closest('[data-source-start]')
@@ -4605,7 +4605,8 @@ if(snapshot.session){
       return {art,pane,range:start+'-'+end,kind:'spec',linked,first:Number(left.line),column:left.column,
         last:Number(right.line),endColumn:right.column}
     }
-    return {art,pane,range:start+'-'+end,kind:'rtl',first:Number(left.line),column:left.column,
+    const kind=db.get(art)?.artifactKind||'rtl'
+    return {art,pane,range:start+'-'+end,kind,first:Number(left.line),column:left.column,
       last:Number(right.line),endColumn:right.column}
   }
   let keyboardSourceSelection=null
@@ -4629,7 +4630,7 @@ if(snapshot.session){
   const selectionLink=document.createElement('button')
   selectionLink.dataset.sourceSelectionAction=''
   selectionLink.textContent='選択範囲の関連'
-  selectionLink.title='コード本文を選択して関連するアンカーを確認'
+  selectionLink.title='RTL・SVA・テストコードの選択範囲から関連アンカーを確認'
   $('right-kind').after(selectionLink)
   const selectionDialog=document.createElement('dialog')
   selectionDialog.setAttribute('aria-label','選択範囲の関連')
@@ -4770,7 +4771,7 @@ if(snapshot.session){
     const range=selectedRange||captureForAction()
     selectedRange=null
     selectionDialog.showModal()
-    if(range?.kind==='rtl'||range?.kind==='spec'){showSelectionPage(range);return}
+    if(range&&range.pane!=='spec'){showSelectionPage(range);return}
     const view=mounted.get('rtl')
     if(!view){selectionDialog.close();$('notice').textContent='RTL本文を表示してください。';return}
     selectionDialog.replaceChildren()
