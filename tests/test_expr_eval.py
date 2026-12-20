@@ -62,6 +62,16 @@ class ExpressionEvaluatorTests(unittest.TestCase):
         deep = "(" * 40 + "a" + ")" * 40
         self.assertIn(run(deep, dict(a=dict(type='Bool', value=True)))['status'], ('unsupported', 'limit'))
 
+    def test_bool_equality_and_malformed_inputs_never_crash(self):
+        t, f = dict(type='Bool', value=True), dict(type='Bool', value=False)
+        self.assertEqual([run(f"a {op} b", dict(a=t, b=f))['value']['value'] for op in ('==', '!=')], [False, True])
+        self.assertEqual(codes(run("a < b", dict(a=t, b=f))), ['NOT_ORDERED'])
+        from expr_eval import evaluate
+        self.assertEqual(codes(evaluate(dict(kind='bogus'))), ['UNSUPPORTED_NODE'])
+        for bad in (dict(type='Bits', bits='01'), dict(type='Int'), dict(type='Int', value=True),
+                    dict(type='Bool', value=1), dict(type='Bits', width=0, signed=False, bits='')):
+            self.assertEqual(codes(run("x == x", dict(x=bad))), ['BAD_BINDING'], bad)
+
     def test_evaluator_never_invents_a_pass(self):
         for text in ("", "REQ-1 is satisfied", "occupancy == 8 && full"):
             self.assertNotEqual(run(text)['status'], 'value', text)

@@ -52,6 +52,20 @@ def _literal(text):
     return dict(type='Bits', width=width, signed=signed, bits=bits)
 
 
+_COMPARISONS = ('eq', 'ne', 'lt', 'le', 'gt', 'ge')
+
+
+def _valid_binding(value):
+    kind = value.get('type')
+    if kind == 'Bool':
+        return type(value.get('value')) is bool
+    if kind == 'Int':
+        return type(value.get('value')) is int
+    return (type(value.get('width')) is int and type(value.get('signed')) is bool
+            and isinstance(value.get('bits'), str) and len(value['bits']) == value['width'] > 0
+            and not set(value['bits']) - set('01xz'))
+
+
 def _known(value):
     return value['type'] != 'Bits' or not set(value['bits']) & set('xz')
 
@@ -103,8 +117,8 @@ def evaluate(tree, bindings=None):
             value = bindings[item['text']]
             if value.get('type') not in ('Bool', 'Int', 'Bits'):
                 raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
-            if value['type'] == 'Bits' and (len(value['bits']) != value['width'] or set(value['bits']) - set('01xz')):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid Bits value")
+            if not _valid_binding(value):
+                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid {value['type']} value")
             return value
         if kind == 'not':
             truth = _truth(node(item['operand'], depth + 1), '!')
@@ -115,6 +129,8 @@ def evaluate(tree, bindings=None):
             if left is short or right is short:
                 return _bool(short)
             return None if left is None or right is None else _bool(not short)
+        if kind not in _COMPARISONS:
+            raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
         left, right = node(item['left'], depth + 1), node(item['right'], depth + 1)
         if left is None or right is None:
             return None
@@ -122,11 +138,12 @@ def evaluate(tree, bindings=None):
         if not (_known(left) and _known(right)):
             diagnostics.append(dict(code='FOUR_STATE', operator=kind))
             return None
-        a, b = _number(left), _number(right)
         if left['type'] == 'Bool':
             if kind not in ('eq', 'ne'):
                 raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
             a, b = left['value'], right['value']
+        else:
+            a, b = _number(left), _number(right)
         return _bool({'eq': a == b, 'ne': a != b, 'lt': a < b, 'le': a <= b, 'gt': a > b, 'ge': a >= b}[kind])
 
     try:
