@@ -79,3 +79,7 @@ scale-context-run1.json と scale-context-run2.json は構文前後状態の版�
 - 別の要求（REQ-FIFO-001）を選ぶと履歴が1件増え、ブラウザの戻るで REQ-FIFO-003-A と Follow OFF の状態に戻り、進むで REQ-FIFO-001 に戻りました。作業タブの選択は保持されました。
 - 観察: Follow を ON に戻しただけではURLに `follow=1` は反映されず、次の選択で反映されます（app.js の「次の選択で再開」の意図どおり）。その間に再読込すると Follow は OFF に戻ります。仕様判断が必要なため、変更していません。
 - 未実施: 検索→マトリクス→戻る→再開の全経路、profile 切替、Edge、独立受入。AT-006 / AT-019 は未受入のままです。
+
+## 動作組合せ候補ダイアログ（#167 / D14, キーボードとライト/ダーク）
+- 実ブラウザ（built-in browser, 2560x1440 エミュレーション）で確認。キーボードのみ: メニュー summary で Enter→Tab Tab Enter でダイアログを開く→Tab 順 閉じる→時間関係→仕様不足のみ→CSV→JSON→…、Space でチェック切替（表が再描画）、Escape で閉じメニューへフォーカス復帰。
+- 欠陥を発見・修正: 全体の `input{writing-mode:vertical-lr;height:100

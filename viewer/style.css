@@ -462,6 +462,8 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .interaction-preview [data-detail] pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .decision-preview{width:min(1100px,94vw);max-width:none;max-height:88vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
 .decision-preview header,.decision-preview nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+/* The global splitter rule (input{writing-mode:vertical-lr;height:100%;appearance:none}) must not reach form controls in these dialogs. */
+.decision-preview :is(input,select),.interaction-preview :is(input,select){writing-mode:horizontal-tb;appearance:auto;width:auto;height:auto;margin:0 4px;cursor:pointer;touch-action:auto}
 .decision-preview [hidden]{display:none!important}
 .decision-scroll{max-height:48vh;overflow:auto}
 .decision-scroll table{border-collapse:collapse;width:100%;font-size:13px}
