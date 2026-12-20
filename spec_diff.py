@@ -93,26 +93,39 @@ def compare_disk_sections(before, after):
     db = sqlite3.connect("")
     try:
         db.execute("PRAGMA temp_store=FILE")
-        db.execute("CREATE TABLE sections (side INTEGER, id TEXT, first INTEGER, payload TEXT)")
+        db.execute("CREATE TABLE sections (side INTEGER, id TEXT, first INTEGER, title TEXT, hash TEXT, payload TEXT)")
         import json
         for side, source in enumerate((before, after)):
-            db.executemany("INSERT INTO sections VALUES (?, ?, ?, ?)",
-                ((side, rid, row["first"], json.dumps(row, ensure_ascii=False))
+            db.executemany("INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?)",
+                ((side, rid, row["first"], row["title"], row["textHash"], json.dumps(row, ensure_ascii=False))
                  for rid, row in iter_sections(source)))
         db.execute("CREATE INDEX section_ids ON sections(id, side, first)")
         if not db.execute("SELECT 1 FROM sections LIMIT 1").fetchone():
             raise ValueError("No explicit REQ-ID headings found")
         # Match the in-memory comparison's relative order for IDs unique on both sides.
         rows = db.execute("""
-            WITH common AS (
-                SELECT id FROM sections GROUP BY id
-                HAVING SUM(side=0)=1 AND SUM(side=1)=1
+            WITH stats AS (
+                SELECT id, SUM(side=0) AS n0, SUM(side=1) AS n1,
+                    MAX(CASE WHEN side=0 THEN first END) AS f0,
+                    MAX(CASE WHEN side=1 THEN first END) AS f1,
+                    MAX(CASE WHEN side=0 THEN title END) AS t0,
+                    MAX(CASE WHEN side=1 THEN title END) AS t1,
+                    MAX(CASE WHEN side=0 THEN hash END) AS h0,
+                    MAX(CASE WHEN side=1 THEN hash END) AS h1
+                FROM sections GROUP BY id
             ), ranks AS (
                 SELECT s.id, s.side,
                     ROW_NUMBER() OVER (PARTITION BY s.side ORDER BY s.first, s.id)-1 AS rank
-                FROM sections s JOIN common c ON c.id=s.id
+                FROM sections s JOIN stats c ON c.id=s.id WHERE c.n0=1 AND c.n1=1
+            ), candidates AS (
+                SELECT c.id FROM stats c
+                LEFT JOIN ranks a ON a.id=c.id AND a.side=0
+                LEFT JOIN ranks b ON b.id=c.id AND b.side=1
+                WHERE c.n0!=1 OR c.n1!=1 OR c.f0!=c.f1 OR c.t0!=c.t1
+                    OR c.h0!=c.h1 OR a.rank!=b.rank
             )
             SELECT s.id, s.side, s.payload, r.rank FROM sections s
+            JOIN candidates c ON c.id=s.id
             LEFT JOIN ranks r ON r.id=s.id AND r.side=s.side
             ORDER BY s.id, s.side, s.first
         """)

@@ -56,6 +56,14 @@ IDX-AT-03 旧版の原文と範囲が当時の内容に一致。
 IDX-AT-04 増分と全再索引の結果一致。
 IDX-AT-05 日本語/同名symbol/Windows path/複数範囲の検索精度。
 IDX-AT-06 遅延応答やsnapshot破棄時の誤表示防止。
+
+仕様差分は4 MiB超で一時SQLite索引を使用し、変更候補だけをページ索引へ出力する。
+合成10万要求・1万変更のWindows 10 / Python 3.10.9での単回測定では、
+索引作成約428 ms、差分生成約28.5秒、先頭100件取得約1.8 msだった。
+実データの性能保証値ではなく、SQLiteの一時ディスク容量も必要となる。
+`python -B tests/benchmark_spec_diff.py --requirements 100000` で再測定できる。
+小規模の実装間比較は `--compare-memory`、Python割当量の測定は
+`--measure-memory` を追加する。割当量にSQLiteのネイティブメモリは含まれない。
 # レビュー候補検索の計測
 
 `python tests/review_search_scale.py --traces 50000 --samples 30` で索引と検索を計測できる。
