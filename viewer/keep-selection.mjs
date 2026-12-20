@@ -2,6 +2,10 @@
 // visible before the size changed and, only in that case, bring it back to the middle of the pane. A pane the
 // reviewer had scrolled away from the item on purpose is left alone.
 export function isVisible(pane,item,margin=1){
+  // A very short pane cannot contain a whole row. Align its start and
+  // consider that the best achievable placement.
+  if(item.bottom-item.top>pane.bottom-pane.top)
+    return Math.abs(item.top-pane.top)<=margin
   return item.top>=pane.top-margin&&item.bottom<=pane.bottom+margin
 }
 
@@ -12,15 +16,43 @@ export function revealOffset(pane,item,scrollTop,wasVisible){
   return Number.isFinite(target)?Math.max(0,Math.round(target)):null
 }
 
+// A multiline selection may start above the viewport. Keep the visible row
+// the reviewer is reading, using the ordered source rows to find it.
+export function findVisibleSelection(pane){
+  const rows=pane.querySelectorAll('.selected')
+  if(!rows.length)return null
+  const bounds=pane.getBoundingClientRect()
+  let lo=0,hi=rows.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1
+    else hi=mid
+  }
+  return lo<rows.length&&rows[lo].getBoundingClientRect().top<bounds.bottom?rows[lo]:rows[0]
+}
+
 export function keepSelectionVisible(pane,find,suspended=()=>false){
-  let wasVisible=false
-  const rects=()=>{
-    const item=find()
+  let wasVisible=false, remembered=null, identity=null, dimensions=null
+  const rects=(item)=>{
     return item?{pane:pane.getBoundingClientRect(),item:item.getBoundingClientRect()}:null
   }
-  const remember=()=>{const r=rects();wasVisible=Boolean(r&&isVisible(r.pane,r.item))}
+  const remember=()=>{
+    remembered=find()
+    const bounds=pane.getBoundingClientRect()
+    dimensions=[bounds.right-bounds.left,bounds.bottom-bounds.top]
+    identity=remembered?.dataset?.sourceLine?{
+      line:remembered.dataset.sourceLine,artifact:remembered.dataset.sourceArtifact}:null
+    const r=rects(remembered)
+    wasVisible=Boolean(r&&isVisible(r.pane,r.item))
+  }
   const restore=()=>{
-    const r=rects()
+    const bounds=pane.getBoundingClientRect()
+    dimensions=[bounds.right-bounds.left,bounds.bottom-bounds.top]
+    const replacement=identity&&/^\d+$/.test(identity.line)?
+      pane.querySelector('[data-source-line="'+identity.line+'"]'):null
+    const same=replacement?.dataset.sourceArtifact===identity?.artifact&&replacement?.matches('.selected')?replacement:null
+    const item=remembered&&pane.contains(remembered)&&remembered.matches('.selected')?remembered:same||find()
+    const r=rects(item)
     if(!r)return false
     const top=revealOffset(r.pane,r.item,pane.scrollTop,wasVisible)
     if(top===null)return false
@@ -28,7 +60,11 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
     return true
   }
   // Scrolls caused by the resize itself (clamping) must not overwrite what the reviewer last saw.
-  pane.addEventListener('scroll',()=>{if(!suspended())remember()},{passive:true})
+  pane.addEventListener('scroll',()=>{
+    const r=pane.getBoundingClientRect()
+    const resized=dimensions&&(dimensions[0]!==r.right-r.left||dimensions[1]!==r.bottom-r.top)
+    if(!suspended()&&!resized)remember()
+  },{passive:true})
   remember()
   return {remember,restore}
 }

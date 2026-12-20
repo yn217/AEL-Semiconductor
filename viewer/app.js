@@ -33,7 +33,7 @@ import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
-import {keepSelectionVisible} from './keep-selection.mjs'
+import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
@@ -2038,6 +2038,10 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     showLinkedColumn(file,target,linkedSpan,controller.signal,()=>sourceLoadTickets.get(id)===loadTicket)
   }
   notifyRendered(first,hasHighlights)
+  if(id==='spec'||id==='rtl')requestAnimationFrame(()=>{
+    if(sourceLoadTickets.get(id)===loadTicket&&Date.now()-lastResizeAt>=500)
+      selectionKeepers[id==='spec'?0:1].remember()
+  })
   workGuide.capture()
   if(page!==currentSourcePage())requestAnimationFrame(refreshSourceWindows)
 }
@@ -2161,8 +2165,8 @@ window.addEventListener('resize',()=>{
 // A window or pane resize keeps the item under review in view if it was in view before the resize.
 let lastResizeAt=0,keepTimer=0
 const selectionKeepers=[
-  keepSelectionVisible($('spec'),()=>$('spec').querySelector('.selected'),()=>Date.now()-lastResizeAt<500),
-  keepSelectionVisible($('rtl'),()=>$('rtl').querySelector('.selected'),()=>Date.now()-lastResizeAt<500)]
+  keepSelectionVisible($('spec'),()=>findVisibleSelection($('spec')),()=>Date.now()-lastResizeAt<500),
+  keepSelectionVisible($('rtl'),()=>findVisibleSelection($('rtl')),()=>Date.now()-lastResizeAt<500)]
 window.addEventListener('resize',()=>{
   lastResizeAt=Date.now()
   clearTimeout(keepTimer)

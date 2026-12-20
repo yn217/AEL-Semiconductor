@@ -93,6 +93,33 @@ try{
     doc.querySelector('#compare-pattern-toggle').click()
     check(preset.getAttribute('aria-pressed')==='false'&&doc.querySelector('#compare-patterns').hidden,
       'Wide preset restores two pane mode')
+    const jump=doc.querySelector('#jump')
+    jump.value='REQ-FIFO-002'
+    jump.dispatchEvent(new layoutFrame.contentWindow.Event('change',{bubbles:true}))
+    const rightMode=doc.querySelector('#right-kind')
+    rightMode.value='rtl'
+    rightMode.dispatchEvent(new layoutFrame.contentWindow.Event('change',{bubbles:true}))
+    await waitFor(()=>doc.querySelector('#spec .selected'),'selected specification in wide workspace')
+    await waitFor(()=>doc.querySelector('#rtl .selected')||
+      !doc.querySelector('#candidate-preview')?.hidden,'RTL selection or candidate')
+    const candidate=doc.querySelector('#candidate-preview')
+    if(candidate&&!candidate.hidden)candidate.click()
+    const panes=['#spec','#rtl'].map(s=>doc.querySelector(s))
+    const {findVisibleSelection,isVisible}=await import('/keep-selection.mjs')
+    await waitFor(()=>panes.every(p=>{
+      const row=findVisibleSelection(p)
+      return row&&isVisible(p.getBoundingClientRect(),row.getBoundingClientRect())
+    }),'selected rows visible before resize '+panes.map(p=>p.querySelectorAll('.selected').length).join('/'),10000)
+    const selected=panes.map(p=>({...findVisibleSelection(p).dataset}))
+    layoutFrame.style.height='500px'
+    await pause(900)
+    const positions=panes.map((p,i)=>{
+      const row=p.querySelector('[data-source-line="'+selected[i].sourceLine+'"]')
+      const bounds=p.getBoundingClientRect(), item=row?.getBoundingClientRect()
+      return {ok:row?.dataset.sourceArtifact===selected[i].sourceArtifact&&isVisible(bounds,item),
+        line:selected[i].sourceLine, pane:[bounds.top,bounds.bottom], row:item?[item.top,item.bottom]:null}
+    })
+    check(positions.every(p=>p.ok),'Selected comparison rows remain visible after viewport resize '+JSON.stringify(positions))
   }finally{layoutFrame.remove()}
   const {renderSourceMetadataFailure}=await import('/source-window.mjs')
   const failurePane=document.createElement('div')

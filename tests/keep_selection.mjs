@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import {isVisible,revealOffset} from '../viewer/keep-selection.mjs'
+import {isVisible,revealOffset,findVisibleSelection,keepSelectionVisible} from '../viewer/keep-selection.mjs'
 
 const pane={top:100,bottom:400}            // 300px pane
 const inside={top:200,bottom:220}, below={top:600,bottom:620}, above={top:20,bottom:40}
 assert.equal(isVisible(pane,inside),true)
 assert.equal(isVisible(pane,below),false)
 assert.equal(isVisible(pane,{top:90,bottom:110}),false)   // straddling the top edge is not visible
+assert.equal(isVisible({top:100,bottom:110},{top:100,bottom:124}),true)
+assert.equal(isVisible({top:100,bottom:110},{top:105,bottom:129}),false)
 
 // Not visible before the resize (the reviewer scrolled away on purpose): leave it alone.
 assert.equal(revealOffset(pane,below,500,false),null)
@@ -20,4 +22,30 @@ assert.equal(revealOffset(pane,{top:-500,bottom:-480},100,true),0)
 assert.equal(revealOffset(pane,{top:600,bottom:1000},0,true),500)
 // Garbage geometry yields no scroll instead of NaN.
 assert.equal(revealOffset(pane,{top:NaN,bottom:NaN},0,true),null)
+let height=300, onScroll
+const rows=Array.from({length:10},(_,i)=>({
+  getBoundingClientRect(){return {top:i*20-viewport.scrollTop,bottom:i*20+20-viewport.scrollTop}},
+  matches:()=>true
+}))
+const viewport={
+  scrollTop:80, getBoundingClientRect:()=>({top:0,bottom:height,left:0,right:100}),
+  querySelectorAll:()=>rows, contains:row=>rows.includes(row),
+  addEventListener:(_,fn)=>{onScroll=fn}
+}
+assert.equal(findVisibleSelection(viewport),rows[4])
+const keeper=keepSelectionVisible(viewport,()=>findVisibleSelection(viewport))
+// The selected row was visible before the viewport shrank.
+viewport.scrollTop=0
+keeper.remember()
+height=50
+assert.equal(keeper.restore(),false)
+height=300;viewport.scrollTop=0
+const selected=rows[8]
+const fixed=keepSelectionVisible(viewport,()=>selected)
+height=60
+assert.equal(fixed.restore(),true)
+assert.equal(isVisible(viewport.getBoundingClientRect(),selected.getBoundingClientRect()),true)
+// Deliberately scrolling away disables restoration.
+viewport.scrollTop=0;onScroll()
+assert.equal(fixed.restore(),false)
 console.log('keep selection ok')
