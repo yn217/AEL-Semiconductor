@@ -379,10 +379,10 @@
     797
   ],
   "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
-  "sourceFingerprint": "cd38644ab1c9f4ad1927985eb73e8a3190be12306991ffe2aaf43713a49dbae7",
+  "sourceFingerprint": "5a7002d7e98f2fb0310adb828cda84665c57e68f8084c65ee53689edd58f525d",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-20T08:51:32.402603+00:00",
-  "baselineCommit": "5f565841d598ddf05877c5dff6a8d5282f60dcf8",
+  "receivedAt": "2026-12-20T08:53:20.845460+00:00",
+  "baselineCommit": "1528a699e9a0ceb8c4e276300f708f6eae4754d9",
   "browser": "Codex in-app browser",
-  "command": "python -B tests/inapp_workbench_server.py --port 0 --report .sael-cache/ui-evidence/resize-selection-probe-6.json"
+  "command": "python -B tests/inapp_workbench_server.py --port 0 --report .sael-cache/ui-evidence/resize-selection-final.json"
 }
