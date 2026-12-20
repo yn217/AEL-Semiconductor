@@ -248,8 +248,6 @@ try{
     await waitFor(()=>find('#verification .compare-evidence')?.dataset.evidenceKey===patternId+'/'+left.dataset.checkpoint,
       'left checkpoint evidence',90000)
     check(true,'Left pattern checkpoint opens matching evidence')
-    await waitFor(()=>find('.link-overlay > path')?.style.display==='none','unverified connector hidden')
-    check(true,'Unverified pattern selections do not draw trace connectors')
   }else if(new URLSearchParams(location.search).has('coverageProbe')){
     await click('header button[data-antecedent-open],header button[data-coverage-open]')
     const dialog=find('dialog[aria-label="SVA 前件カバレッジ"]')
@@ -310,12 +308,14 @@ try{
     next.click();operations++
     await waitFor(()=>find('#verification .cp-select'),'guide pattern checkpoints')
     check(find('#right-kind').value==='pattern','Guide opens verification patterns')
+    await waitFor(()=>find('.link-overlay > path')?.style.display==='none','unverified connector hidden')
+    check(true,'Unverified pattern selections do not draw trace connectors')
     check(operations===4,'Requirement to RTL ranges and pattern in four actions')
     find('#verification .cp-select').click()
-    await waitFor(()=>next.textContent.includes('SVA'),'guide checkpoint')
+    await waitFor(()=>next.textContent.includes('実行証跡'),'guide checkpoint')
     next.click()
-    await waitFor(()=>find('#right-kind').value==='sva','guide SVA')
-    check(true,'Guide opens checkpoint SVA')
+    await waitFor(()=>find('#right-kind').value==='evidence','guide evidence')
+    check(true,'Guide opens checkpoint evidence')
     await waitFor(()=>Object.keys(localStorage).some(k=>k.startsWith('sael.last-work:')&&
       localStorage.getItem(k).includes('REQ-FIFO-002')),'guide resume persistence')
     check(Object.keys(localStorage).some(k=>k.startsWith('sael.last-work:')&&localStorage.getItem(k).includes('REQ-FIFO-002')),
