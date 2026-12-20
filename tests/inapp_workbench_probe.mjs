@@ -128,6 +128,13 @@ try{
       check(columnPart('text').textContent===expected,'Long-line Unicode columns preserved')
       columnPart('prev').click()
       await waitFor(()=>columnPart('status').textContent.includes('列 1 から'),'previous Unicode columns')
+      columnPart('column').value='9001'
+      columnPart('jump').requestSubmit()
+      await waitFor(()=>columnPart('status').textContent.includes('列 9001 から'),'direct Unicode column jump')
+      check(columnPart('text').textContent===Array.from('// '+(character+'😀').repeat(5000)).slice(9000).join(''),
+        'Direct column jump preserves Unicode')
+      columnPart('prev').click()
+      await waitFor(()=>columnPart('status').textContent.includes('列 1 から'),'column jump history')
       columnPart('close').click()
     }
     part('prev-change').click()

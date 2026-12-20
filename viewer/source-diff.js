@@ -30,11 +30,17 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   columnsDialog.id='source-diff-columns-dialog'
   columnsDialog.setAttribute('aria-label','長い行の原文')
   columnsDialog.innerHTML=`<header><strong>長い行の原文</strong><button data-close>閉じる</button></header>
+    <form data-jump><label>開始列 <input data-column type="number" min="1" max="9999999999" step="1" required></label>
+      <button>列へ移動</button></form>
     <p data-status role="status"></p><pre data-text style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></pre>
     <nav><button data-prev>前の列</button><button data-next>次の列</button></nav>`
   document.body.append(columnsDialog)
   const columnPart=name=>columnsDialog.querySelector('[data-'+name+']')
-  let columnRequest=null, columnContext=null, columnHistory=[]
+  let columnRequest=null, columnContext=null, columnHistory=[], currentColumn=1
+  function rememberColumn(){
+    columnHistory.push(currentColumn)
+    if(columnHistory.length>128)columnHistory.shift()
+  }
   async function readColumns(column){
     columnRequest?.abort();columnRequest=new AbortController()
     const signal=columnRequest.signal, context=columnContext
@@ -49,12 +55,15 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       if(!response.ok)throw Error(result.message||'原文を取得できません。')
       if(signal.aborted||!columnsDialog.open)return
       const data=result.data
+      currentColumn=column
+      columnPart('column').value=String(column)
+      columnPart('next').textContent='次の列'
       columnPart('text').textContent=data.text
       columnPart('status').textContent=(context.side==='old'?'Git 版':'登録原文')+' · L'+context.line+
         ' · 列 '+column+' から · '+data.commit.slice(0,12)
       columnPart('prev').disabled=!columnHistory.length
       columnPart('next').disabled=data.next===null
-      columnPart('next').onclick=()=>{if(data.next!==null){columnHistory.push(column);readColumns(data.next)}}
+      columnPart('next').onclick=()=>{if(data.next!==null){rememberColumn();readColumns(data.next)}}
       columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.pop())}
     }catch(error){
       if(!signal.aborted){
@@ -67,9 +76,15 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     }
   }
   function showColumns(side,line,revision,file){
-    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[]
+    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[];currentColumn=1
     columnPart('next').textContent='次の列'
     columnsDialog.showModal();readColumns(1)
+  }
+  columnPart('jump').onsubmit=event=>{
+    event.preventDefault()
+    const column=Number(columnPart('column').value)
+    if(!Number.isSafeInteger(column)||column<1||column>9999999999||column===currentColumn)return
+    rememberColumn();readColumns(column)
   }
   function cancelColumns(){columnRequest?.abort();columnContext=null}
   columnPart('close').onclick=()=>{cancelColumns();columnsDialog.close()}
