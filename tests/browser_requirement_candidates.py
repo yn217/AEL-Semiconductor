@@ -70,16 +70,25 @@ def main():
               const dialog=document.createElement('dialog'), results=document.createElement('div');
               dialog.id='long-preview-test';dialog.append(results);document.body.append(dialog);dialog.showModal();
               const span={startLine:1,startColumn:5001,endLine:1,endColumn:5003};
+              window.previewCounts={};
               const widget=createCandidateCompare({dialog,results,sources:[{anchorId:'a',artifact:'s',span}],
                 files:[{id:'s',hash:'h'},{id:'r',hash:'h'}],session:'test',signal:new AbortController().signal,
-                request:async url=>({ok:true,json:async()=>url.includes('source-columns')?
-                  {text:'x'.repeat(128)+'😀乙',next:9000}:{rows:['prefix'],truncated:[1]}})});
+                request:async url=>{
+                  const key=new URL(url,location.href).searchParams.get('artifact');
+                  if(url.includes('source-preview'))window.previewCounts[key]=(window.previewCounts[key]||0)+1;
+                  return {ok:true,json:async()=>url.includes('source-columns')?
+                    {text:'x'.repeat(128)+'😀乙',next:9000}:{rows:['prefix'],truncated:[1]}};
+                }});
+              window.showPreviewAgain=()=>widget.show({artifact:'r',span});
               widget.show({artifact:'r',span});
             }''')
             long = page.locator('#long-preview-test .candidate-long-lines').first
             expect(long.locator('mark')).to_have_text('😀乙')
             long.get_by_role('button', name='次の列').click()
             expect(long.get_by_text('L1 · 列 9000')).to_be_visible()
+            page.evaluate('window.showPreviewAgain()')
+            expect(page.locator('#long-preview-test .candidate-compare pre mark').first).to_be_visible()
+            assert page.evaluate('window.previewCounts') == {'s': 1, 'r': 1}
         finally:
             browser.close()
             server.shutdown()

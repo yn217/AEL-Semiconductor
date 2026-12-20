@@ -1,5 +1,31 @@
 import {anchorPreviewWindow} from './source-window.mjs'
 
+// Source previews are immutable for a content hash. Keep only resolved pages
+// for this comparison dialog, so switching candidates reuses the spec pane.
+export function createComparisonPreviewCache({maxPages=32,maxBytes=2*1024*1024}={}){
+  const entries=new Map()
+  let bytes=0
+  function remove(key){
+    const entry=entries.get(key)
+    if(entry){bytes-=entry.bytes;entries.delete(key)}
+  }
+  return {
+    get(key){
+      const entry=entries.get(key)
+      if(!entry)return undefined
+      entries.delete(key);entries.set(key,entry)
+      return entry.data
+    },
+    set(key,data){
+      remove(key)
+      const size=data.rows.reduce((total,row)=>total+16+row.length*2,0)+data.truncated.length*8
+      if(maxPages<1||size>maxBytes)return
+      while(entries.size&&(entries.size>=maxPages||bytes+size>maxBytes))remove(entries.keys().next().value)
+      entries.set(key,{data,bytes:size});bytes+=size
+    }
+  }
+}
+
 // Source columns use Unicode code points, as in the Core's source spans.
 export function previewSegments(text,line,span,column=1){
   const chars=Array.from(text)
@@ -20,6 +46,7 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
   panel.append(sourcePicker)
   const columns=make('div');columns.className='candidate-compare-columns';panel.append(columns)
   results.before(panel)
+  const previews=createComparisonPreviewCache()
   let controller=null, candidate=null
   const stop=()=>{controller?.abort();panel.hidden=true;dialog.classList.remove('comparing')}
   close.onclick=stop
@@ -53,10 +80,15 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
         const ticket=String(first);code.dataset.window=ticket
         try{
           const query=new URLSearchParams({artifact,hash:file.hash,first:String(first)})
-          const response=await request('/api/v1/source-preview?'+query,{signal:owner.signal,
-            headers:{'X-SAEL-Session':session}})
-          if(!response.ok)throw Error('原文の版または取得範囲を確認してください。')
-          const data=await response.json()
+          const key=query.toString()
+          let data=previews.get(key)
+          if(!data){
+            const response=await request('/api/v1/source-preview?'+query,{signal:owner.signal,
+              headers:{'X-SAEL-Session':session}})
+            if(!response.ok)throw Error('原文の版または取得範囲を確認してください。')
+            data=await response.json()
+            if(!owner.signal.aborted)previews.set(key,data)
+          }
           if(owner.signal.aborted||code.dataset.window!==ticket)return
           const truncated=new Set(data.truncated.filter(line=>line>=first&&line<first+12)), fragment=document.createDocumentFragment()
           longLines.replaceChildren()
