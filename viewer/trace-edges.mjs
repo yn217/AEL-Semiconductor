@@ -17,6 +17,33 @@ export function candidateRanges(impact,artifact){
 }
 
 const targetIndexes=new WeakMap()
+const directTargetIndexes=new WeakMap()
+
+// Direct links are the normal comparison view. Index by owner once so a
+// visible line shared by many requirements cannot force a scan of all links
+// on every scroll. The input array belongs to a fixed impact snapshot.
+function directTargets(targets,owner){
+  if(targets.length<=256)return targets
+  let index=directTargetIndexes.get(targets)
+  if(!index){
+    index=new Map()
+    for(const target of targets){
+      const refsByOwner=new Map()
+      for(const ref of target.refs||[]){
+        const id=ref.node?.id
+        if(!id)continue
+        if(!refsByOwner.has(id))refsByOwner.set(id,[])
+        refsByOwner.get(id).push(ref)
+      }
+      for(const [id,refs] of refsByOwner){
+        if(!index.has(id))index.set(id,[])
+        index.get(id).push({anchor:target.anchor,refs})
+      }
+    }
+    directTargetIndexes.set(targets,index)
+  }
+  return index.get(owner)||[]
+}
 
 // A trace connects a requirement to a set of implementation ranges.
 // The contract does not establish a pairwise mapping between source anchors.
@@ -44,7 +71,8 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     for(const part of path)belongs.set(part,result)
     return result
   }
-  for(const target of windowTargets(impact?.targets||[],artifact,destinationWindow)){
+  const targets=impact?.targets||[]
+  for(const target of windowTargets(directOnly?directTargets(targets,requirement.id):targets,artifact,destinationWindow)){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){

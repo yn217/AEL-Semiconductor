@@ -122,6 +122,19 @@ const visible=traceEdges({targets:largeTargets},requirement,find,{artifact:'RTL'
   acceptDest:a=>{checked++;return a.snapshot.span.startLine<=9000&&a.snapshot.span.endLine>=8999}})
 assert.deepEqual([...new Set(visible.map(e=>e.dest.id))],['L1000','L1001','LONG'])
 assert.ok(checked<=3)
+// Many unrelated links overlap the same line. Direct lookup should inspect
+// only the selected owner's targets after the index is built.
+let refReads=0
+const overlapping=Array.from({length:10000},(_,i)=>({
+  anchor:anchor('O'+i,'RTL',1),
+  get refs(){refReads++;return [{t:{id:'T'+i,reviewState:'approved'},
+    node:i===9999?manyReq:{id:'OTHER-'+i}}]}
+}))
+const directOptions={artifact:'RTL',directOnly:true,destinationWindow:{first:1,last:1}}
+assert.equal(traceEndpointGroups({targets:overlapping},manyReq,id=>manyDb.get(id),directOptions).groups.length,1)
+refReads=0
+assert.equal(traceEndpointGroups({targets:overlapping},manyReq,id=>manyDb.get(id),directOptions).groups.length,1)
+assert.equal(refReads,0)
 checked=0
 traceEdges({targets:largeTargets.slice(0,200)},requirement,find,{artifact:'RTL',
   destinationWindow:{first:9999,last:10000},acceptDest:()=>{checked++;return true}})
