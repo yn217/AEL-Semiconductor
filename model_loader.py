@@ -953,6 +953,11 @@ class Model:
                     (self.sources[art].hash, self.sources[art].lf_hash)):
                 groups[art].append(r)
         for art, anchors in groups.items():
+            # Validation results are keyed by anchor ID. Visit source blocks
+            # in file order so the bounded reader cache cannot thrash when
+            # records are registered in an unrelated order.
+            anchors.sort(key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                        a["snapshot"]["span"]["startColumn"]))
             with source_index.ValidationReader(self.sources[art]) as reader:
                 for i, anchor in enumerate(anchors):
                     if i % 256 == 0 and cancel_event is not None and cancel_event.is_set():
