@@ -40,9 +40,11 @@ def _resolve(candidates):
     if len({_value(value) for value in values}) > 1:
         if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
             highest = max(rule["priority"] for rule in rules)
-            # Equal-priority rules may agree. Keep every winning basis, and
-            # still report a conflict if the highest-priority rules disagree.
-            values = [value for rule, value in candidates if rule["priority"] == highest]
+            winners = [value for rule, value in candidates if rule["priority"] == highest]
+            # The M2 contract requires a unique highest-priority rule when
+            # resolving conflicting values. Ties remain for review.
+            if len(winners) == 1:
+                values = winners
         if len({_value(value) for value in values}) > 1:
             kinds = {value["kind"] for value in values}
             return ("conflict" if kinds == {"literal"} else "needs_review"), values

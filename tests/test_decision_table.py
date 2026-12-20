@@ -142,7 +142,7 @@ class DecisionTableTest(unittest.TestCase):
                 out[(tuple(row["selections"].values()), cell["outputId"])] = cell
         return out
 
-    def test_equal_highest_priority_rules_merge_only_when_they_agree(self):
+    def test_priority_requires_unique_highest_rule_for_conflicting_values(self):
         table = fifo_table()
         table["rules"] = [
             dict(id="LOW", selector={}, expectations={"wr_accept": literal(0)},
@@ -157,8 +157,11 @@ class DecisionTableTest(unittest.TestCase):
         def first_cell():
             return DecisionTablePreview(table, verified_rule_ids=["LOW", "HIGH1", "HIGH2"]).page(0, 1)["rows"][0]["cells"][0]
         cell = first_cell()
+        self.assertEqual(cell["specificationState"], "conflict")
+        table["rules"][0]["expectations"]["wr_accept"] = literal(1)
+        cell = first_cell()
         self.assertEqual(cell["specificationState"], "defined")
-        self.assertEqual(cell["expectationCandidates"][0]["sourceAnchorRefs"], ["A", "B"])
+        self.assertEqual(cell["expectationCandidates"][0]["sourceAnchorRefs"], ["A", "ANC-SPEC", "B"])
         table["rules"][2]["expectations"]["wr_accept"] = literal(2)
         self.assertEqual(first_cell()["specificationState"], "conflict")
 
