@@ -42,6 +42,8 @@ Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルは
 
 信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復、版固定の対応付けは未実装。確認には `node tests/timing_chart.mjs` を使用する。
 
+`timing` Artifact を登録すると、登録済みチャートから内容ハッシュを固定して開ける。行を192行ずつ取得し、版競合時は表示を中止する。4 MiB、200,000行、サーバーの行取得上限の範囲で利用できる。登録はチャートと要求の承認済み関連を意味しない。確認には `node tests/timing_source.mjs` と `python tests/inapp_workbench_server.py --timing-sandbox` を使用し、内蔵ブラウザで表示 URL に `?linkProbe=1&timingRegisteredProbe=1` を付ける。合成チャートは一時コピーにのみ登録する。
+
 ## VCD の読み取り専用ビュー
 
 VCD をプロファイル対象の Artifact として登録し、Workbench の「波形 VCD」から開く。原本は変更しない。初回はバックグラウンドで SQLite 索引を作成し、内容ハッシュごとに再利用する。索引は停止できる。信号名検索は100件単位、選択は最大32信号、区間内の変化は最大5,000件。上限時は区間を狭める。

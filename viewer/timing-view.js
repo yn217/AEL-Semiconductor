@@ -1,6 +1,7 @@
 import {parseTimingChart,timingWindow,timingValueAt} from './timing-chart.mjs'
+import {readTimingSource} from './timing-source.mjs'
 
-export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSource=()=>{}}){
+export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{}}){
   const button=document.createElement('button')
   button.textContent='Timing Chart'
   document.getElementById('evidence-commands').append(button)
@@ -9,7 +10,8 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
   panel.setAttribute('aria-label','Timing Chart 読み取り')
   panel.innerHTML='<header><strong>Timing Chart · 仕様図</strong><button data-close>閉じる</button></header>'+
     '<p>ローカルの tcd v2 を読み取り専用で表示します。時刻はチャートの source-time です。実測証跡ではありません。</p>'+
-    '<label>チャート <input data-file type="file" accept=".tcd,application/json"></label>'+
+    '<label>登録済みチャート <select data-registered></select></label>'+
+    '<label>ローカルファイル <input data-file type="file" accept=".tcd,.json,application/json"></label>'+
     '<p data-status role="status"></p><section data-context></section><details data-notes hidden>'+
     '<summary>チャート注記</summary><div></div></details><div class="wave-layout"><aside>'+
     '<label>信号検索 <input data-search type="search"></label><div data-list></div>'+
@@ -23,8 +25,13 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
   const canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d')
   const base=document.createElement('canvas')
   const chosen=new Map()
-  let chart=null,offset=0,ticket=0,cursor=null,geometry=null
+  let chart=null,offset=0,ticket=0,cursor=null,geometry=null,controller=null,sourceLabel=''
   function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+  const sources=files.filter(f=>f.artifactKind==='timing'&&/^[a-f0-9]{64}$/.test(f.hash||'')&&
+    Number.isSafeInteger(f.lines)&&f.lines>0&&f.lines<=200000)
+  const placeholder=element('option','選択してください');placeholder.value='';$('registered').append(placeholder)
+  for(const file of sources){const option=element('option',file.path);option.value=file.id;$('registered').append(option)}
+  $('registered').disabled=!sources.length
   function list(){
     const box=$('list'), query=$('search').value.toLowerCase()
     box.replaceChildren()
@@ -97,7 +104,7 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
         ctx.stroke()
       }
     }
-    $('status').textContent=(chart?chart.signals.length+' 信号 · 未対応 '+chart.unsupported.length+' 件':'')+
+    $('status').textContent=(chart?sourceLabel+' · '+chart.signals.length+' 信号 · 未対応 '+chart.unsupported.length+' 件':'')+
       (limited?' · 表示上限。区間を狭めてください。':'')
     base.width=canvas.width;base.height=canvas.height
     base.getContext('2d').drawImage(canvas,0,0)
@@ -127,28 +134,48 @@ export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSo
     setCursor(Math.round((start+(x-label)/(width-label-12)*(end-start))*2)/2)
   }
   $('cursor').onchange=()=>{if($('cursor').value!=='')setCursor(Number($('cursor').value))}
-  $('file').onchange=async()=>{
-    const current=++ticket,file=$('file').files[0]
-    chart=null;cursor=null;$('cursor').value='';chosen.clear();offset=0
+  function reset(){
+    controller?.abort();controller=null
+    const current=++ticket
+    chart=null;sourceLabel='';cursor=null;$('cursor').value='';chosen.clear();offset=0
     $('notes').hidden=true;$('notes').querySelector('div').replaceChildren();list();render()
-    if(!file)return
-    try{
-      if(file.size>4*1024*1024)throw Error('4 MiB 以下のファイルを選択してください。')
-      const parsed=parseTimingChart(await file.text())
-      if(current!==ticket)return
-      chart=parsed;$('start').value='0';$('end').value=String(chart.end)
+    return current
+  }
+  function accept(text,label){
+      chart=parseTimingChart(text);sourceLabel=label;$('start').value='0';$('end').value=String(chart.end)
       const notes=$('notes').querySelector('div')
       for(const note of chart.notes.slice(0,100))notes.append(element('p',note.name+' · '+note.text))
       $('notes').querySelector('summary').textContent='チャート注記 · '+chart.notes.length+
         (chart.notes.length>100?' 件（先頭100件を表示）':' 件')
       $('notes').hidden=!chart.notes.length
       list();render()
+  }
+  $('file').onchange=async()=>{
+    const current=reset(),file=$('file').files[0];$('registered').value=''
+    if(!file)return
+    try{
+      if(file.size>4*1024*1024)throw Error('4 MiB 以下のファイルを選択してください。')
+      const text=await file.text()
+      if(current!==ticket)return
+      accept(text,file.name)
     }catch(error){if(current===ticket)$('status').textContent=error.message}
+  }
+  $('registered').onchange=async()=>{
+    const current=reset(),file=sources.find(f=>f.id===$('registered').value)
+    $('file').value=''
+    if(!file)return
+    const owner=controller=new AbortController()
+    $('status').textContent='版固定チャートを取得中…'
+    try{
+      const text=await readTimingSource(file,{signal:owner.signal})
+      if(current===ticket&&!owner.signal.aborted)accept(text,file.path+' · '+file.hash.slice(0,12))
+    }catch(error){if(current===ticket&&!owner.signal.aborted)$('status').textContent=error.message}
   }
   $('search').oninput=()=>{offset=0;list()}
   $('more').onclick=()=>{offset+=100;list()}
   $('window').onsubmit=e=>{e.preventDefault();render()}
   $('close').onclick=()=>panel.close()
+  panel.onclose=()=>{if(controller){controller.abort();controller=null;++ticket}}
   button.onclick=()=>{
     panel.show();render()
     const box=$('context'), context=requirementContext()

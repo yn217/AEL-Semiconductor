@@ -63,6 +63,24 @@ try{
     await wait(()=>document.querySelector('.diagram-panel [data-info]')?.textContent.includes('rev '),'Diagram revision displayed')
     document.querySelector('.diagram-panel [data-close]').click()
   }
+  if(params.has('timingRegisteredProbe')){
+    const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='Timing Chart')
+    if(!button)throw Error('Timing command unavailable')
+    button.click()
+    const panel=document.querySelector('.wave-panel[open][aria-label="Timing Chart 読み取り"]')
+    if(!panel)throw Error('Timing panel unavailable')
+    const select=panel.querySelector('[data-registered]')
+    if(![...select.options].some(o=>o.value==='ART-PROBE-TIMING'))throw Error('Registered chart unavailable')
+    select.value='ART-PROBE-TIMING';select.dispatchEvent(new Event('change'))
+    await wait(()=>panel.querySelector('[data-list] button'),'Registered chart loaded')
+    await wait(()=>panel.querySelector('[data-status]')?.textContent.includes('probe.tcd.json'),'Chart revision displayed')
+    const clock=[...panel.querySelectorAll('[data-list] button')].find(b=>b.textContent.includes('clk'))
+    if(!clock)throw Error('Registered clock unavailable')
+    clock.click()
+    const cursor=panel.querySelector('[data-cursor]');cursor.value='1';cursor.dispatchEvent(new Event('change'))
+    await wait(()=>panel.querySelector('[data-values]')?.textContent.includes('clk=0'),'Registered clock cursor displayed')
+    panel.querySelector('[data-close]').click()
+  }
   if(params.has('timingProbe')){
     const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='Timing Chart')
     if(!button)throw Error('Timing command unavailable')

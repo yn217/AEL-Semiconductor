@@ -117,6 +117,8 @@ def main():
     parser.add_argument("--coverage-sandbox", action="store_true", help="Load recorded FIFO counters in an isolated fixture")
     parser.add_argument("--wave-sandbox", action="store_true",
                         help="Register a synthetic VCD in an isolated fixture")
+    parser.add_argument("--timing-sandbox", action="store_true",
+                        help="Register a synthetic timing chart in an isolated fixture")
     parser.add_argument("--restart-sandbox", action="store_true",
                         help="Simulate a new Core instance in status responses")
     parser.add_argument("--windowed-sandbox", action="store_true",
@@ -133,7 +135,7 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))
@@ -213,6 +215,17 @@ def main():
                               path='verif/fifo_sva_coverage.json', profiles=['default'],
                               contentHash=sha256(source.read_bytes()).hexdigest())
             (server.project / '.sael/artifacts/ART-PROBE-COVERAGE.json').write_bytes(encode(artifact))
+        if args.timing_sandbox:
+            from project_init import record, encode
+            source = server.project / "verif/probe.tcd.json"
+            source.write_text(json.dumps(dict(formatVersion=2, signals=[
+                dict(id="req", name="req", type="binary", values=[dict(start=0, value=0), dict(start=4, value=1)]),
+                dict(id="clk", name="clk", type="clock", generator=dict(start=0, period=2, duty=.5,
+                    phase=0, initial=0, polarity="positive"))]), indent=2) + "\n", encoding="utf8")
+            artifact = record("Artifact", "ART-PROBE-TIMING", artifactKind="timing",
+                              path="verif/probe.tcd.json", profiles=["default"],
+                              contentHash=sha256(source.read_bytes()).hexdigest())
+            (server.project / ".sael/artifacts/ART-PROBE-TIMING.json").write_bytes(encode(artifact))
         if args.wave_sandbox:
             from project_init import record, encode
             source = server.project / "verif/probe.vcd"
