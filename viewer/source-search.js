@@ -347,9 +347,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
           details.append(summary)
           const roleNames={condition:'条件',observable:'観測点',expected:'期待値の対象'}
           const describe=roles=>roles.map(([role,symbol])=>(roleNames[role]||role)+': '+symbol).join(' / ')
-          for(const candidate of bundle.candidates){
+          for(const [index,candidate] of bundle.candidates.entries()){
             details.append(addButton(candidate.symbol+' · L'+candidate.span.startLine+' · '+describe(candidate.roles),
-              ()=>comparison.show(candidate)))
+              ()=>comparison.showBundle(bundle.candidates,index)))
           }
           const note=document.createElement('p')
           note.textContent=(bundle.missing.length?'候補未取得 · '+describe(bundle.missing)+' · ':'')+

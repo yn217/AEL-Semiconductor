@@ -40,6 +40,10 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
   const panel=make('section');panel.className='candidate-compare';panel.hidden=true
   const header=make('header'), title=make('strong','仕様・RTL 原文比較'), close=make('button','比較を閉じる')
   header.append(title,close);panel.append(header)
+  const bundleNav=make('nav');bundleNav.hidden=true
+  const previous=make('button','前の候補'), position=make('small'), nextButton=make('button','次の候補')
+  previous.type=nextButton.type='button'
+  bundleNav.append(previous,position,nextButton);panel.append(bundleNav)
   const sourcePicker=make('select');sourcePicker.setAttribute('aria-label','比較する仕様範囲')
   for(const source of sources){const option=make('option',source.anchorId+' · L'+source.span.startLine)
     option.value=source.anchorId;sourcePicker.append(option)}
@@ -47,11 +51,18 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
   const columns=make('div');columns.className='candidate-compare-columns';panel.append(columns)
   results.before(panel)
   const previews=createComparisonPreviewCache()
-  let controller=null, candidate=null
+  let controller=null, candidate=null, bundle=null, bundleIndex=0
   const stop=()=>{controller?.abort();panel.hidden=true;dialog.classList.remove('comparing')}
   close.onclick=stop
   signal.addEventListener('abort',()=>{stop();panel.remove()},{once:true})
-  function show(next){
+  function show(next, keepBundle=false){
+    if(!keepBundle){bundle=null;bundleIndex=0}
+    bundleNav.hidden=!bundle
+    if(bundle){
+      previous.disabled=bundleIndex===0
+      nextButton.disabled=bundleIndex===bundle.length-1
+      position.textContent='候補 '+(bundleIndex+1)+' / '+bundle.length+' · '+next.symbol+' · L'+next.span.startLine
+    }
     candidate=next;controller?.abort();controller=new AbortController()
     panel.hidden=false;dialog.classList.add('comparing');columns.replaceChildren()
     const owner=controller
@@ -145,6 +156,13 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
     pane('RTL · 未承認候補',candidate.artifact,candidate.span)
     panel.scrollIntoView({block:'nearest'})
   }
-  sourcePicker.onchange=()=>{if(candidate)show(candidate)}
-  return {show,close:stop}
+  function showBundle(candidates,index=0){
+    if(!Array.isArray(candidates)||!candidates.length||!Number.isInteger(index)||index<0||index>=candidates.length)return
+    bundle=candidates;bundleIndex=index
+    show(bundle[bundleIndex],true)
+  }
+  previous.onclick=()=>{if(bundle&&bundleIndex>0){bundleIndex--;show(bundle[bundleIndex],true)}}
+  nextButton.onclick=()=>{if(bundle&&bundleIndex+1<bundle.length){bundleIndex++;show(bundle[bundleIndex],true)}}
+  sourcePicker.onchange=()=>{if(candidate)show(candidate,true)}
+  return {show,showBundle,close:stop}
 }
