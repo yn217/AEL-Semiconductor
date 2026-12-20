@@ -104,3 +104,22 @@ class GapWorkbenchTest(unittest.TestCase):
             self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 1)
             self.model.snapshot_id = 'S2'
             self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 0)
+
+    def test_evaluation_shares_preview_and_case_diagnostics(self):
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
+                           value=None, sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        with (
+            patch.object(gap_workbench, 'load_interaction', return_value=({}, cases, {}, 'preview')) as load,
+            patch.object(gap_workbench, 'interaction_diagnostics',
+                         wraps=gap_workbench.interaction_diagnostics) as diagnostics,
+        ):
+            evaluation = gap_workbench.GapEvaluation(self.model)
+            first = dict(self.gap, code='missing_value')
+            second = dict(self.gap, code='missing_basis')
+            self.assertTrue(evaluation.evaluate(first)[1])
+            self.assertFalse(evaluation.evaluate(second)[1])
+            for _ in range(100):
+                self.assertTrue(evaluation.evaluate(first)[1])
+            self.assertEqual(load.call_count, 1)
+            self.assertEqual(diagnostics.call_count, 1)

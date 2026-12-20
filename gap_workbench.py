@@ -44,6 +44,7 @@ def review_counts(model, gaps):
         return counts
     with closing(sqlite3.connect(journal.path.as_uri() + '?mode=ro', uri=True)) as db:
         rows = dict(db.execute('SELECT gap_id,state FROM gap_state'))
+    evaluator = None
     for gap in gaps:
         if gap['id'] not in rows:
             continue
@@ -51,13 +52,17 @@ def review_counts(model, gaps):
         if state['profile'] != model.profile:
             continue
         if gap.get('archived'):
-            basis = {k: v for k, v in gap.items() if k != 'archived'}
-            try:
-                digest, present = evaluate_basis(model, basis)
-            except GapConflict:
-                continue
-            current_resolution = (not present and state['recheck_snapshot'] == model.snapshot_id
-                                  and state['recheck_digest'] == digest)
+            current_resolution = False
+            if state['disposition'] == 'resolved':
+                if evaluator is None:
+                    evaluator = GapEvaluation(model)
+                basis = {k: v for k, v in gap.items() if k != 'archived'}
+                try:
+                    digest, present = evaluator.evaluate(basis)
+                except GapConflict:
+                    continue
+                current_resolution = (not present and state['recheck_snapshot'] == model.snapshot_id
+                                      and state['recheck_digest'] == digest)
         else:
             if state['digest'] != _digest(gap):
                 continue
@@ -95,42 +100,68 @@ def archived_gaps(model, current):
     if not journal.path.exists():
         return []
     known = {g['id'] for g in current}
-    with closing(sqlite3.connect(journal.path.as_uri() + '?mode=ro', uri=True)) as db:
-        rows = db.execute('SELECT gap_id,state FROM gap_state').fetchall()
     result = []
-    for gap_id, raw in rows:
-        state = json.loads(raw)
-        if gap_id in known or state['profile'] != model.profile or state['review'] != 'confirmed':
-            continue
+    with closing(sqlite3.connect(journal.path.as_uri() + '?mode=ro', uri=True)) as db:
         try:
-            gap = journal.basis(gap_id, state['revision'])
-        except KeyError:
-            continue
-        result.append(dict(gap, archived=True))
+            rows = db.execute('''SELECT s.gap_id,s.state,b.revision,b.payload FROM gap_state s
+                JOIN gap_basis b ON b.gap_id=s.gap_id AND b.revision=(
+                    SELECT MAX(x.revision) FROM gap_basis x WHERE x.gap_id=s.gap_id)''')
+            for gap_id, raw, revision, payload in rows:
+                if gap_id in known:
+                    continue
+                state = json.loads(raw)
+                if (state['profile'] == model.profile and state['review'] == 'confirmed'
+                        and state['revision'] == revision):
+                    result.append(dict(json.loads(payload), archived=True))
+        except sqlite3.OperationalError as error:
+            if 'no such table: gap_basis' not in str(error):
+                raise
     return result
 
 
-def evaluate_basis(model, gap):
-    """Re-evaluate the original diagnostic against the current case and anchors."""
-    _, cases, _, preview_digest = load_interaction(model)
-    findings = []
-    for case_id in gap['caseRefs']:
-        if case_id not in cases:
+class GapEvaluation:
+    """Share one preview read and one diagnostic calculation per case in a request."""
+    def __init__(self, model):
+        self.model = model
+        _, self.cases, _, self.preview_digest = load_interaction(model)
+        self.diagnostics = {}
+
+    def case(self, case_id):
+        if case_id not in self.cases:
             raise GapConflict('Original case is unavailable')
-        expectations = cases[case_id]['expectations']
-        ids = {e['id'] for e in expectations}
-        if not set(gap['expectationRefs']) <= ids:
-            raise GapConflict('Original expectations are unavailable')
-        anchors = {a for e in expectations for a in e['sourceAnchorRefs']
-                   if a in model.resolved and a in model.anchor_spans}
-        diagnostics = interaction_diagnostics(expectations, anchors)
-        if not expectations:
-            diagnostics.append(dict(code='no_expectation', expectationIds=[]))
-        findings.extend(d for d in diagnostics if d['code'] == gap['code'] and
-                        (not gap['expectationRefs'] or set(d['expectationIds']) & set(gap['expectationRefs'])))
-    digest = sha256(json.dumps([model.snapshot_id, model.profile, preview_digest, _digest(gap), findings],
-                               sort_keys=True, separators=(',', ':')).encode()).hexdigest()
-    return digest, bool(findings)
+        if case_id not in self.diagnostics:
+            expectations = self.cases[case_id]['expectations']
+            anchors = {a for e in expectations for a in e['sourceAnchorRefs']
+                       if a in self.model.resolved and a in self.model.anchor_spans}
+            findings = interaction_diagnostics(expectations, anchors)
+            if not expectations:
+                findings.append(dict(code='no_expectation', expectationIds=[]))
+            by_code, by_endpoint = {}, {}
+            for index, finding in enumerate(findings):
+                by_code.setdefault(finding['code'], []).append(index)
+                for endpoint in finding['expectationIds']:
+                    by_endpoint.setdefault((finding['code'], endpoint), []).append(index)
+            self.diagnostics[case_id] = {e['id'] for e in expectations}, findings, by_code, by_endpoint
+        return self.diagnostics[case_id]
+
+    def evaluate(self, gap):
+        findings = []
+        wanted = set(gap['expectationRefs'])
+        for case_id in gap['caseRefs']:
+            ids, diagnostics, by_code, by_endpoint = self.case(case_id)
+            if not wanted <= ids:
+                raise GapConflict('Original expectations are unavailable')
+            indexes = (sorted({i for endpoint in wanted for i in by_endpoint.get((gap['code'], endpoint), ())})
+                       if wanted else by_code.get(gap['code'], ()))
+            findings.extend(diagnostics[i] for i in indexes)
+        digest = sha256(json.dumps([self.model.snapshot_id, self.model.profile, self.preview_digest,
+                                    _digest(gap), findings], sort_keys=True,
+                                   separators=(',', ':')).encode()).hexdigest()
+        return digest, bool(findings)
+
+
+def evaluate_basis(model, gap):
+    return GapEvaluation(model).evaluate(gap)
 
 
 def view(model, gap_id):
