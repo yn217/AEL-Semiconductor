@@ -107,10 +107,55 @@ export function setupLinkOverlay(){
     if(!enabled){hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
     const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
-    // Only registered RTL trace endpoints establish a relationship.
-    // Other comparisons retain their selection and related-items dock.
     if(traceState?.rtl)drawTraces(left,right,a,b)
+    else if(traceState?.pattern)drawPattern(left,panes[2],a,panes[2].getBoundingClientRect())
     else hide()
+  }
+  function drawPattern(left,right,a,b){
+    const reference=traceState.pattern
+    const card=[...right.querySelectorAll('.pattern-card')].find(node=>node.dataset.id===reference.id)
+    if(!card||!a.width||!a.height||!b.width||!b.height){hide();return}
+    // The reference belongs to the whole pattern. Its header may be scrolled
+    // out of view while a checkpoint in the same card remains visible.
+    const rect=card.getBoundingClientRect()
+    const top=Math.max(rect.top,b.top,0),bottom=Math.min(rect.bottom,b.bottom,innerHeight)
+    if(bottom<=top||rect.right<=b.left||rect.left>=b.right){hide();return}
+    const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
+    const side=a.left<b.left
+    const measure=createRowGeometry()
+    let source=null
+    for(const anchor of reference.sources){
+      if(!anchor.valid)continue
+      for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,a,measure)){
+        source=sourceRangePoint(row,anchor.snapshot.span,a,stacked||side?'right':'left')
+        if(source)break
+      }
+      if(source)break
+    }
+    if(!source){hide();return}
+    const target={x:stacked?Math.min(rect.right,b.right):side?b.left:b.right,y:(top+bottom)/2}
+    let d
+    if(stacked){
+      const gutter=Math.min(a.right,b.right)-3,mid=(a.bottom+b.top)/2
+      if(b.top>a.top)d=`M${source.x} ${source.y} H${gutter} V${mid} H${target.x} V${target.y}`
+      else d=`M${source.x} ${source.y} H${gutter} V${target.y} H${target.x}`
+    }else{
+      const x1=side?a.right:a.left,x2=side?b.left:b.right
+      if(side?x2<=x1:x1<=x2){hide();return}
+      const mid=(x1+x2)/2
+      d=`M${source.x} ${source.y} H${mid} V${target.y} H${target.x}`
+    }
+    const geometry=JSON.stringify([d,source,target])
+    if(geometry===lastGeometry)return
+    lastGeometry=geometry
+    path.style.display='';path.setAttribute('d',d);overflow.style.display='none'
+    button.title='要求と検証パタンの登録参照 · '+reference.id+' · '+reference.state
+    for(let i=0;i<dots.length;i++){
+      const point=[source,target][i],dot=dots[i]
+      if(!point){dot.style.display='none';continue}
+      dot.setAttribute('cx',point.x);dot.setAttribute('cy',point.y);dot.style.display=''
+    }
+    svg.style.display=''
   }
   function sourceRows(pane,artifact){
     let entry=sourceCache.get(pane)

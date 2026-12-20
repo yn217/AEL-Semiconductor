@@ -312,6 +312,20 @@ try{
     check(true,'Unverified pattern selections do not draw trace connectors')
     check(operations===4,'Requirement to RTL ranges and pattern in four actions')
     find('#verification .cp-select').click()
+    const frame=document.createElement('iframe')
+    frame.style.cssText='position:fixed;left:0;top:0;width:1440px;height:900px;opacity:0;pointer-events:none;border:0'
+    frame.src='/?layoutChild=1'
+    document.body.append(frame)
+    try{
+      await waitFor(()=>frame.contentDocument?.querySelector('#spec mark'),'wide specification',90000)
+      const child=frame.contentDocument, mode=child.querySelector('#right-kind')
+      mode.value='pattern';mode.dispatchEvent(new frame.contentWindow.Event('change'))
+      await waitFor(()=>child.querySelector('#verification .cp-select'),'wide pattern',90000)
+      child.querySelector('#verification .cp-select').click()
+      await waitFor(()=>child.querySelector('#link-lines')?.title.includes('要求と検証パタンの登録参照'),
+        'registered pattern reference connector',20000)
+      check(true,'Selected pattern draws its registered requirement reference')
+    }finally{frame.remove()}
     await waitFor(()=>next.textContent.includes('実行証跡'),'guide checkpoint')
     next.click()
     await waitFor(()=>find('#right-kind').value==='evidence','guide evidence')

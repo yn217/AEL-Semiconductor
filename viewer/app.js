@@ -36,8 +36,8 @@ window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
 const edgeWindowRows=new WeakMap()
-function emitEdges(rtl,edges,resolve=null){
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve}}))
+function emitEdges(rtl,edges,resolve=null,pattern=null){
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern}}))
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
@@ -743,11 +743,14 @@ const links=(id,rel)=>outgoing.get(id+'/'+rel)||[]
 const emptyRanges=Object.freeze([]), specRanges=new WeakMap()
 const spec = r=>{
   const ids=r.sourceAnchors
-  if(!ids)return emptyRanges
+  if(!ids)return r.sourcePreview?.valid?[r.sourcePreview]:emptyRanges
   let ranges=specRanges.get(ids)
   if(!ranges){
     ranges=ids.map(id=>db.get(id)).filter(a=>a?.valid)
-    specRanges.set(ids,ranges)
+    // Windowed catalogs may arrive before their anchor records. Do not
+    // permanently cache an incomplete list while hydration is in progress.
+    if(ranges.length===ids.length)specRanges.set(ids,ranges)
+    if(!ranges.length&&r.sourcePreview?.valid)return [r.sourcePreview]
   }
   return ranges
 }
@@ -2990,7 +2993,11 @@ function render(jump){
     setRemoteEdges(null)
     const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
       includeProposed:previewMode.candidateShown||explicitCandidate}
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null)
+    const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
+      ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
+    const patternEdge=pattern?{id:pattern.id,requirement:r.id,
+      sources:spec(r).length?spec(r):[r.sourcePreview].filter(Boolean),state:pattern.lifecycle}:null
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null,patternEdge)
   }
 }
 const reasonsDialog=document.createElement('dialog')
