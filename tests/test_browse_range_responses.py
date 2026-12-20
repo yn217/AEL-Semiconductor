@@ -101,6 +101,15 @@ class BrowseRangeResponses(unittest.TestCase):
         validator(VERIFY).validate(self.json('/verification-ranges/REQ-FIFO-003-A?artifact=ART-RTL&first=1&last=100&columns=1'))
         validator(VERIFY).validate(self.json('/verification-ranges/REQ-FIFO-003-A?artifact=ART-SVA&first=1&last=100&kind=sva&format=span4'))
 
+    def test_filtered_range_variants_match_the_schema(self):
+        for query in ('/impact-ranges/REQ-FIFO-003-A?artifact=ART-RTL&first=1&last=100&approved=1',
+                      '/impact-ranges/REQ-FIFO-003-A?artifact=ART-RTL&first=1&last=100&proposed=1',
+                      '/impact-ranges/REQ-FIFO-003-A?artifact=ART-RTL&first=26&last=26&columnFirst=1&columnLast=80',
+                      '/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100'):
+            validator(IMPACT).validate(self.json(query))
+        status, media, raw = self.get('/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100&format=f64le')
+        self.assertEqual((status, media, len(raw) % 32), (200, 'application/octet-stream', 0))   # possibly empty body
+
     def test_error_paths(self):
         self.assertEqual(self.get('/impact-ranges/REQ-NONE?artifact=ART-RTL&first=1&last=100')[0], 404)
         self.assertEqual(self.get('/impact-ranges/REQ-FIFO-003-A?artifact=ART-RTL&first=1&last=400')[0], 400)

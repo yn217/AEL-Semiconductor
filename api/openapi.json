@@ -2929,7 +2929,6 @@
               "application/json": {
                 "schema": {
                   "type": "array",
-                  "maxItems": 193,
                   "items": {
                     "type": "integer",
                     "minimum": 1
@@ -3523,7 +3522,6 @@
                   "anyOf": [
                     {
                       "type": "array",
-                      "maxItems": 10000,
                       "items": {
                         "type": "object",
                         "required": [
@@ -3708,7 +3706,6 @@
                   "anyOf": [
                     {
                       "type": "array",
-                      "maxItems": 10000,
                       "items": {
                         "type": "object",
                         "required": [
