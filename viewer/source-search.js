@@ -254,7 +254,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       const page=await response.json()
       if(current.signal.aborted)return
       const comparison=createCandidateCompare({dialog,results,sources:page.sources||[],files:getFiles(),
-        request:fetch,session:dialog.dataset.session||'',signal:current.signal})
+        request:fetch,session:dialog.dataset.session||'',signal:current.signal,requirementId:page.requirementId})
       status.textContent=page.requirementId+' · 仕様の識別子と構文による候補 · 承認は未実施'
       const dependency=document.createElement('section')
       dependency.hidden=true

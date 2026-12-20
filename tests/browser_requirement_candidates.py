@@ -55,8 +55,12 @@ def main():
                 dialog.get_by_role('button', name='並べて確認').first.click()
                 expect(dialog.locator('.candidate-compare pre mark').nth(1)).to_be_visible()
                 page.screenshot(path=str(out / 'light.png'))
+            # Opening a candidate must navigate to the actual source without approving it.
+            compare.locator('.candidate-compare-columns section').nth(1).get_by_role(
+                'button', name='ワークベンチで原文を開く').click()
+            expect(dialog).not_to_be_visible()
+            expect(page.locator('#rtl .selected').first).to_be_visible()
             # Exercise the bounded long-line control independently of fixture content.
-            dialog.locator('[data-close]').click() if dialog.is_visible() else None
             page.evaluate('''async () => {
               const {createCandidateCompare}=await import('/candidate-compare.mjs');
               const dialog=document.createElement('dialog'), results=document.createElement('div');

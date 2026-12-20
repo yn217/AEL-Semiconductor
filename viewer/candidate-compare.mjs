@@ -9,7 +9,7 @@ export function previewSegments(text,line,span,column=1){
   return [chars.slice(0,start).join(''),chars.slice(start,end).join(''),chars.slice(end).join('')]
 }
 
-export function createCandidateCompare({dialog,results,sources,files,request,session,signal}){
+export function createCandidateCompare({dialog,results,sources,files,request,session,signal,requirementId}){
   const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
   const panel=make('section');panel.className='candidate-compare';panel.hidden=true
   const header=make('header'), title=make('strong','仕様・RTL 原文比較'), close=make('button','比較を閉じる')
@@ -34,6 +34,13 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
       const longLines=make('div');longLines.className='candidate-long-lines'
       section.append(heading,make('small',file?.path||artifact),code,nav,longLines);columns.append(section)
       if(!file?.hash||!span){code.textContent='原文範囲を取得できません。';return}
+      const open=make('button','ワークベンチで原文を開く')
+      open.type='button';open.onclick=()=>{
+        dialog.close()
+        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,hash:file.hash,span,
+          search:true,relatedIds:requirementId?[requirementId]:[]}}))
+      }
+      section.insertBefore(open,code)
       async function load(page=0){
         const window=anchorPreviewWindow(span,page), first=window.first
         nav.replaceChildren();nav.hidden=window.count<=1
