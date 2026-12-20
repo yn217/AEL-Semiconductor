@@ -13063,12 +13063,12 @@
                       "reason": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 2000
+                        "maxLength": 100000
                       },
                       "actor": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 10000
                       },
                       "action": {
                         "const": "draft"
@@ -13146,12 +13146,12 @@
                       "reason": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 2000
+                        "maxLength": 100000
                       },
                       "actor": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 10000
                       },
                       "action": {
                         "const": "review"
@@ -13204,12 +13204,12 @@
                     "actor": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 100
+                      "maxLength": 10000
                     },
                     "reason": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 2000
+                      "maxLength": 100000
                     },
                     "sourceAnchorRefs": {
                       "type": "array",
@@ -13231,12 +13231,12 @@
                     "reviewer": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 100
+                      "maxLength": 10000
                     },
                     "reviewReason": {
                       "type": "string",
                       "minLength": 1,
-                      "maxLength": 2000
+                      "maxLength": 100000
                     }
                   }
                 }
@@ -13500,7 +13500,7 @@
                         },
                         "domainSize": {
                           "type": "string",
-                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                          "pattern": "^(0|[1-9][0-9]{0,256})$"
                         },
                         "status": {
                           "const": "draft"
@@ -13701,12 +13701,12 @@
                   "actor": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100
+                    "maxLength": 10000
                   },
                   "reason": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 2000
+                    "maxLength": 100000
                   }
                 }
               }
@@ -13925,7 +13925,7 @@
                             },
                             "domainSize": {
                               "type": "string",
-                              "pattern": "^(0|[1-9][0-9]{0,255})$"
+                              "pattern": "^(0|[1-9][0-9]{0,256})$"
                             },
                             "status": {
                               "const": "draft"
@@ -13938,12 +13938,12 @@
                         "actor": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 100
+                          "maxLength": 10000
                         },
                         "reason": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 2000
+                          "maxLength": 100000
                         },
                         "createdAt": {
                           "type": "string",
@@ -13968,12 +13968,12 @@
                             "actor": {
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 100
+                              "maxLength": 10000
                             },
                             "reason": {
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 2000
+                              "maxLength": 100000
                             },
                             "createdAt": {
                               "type": "string",
@@ -14109,12 +14109,12 @@
                   "actor": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100
+                    "maxLength": 10000
                   },
                   "reason": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 2000
+                    "maxLength": 100000
                   }
                 }
               }
@@ -14333,7 +14333,7 @@
                             },
                             "domainSize": {
                               "type": "string",
-                              "pattern": "^(0|[1-9][0-9]{0,255})$"
+                              "pattern": "^(0|[1-9][0-9]{0,256})$"
                             },
                             "status": {
                               "const": "draft"
@@ -14346,12 +14346,12 @@
                         "actor": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 100
+                          "maxLength": 10000
                         },
                         "reason": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 2000
+                          "maxLength": 100000
                         },
                         "createdAt": {
                           "type": "string",
@@ -14376,12 +14376,12 @@
                             "actor": {
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 100
+                              "maxLength": 10000
                             },
                             "reason": {
                               "type": "string",
                               "minLength": 1,
-                              "maxLength": 2000
+                              "maxLength": 100000
                             },
                             "createdAt": {
                               "type": "string",
@@ -15048,12 +15048,12 @@
                       "actor": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 10000
                       },
                       "reason": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 2000
+                        "maxLength": 100000
                       },
                       "action": {
                         "const": "propose"
@@ -15061,7 +15061,7 @@
                       "expected": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 4000
+                        "maxLength": 100000
                       },
                       "sourceAnchorRefs": {
                         "type": "array",
@@ -15106,12 +15106,12 @@
                       "actor": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 10000
                       },
                       "reason": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 2000
+                        "maxLength": 100000
                       },
                       "action": {
                         "const": "needs_input"
@@ -15151,12 +15151,12 @@
                       "actor": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 100
+                        "maxLength": 10000
                       },
                       "reason": {
                         "type": "string",
                         "minLength": 1,
-                        "maxLength": 2000
+                        "maxLength": 100000
                       },
                       "action": {
                         "const": "review"
@@ -15222,12 +15222,12 @@
                         "actor": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 100
+                          "maxLength": 10000
                         },
                         "reason": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 2000
+                          "maxLength": 100000
                         },
                         "revision": {
                           "type": "integer",
@@ -15244,12 +15244,12 @@
                         "reviewer": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 100
+                          "maxLength": 10000
                         },
                         "reviewReason": {
                           "type": "string",
                           "minLength": 1,
-                          "maxLength": 2000
+                          "maxLength": 100000
                         }
                       }
                     }

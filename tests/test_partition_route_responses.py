@@ -117,6 +117,16 @@ class PartitionRoutes(unittest.TestCase):
         self.assertEqual(len(explore['data']['rows']), 3)
         self.__class__.results['digest'] = digest
 
+    def test_02b_256_digit_bounds_and_padded_actor(self):
+        prop = dict(self.ctx, sourceAnchorRefs=self.refs, axis='wide', lower='0', upper='9' * 256,
+                    comparisons=[], boundaries=[])
+        data = self.ok('integer-partition-preview', prop)['data']
+        self.assertEqual(len(data['domainSize']), 257)         # 10**256 needs 257 digits
+        wide = dict(prop, lower='-' + '9' * 256)
+        self.assertEqual(len(self.ok('integer-partition-preview', wide)['data']['domainSize']), 257)
+        padded = {'proposal': prop, 'scopeDigest': data['scopeDigest'], 'actor': 'a' * 100 + ' ', 'reason': 'r'}
+        self.ok('partition-drafts', padded)                      # the server strips before measuring
+
     def test_03_frontier_and_target_assessment(self):
         digest = self.results['digest']
         scopes = dict(self.ctx, scopeDigests=[digest])
