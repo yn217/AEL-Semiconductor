@@ -2922,7 +2922,8 @@ class Handler(BaseHTTPRequestHandler):
                     data = relocate_from_baseline(current, anchor, baseline)
                     if not self.state.versions or self.state.versions[0].snapshot_id != revision:
                         return self.error(409, "Reload the snapshot")
-                    return self.send(encode(dict(anchorId=key, artifactId=artifact, **data)))
+                    return self.send(encode(dict(anchorId=key, artifactId=artifact,
+                        sourceStale=artifact in model.stale, **data)))
                 except (ValueError, OSError, source_index.Changed):
                     return self.error(409, "Source changed or baseline invalid")
                 finally:

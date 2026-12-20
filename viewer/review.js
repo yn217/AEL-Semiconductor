@@ -158,7 +158,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   let current, related, pending, generation = 0, writing = false, frozen = false, revisionOf=null
   let readController=new AbortController()
   let extract=createRangeReader(readController.signal)
-  let proposalMode = false
+  let proposalMode = false, revisionSourceStale = false
+  let relocationTrace=null, relocationTicket=0, relocationChoices=new Map()
   let verifiedRequest=0, verifiedGroup=null, verifiedOwner=null
   function resetVerifiedPages() {
     verifiedRequest++
@@ -225,6 +226,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     target.value=id
     reason.value=''
     proposalMode=false
+    revisionSourceStale=false
     fields.hidden=true
     target.hidden=false
     el('approve').hidden=el('reject').hidden=false
@@ -291,6 +293,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         target.value=id
         reason.value=''
         proposalMode=false
+        revisionSourceStale=false
         fields.hidden=true
         target.hidden=false
         el('approve').hidden=el('reject').hidden=false
@@ -331,7 +334,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   el('reload').onclick = () => location.reload()
 
   function update() {
-    const ready = !writing && !frozen && pending && reason.value.trim() && confirm.checked
+    const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
     el('approve').disabled = !ready || !pending.canApprove
     el('reject').disabled = el('save').disabled = !ready
     if (queue.length) el('save').disabled = true
@@ -352,7 +355,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     history.hidden = true
     preview.replaceChildren()
     status.textContent = ''
+    relocationTrace=null
+    relocationTicket++
+    relocationChoices.clear()
     update()
+  }
+
+  async function beginRangeRevision(trace, selectedSpans=null, sourceStale=false){
+    mode(true)
+    revisionOf=trace.id
+    relation.value=trace.relation
+    destinations()
+    if(!Array.from(from.options).some(option=>option.value===endpoint(trace.from)))
+      from.add(new Option(endpoint(trace.from),endpoint(trace.from)))
+    from.value=endpoint(trace.from)
+    await fillDestinations(trace.to.id)
+    if(!proposal()||revisionOf!==trace.id||!dialog.open)return
+    el('role').value=trace.role
+    if(selectedSpans){
+      spans.value=selectedSpans.map(item=>item.position).join('\n')
+      syncRanges()
+      const roles=new Map(selectedSpans.map(item=>['span:'+item.position,item.role]))
+      for(const item of rangeDrafts)item.role=roles.get(item.key)||null
+      showRangeOrder()
+    }
+    revisionSourceStale=sourceStale
+    update()
+    status.textContent='修正元 '+trace.id+'。範囲と理由を確認し、新しい候補として保存してください。'
+    if(sourceStale)status.textContent='修正元 '+trace.id+
+      '。保存前に登録 Artifact の contentHash を現行原文へ更新し、最新版を読み込んでください。'
   }
 
   function showHistory(trace) {
@@ -431,6 +462,38 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const preview=await readRangePreview(reader,file,anchor.snapshot.span,page,signal)
       return {id,anchor,file,...preview}
     })
+    if(relocationTrace!==trace.id){
+      relocationTrace=trace.id
+      relocationChoices.clear()
+    }
+    async function useRelocation(id,span,sourceStale){
+      const selection=++relocationTicket
+      relocationChoices.set(id,span)
+      const links=trace.anchors||[]
+      try{
+        const ranges=await mapConcurrent([...links].sort((a,b)=>a.order-b.order),4,async ref=>{
+          if(relocationChoices.has(ref.anchorId))return {span:relocationChoices.get(ref.anchorId),role:ref.role}
+          let anchor=db.get(ref.anchorId)
+          if(!anchor&&snapshot.lazyAnchors){
+            const response=await fetch('/api/browse/'+snapshotId+'/anchor/'+ref.anchorId,{signal})
+            if(response.ok){anchor=await response.json();db.set(ref.anchorId,anchor)}
+          }
+          return anchor?.valid?{span:anchor.snapshot.span,role:ref.role}:null
+        })
+        if(signal.aborted||ticket!==generation||selection!==relocationTicket)return
+        if(ranges.some(item=>!item)){
+          status.textContent='未解決の範囲それぞれで候補を選択してください。'
+          return
+        }
+        const positions=ranges.map(({span:s,role})=>({
+          position:s.startLine+':'+s.startColumn+'-'+s.endLine+':'+s.endColumn,role
+        }))
+        if(new Set(positions.map(p=>p.position)).size!==positions.length){
+          status.textContent='複数の範囲が重複しています。候補を再確認してください。';return
+        }
+        await beginRangeRevision(trace,positions,sourceStale)
+      }catch(error){if(!signal.aborted&&ticket===generation)status.textContent=error.message}
+    }
     for (const {id,anchor,file,text,truncated} of previews) {
       if (ticket !== generation) return
       if (!anchor) {
@@ -459,6 +522,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
                 jump.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
                   detail:{artifact:anchor.artifact,span,search:true,relatedIds:[trace.from.id]}
                 }))
+                if(trace.relation==='implemented_by'&&trace.to.id===anchor.artifact&&
+                    !trace.deferredAnchorCount&&trace.anchors?.length<=100&&
+                    trace.anchors.some(ref=>ref.anchorId===id)){
+                  const use=add(results,'button','この範囲を修正案に使用')
+                  use.onclick=()=>useRelocation(id,span,data.sourceStale)
+                }
               }
             }catch(error){if(!signal.aborted)results.textContent=error.message}
             finally{search.disabled=false}
@@ -531,6 +600,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     if (ticket !== generation) return
     if (proposal()) {
+      if(revisionSourceStale)add(panel,'p','保存には登録 Artifact の contentHash 更新と最新版の読み込みが必要です。')
       const matches = (snapshot.grouped.get(trace.from.id)||[]).filter(t => endpoint(t.from) === endpoint(trace.from) &&
         t.relation === trace.relation && endpoint(t.to) === endpoint(trace.to))
       if (matches.length) add(panel, 'p', '同じ起点・関連先のリンク　' + matches.map(t => t.id).join('、'))
@@ -539,18 +609,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       add(panel, 'small', states[trace.reviewState] + ' · ' + trace.targetDigest.slice(0,12))
       if (!trace.canApprove) add(panel, 'p', 'このリンクは承認できません。範囲や履歴を確認してください。')
       if(trace.relation==='implemented_by'){
-        add(panel,'button','範囲修正案を作成').onclick=async()=>{
-          mode(true)
-          revisionOf=trace.id
-          relation.value=trace.relation
-          destinations()
-          if(!Array.from(from.options).some(option=>option.value===endpoint(trace.from)))
-            from.add(new Option(endpoint(trace.from),endpoint(trace.from)))
-          from.value=endpoint(trace.from)
-          await fillDestinations(trace.to.id)
-          el('role').value=trace.role
-          status.textContent='修正元 '+trace.id+'。範囲を選び、新しい候補として保存してください。'
-        }
+        add(panel,'button','範囲修正案を作成').onclick=()=>beginRangeRevision(trace)
       }
       showHistory(trace)
     }
@@ -757,6 +816,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   function mode(newLink) {
+    revisionSourceStale=false
     revisionOf=null
     if(newLink)verifiedRequest++
     el('verified-pages').hidden=newLink||!verifiedOwner
@@ -785,7 +845,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   async function send(decision) {
-    if (writing || frozen || !pending || !confirm.checked || !reason.value.trim()) return
+    if (writing || frozen || revisionSourceStale || !pending || !confirm.checked || !reason.value.trim()) return
     const draft = proposal(), body = {expectedSnapshotId:snapshotId, profileId}
     if (draft) body.record = {...pending, rationale:(revisionOf?'範囲修正案 '+revisionOf+' · ':'')+reason.value.trim()}
     else Object.assign(body, {targetId:pending.id, targetDigest:pending.targetDigest, decision, reason:reason.value.trim()})
@@ -855,7 +915,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   el('reject').onclick = () => send('rejected')
   el('save').onclick = () => send()
   el('queue').onclick = () => {
-    if (writing || frozen || !proposal() || !pending || !confirm.checked || !reason.value.trim() || queue.length >= 100) return
+    if (writing || frozen || revisionSourceStale || !proposal() || !pending || !confirm.checked || !reason.value.trim() || queue.length >= 100) return
     queue.push({...pending, rationale:(revisionOf?'範囲修正案 '+revisionOf+' · ':'')+reason.value.trim()})
     renderQueue()
     reason.value = ''
@@ -945,6 +1005,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     related = new Set()
     reset()
     proposalMode = true
+    revisionSourceStale=false
     fields.hidden = target.hidden = true
     el('new').hidden = true
     el('approve').hidden = el('reject').hidden = true
@@ -968,6 +1029,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     reset()
     const ticket = generation
     proposalMode = false
+    revisionSourceStale=false
     fields.hidden = true
     target.hidden = false
     el('source-context').hidden = true

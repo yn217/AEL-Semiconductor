@@ -242,8 +242,11 @@ def main():
         if args.relocation_sandbox:
             original = server.state.versions[0].sources["ART-SPEC"]
             server.state.archive.pin("ART-SPEC", original)
+            server.state.archive.pin("ART-RTL", server.state.versions[0].sources["ART-RTL"])
             source = server.project / "specs/fifo.md"
             source.write_bytes(b"<!-- relocation probe -->\n" + source.read_bytes())
+            rtl = server.project / "rtl/sync_fifo.sv"
+            rtl.write_bytes(b"// relocation probe\n" + rtl.read_bytes())
             server.state.refresh(verify=True)
         if args.impact_sandbox:
             source = server.project / "verif/fifo_sva.sv"
