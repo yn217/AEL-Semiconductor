@@ -3939,7 +3939,7 @@ class Handler(BaseHTTPRequestHandler):
                     from rtl_candidate_search import RtlCandidateIndex, acceptance_bundles
                     module = params["module"]
                     index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
-                        RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile))
+                        RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile, module))
                     if set(params) == direct and params["mode"] in ("upstream", "downstream"):
                         return self.send(encode(index.trace(params["symbol"], params["mode"], module,
                             snapshot_id=model.snapshot_id, profile_id=model.profile)))
@@ -3974,7 +3974,8 @@ class Handler(BaseHTTPRequestHandler):
                                         quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
                                             span["endLine"], span["endColumn"], 4096)
                                         result = check_hypothetical_assignment(ac["condition"], ac["expected"], quote,
-                                            candidate["assignmentForm"], four_state=four_checked < 8)
+                                            candidate["assignmentForm"], four_state=four_checked < 8,
+                                            signal_widths=index.port_widths)
                                         if "fourState" in result:
                                             four_checked += 1
                                         elif result["status"] == "consistent_two_state":
@@ -4028,10 +4029,12 @@ class Handler(BaseHTTPRequestHandler):
                                         quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
                                             span["endLine"], span["endColumn"], 4096)
                                         quote = assignment_source(quote, candidate["assignmentForm"])
-                                        result = check_assignment(ac["condition"], ac["expected"], quote)
+                                        result = check_assignment(ac["condition"], ac["expected"], quote,
+                                                                  signal_widths=index.port_widths)
                                         if result["status"] in ("consistent_two_state", "unknown"):
                                             if four_checks < 16:
-                                                result["fourState"] = check_four_state(ac["condition"], ac["expected"], quote)
+                                                result["fourState"] = check_four_state(ac["condition"], ac["expected"], quote,
+                                                                                       signal_widths=index.port_widths)
                                                 four_checks += 1
                                             else:
                                                 result["fourState"] = dict(status="unknown", reason="Four-state budget exceeded")

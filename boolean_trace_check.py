@@ -17,7 +17,7 @@ def assignment_source(quote, form):
     return 'assign ' + quote.strip() + ';' if form == 'continuous_expression' else quote
 
 
-def check_hypothetical_assignment(condition, expected, quote, form, four_state=False):
+def check_hypothetical_assignment(condition, expected, quote, form, four_state=False, signal_widths=None):
     """Compare a candidate output under an explicit, unapproved target mapping."""
     outcome = parse_expected(expected)
     source = assignment_source(quote, form)
@@ -28,10 +28,10 @@ def check_hypothetical_assignment(condition, expected, quote, form, four_state=F
         return dict(status='unknown', reason='Simple continuous assignment and observed equality required')
     target = outcome['target']['text']
     hypothetical = assignment[1] + '=' + outcome['value']['text']
-    result = check_assignment(condition, hypothetical, source)
+    result = check_assignment(condition, hypothetical, source, signal_widths=signal_widths)
     result['assumedTarget'] = dict(spec=target, rtl=assignment[1])
     if four_state and result['status'] in ('consistent_two_state', 'unknown'):
-        result['fourState'] = check_four_state(condition, hypothetical, source)
+        result['fourState'] = check_four_state(condition, hypothetical, source, signal_widths=signal_widths)
     return result
 
 
@@ -86,7 +86,12 @@ def _compile(tree, names):
     raise ValueError('Unsupported Boolean expression')
 
 
-def check_assignment(condition, expected, source):
+def _width_issue(names, target, signal_widths):
+    widths = signal_widths or {}
+    return sorted(name for name in names | {target} if name in widths and widths[name] != 1)
+
+
+def check_assignment(condition, expected, source, *, signal_widths=None):
     """Check an exact continuous assignment under the stated guard."""
     outcome = parse_expected(expected)
     assignment = re.fullmatch(r"\s*assign\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*;\s*",
@@ -102,6 +107,8 @@ def check_assignment(condition, expected, source):
         names = set()
         guard = _compile(parse_condition(condition), names)
         actual = _compile(parse_condition(assignment[2]), names)
+        if _width_issue(names, assignment[1], signal_widths):
+            return unknown('Non-scalar or unresolved declared port width')
         if len(names) > 8 or assignment[1] in names:
             return unknown('Variable budget exceeded or target referenced')
         checked = 0
@@ -163,7 +170,7 @@ def _four_compile(tree, names):
     return evaluate
 
 
-def check_four_state(condition, expected, source):
+def check_four_state(condition, expected, source, *, signal_widths=None):
     """Explore one-bit 0/1/X/Z inputs when the guard evaluates to true."""
     outcome = parse_expected(expected)
     assignment = re.fullmatch(r"\s*assign\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*;\s*",
@@ -177,6 +184,8 @@ def check_four_state(condition, expected, source):
         names = set()
         guard = _four_compile(parse_condition(condition), names)
         actual = _four_compile(parse_condition(assignment[2]), names)
+        if _width_issue(names, assignment[1], signal_widths):
+            return unknown('Non-scalar or unresolved declared port width')
         if len(names) > 6 or assignment[1] in names:
             return unknown('Four-state variable budget exceeded or target referenced')
         ordered = sorted(names)

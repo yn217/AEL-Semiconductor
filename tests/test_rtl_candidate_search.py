@@ -14,6 +14,25 @@ from boolean_trace_check import assignment_source, check_assignment, check_four_
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_declared_port_widths_reject_scalar_hypotheses(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'widths.sv'
+            path.write_text('module m #(parameter W=8)(input logic [3:0] a, b, '
+                            'input logic [W-1:0] c, input logic d, input int n, '
+                            'input logic arr[1:0], output logic q); '
+                            'assign q = a & d; endmodule', encoding='utf8')
+            parsed = sv_adapter.parse(source_index.open_source(path))
+            index = RtlCandidateIndex(parsed, 'RTL', 'S', 'P', 'm')
+            self.assertEqual(index.port_widths['a'], 4)
+            self.assertEqual(index.port_widths['b'], 4)
+            self.assertIsNone(index.port_widths['c'])
+            self.assertIsNone(index.port_widths['n'])
+            self.assertIsNone(index.port_widths['arr'])
+            from boolean_trace_check import check_assignment
+            result = check_assignment('d', 'q=1', 'assign q = a & d;', signal_widths=index.port_widths)
+            self.assertEqual(result['status'], 'unknown')
+            self.assertIn('width', result['reason'])
+
     def test_condition_overlap_ranks_later_matches_and_preserves_scope(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'conditions.sv'

@@ -344,6 +344,7 @@ class Index:
             self.modules[module_name][-1] = None
             return
         supported = True
+        previous_type_dims, previous_direction, previous_scalar = [], "", True
         for node in port_list.ports:
             if getattr(getattr(node, "kind", None), "name", None) == "Comma":
                 continue
@@ -356,7 +357,16 @@ class Index:
             direction = getattr(getattr(header, "direction", None), "valueText", "")
             declarator = node.declarator
             name = declarator.name.valueText
-            dims = list(getattr(header.dataType, "dimensions", []))
+            if direction or str(header.dataType).strip():
+                type_dims = list(getattr(header.dataType, "dimensions", []))
+                scalar_element = header.dataType.kind.name in {"ImplicitType", "LogicType", "BitType", "RegType"}
+            else:
+                # ANSI comma continuations inherit the preceding port type.
+                type_dims = previous_type_dims
+                direction = previous_direction
+                scalar_element = previous_scalar
+            previous_type_dims, previous_direction, previous_scalar = type_dims, direction, scalar_element
+            dims = list(type_dims)
             dims.extend(getattr(declarator, "dimensions", []))
             width = 1
             width_range = None
@@ -374,6 +384,8 @@ class Index:
                         right = self._const_integer(selector.right, params)
                         width = abs(left-right)+1 if left is not None and right is not None else None
             ports[name] = {"direction": direction, "width": width, "widthRange": width_range}
+            if not scalar_element or list(getattr(declarator, "dimensions", [])):
+                ports[name]["scalarCheckUnsupported"] = True
         if not supported or len(ports) != len([p for p in port_list.ports
                                                 if getattr(getattr(p, "kind", None), "name", None) == "ImplicitAnsiPort"]):
             self.modules[module_name][-1] = None

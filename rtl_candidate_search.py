@@ -60,13 +60,27 @@ def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8
 
 
 class RtlCandidateIndex:
-    def __init__(self, parsed, artifact, snapshot_id, profile_id):
+    def __init__(self, parsed, artifact, snapshot_id, profile_id, module=None):
         self.nodes = parsed.nodes
         self.artifact = artifact
         self.snapshot_id = snapshot_id
         self.profile_id = profile_id
         self.level = parsed.parseLevel
         self.diagnostics = tuple(parsed.diagnostics)
+        self.port_widths = {}
+        if module:
+            ports, _ = parsed.module_ports(module)
+            for name, port in (ports or {}).items():
+                if port.get("scalarCheckUnsupported"):
+                    self.port_widths[name] = None
+                    continue
+                bounds = port["widthRange"]
+                if bounds is not None:
+                    # Parameterized ranges depend on elaboration overrides.
+                    constant = all(part.strip().lstrip("+-").isdigit() for part in bounds)
+                    self.port_widths[name] = port["width"] if constant else None
+                elif port["width"] is None:
+                    self.port_widths[name] = None
         self.by_symbol = defaultdict(dict)
         self.dependencies = defaultdict(dict)
         assignments = []
