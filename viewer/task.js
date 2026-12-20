@@ -280,10 +280,15 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         label.textContent=kind==='proposals'?(item.title||item.id):item.requirementId
         row.append(label)
         if(kind==='proposals'){
+          const rationale=document.createElement('p'), location=document.createElement('small')
+          rationale.textContent=item.rationale||'説明なし'
+          const span=item.extensions?.newAnchors?.[0]?.snapshot?.span
+          location.textContent=[item.from?.id,item.to?.id,item.role,
+            span?`L${span.startLine}–${span.endLine}`:null].filter(Boolean).join(' · ')
           const inspect=document.createElement('button');inspect.textContent='根拠を確認してレビュー'
           inspect.disabled=!candidatesComplete||candidatesStale
           inspect.onclick=async()=>{dialog.close();await reviewCandidate(item)}
-          row.append(inspect)
+          row.append(rationale,location,inspect)
         }else{const reason=document.createElement('p');reason.textContent=item.reason;row.append(reason)}
         candidates.append(row)
       }
