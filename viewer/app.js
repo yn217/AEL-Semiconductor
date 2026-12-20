@@ -1745,6 +1745,10 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   // A cached impact reuses the same file-local ranges. Unrelated UI updates
   // need no source fetch, set construction, HTML generation or scroll change.
   const pending=requests.get(id)
+  // A render following an explicit jump must retain the target until its
+  // centering frame has run, even if a hydration render supersedes the load.
+  if(!windowMove&&requested==null&&pending?.jump&&pending.jumpArt===art&&pending.jumpOwner===current?.id)
+    requested=pending.jumpLine
   if(!windowMove&&requested==null&&prior?.pageSize===page&&prior.art===art&&prior.hash===file.hash&&
     prior.formattedMarkdown===formattedMarkdown&&prior.inputActive===inputActive&&pane.contains(prior.node)&&
     (!pending?.loading||pending.renderActive===inputActive)){
@@ -1775,6 +1779,8 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   requests.get(id)?.abort()
   const controller=new AbortController()
   controller.renderActive=inputActive
+  controller.jump=!windowMove&&requested!=null
+  controller.jumpArt=art;controller.jumpLine=target;controller.jumpOwner=current?.id
   requests.set(id,controller)
   const expectedRows=Math.min(page,file.lines-first+1)
   const measureTask=(phase,task)=>{
@@ -2041,7 +2047,11 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
   function centerInPane(row){
     if(!row||savedScroll)return
-    centerPane(pane,row,!!controls,()=>sourceLoadTickets.get(id)===loadTicket)
+    // A no-op reload can advance the load ticket before the queued frame.
+    // Keep the jump if its row and selection still belong to this pane.
+    const owner=current?.id, rtlSelection=explicitRTL
+    centerPane(pane,row,!!controls,()=>current?.id===owner&&pane.contains(row)&&
+      (id!=='rtl'||explicitRTL===rtlSelection))
   }
   if(controls){
     const form=pane.firstElementChild
@@ -2087,6 +2097,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     showLinkedColumn(linkedColumnPanels.get(id),file,target,linkedSpan,controller.signal,()=>sourceLoadTickets.get(id)===loadTicket)
   }
   notifyRendered(first,hasHighlights)
+  if(controller.jump)requestAnimationFrame(()=>requestAnimationFrame(()=>{controller.jump=false}))
   if(id==='spec'||id==='rtl')requestAnimationFrame(()=>{
     if(sourceLoadTickets.get(id)===loadTicket&&(!windowMove&&requested||Date.now()-lastResizeAt>=500))
       selectionKeepers[id==='spec'?0:1].remember()
@@ -2154,6 +2165,9 @@ for(const id of ['spec','rtl','verification']){
       frame=0
       const view=mounted.get(id), file=view?.file
       if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length)return
+      // Programmatic centering can emit scroll events before the target has
+      // settled. Sliding the window here would cancel the pending jump.
+      if(requests.get(id)?.jump&&!requests.get(id)?.signal.aborted)return
       if(requests.get(id)?.loading){
         // A scroll during metadata loading must be reconsidered once the
         // window is ready, even if the user has stopped scrolling.

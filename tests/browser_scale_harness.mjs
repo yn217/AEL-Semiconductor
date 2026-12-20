@@ -7,7 +7,7 @@ const source=readFileSync(new URL('./browser_scale.py',import.meta.url),'utf8')
 const match=source.match(/selection = page\.evaluate\("""([\s\S]*?)""", samples\)/)
 assert.ok(match)
 const listeners=new Set()
-const emit=(pane,id)=>{for(const fn of [...listeners])fn({detail:{pane,requirementId:id,windowMove:false}})}
+const emit=(pane,id)=>{for(const fn of [...listeners])fn({detail:{pane,requirementId:id,windowMove:false,hydrated:true,linked:true}})}
 const select={
   value:'REQ-SCALE-000000',
   options:['REQ-SCALE-000000','REQ-SCALE-000001'].map(value=>({value})),
@@ -15,10 +15,11 @@ const select={
 }
 const links={
   dataset:{owner:null},
-  querySelector(){return {click(){const id=select.value;queueMicrotask(()=>emit('rtl',id))}}}
+  querySelector(){return {textContent:'rtl/test.sv L12',dataset:{id:'ANC-1'},click(){const id=select.value;queueMicrotask(()=>emit('rtl',id))}}}
 }
 const context={
-  document:{querySelector:s=>s==='#jump'?select:s==='#links'?links:null},
+  document:{querySelector:s=>s==='#jump'?select:s==='#links'?links:s==='#rtl'?{
+    getBoundingClientRect:()=>({top:0,bottom:100}),querySelector:()=>({getBoundingClientRect:()=>({top:20,bottom:40})})}:null},
   window:{addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)},
   Event:class {},performance,setTimeout,clearTimeout
 }

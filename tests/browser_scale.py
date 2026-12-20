@@ -12,17 +12,33 @@ from workbench_scale import summarize
 import serve
 
 
-def run(project, samples, channel=None):
+def run(project, samples, channel=None, allow_bundles=False, url=None):
     from playwright.sync_api import sync_playwright
     if samples < 1:
         raise ValueError("samples must be positive")
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
-        server.project = project.resolve()
-        server.state = serve.State(server)
-        server.state.refresh()
-        revision = server.state.versions[0].snapshot_id
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        thread = None
+        if url:
+            from urllib.parse import urlsplit
+            from urllib.request import urlopen
+            parsed = urlsplit(url)
+            if parsed.scheme != 'http' or parsed.hostname not in ('127.0.0.1', 'localhost'):
+                raise ValueError('Benchmark URL must be local HTTP')
+            base = f'{parsed.scheme}://{parsed.netloc}'
+            with urlopen(base + '/api/snapshot', timeout=120) as response:
+                revision = json.load(response)['snapshotId']
+        else:
+            server.project = project.resolve()
+            if allow_bundles:
+                from scale_workbench_server import ScaleState
+                server.state = ScaleState(server)
+            else:
+                server.state = serve.State(server)
+            server.state.refresh()
+            revision = server.state.versions[0].snapshot_id
+            base = f'http://127.0.0.1:{server.server_port}'
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
         try:
             browser = pw.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
             try:
@@ -36,7 +52,7 @@ def run(project, samples, channel=None):
                       .observe({type:'longtask',buffered:true})
                   } catch {}
                 })()""")
-                page.goto(f"http://127.0.0.1:{server.server_port}/?metrics=1", wait_until="domcontentloaded")
+                page.goto(base + '/?metrics=1', wait_until="domcontentloaded")
                 page.locator("#spec .raw").first.wait_for(timeout=120000)
                 page.locator("#rtl .row").first.wait_for(timeout=120000)
                 # Generated scale links are proposals. Automatic follow only
@@ -52,13 +68,30 @@ def run(project, samples, channel=None):
                     const id=ids[(ids.indexOf(select.value)+1)%ids.length]
                     const sample=await new Promise((resolve,reject)=>{
                       const panes=new Set(),start=performance.now()
-                      let clicked=false,specMs=0,clickStart=0
-                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+id+' '+[...panes]))},60000)
+                      let clicked=false,specMs=0,clickStart=0,linkId='',targetLine=0
+                      const events=[]
+                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+JSON.stringify({id,events,linkId,clicked,
+                        notice:document.querySelector('#notice')?.textContent,kind:document.querySelector('#right-kind')?.value,
+                        marks:[...document.querySelectorAll('#rtl mark')].slice(0,3).map(e=>e.textContent),
+                        targetLine, linked:[...document.querySelectorAll('#rtl [data-linked="1"]')].slice(0,5).map(e=>[e.dataset.sourceLine,e.getBoundingClientRect().top]),
+                        pane:document.querySelector('#rtl')?.getBoundingClientRect().toJSON(),
+                        rtl:document.querySelector('#rtl')?.textContent.slice(0,160),file:document.querySelector('#right-file')?.textContent,
+                        links:document.querySelector('#links')?.textContent.slice(0,150)})))},15000)
                       function on(e){
-                        if(e.detail.requirementId!==id||e.detail.windowMove)return
+                        if(e.detail.requirementId!==id||e.detail.windowMove&&e.detail.pane!=='rtl')return
+                        if(e.detail.pane==='rtl'&&clicked){
+                          // A scroll-driven window can supersede the original
+                          // load while preserving the requested linked line.
+                          const pane=document.querySelector('#rtl')
+                          const row=pane.querySelector('[data-source-line="'+targetLine+'"][data-linked="1"]')
+                          const p=pane.getBoundingClientRect(),r=row?.getBoundingClientRect()
+                          if(!e.detail.linked||!r||r.bottom<=p.top||r.top>=p.bottom)return
+                        }
+                        events.push(e.detail)
                         if(e.detail.pane==='rtl'&&!clicked)return
                         panes.add(e.detail.pane)
                         if(e.detail.pane==='spec'&&!clicked){
+                          if(!e.detail.hydrated)return
                           const links=document.querySelector('#links')
                           const link=links?.dataset.owner===id?links.querySelector('button[data-id]'):null
                           if(!link){
@@ -67,6 +100,9 @@ def run(project, samples, channel=None):
                           }
                           specMs=performance.now()-start
                           clicked=true
+                          linkId=link.dataset.id
+                          targetLine=Number(link.textContent.match(/ L([0-9]+)/)?.[1]||0)
+                          if(!targetLine){clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on);reject(Error('Missing link line'));return}
                           clickStart=performance.now()
                           link.click()
                         }
@@ -83,19 +119,27 @@ def run(project, samples, channel=None):
                   }
                   return times
                 }""", samples)
+                pane_geometry = page.evaluate("""() => Object.fromEntries(
+                  ['#rtl','#links','#workspace','#trace-dock','#work-area','body>header','#work-guide','#work-commands','body>footer'].map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();
+                    return [s,{height:r.height,clientHeight:e.clientHeight,scrollHeight:e.scrollHeight}]}))""")
+                if pane_geometry['#rtl']['clientHeight'] < 100:
+                    children=page.locator('#work-guide').evaluate("""e=>[...e.children].map(x=>({tag:x.tagName,
+                      text:x.textContent.slice(0,35),hidden:x.hidden,height:x.getBoundingClientRect().height,
+                      width:x.getBoundingClientRect().width}))""")
+                    raise RuntimeError(f"RTL pane is too small: {pane_geometry}; guide={children}")
                 scrolling = page.evaluate("""async (samples) => {
                   const pane=document.querySelector('#rtl'),times=[]
                   for(let i=0;i<samples;i++){
                     const ms=await new Promise((resolve,reject)=>{
                       const start=performance.now()
-                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Scroll timeout'))},60000)
+                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Scroll timeout '+i+' position='+pane.scrollTop+'/'+pane.scrollHeight+' height='+pane.clientHeight+' parent='+pane.parentElement.clientHeight))},15000)
                       function on(e){
                         if(e.detail.pane!=='rtl'||!e.detail.windowMove)return
                         clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
                         resolve(performance.now()-start)
                       }
                       window.addEventListener('sael:pane-rendered',on)
-                      pane.scrollTop=pane.scrollHeight
+                      pane.scrollTop=i%2===0?pane.scrollHeight:0
                     })
                     times.push(ms)
                   }
@@ -112,14 +156,15 @@ def run(project, samples, channel=None):
                         "explicitCandidateToRTLPaint": summarize(selection["candidate"]),
                         "selectionAndExplicitCandidateToPaint": summarize(selection["total"]),
                         "scrollWindowToPaint": summarize(scrolling),
-                        "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom,
+                        "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom, "paneGeometry": pane_geometry,
                         "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)},
                         "scope": "Requirement selection plus explicit implementation link click; two animation frames after DOM commit; local HTTP included"}
             finally:
                 browser.close()
         finally:
-            server.shutdown()
-            thread.join(timeout=5)
+            if thread:
+                server.shutdown()
+                thread.join(timeout=5)
 
 
 if __name__ == "__main__":
@@ -127,9 +172,11 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--channel", help="Playwright Chromium channel, such as msedge")
+    parser.add_argument("--allow-bundles", action="store_true", help="Read synthetic benchmark bundles")
+    parser.add_argument("--url", help="Reuse an already indexed local benchmark server")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    result = json.dumps(run(args.project, args.samples, args.channel), indent=2, ensure_ascii=False)
+    result = json.dumps(run(args.project, args.samples, args.channel, args.allow_bundles, args.url), indent=2, ensure_ascii=False)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf8")
     print(result)

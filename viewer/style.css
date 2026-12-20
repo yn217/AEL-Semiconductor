@@ -120,8 +120,10 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px
 .navigator-row .navigator-item{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 @media(max-width:1279px){#work-navigator{position:fixed;z-index:8;top:110px;bottom:38px;left:8px;width:240px;margin:0;
   box-shadow:0 12px 40px #0006}}
-input{writing-mode:vertical-lr;appearance:none;width:28px;height:100%;margin:0;background:transparent;cursor:col-resize;touch-action:none}
-input::-webkit-slider-thumb{appearance:none;background:var(--line);width:4px;height:30px;border-radius:4px}
+#workspace > input[type=range]{writing-mode:vertical-lr;appearance:none;width:28px;height:100%;margin:0;background:transparent;cursor:col-resize;touch-action:none}
+#workspace > input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--line);width:4px;height:30px;border-radius:4px}
+#work-guide > input[type=search]{width:min(210px,40vw);height:auto;writing-mode:horizontal-tb;
+  background:var(--bar);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 8px;cursor:text}
 section{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 h2{font-size:14px;margin:0;padding:0 12px;background:var(--bar);min-height:46px;border-bottom:1px solid var(--line)}
 h2 button{font-size:13px;padding:2px 7px}
@@ -154,7 +156,9 @@ article:hover,.mapped:hover{background:var(--bar)}
 article strong{display:block;font-size:15px;margin:3px 0 6px}
 article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .child{padding-left:30px}
-#links{padding:5px 10px;flex-shrink:0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#links{padding:5px 10px;flex:0 0 auto;border-bottom:1px solid var(--line);flex-wrap:nowrap;
+  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+#links>*{flex:0 0 auto;white-space:nowrap}
 #links[hidden],#interface[hidden]{display:none}
 #related-stepper{display:flex;align-items:center;gap:6px;padding:3px 10px;flex-shrink:0;border-bottom:1px solid var(--line)}
 #related-stepper[hidden]{display:none}

@@ -892,3 +892,12 @@ FIFOの比較データは `python -m unittest discover -s tests -p test_api_read
 
 表示窓に複数行と単一行の範囲が混在する場合も、Coreは座標順で返す。Workerは転送された範囲が既に整列済みで互いに離れている場合、そのバッファを再利用する。重複や未整列の入力は従来どおり整列・統合する。
 RTL 未処理範囲の compact／詳細応答の追加割当量は `tests/rtl_plan_scale.py` の `compact_projection_peak_bytes` と `full_projection_peak_bytes` で比較できる。`tracemalloc` による処理中の Python 割当量を測り、既存の入力オブジェクトとブラウザ・provider は含まない。Windows の合成 10,000 範囲の結果は [測定記録](../evidence/core/rtl-compact-projection-scale.json) に示す。
+
+
+## 大規模画面の検索欄と明示ジャンプ
+
+要求が100件を超えると追加される検索欄を水平表示に限定し、関連バーは横スクロールにする。明示ジャンプの中心寄せが完了するまで、スクロールによる原文窓の移動を抑止する。再描画が重なってもジャンプ先を引き継ぐ。
+
+Windows 10、Edge 159、1920×1080、合成1万要求・5万Trace・100万RTL行の30回計測では、仕様表示 p95 138.4 ms、明示リンクからRTL表示 p95 130.9 ms、両操作の合計 p95 217.4 ms。原文窓スクロールは p95 59.8 msだった。リンク先行が表示領域に入ったことも確認した。自動追従の時間と実SoCの性能はこの測定に含まない。[測定記録](benchmarks/browser-linked-jump-scale-2026-12-20.json)
+
+`python tests/browser_scale.py PROJECT --allow-bundles --channel msedge` で合成バンドルを測定できる。索引済みローカル測定サーバーには `--url http://127.0.0.1:PORT` を指定して再利用できる。
