@@ -1,5 +1,14 @@
 # Core の構文状態取得計測
 
+## DEV-001 Linux 起動スパイク
+
+[Linux 実行記録](technology-spike-linux.json)は WSL2 Linux、Python 3.11.18 で
+`python -B tools/technology_spike.py --report <report.json>` を実行した結果。
+固定依存版を一時環境に導入し、loopback snapshot、ポート競合拒否、再起動時の
+snapshot 一致、SV 解析・位置照合の3試験群を確認した。試験の skip はない。
+Windows 記録とは fixture の内容ハッシュが異なるため、両者を同一入力の性能比較には使わない。
+ブラウザ操作と Linux ネイティブ配布の検証はこの記録の対象外。
+
 ## FIFO の実行証跡
 
 `fifo-sva-coverage.json` と `.dat` は WSL2 Linux、Verilator 5.052 で `python tests/run_fifo_sim.py <新規ディレクトリ> --coverage --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++` を実行した結果です。32 checkpoint を記録し、14種類の前件にすべてヒットしました。RTL SHA-256 は `248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad`、SVA は `2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2` です。JSON の rawSha256 は同ディレクトリの `.dat` に対応します。
