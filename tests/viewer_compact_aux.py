@@ -26,6 +26,13 @@ def main():
             page.locator("#jump").select_option("REQ-FIFO-003")
             expect(page.locator("#status")).to_contain_text("REQ-FIFO-003")
             assert page.locator("#rtl").bounding_box()["height"] >= 145
+            links = page.locator("#links")
+            expect(links.locator("button[data-id]").first).to_be_visible()
+            assert links.evaluate("el => el.scrollWidth > el.clientWidth")
+            assert links.evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+            links.locator("button[data-id]").last.focus()
+            assert links.evaluate("el => el.scrollLeft") > 0
+            links.evaluate("el => {el.scrollLeft=0}")
             expect(page.locator("#interface")).to_be_hidden()
             menu = page.locator("details").filter(has=page.locator("#aux-toggle"))
             menu.locator("summary").click()

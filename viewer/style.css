@@ -135,7 +135,9 @@ section>div{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) trans
 /* Keep source readable when auxiliary hierarchy or interface details are open. */
 @media(min-width:901px) and (max-height:900px){
   #workspace #topology,#workspace #interface{max-height:12vh;flex-shrink:1;min-height:28px}
-  #workspace #links{max-height:9vh;overflow:auto;flex-shrink:1}
+  #workspace #links{max-height:none;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap;
+    flex:0 0 auto;scrollbar-width:thin;padding:2px 8px}
+  #workspace #links>*{flex:0 0 auto;white-space:nowrap}
   #workspace #rtl{min-height:100px!important}
 }
 #aux-toggle{display:none}
