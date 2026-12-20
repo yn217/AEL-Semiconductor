@@ -20,7 +20,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -3438,7 +3438,8 @@ function render(jump){
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
     const patternEdge=pattern?{id:pattern.id,requirement:r.id,
       sources:spec(r).length?spec(r):[r.sourcePreview].filter(Boolean),state:pattern.lifecycle}:null
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null,patternEdge)
+    const lookup=id=>db.get(id),sourceIndex=createTraceSourceIndex(lookup)
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge)
   }
 }
 const reasonsDialog=document.createElement('dialog')

@@ -19,6 +19,33 @@ export function candidateRanges(impact,artifact){
 const targetIndexes=new WeakMap()
 const directTargetIndexes=new WeakMap()
 
+// Scoped to one immutable comparison snapshot. Large requirements can have
+// thousands of source anchors; index them once and visit only the visible
+// source lines on subsequent scroll frames.
+export function createTraceSourceIndex(lookup){
+  const indexes=new WeakMap()
+  return (owner,artifact,window)=>{
+    const ids=owner.sourceAnchors||[]
+    if(!window||!artifact||ids.length<=256)return ids.map(id=>lookup(id))
+    let index=indexes.get(ids)
+    if(!index){
+      const byArtifact=new Map()
+      for(let ordinal=0;ordinal<ids.length;ordinal++){
+        const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
+        if(!anchor?.valid||!span)continue
+        if(!byArtifact.has(anchor.artifact))byArtifact.set(anchor.artifact,[])
+        byArtifact.get(anchor.artifact).push({anchor,ordinal,start:span.startLine,end:span.endLine})
+      }
+      index=new Map([...byArtifact].map(([id,rows])=>[id,createIntervalWindow(rows)]))
+      indexes.set(ids,index)
+    }
+    const intervals=index.get(artifact)
+    return intervals?(function*(){
+      for(const row of intervals.iterate(window.first,window.last))yield row.anchor
+    })():[]
+  }
+}
+
 // Direct links are the normal comparison view. Index by owner once so a
 // visible line shared by many requirements cannot force a scan of all links
 // on every scroll. The input array belongs to a fixed impact snapshot.
@@ -61,7 +88,8 @@ export function groupTraceEndpoints(edges){
 
 // Resolve each trace as endpoint sets, avoiding a source × destination product.
 export function traceEndpointGroups(impact,requirement,lookup,options={}){
-  const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
+  const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
+    sourceArtifact,sourceWindow,sourceIndex}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
   let sourceCount=0,destCount=0
   function inSubtree(id){
@@ -82,8 +110,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!owner)continue
       if(!sourcesByOwner.has(owner.id)){
         const sources=[]
-        for(const id of owner.sourceAnchors||[]){
-          const source=lookup(id)
+        const candidates=sourceIndex?sourceIndex(owner,sourceArtifact,sourceWindow):
+          (owner.sourceAnchors||[]).map(id=>lookup(id))
+        for(const source of candidates){
           if(source?.valid&&acceptSource(source))sources.push(source)
           if(sources.length===9)break
         }

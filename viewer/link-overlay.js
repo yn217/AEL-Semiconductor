@@ -213,7 +213,7 @@ export function setupLinkOverlay(){
       const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,
         artifact,destinationWindow,right.scrollLeft,b.width])
       edges=sourceWindow&&destinationWindow?traceResolution.get(key,()=>
-        traceState.resolve({destinationWindow,acceptSource:anchor=>visible(left,anchor,a),
+        traceState.resolve({destinationWindow,sourceArtifact,sourceWindow,acceptSource:anchor=>visible(left,anchor,a),
           acceptDest:anchor=>visible(right,anchor,b)})):[]
     }
     const grouped=Array.isArray(edges)?null:edges

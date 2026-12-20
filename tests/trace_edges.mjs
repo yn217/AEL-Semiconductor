@@ -54,7 +54,7 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterG
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTraceSourceIndex} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -138,6 +138,20 @@ const manySources=Array.from({length:30},(_,i)=>anchor('S'+i,'SPEC',i+1))
 const manyDest=Array.from({length:30},(_,i)=>anchor('D'+i,'RTL',i+1))
 const manyDb=new Map([...manySources,...manyDest].map(a=>[a.id,a]))
 const manyReq={id:'REQ',sourceAnchors:manySources.map(a=>a.id)}
+// Once built, scrolling a large requirement must not resolve every anchor
+// again. Long ranges and other artifacts must remain correctly indexed.
+const indexedSources=Array.from({length:10000},(_,i)=>anchor('IS'+i,'SPEC',i+1,i===0?10000:i+1))
+indexedSources.push(anchor('OTHER','OTHER',9000))
+const indexedDb=new Map(indexedSources.map(a=>[a.id,a]))
+const indexedOwner={id:'INDEXED',sourceAnchors:indexedSources.map(a=>a.id)}
+let indexedReads=0
+const sourceIndex=createTraceSourceIndex(id=>{indexedReads++;return indexedDb.get(id)})
+assert.deepEqual([...sourceIndex(indexedOwner,'SPEC',{first:9000,last:9000})].map(a=>a.id),['IS0','IS8999'])
+assert.equal(indexedReads,indexedSources.length)
+indexedReads=0
+assert.deepEqual([...sourceIndex(indexedOwner,'SPEC',{first:9001,last:9001})].map(a=>a.id),['IS0','IS9000'])
+assert.deepEqual([...sourceIndex(indexedOwner,'OTHER',{first:9000,last:9000})].map(a=>a.id),['OTHER'])
+assert.equal(indexedReads,0)
 const manyImpact={targets:manyDest.map(a=>({anchor:a,refs:[{t:{id:'T'+a.id,reviewState:'approved'},node:manyReq}]}))}
 assert.deepEqual(traceEdges(manyImpact,manyReq,id=>manyDb.get(id),{artifact:'RTL',
   acceptSource:a=>a.id==='S29',acceptDest:a=>a.id==='D29'}).map(e=>[e.source.id,e.dest.id]),[['S29','D29']])
