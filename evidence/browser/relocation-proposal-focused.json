@@ -1,0 +1,69 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Review action available",
+      "passed": true
+    },
+    {
+      "check": "Trace available",
+      "passed": true
+    },
+    {
+      "check": "Unresolved source offers relocation",
+      "passed": true
+    },
+    {
+      "check": "Exact text candidate displayed",
+      "passed": true
+    },
+    {
+      "check": "Range search completed",
+      "passed": true
+    },
+    {
+      "check": "Range search completed",
+      "passed": true
+    },
+    {
+      "check": "Range search completed",
+      "passed": true
+    },
+    {
+      "check": "RTL relocation choices available",
+      "passed": true
+    },
+    {
+      "check": "All RTL ranges transferred in order",
+      "passed": true
+    },
+    {
+      "check": "New trace draft previewed",
+      "passed": true
+    },
+    {
+      "check": "Stale artifact blocks draft save",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "c9f47716177055ba91c4ae72d153ee98dd6fcfa0e0b03145cd042648400443a6",
+  "sourceFingerprint": "80804e9855d8ee3c379bca9881a08c9026dd53cea730dfebb955c38d14ea5b69",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T06:05:56.807058+00:00"
+}

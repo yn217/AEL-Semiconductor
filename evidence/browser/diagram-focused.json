@@ -1,0 +1,45 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Diagram SVG displayed",
+      "passed": true
+    },
+    {
+      "check": "Diagram revision displayed",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "071b580684be4d8c6957020921de0ec1503cf0a92c1d424129ceecf9a766098c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T07:10:59.274484+00:00"
+}

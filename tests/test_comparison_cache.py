@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from threading import Event, Lock
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comparison_cache import ComparisonCache
@@ -44,6 +45,43 @@ class ComparisonCacheTest(unittest.TestCase):
         cache.get("a", fail)
         cache.get("c", lambda: 3)
         self.assertEqual(cache.get("b", lambda: 4), 4)
+
+    def test_byte_budget_evicts_and_does_not_retain_oversized_results(self):
+        from comparison_cache import result_size
+        size = result_size("x" * 100, 1000)
+        cache = ComparisonCache(capacity=4, max_bytes=size * 2)
+        cache.get("a", lambda: "a" * 100)
+        cache.get("b", lambda: "b" * 100)
+        cache.get("a", lambda: self.fail("cache miss"))
+        cache.get("c", lambda: "c" * 100)
+        self.assertEqual(cache.get("b", lambda: "rebuilt"), "rebuilt")
+        self.assertEqual(cache.get("large", lambda: "x" * 1000), "x" * 1000)
+        self.assertEqual(cache.get("large", lambda: "rebuilt"), "rebuilt")
+        self.assertLessEqual(cache._bytes, cache._max_bytes)
+
+    def test_large_comparison_pages_reuse_temporary_storage(self):
+        from comparison_cache import PagedResults
+        cache = ComparisonCache(max_bytes=8192)
+        rows = [{"id": str(i), "text": "信号" * 100} for i in range(100)]
+        first, scope = cache.get_paged("rtl", lambda: (rows, "file"), with_scope=True)
+        self.assertIsInstance(first, PagedResults)
+        self.assertEqual(scope, "file")
+        second, _ = cache.get_paged("rtl", lambda: self.fail("recomputed"), with_scope=True)
+        self.assertIs(first, second)
+        self.assertEqual(second[90:100], rows[90:100])
+        self.assertEqual(second[-1], rows[-1])
+        with self.assertRaises(IndexError):
+            second[100]
+
+    def test_contiguous_pages_use_one_read_and_preserve_slice_order(self):
+        from comparison_cache import PagedResults
+        rows = [{"id": i, "text": "信号"} for i in range(250)]
+        pages = PagedResults(rows, 1024 * 1024)
+        pages._file = Mock(wraps=pages._file)
+        self.assertEqual(pages[100:200], rows[100:200])
+        self.assertEqual(pages._file.read.call_count, 1)
+        self.assertEqual(pages[8:2:-2], rows[8:2:-2])
+        self.assertEqual(pages[200:100], [])
 
 
 if __name__ == "__main__":

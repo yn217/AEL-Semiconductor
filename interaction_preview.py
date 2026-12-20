@@ -1,10 +1,11 @@
 """Read-only, bounded manual interaction scenarios for the Workbench."""
 from functools import lru_cache
 from collections import defaultdict
-from hashlib import sha256
 import json
+from hashlib import sha256
 from model_loader import safe_path
-from interaction_cases import validate_interaction
+from preview_file import read_preview
+from interaction_cases import validate_interaction, interaction_diagnostics
 from combination_preview import related_links
 
 
@@ -34,16 +35,37 @@ def _compile(raw):
     return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}
 
 
+def relation_pairs(case, kind=None, left=None, right=None):
+    """Distinct (operation, transaction) pairs of a case's relations.
+
+    The same operation in two transactions is two different pairs, and `before` keeps its
+    direction. Only same_edge is symmetric. A missing transactionRef stays None: it is
+    never guessed from names or order.
+    """
+    occurrences = {o['id']: o for o in case['occurrences']}
+    result, seen = [], set()
+    for relation in case['relations']:
+        ends = [dict(operationId=occurrences[relation[k]]['operationId'],
+                     transactionRef=occurrences[relation[k]].get('transactionRef')) for k in ('from', 'to')]
+        if relation['kind'] == 'same_edge':
+            ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
+        if kind and (relation['kind'], ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
+            continue
+        label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
+        pair_id = f"{relation['kind']}:{label(ends[0])}>{label(ends[1])}"
+        if pair_id not in seen:
+            seen.add(pair_id)
+            result.append(dict(id=pair_id, kind=relation['kind'], left=ends[0], right=ends[1]))
+    return sorted(result, key=lambda p: p['id'])
+
+
 def load_interaction(model):
     path = safe_path(model.root, 'analysis/interaction-preview.json')
-    with path.open('rb') as stream:
-        raw = stream.read(1024 * 1024 + 1)
-    if len(raw) > 1024 * 1024:
-        raise ValueError('Interaction preview exceeds size limit')
+    raw, digest = read_preview(path)
     data, cases, pairs = _compile(raw)
     if data['profileId'] != model.profile:
         raise ValueError('Interaction preview profile differs')
-    return data, cases, pairs, sha256(raw).hexdigest()
+    return data, cases, pairs, digest
 
 
 def interaction_observation(model, case_id, expectation_id):
@@ -57,7 +79,72 @@ def interaction_observation(model, case_id, expectation_id):
     return matches[0], digest
 
 
-def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None):
+def case_gaps(model, case):
+    """Spec-side gap codes for one case; empty means every expectation is stated and anchored.
+
+    A case without any expectation is its own gap: absence is never read as PASS.
+    """
+    if not case['expectations']:
+        return ['no_expectation']
+    anchors = {}
+    for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
+        record = model.records.get(key)
+        if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+            anchors[key] = True
+    return sorted({f['code'] for f in interaction_diagnostics(case['expectations'], anchors)})
+
+
+GAP_GROUPS = {
+    'no_expectation': 'undefined', 'missing_value': 'undefined',
+    'missing_basis': 'basis_unconfirmed', 'unresolved_basis': 'basis_unconfirmed',
+    'conflicting_literals': 'conflict',
+}
+# Only kinds that the GapRecord contract (docs/36 section 2) really defines are named;
+# an unconfirmed basis has no contract kind and stays None instead of being guessed.
+GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': None}
+
+
+def gap_candidates(model, group=None):
+    """Derive unreviewed GapRecord candidates from interaction cases.
+
+    The three groups stay separate: a missing statement (undefined), a stated but
+    unconfirmed source basis, and conflicting statements. Nothing here is confirmed,
+    approved or resolved; reviewState is always candidate and disposition open.
+    """
+    _, cases, _, digest = load_interaction(model)
+    records = []
+    for case_id in sorted(cases):
+        case = cases[case_id]
+        expectations = case['expectations']
+        if not expectations:
+            findings = [dict(code='no_expectation', expectationIds=[])]
+        else:
+            anchors = {}
+            for key in {a for e in expectations for a in e['sourceAnchorRefs']}:
+                record = model.records.get(key)
+                if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+                    anchors[key] = True
+            findings = interaction_diagnostics(expectations, anchors)
+        for finding in findings:
+            kind = GAP_GROUPS[finding['code']]
+            if group and kind != group:
+                continue
+            refs = sorted(finding['expectationIds'])
+            basis = sorted({a for e in expectations if e['id'] in refs for a in e['sourceAnchorRefs']})
+            seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
+            records.append(dict(
+                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, kind=GAP_KINDS[kind],
+                code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
+                expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
+                                   value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])
+                              for e in expectations if e['id'] in refs],
+                priorityBasis=None,
+                snapshotId=model.snapshot_id, profileId=model.profile, interactionDigest=digest,
+                reviewState='candidate', disposition='open', generated=True))
+    return records
+
+
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False):
     data, cases, pairs, preview_digest = load_interaction(model)
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
@@ -84,12 +171,18 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if kind == 'same_edge':
             left, right = sorted((left, right))
         ids = pairs.get((kind, left, right), ())
+        if gaps_only:
+            ids = [key for key in ids if case_gaps(model, cases[key])]
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[dict(id=key, title=cases[key]['title']) for key in ids[start:start+size]])
+                    cases=[dict(id=key, title=cases[key]['title'], gaps=case_gaps(model, cases[key]),
+                                pairs=relation_pairs(cases[key], kind, left, right))
+                           for key in ids[start:start+size]])
     if case_id is None:
         rows = sorted(cases.values(), key=lambda case: case['id'])
+        if gaps_only:
+            rows = [c for c in rows if case_gaps(model, c)]
         return dict(common, total=len(rows), next=start+size if start+size < len(rows) else None,
-                    cases=[dict(id=c['id'], title=c['title']) for c in rows[start:start+size]])
+                    cases=[dict(id=c['id'], title=c['title'], gaps=case_gaps(model, c)) for c in rows[start:start+size]])
     if case_id not in cases:
         raise KeyError('Unknown interaction case')
     case = cases[case_id]
@@ -98,8 +191,20 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     step_ids = {step['id'] for step in window}
     observations = [e for e in case['expectations'] if e['stepRef'] in step_ids]
     occurrences = [o for o in case['occurrences'] if o['stepRef'] in step_ids]
+    by_occurrence = {o['id']: o for o in case['occurrences']}
+    step_positions = {step['id']: i for i, step in enumerate(steps)}
+    relations = [r for r in case['relations'] if any(
+        by_occurrence[r[k]]['stepRef'] in step_ids for k in ('from', 'to'))]
+    endpoints = {r[k] for r in relations for k in ('from', 'to', 'fromEnd', 'toEnd') if k in r}
+    related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
+                                     edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
+                           for key in endpoints}
+    labels = {o.get('resourceLabel') for o in occurrences if o.get('resourceLabel') is not None}
+    resources = [r for r in case.get('resourceRelations', [])
+                 if r['leftLabel'] in labels or r['rightLabel'] in labels]
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
-                   occurrences=occurrences, expectations=observations)
+                   occurrences=occurrences, expectations=observations, relations=relations,
+                   relatedOccurrences=related_occurrences, resourceRelations=resources)
     refs = {a for e in observations for a in e['sourceAnchorRefs']}
     anchors = {}
     for key in refs:
@@ -107,5 +212,6 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
     return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
+                diagnostics=interaction_diagnostics(observations, anchors),
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
                 behaviorVerified=False)

@@ -1,10 +1,10 @@
 """Read-only project-local candidate previews, outside the canonical sidecar."""
-from hashlib import sha256
 from functools import lru_cache
 import json
 from model_loader import safe_path
 from model_loader import profiles
 from decision_table import DecisionTablePreview
+from preview_file import read_preview
 
 
 @lru_cache(maxsize=4)
@@ -76,16 +76,13 @@ def related_links(model, anchor_ids):
     return result
 
 
-def decision_page(model, start=0, size=50, filters=None):
+def decision_page(model, start=0, size=50, filters=None, gaps_only=False):
     path = safe_path(model.root, "analysis/decision-table-preview.json")
-    with path.open("rb") as stream:
-        raw = stream.read(1024 * 1024 + 1)
-    if len(raw) > 1024 * 1024:
-        raise ValueError("Decision preview exceeds size limit")
+    raw, digest = read_preview(path)
     table, preview, ids = _compile_preview(raw)
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")
-    page = preview.page(start, size, filters)
+    page = preview.page(start, size, filters, gaps_only)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
     ids = ids & page_ids
@@ -96,7 +93,7 @@ def decision_page(model, start=0, size=50, filters=None):
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
     return dict(page, title=table["title"], snapshotId=model.snapshot_id,
-                previewDigest=sha256(raw).hexdigest(), anchors=anchors,
+                previewDigest=digest, anchors=anchors,
                 relatedLinks=related_links(model, anchors),
                 axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]],
                 partitions={a["id"]: [p["id"] for p in a["partitions"]] for a in table["axes"]})

@@ -5,6 +5,7 @@ import sys
 from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
 from threading import Lock, Thread, BoundedSemaphore
+from interval_index import IntervalIndex
 from matrix_index import MatrixIndex, MatrixSearches, check_cancel
 from source_index import IndexCancelled
 from wire_cache import WireCache
@@ -1257,12 +1258,16 @@ class BrowseIndex:
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
     def trace_edge_window(self, rid, artifact, first, last, state,
-                          source_artifact=None, source_first=None, source_last=None, grouped=False):
+                          source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False,
+                          excluded_sources=(), excluded_destinations=()):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if state not in ("approved", "proposed") or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid trace edge window")
+        excluded_sources, excluded_destinations = set(excluded_sources), set(excluded_destinations)
+        if len(excluded_sources) > 32 or len(excluded_destinations) > 32:
+            raise ValueError("Too many excluded trace endpoints")
         if any(value is not None for value in (source_artifact, source_first, source_last)):
             if (not source_artifact or source_first is None or source_last is None
                     or not 1 <= source_first <= source_last or source_last - source_first >= 192):
@@ -1271,12 +1276,12 @@ class BrowseIndex:
         impact = self._cached_impact(("trace-edges", rid), dict)
         with impact["_rangeLock"]:
             indexes = impact.setdefault("edgeIndexes", {})
-            key = (artifact, state)
+            key = (artifact, state, direct_only)
             if key not in indexes:
                 entries = {}
                 owners, visited = [rid], {rid}
                 for owner in owners:
-                    for child in getattr(self, "parents", {}).get(owner, ()):
+                    for child in (() if direct_only else getattr(self, "parents", {}).get(owner, ())):
                         if child not in visited:
                             visited.add(child)
                             owners.append(child)
@@ -1287,19 +1292,15 @@ class BrowseIndex:
                             anchor = self.anchors.get(ref["anchorId"])
                             if anchor and anchor["valid"] and anchor["artifact"] == artifact:
                                 span = anchor["snapshot"]["span"]
-                                entries.setdefault((anchor["id"], owner), (
+                                entries.setdefault((anchor["id"], owner, trace["id"]), (
                                     (span["startLine"], span["startColumn"]),
                                     (span["endLine"], span["endColumn"]), anchor, trace["id"], owner))
                 ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
-                ends, maximum = [], (0, 0)
-                for _, end, _, _, _ in ordered:
-                    maximum = max(maximum, end)
-                    ends.append(maximum)
                 # Bound the number of artifact indexes retained per requirement.
                 if len(indexes) >= 8:
                     indexes.pop(next(iter(indexes)))
-                indexes[key] = (ordered, ends)
-            ordered, ends = indexes[key]
+                indexes[key] = IntervalIndex(ordered)
+            edge_index = indexes[key]
             source_indexes = impact.setdefault("sourceEdgeIndexes", {})
         def source_window(owner):
             key = (owner, source_artifact)
@@ -1314,29 +1315,24 @@ class BrowseIndex:
                         source_order.append(((span["startLine"], span["startColumn"]),
                                              (span["endLine"], span["endColumn"]), anchor))
                 source_order.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
-                source_ends, maximum = [], (0, 0)
-                for _, end, _ in source_order:
-                    maximum = max(maximum, end)
-                    source_ends.append(maximum)
                 if len(source_indexes) >= 32:
                     source_indexes.pop(next(iter(source_indexes)))
-                source_indexes[key] = source_order, source_ends
+                source_indexes[key] = IntervalIndex(source_order)
                 return source_indexes[key]
         visible_sources = {}
         def sources_for(owner):
             if owner in visible_sources:
                 return visible_sources[owner]
-            source_order, source_ends = source_window(owner)
+            source_index = source_window(owner)
             sources = []
-            begin = bisect_right(source_ends, (source_first, 1)) if source_first is not None else 0
-            for pos in range(begin, len(source_order)):
-                start, end, anchor = source_order[pos]
-                if source_last is not None and start >= (source_last + 1, 1):
+            rows = (source_index.overlap((source_first, 1), (source_last + 1, 1))
+                    if source_first is not None else source_index.rows)
+            for _, _, anchor in rows:
+                if anchor["id"] in excluded_sources:
+                    continue
+                sources.append(anchor)
+                if len(sources) == 9:
                     break
-                if source_first is None or end > (source_first, 1):
-                    sources.append(anchor)
-                    if len(sources) == 9:
-                        break
             visible_sources[owner] = sources
             return sources
         def endpoint(anchor):
@@ -1344,11 +1340,10 @@ class BrowseIndex:
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
         groups, source_count, dest_count = {}, 0, 0
-        for pos in range(bisect_right(ends, (first, 1)), len(ordered)):
-            start, end, anchor, trace, owner = ordered[pos]
-            if start >= (last + 1, 1):
-                break
-            if end <= (first, 1):
+        for start, end, anchor, trace, owner in edge_index.overlap((first, 1), (last + 1, 1)):
+            if anchor["id"] in excluded_destinations:
+                continue
+            if direct_only and owner != rid:
                 continue
             if grouped:
                 sources = sources_for(owner)
@@ -1356,6 +1351,8 @@ class BrowseIndex:
                     continue
                 group_key = (owner, trace)
                 if group_key not in groups:
+                    if direct_only and len(groups) >= 3:
+                        return dict(groups=list(groups.values()), overflow=True)
                     if dest_count >= 8 or source_count >= 8:
                         return dict(groups=list(groups.values()), overflow=True)
                     visible = sources[:8 - source_count]

@@ -3,8 +3,10 @@
 This is L1 syntax evidence. It does not establish elaborated connectivity,
 semantic equivalence, approval or verification success.
 """
-from collections import defaultdict, deque
-from heapq import nsmallest
+from collections import OrderedDict, defaultdict, deque
+from heapq import merge
+from itertools import groupby, islice
+from threading import Lock
 from time import perf_counter
 from rtl_candidate_ranking import rank
 
@@ -63,6 +65,11 @@ class RtlCandidateIndex:
                                 span=node['span'], scope=module, byteStart=node['startByte'])
                     self.dependencies[(module, 'downstream', symbol)][key] = edge
                     self.dependencies[(module, 'upstream', target)][key] = edge
+        # Search in source order without copying every matching candidate for
+        # each query. Construction happens once per immutable syntax index.
+        self.by_symbol = {key: tuple(sorted(items.items())) for key, items in self.by_symbol.items()}
+        self._search_cache = OrderedDict()
+        self._search_lock = Lock()
 
     def _add(self, symbol, mode, node):
         key = (node['startByte'], node['endByte'], mode)
@@ -79,17 +86,24 @@ class RtlCandidateIndex:
         if not isinstance(symbols, (list, tuple)) or not 1 <= len(symbols) <= 32 or any(
                 not isinstance(s, str) or not s or len(s) > 256 for s in symbols):
             raise ValueError('Invalid symbols')
+        if scope is not None and (not isinstance(scope, str) or not scope or len(scope) > 256):
+            raise ValueError('Invalid scope')
         started = perf_counter()
-        found = {}
-        for symbol in sorted(set(symbols)):
-            for key, item in self.by_symbol.get((symbol, mode), {}).items():
-                if scope and not item['symbol'].startswith(scope + '.'):
-                    continue
-                entry = found.setdefault(key, dict(item, matchedSymbols=[]))
-                entry['matchedSymbols'].append(symbol)
-        # This query supplies the same feature values for every match. Select
-        # the stable span order before allocating per-candidate score details.
-        selected = nsmallest(limit, found.values(), key=lambda x: (x['byteStart'], x['byteEnd']))
+        symbols = tuple(sorted(set(symbols)))
+        cache_key = symbols, mode, scope, limit
+        with self._search_lock:
+            cached = self._search_cache.get(cache_key)
+            if cached is not None:
+                self._search_cache.move_to_end(cache_key)
+        if cached is None:
+            selected, total = self._select(symbols, mode, scope, limit)
+            with self._search_lock:
+                self._search_cache[cache_key] = selected, total
+                self._search_cache.move_to_end(cache_key)
+                while len(self._search_cache) > 64:
+                    self._search_cache.popitem(last=False)
+        else:
+            selected, total = cached
         candidates = []
         for item in selected:
             # Syntax hints are deliberately partial. No elaborated hierarchy,
@@ -99,15 +113,35 @@ class RtlCandidateIndex:
                 features['hierarchy'] = dict(value=.5, evidence='Module syntax scope; instance not elaborated')
             if mode in ('read', 'control'):
                 features['dependency'] = dict(value=.5, evidence='Syntax read/control hint; connectivity unverified')
-            candidates.append(dict(item, features=features,
+            candidates.append(dict(item, span=dict(item['span']), matchedSymbols=list(item['matchedSymbols']), features=features,
                 canonicalKey=f"{self.artifact}:{item['byteStart']:020d}:{item['byteEnd']:020d}:{mode}"))
         ordered = rank(candidates)
         for item in ordered:
             del item['features']
-        return dict(candidates=ordered, total=len(found), truncated=len(found) > limit,
+        return dict(candidates=ordered, total=total, truncated=total > limit,
                     analysisLevel=self.level, diagnostics=list(self.diagnostics),
                     elapsedMs=(perf_counter()-started)*1000, snapshotId=self.snapshot_id,
                     profileId=self.profile_id, evidence='syntax_only')
+
+    def _select(self, symbols, mode, scope, limit):
+        def postings(symbol):
+            for key, item in self.by_symbol.get((symbol, mode), ()):
+                if not scope or item['symbol'].startswith(scope + '.'):
+                    yield key, symbol, item
+        selected, total = [], 0
+        if len(symbols) == 1 and not scope:
+            entries = self.by_symbol.get((symbols[0], mode), ())
+            total = len(entries)
+            selected = [dict(item, matchedSymbols=symbols[:]) for _, item in islice(entries, limit)]
+        else:
+            streams = [postings(symbol) for symbol in symbols]
+            ordered = merge(*streams, key=lambda entry: entry[0])
+            for _, group in groupby(ordered, key=lambda entry: entry[0]):
+                total += 1
+                if total <= limit:
+                    entries = list(group)
+                    selected.append(dict(entries[0][2], matchedSymbols=[entry[1] for entry in entries]))
+        return selected, total
 
     def trace(self, symbol, direction, module, *, snapshot_id, profile_id, max_depth=8,
               max_nodes=2000, max_edges=5000):

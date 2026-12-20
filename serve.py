@@ -75,6 +75,8 @@ STATIC.add("/project-settings.js")
 STATIC.add("/review-export.js")
 STATIC.add("/relation-map.js")
 STATIC.add("/waveform.js")
+STATIC.add("/timing-view.js")
+STATIC.add("/timing-chart.mjs")
 STATIC.add("/diagram.js")
 STATIC.add("/eda.js")
 STATIC.add("/uvm.js")
@@ -91,7 +93,10 @@ STATIC.add("/global-source-search.mjs")
 STATIC.add("/span-wire.mjs")
 STATIC.add("/highlight-jobs.mjs")
 STATIC.add("/trace-dock.mjs")
+STATIC.add("/inspector.mjs")
+STATIC.add("/ai-review-dock.mjs")
 STATIC.add("/trace-edges.mjs")
+STATIC.add("/interval-window.mjs")
 STATIC.add("/render-metrics.mjs")
 STATIC.add("/split-layout.mjs")
 STATIC.add("/work-guide.mjs")
@@ -106,6 +111,7 @@ STATIC.add("/sv-lex.mjs")
 STATIC.add("/sv-lex-worker.mjs")
 STATIC.add("/sv-lex-jobs.mjs")
 STATIC.add("/sv-outline.mjs")
+STATIC.add("/sv-folding.mjs")
 STATIC.add("/decision-preview.mjs")
 STATIC.add("/interaction-preview.mjs")
 STATIC.add("/lazy-action.mjs")
@@ -151,7 +157,7 @@ def _store_chunked_plan(db, job_id, task, plan):
 
 
 def _iter_task_plan_json(task, plan):
-    """Stream the v2 wire format without a second full copy of all ranges."""
+    """Stream the compact v3 wire format without copying all ranges."""
     from itertools import islice
     dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     positions = {item: index for index, item in enumerate(task.slices)}
@@ -168,14 +174,16 @@ def _iter_task_plan_json(task, plan):
 
     header = {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
               "snapshot_id": task.snapshot_id, "profile_id": task.profile_id}
-    yield '{"formatVersion":2,"task":' + dump(header)[:-1] + ',"slices":'
-    yield from array(vars(item) for item in task.slices)
+    yield '{"formatVersion":3,"task":' + dump(header)[:-1] + ',"slices":'
+    yield from array(_pack_context_slice(item) for item in task.slices)
     yield ',"sensitivity":' + dump(task.sensitivity) + ',"external_allowed":' + dump(task.external_allowed)
     yield ',"preamble":' + dump(base64.b64encode(task.preamble).decode("ascii"))
     if task.heavy_ranges is not None:
         yield ',"heavyIndices":'
         yield from array(i for i, ref in enumerate(task.slices)
                          if (ref.artifact_id, ref.range_id) in task.heavy_ranges)
+    if task.heavy_artifacts:
+        yield ',"heavyArtifacts":' + dump(sorted(task.heavy_artifacts))
     yield '},"plan":'
     yield dump({"task_id": plan.task_id, "snapshot_id": plan.snapshot_id, "status": plan.status})[:-1] + ',"assignments":'
     def assignments():
@@ -245,6 +253,39 @@ def _unpack_checkpoint_data(data, indices, task):
     return dict(data, unprocessedRanges=[{"artifactId": task.slices[i].artifact_id,
         "rangeId": task.slices[i].range_id, "startByte": task.slices[i].start_byte,
         "endByte": task.slices[i].end_byte, "digest": task.slices[i].digest} for i in indices])
+
+
+def _checkpoint_ref_indices(refs, task):
+    """Encode internal immutable ranges without expanding wire dictionaries."""
+    wanted = set(refs)
+    positions = {}
+    for index, ref in enumerate(task.slices) if wanted else ():
+        if ref in wanted:
+            positions[ref] = index
+            if len(positions) == len(wanted):
+                break
+    if len(positions) != len(wanted):
+        raise ValueError("unprocessed range is outside the task")
+    return [positions[ref] for ref in refs]
+
+
+def _range_wire(ref):
+    return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+            "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+
+
+def _rtl_job_range_page(job, start, size):
+    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+        raise ValueError("invalid range page")
+    if job["state"] not in {"completed", "canceled", "stale"}:
+        raise Changed("range results are not ready")
+    refs = job.get("_unprocessedRefs")
+    if refs is not None:
+        return dict(start=start, total=len(refs), items=[dict(_range_wire(r), startLine=r.start_line,
+            endLine=r.end_line) for r in refs[start:start+size]])
+    # Older checkpoints may already contain expanded ranges.
+    rows = (job.get("data") or {}).get("unprocessedRanges", [])
+    return dict(start=start, total=len(rows), items=rows[start:start+size])
 
 
 def rtl_checkpoint_due(completed_since_write, elapsed_seconds):
@@ -319,18 +360,24 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
         yield offset, batch
 
 
+def _pack_context_slice(item):
+    return [item.artifact_id, item.range_id, item.start_byte, item.end_byte, item.digest,
+            item.start_line, item.end_line, item.json_text_bytes]
+
+
 def _serialize_task_plan(task, plan):
     positions = {item: index for index, item in enumerate(task.slices)}
     return {
-        "formatVersion": 2,
+        "formatVersion": 3,
         "task": {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
             "snapshot_id": task.snapshot_id, "profile_id": task.profile_id,
-            "slices": [vars(item) for item in task.slices], "sensitivity": task.sensitivity,
+            "slices": [_pack_context_slice(item) for item in task.slices], "sensitivity": task.sensitivity,
             "external_allowed": task.external_allowed,
             "preamble": base64.b64encode(task.preamble).decode("ascii"),
             **({"heavyIndices": [i for i, ref in enumerate(task.slices)
                 if (ref.artifact_id, ref.range_id) in task.heavy_ranges]}
-               if task.heavy_ranges is not None else {})},
+               if task.heavy_ranges is not None else {}),
+            **({"heavyArtifacts": sorted(task.heavy_artifacts)} if task.heavy_artifacts else {})},
         "plan": {"task_id": plan.task_id, "snapshot_id": plan.snapshot_id,
             "status": plan.status, "assignments": [{"provider_id": item.provider_id,
                 "model_id": item.model_id, "sliceIndices": [positions[ref] for ref in item.slices],
@@ -367,28 +414,38 @@ def _rtl_plan_page(plan, adapters, start=0, size=50, assignment=None, unprocesse
 def _deserialize_task_plan(value):
     task_value, plan_value = value["task"], value["plan"]
     context_slice = task_router.ContextSlice
-    slices = tuple(context_slice(**item) for item in task_value["slices"])
+    version = value.get("formatVersion", 1)
+    if type(version) is not int or version not in (1, 2, 3):
+        raise ValueError("unsupported task checkpoint format")
+    def decode_slice(item):
+        if version == 3:
+            if not isinstance(item, list) or len(item) != 8:
+                raise ValueError("invalid compact checkpoint slice")
+            return context_slice(*item)
+        return context_slice(**item)
+    slices = tuple(decode_slice(item) for item in task_value["slices"])
     heavy = task_value.get("heavyIndices")
     if heavy is not None:
         if (not isinstance(heavy, list) or any(type(i) is not int or not 0 <= i < len(slices) for i in heavy)
                 or len(set(heavy)) != len(heavy)):
             raise ValueError("invalid checkpoint routing indices")
         heavy = frozenset((slices[i].artifact_id, slices[i].range_id) for i in heavy)
+    artifacts = task_value.get("heavyArtifacts", [])
+    if (not isinstance(artifacts, list) or any(not isinstance(a, str) for a in artifacts)
+            or len(set(artifacts)) != len(artifacts) or artifacts and version < 3):
+        raise ValueError("invalid checkpoint routing artifacts")
     task = task_router.TaskRequest(task_value["task_id"], task_value["kind"],
         task_value["project_id"], task_value["snapshot_id"], task_value["profile_id"],
         slices,
         task_value["sensitivity"], task_value["external_allowed"],
-        base64.b64decode(task_value["preamble"], validate=True), heavy)
-    version = value.get("formatVersion", 1)
-    if type(version) is not int or version not in (1, 2):
-        raise ValueError("unsupported task checkpoint format")
+        base64.b64decode(task_value["preamble"], validate=True), heavy, frozenset(artifacts))
     def indexed_slices(indices):
         if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(task.slices)
                                                 for i in indices):
             raise ValueError("invalid checkpoint slice index")
         return tuple(task.slices[i] for i in indices)
     def assignment_slices(item):
-        return (indexed_slices(item["sliceIndices"]) if version == 2 else
+        return (indexed_slices(item["sliceIndices"]) if version >= 2 else
                 tuple(context_slice(**ref) for ref in item["slices"]))
     assignments = tuple(task_router.Assignment(item["provider_id"], item["model_id"],
         assignment_slices(item), item["context_bytes"],
@@ -396,7 +453,7 @@ def _deserialize_task_plan(value):
         for item in plan_value["assignments"])
     plan = task_router.RoutePlan(plan_value["task_id"], plan_value["snapshot_id"],
         plan_value["status"], assignments,
-        (indexed_slices(plan_value["unprocessedIndices"]) if version == 2 else
+        (indexed_slices(plan_value["unprocessedIndices"]) if version >= 2 else
          tuple(context_slice(**item) for item in plan_value["unprocessed"])),
         tuple(plan_value["diagnostics"]), plan_value["task_digest"])
     if task.digest != plan.task_digest or task.snapshot_id != plan.snapshot_id:
@@ -514,6 +571,7 @@ class State:
         from wire_cache import WireCache
         self.project = server.project
         self.source_wire_cache = WireCache(max_bytes=16 * 1024**2, max_entries=256)
+        self.relocation_slots = threading.BoundedSemaphore(2)
         self.task_wire_cache = WireCache(max_bytes=8 * 1024**2, max_entries=16)
         from source_archive import SourceArchive
         self.archive = SourceArchive(self.project)
@@ -931,6 +989,8 @@ class State:
 
     def _persist_rtl_job_locked(self, job):
         data, range_indices = _pack_checkpoint_data(job.get("data"), job["_task"])
+        if "_unprocessedRefs" in job:
+            range_indices = _checkpoint_ref_indices(job["_unprocessedRefs"], job["_task"])
         checkpoint = {"identity": {key: job[key] for key in ("taskId", "snapshotId", "profileId")},
             "state": job["state"], "completedUnits": job["completedUnits"],
             "totalUnits": job["totalUnits"], "message": job["message"],
@@ -999,7 +1059,11 @@ class State:
                 if value.get("storage") == "zlib-chunks-v1":
                     value = _load_chunked_plan(db, job_id, value)
             task, plan = _deserialize_task_plan(value)
-            data = _unpack_checkpoint_data(saved.get("data"), saved.get("unprocessedSliceIndices"), task)
+            indices = saved.get("unprocessedSliceIndices")
+            if indices is not None and (not isinstance(saved.get("data"), dict) or not isinstance(indices, list)
+                    or any(type(i) is not int or not 0 <= i < len(task.slices) for i in indices)):
+                return None
+            data = saved.get("data")
             if task.kind != "propose_rtl_links" or not plan.assignments:
                 return None
             state = "canceled" if saved["state"] in {"queued", "running"} else saved["state"]
@@ -1014,6 +1078,8 @@ class State:
                 "diagnostics": saved.get("diagnostics", []), "_task": task, "_plan": plan, "_model": model,
                 "_finishedAssignments": set(saved["finishedAssignments"]), "_cancelRequested": False,
                 "_staleRequested": saved.get("staleRequested", False)}
+            if indices is not None:
+                job["_unprocessedRefs"] = tuple(task.slices[i] for i in indices)
             if row[1] and "taskPlan" not in saved:
                 job["_planPersisted"] = True
             return job
@@ -2081,6 +2147,12 @@ class State:
         if not data:
             return result
         data = dict(data)
+        if "_unprocessedRefs" in job:
+            refs = job["_unprocessedRefs"]
+            if compact:
+                data["unprocessedRangeCount"] = len(refs)
+            else:
+                data["unprocessedRanges"] = [_range_wire(ref) for ref in refs]
         if data.get("status") == "in_progress" and "_plan" in job and "unprocessedRanges" not in data:
             plan, finished = job["_plan"], job["_finishedAssignments"]
             if compact:
@@ -2213,6 +2285,7 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current:
+                            current.pop("_unprocessedRefs", None)
                             current["_finishedAssignments"].update(completed)
                             current["completedUnits"] += len(completed)
                             current.update(data=partial_data, message="途中候補を確認できます")
@@ -2242,10 +2315,9 @@ class State:
                 data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": "canceled", "proposals": proposals,
                     "unresolved": list(unresolved.values()), "searchedArtifactIds": sorted(searched),
-                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
-                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
-                        for ref in remaining], "diagnostics": diagnostics}
+                    "diagnostics": diagnostics}
                 with self.task_lock:
+                    self.task_jobs[job_id]["_unprocessedRefs"] = tuple(remaining)
                     self.task_jobs[job_id].update(state="stale" if stale else "canceled",
                         message="snapshotが変わりました。最新版で新しいタスクを作成してください" if stale else
                             "キャンセルしました。途中候補を確認して再開できます。",
@@ -2258,13 +2330,11 @@ class State:
                     "profileId": task.profile_id, "status": status,
                     "proposals": proposals[:500], "unresolved": list(unresolved.values())[:500],
                     "searchedArtifactIds": sorted(searched),
-                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
-                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
-                        for ref in (*plan.unprocessed, *failed)],
                     "diagnostics": diagnostics}
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current:
+                    current["_unprocessedRefs"] = (*plan.unprocessed, *failed)
                     current.update(state="completed", message="処理結果を確認できます",
                                    data=data, diagnostics=diagnostics)
                     self._persist_rtl_job_locked(current)
@@ -2272,6 +2342,7 @@ class State:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current:
+                    current.pop("_unprocessedRefs", None)
                     current.update(state="failed", message="task execution failed; inspect diagnostics",
                                    data=None, diagnostics=["task execution failed before result validation"])
                     self._persist_rtl_job_locked(current)
@@ -2629,12 +2700,24 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError()
                 view = record.get("diagramView", {})
                 stale = drawing[2] in model.stale
+                cache = getattr(model, "diagram_svg_cache", None)
+                if cache is None:
+                    cache = model.diagram_svg_cache = OrderedDict()
+                rendered = cache.get(drawing[2])
+                if rendered is None:
+                    svg, ids = diagram.read(source)
+                    mapped, missing = diagram.element_mapping(view, ids)
+                    rendered = svg, frozenset(mapped), mapped, missing
+                    cache[drawing[2]] = rendered
+                    while len(cache) > 4:
+                        cache.popitem(last=False)
+                svg, valid_ids, mapped, missing = rendered
                 if pairs:
                     mode, value = pairs[0]
                     if stale:
                         return self.send(encode(dict(stale=True, items=[])))
                     if mode == "element":
-                        items = diagram.links(model, drawing[2], value) if view else []
+                        items = diagram.links(model, drawing[2], value) if value in valid_ids else []
                     else:
                         reverse = getattr(model, "diagram_reverse", None)
                         if reverse is None:
@@ -2642,25 +2725,15 @@ class Handler(BaseHTTPRequestHandler):
                         if drawing[2] not in reverse:
                             index = {}
                             for item in view.get("elements", []):
+                                if item["elementId"] not in valid_ids:
+                                    continue
                                 for rid in item["requirementIds"]:
                                     index.setdefault(rid, []).append(item["elementId"])
                             reverse[drawing[2]] = index
                         items = reverse[drawing[2]].get(value, [])
                     return self.send(encode(dict(stale=False, items=items)))
-                cache = getattr(model, "diagram_svg_cache", None)
-                if cache is None:
-                    cache = model.diagram_svg_cache = OrderedDict()
-                rendered = cache.get(drawing[2])
-                if rendered is None:
-                    rendered = diagram.read(source)
-                    cache[drawing[2]] = rendered
-                    while len(cache) > 4:
-                        cache.popitem(last=False)
-                svg, ids = rendered
-                mapped = [item["elementId"] for item in view.get("elements", [])]
-                if len(set(mapped)) != len(mapped) or set(mapped) - ids:
-                    raise ValueError()
-                return self.send(encode(dict(svg=svg, mapped=mapped if not stale else [], stale=stale,
+                return self.send(encode(dict(svg=svg, mapped=mapped if not stale else [], missingElementIds=missing,
+                    stale=stale,
                     viewId=view.get("viewId"), revision=record["revision"], hash=source.hash)))
             except (ValueError, ET.ParseError):
                 return self.error(422, "Unsupported or invalid SVG diagram")
@@ -2674,7 +2747,7 @@ class Handler(BaseHTTPRequestHandler):
             with source.path.open("rb") as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
                 if len(params) != len(pairs) or set(params) - {"search", "offset", "signals", "start", "end", "retry"}:
                     raise ValueError()
@@ -2736,7 +2809,12 @@ class Handler(BaseHTTPRequestHandler):
             items = result["items"]
             return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"],
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
-                total=len(items), offset=offset, items=items[offset:offset+50])))
+                total=len(items), offset=offset, items=items[offset:offset+50],
+                configDigest=result.get("configDigest"), errorCount=result.get("errorCount", 0),
+                unresolved=result.get("unresolved", [])[:100],
+                unselected=result.get("unselected", [])[:100],
+                unselectedTotal=len(result.get("unselected", [])),
+                unselectedTruncated=bool(result.get("unselectedTruncated")))))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right
@@ -2822,12 +2900,21 @@ class Handler(BaseHTTPRequestHandler):
             if not model or not model.browse:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=10)
                 params = dict(pairs)
                 required = {"artifact", "first", "last", "state"}
                 source = {"sourceArtifact", "sourceFirst", "sourceLast"}
                 grouped = params.pop("grouped", "0")
-                if (grouped not in ("0", "1") or len(pairs) != len(set(k for k, _ in pairs))
+                direct = params.pop("direct", "0")
+                excluded = []
+                for name in ("excludeSource", "excludeDest"):
+                    value = params.pop(name, "")
+                    ids = value.split(",") if value else []
+                    if len(value) > 4096 or len(ids) > 32 or any(
+                            not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", item) for item in ids):
+                        raise ValueError()
+                    excluded.append(ids)
+                if (grouped not in ("0", "1") or direct not in ("0", "1") or len(pairs) != len(set(k for k, _ in pairs))
                         or set(params) not in (required, required | source)
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
                         or ("sourceArtifact" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["sourceArtifact"]))
@@ -2837,19 +2924,60 @@ class Handler(BaseHTTPRequestHandler):
                 edges = model.browse.trace_edge_window(key, params["artifact"], int(params["first"]),
                     int(params["last"]), params["state"], params.get("sourceArtifact"),
                     int(params["sourceFirst"]) if "sourceFirst" in params else None,
-                    int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1")
+                    int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1", direct == "1",
+                    *excluded)
                 return self.send(encode(edges))
             except KeyError:
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action != "trace-dock"):
+            if not model or (not model.browse and action not in {"trace-dock", "relocate-anchor"}):
                 return self.error(409,"Reload the snapshot")
             index = model.trace_dock_index if action == "trace-dock" else model.browse
+            if action == "relocate-anchor" and key:
+                if request_url.query:
+                    return self.error(400, "Unexpected relocation parameters")
+                if not versions or versions[0].snapshot_id != revision:
+                    return self.error(409, "Reload the snapshot")
+                anchor = model.records.get(key)
+                if not anchor or anchor.get("kind") != "Anchor" or anchor["locator"]["type"] != "range":
+                    return self.error(404, "Range anchor unavailable")
+                artifact = anchor["artifact"]
+                current = model.sources.get(artifact)
+                if current is None:
+                    return self.error(404, "Source unavailable")
+                if not self.state.relocation_slots.acquire(blocking=False):
+                    return self.error(503, "Relocation busy")
+                try:
+                    baseline = self.state.source_for(artifact, anchor["snapshot"]["contentHash"])
+                    if baseline is None:
+                        baseline = self.state.archive.get_normalized(artifact, anchor["snapshot"]["contentHash"])
+                    if baseline is None:
+                        # A Git LF anchor may have been pinned from a CRLF checkout.
+                        for prior in self.state.versions:
+                            previous = prior.sources.get(artifact)
+                            if previous and previous.lf_hash == anchor["snapshot"]["contentHash"]:
+                                baseline = self.state.source_for(artifact, previous.hash)
+                                if baseline is not None:
+                                    break
+                    if baseline is None and current.lf_hash == anchor["snapshot"]["contentHash"]:
+                        baseline = current
+                    if baseline is None:
+                        return self.error(404, "Baseline source unavailable")
+                    from resolver import relocate_from_baseline
+                    data = relocate_from_baseline(current, anchor, baseline)
+                    if not self.state.versions or self.state.versions[0].snapshot_id != revision:
+                        return self.error(409, "Reload the snapshot")
+                    return self.send(encode(dict(anchorId=key, artifactId=artifact,
+                        sourceStale=artifact in model.stale, **data)))
+                except (ValueError, OSError, source_index.Changed):
+                    return self.error(409, "Source changed or baseline invalid")
+                finally:
+                    self.state.relocation_slots.release()
             if action == "anchor-catalog" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
@@ -3221,6 +3349,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Index job lookup does not accept a query")
                 result = self.state.index_job(index_job_route.group(1))
                 return self.send(encode(dict(data=result)))
+            range_route = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/ranges", url.path)
+            if range_route:
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"snapshot", "start", "size"}
+                        or not params.get("snapshot") or any(not re.fullmatch(r"[0-9]{1,10}", params[k])
+                            for k in ("start", "size") if k in params)):
+                    return self.error(400, "Invalid range page")
+                with self.state.task_lock:
+                    self.state.task_job(range_route[1], params["snapshot"], compact=True)
+                    job = self.state.task_jobs[range_route[1]]
+                    if not job.get("_task") or job["_task"].kind != "propose_rtl_links":
+                        return self.error(404, "RTL job required")
+                    page = _rtl_job_range_page(job, int(params.get("start", 0)), int(params.get("size", 50)))
+                return self.send(encode(dict(data=page)))
             task_job_route = re.fullmatch(r"/api/v1/tasks/(?:rtl|patterns|requirements|reviews|checkpoints|impacts)/jobs/([A-Z][A-Z0-9_-]*)", url.path)
             if task_job_route:
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
@@ -3354,6 +3497,45 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "RTL candidate index unavailable")
                 finally:
                     self.state.search_slots.release()
+            if url.path == "/api/v1/gaps":
+                allowed = {"snapshot", "start", "size", "group"}
+                if (not {"snapshot", "start", "size"} <= set(params) or not set(params) <= allowed
+                        or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 10
+                               for k in ("start", "size"))
+                        or not 1 <= int(params["size"]) <= 100
+                        or params.get("group", "undefined") not in ("undefined", "basis_unconfirmed", "conflict")):
+                    return self.error(400, "Invalid gap arguments")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                try:
+                    from interaction_preview import gap_candidates
+                    all_records = gap_candidates(model)
+                    import gap_workbench
+                    all_records += gap_workbench.archived_gaps(model, all_records)
+                    records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
+                    review_counts = gap_workbench.review_counts(model, all_records)
+                except FileNotFoundError:
+                    return self.error(404, "Interaction preview unavailable")
+                start, size = int(params["start"]), int(params["size"])
+                counts = {}
+                for item in all_records:
+                    counts[item["group"]] = counts.get(item["group"], 0) + 1
+                return self.send(encode(dict(
+                    snapshotId=model.snapshot_id, total=len(records), counts=counts,
+                    next=start + size if start + size < len(records) else None,
+                    gaps=records[start:start + size], **review_counts)))
+            if url.path == "/api/v1/gap-review":
+                if set(params) != {"snapshot", "gap"} or not re.fullmatch(r"GAP-[A-F0-9]{16}", params.get("gap", "")):
+                    return self.error(400, "Invalid gap review context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                import gap_workbench
+                try:
+                    return self.send(encode(gap_workbench.view(model, params["gap"])))
+                except (KeyError, ValueError, OSError, sqlite3.Error):
+                    return self.error(409, "Gap review unavailable")
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
                 if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"})
@@ -3381,10 +3563,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Draft context unavailable")
                 return self.send(encode(context))
             if url.path == "/api/v1/interaction-preview":
-                keys = set(params)
+                keys = set(params) - {"gaps"}
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
                                 {"snapshot", "row", "col", "size", "relation"},
                                 {"snapshot", "left", "right", "relation", "start", "size"}):
+                    return self.error(400, "Invalid interaction arguments")
+                if params.get("gaps", "0") not in ("0", "1") or (
+                        "gaps" in params and ("case" in keys or "row" in keys)):
                     return self.error(400, "Invalid interaction arguments")
                 numbers = keys & {"start", "size", "row", "col"}
                 if any(not params[k].isascii() or not params[k].isdecimal()
@@ -3404,7 +3589,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = interaction_page(model, start=int(params.get("start", "0")),
                         size=int(params.get("size", "50")), case_id=params.get("case"),
                         matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
-                        pair=(params["relation"], params["left"], params["right"]) if "left" in params else None)
+                        pair=(params["relation"], params["left"], params["right"]) if "left" in params else None,
+                        gaps_only=params.get("gaps") == "1")
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 except KeyError:
@@ -3414,7 +3600,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(result))
             if url.path == "/api/v1/decision-preview":
                 required = {"snapshot", "start", "size"}
-                if (set(params) not in (required, required | {"filter"})
+                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps"}
+                        or params.get("gaps", "0") not in ("0", "1")
                         or len(params.get("filter", "")) > 2048
                         or not params["start"].isascii() or not params["start"].isdecimal() or len(params["start"]) > 128
                         or not params["size"].isdecimal() or len(params["size"]) > 3):
@@ -3425,11 +3612,36 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     from combination_preview import decision_page
                     filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
-                    result = decision_page(model, int(params["start"]), int(params["size"]), filters)
+                    result = decision_page(model, int(params["start"]), int(params["size"]), filters,
+                                           params.get("gaps") == "1")
                 except FileNotFoundError:
                     return self.error(404, "Decision preview unavailable")
                 except (ValueError, KeyError, TypeError):
                     return self.error(400, "Invalid decision preview")
+                return self.send(encode(result))
+            if url.path == "/api/v1/sv-fold-window":
+                required = {"artifact", "hash", "first", "last"}
+                if (set(params) not in (required, required | {"moduleLine"}) or any(
+                        not params[k].isdecimal() or len(params[k]) > 12
+                        for k in ("first", "last", "moduleLine") if k in params)):
+                    return self.error(400, "Invalid fold window")
+                first, last = int(params["first"]), int(params["last"])
+                if not 1 <= first <= last or last - first >= 192:
+                    return self.error(400, "Invalid fold window")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                model = next((m for m in versions if m.sources.get(params["artifact"]) is src), None)
+                artifact = model.records.get(params["artifact"]) if model else None
+                if src is None or not artifact or artifact.get("artifactKind") != "rtl":
+                    return self.error(409, "RTL snapshot unavailable")
+                if not self.state.definition_slots.acquire(blocking=False):
+                    return self.error(429, "Fold lookup is busy")
+                try:
+                    result = (model.sv_fold_detail_window(params["artifact"], int(params["moduleLine"]), first, last)
+                              if "moduleLine" in params else model.sv_fold_window(params["artifact"], first, last))
+                except (ValueError, source_index.Changed):
+                    return self.error(409, "RTL fold window unavailable")
+                finally:
+                    self.state.definition_slots.release()
                 return self.send(encode(result))
             if url.path == "/api/v1/sv-outline":
                 if (set(params) != {"artifact", "hash", "start", "size"}
@@ -3552,6 +3764,20 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = src.columns(int(numbers["line"]), int(numbers["column"]))
                 return self.send(encode(result))
+            if url.path == "/api/v1/source-diff-columns":
+                import source_diff
+                required = {"snapshot", "artifact", "revision", "side", "line", "column"}
+                if set(params) != required or not all(params.get(key) for key in required):
+                    return self.error(400, "Source column parameters are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                if any(not params[key].isascii() or not params[key].isdecimal()
+                       or len(params[key]) > 10 for key in ("line", "column")):
+                    return self.error(400, "Invalid source column")
+                result = source_diff.source_columns(model, self.state.project, params["artifact"],
+                    params["revision"], params["side"], int(params["line"]), int(params["column"]))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/source-diff":
                 import source_diff
                 if set(params) - {"snapshot", "artifact", "revision", "first"} or not all(
@@ -3639,7 +3865,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/gap-drafts", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -3660,6 +3886,53 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/artifact-refresh":
+                import artifact_refresh
+                required = {"snapshotId", "artifactId", "reason"}
+                if (set(body) not in (required, required | {"planDigest"})
+                        or not all(isinstance(v, str) for v in body.values())):
+                    return self.error(422, "Invalid artifact refresh request")
+                with self.state.lock:
+                    previous = self.state.versions[0] if self.state.versions else None
+                    if previous is None or previous.snapshot_id != body["snapshotId"]:
+                        return self.error(409, "Reload the snapshot")
+                    if "planDigest" in body:
+                        data = artifact_refresh.apply(previous, body["artifactId"], body["reason"], body["planDigest"])
+                        updated = self.state.publish(model_loader.load(self.state.project, self.state.profile,
+                            previous=previous, verify=True))
+                        data["newSnapshotId"] = updated.snapshot_id
+                    else:
+                        current = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                        if current.fatal or current.snapshot_id != body["snapshotId"]:
+                            if not current.fatal:
+                                self.state.publish(current)
+                            return self.error(409, "Reload the snapshot")
+                        data = artifact_refresh.plan(current, body["artifactId"], body["reason"])[0]
+                return self.send(encode(dict(data=data)))
+            if self.path in ("/api/v1/ai-question-preview", "/api/v1/ai-answer-preview"):
+                from ai_answer_preview import question_bundle
+                from ai_answer_preview import preview_answer
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if model is None or body.get("snapshotId") != model.snapshot_id:
+                        return self.error(409, "Answer snapshot is no longer current.")
+                    result = (question_bundle if self.path.endswith("question-preview") else preview_answer)(model, body)
+                return self.send(encode(result))
+            if self.path == "/api/v1/gap-review":
+                import gap_workbench
+                from gap_review import GapConflict
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = gap_workbench.submit(model, body)
+                    except GapConflict as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(result))
             if self.path == "/api/v1/gap-drafts":
                 import gap_drafts
                 with self.state.lock, publication_lock(self.state.project):

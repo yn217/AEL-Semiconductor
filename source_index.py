@@ -67,16 +67,21 @@ class ValidationReader:
                 return None
             self.stream.seek(start)
             raw = self.stream.read(end - start)
-            self.blocks[block] = (raw.split(b"\n"), len(raw))
-            self.cached_bytes += len(raw)
+            lines = raw.split(b"\n")
+            offsets = array("I", [0])
+            for part in lines[:-1]:
+                offsets.append(offsets[-1] + len(part) + 1)
+            size = len(raw) + len(offsets) * offsets.itemsize
+            self.blocks[block] = (lines, offsets, size)
+            self.cached_bytes += size
             while self.cached_bytes > 8 * LIMIT and len(self.blocks) > 1:
-                _, (_, size) = self.blocks.popitem(last=False)
+                _, (_, _, size) = self.blocks.popitem(last=False)
                 self.cached_bytes -= size
         self.blocks.move_to_end(block)
-        lines, _ = self.blocks[block]
+        lines, offsets, _ = self.blocks[block]
         if row >= len(lines):
             raise ValueError("Invalid source coordinate")
-        return lines, row, start
+        return lines, row, start + offsets[row]
 
     def byte_offset(self, line, column=1):
         if not isinstance(column, int) or isinstance(column, bool) or column < 1:
@@ -88,7 +93,7 @@ class ValidationReader:
         text = lines[row].removesuffix(b"\r").decode("utf8")
         if column > len(text) + 1:
             raise ValueError("Column out of range")
-        return start + sum(len(part) + 1 for part in lines[:row]) + len(text[:column - 1].encode("utf8"))
+        return start + len(text[:column - 1].encode("utf8"))
 
     def range_text(self, first, column, last, end_column, max_bytes=65536):
         # Multi-line and unusually large blocks use the normal bounded reader.
@@ -375,34 +380,26 @@ class Source:
 
     def columns(self, line, column=1, size=4096):
         """Read Unicode columns from one line in bounded chunks."""
-        import io
-        if not 1 <= line <= self.lines or column < 1 or not 1 <= size <= 8192:
+        if (not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 8192):
             raise ValueError("Invalid column window")
+        # Reuse the sparse UTF-8 index and its offset cache for distant columns.
+        offset = self.byte_offset(line, column)
         with self.path.open("rb") as raw:
             self.check(raw)
-            offsets = self._column_offsets
-            prior = self._prior_column(line, column)
-            if prior:
-                base_column, offset = prior
-                raw.seek(offset)
-            else:
-                self._seek_line(raw, line)
-                base_column, offset = 1, raw.tell()
-            stream = io.TextIOWrapper(raw, encoding="utf8", newline=None)
-            remaining = column - base_column
-            while remaining:
-                part = stream.readline(min(8192, remaining))
-                if not part or part.endswith("\n"):
-                    raise ValueError("Column out of range")
-                remaining -= len(part)
-                offset += len(part.encode("utf8"))
-            part = stream.readline(size + 1)
-            more = len(part) > size and not (len(part) == size + 1 and part.endswith("\n"))
-            text = part[:size].removesuffix("\n")
+            raw.seek(offset)
+            # Four bytes per code point plus CRLF is sufficient to determine
+            # whether another column exists, without reading the line tail.
+            limit = size * 4 + 2
+            data = raw.readline(limit)
+            final = data.endswith(b"\n") or len(data) < limit
+            part, consumed = codecs.utf_8_decode(data, "strict", final)
+            if final:
+                part = part.removesuffix("\n").removesuffix("\r")
+            more = len(part) > size or consumed < len(data)
+            text = part[:size]
             self.check(raw)
-            stream.detach()
             if more:
-                self._remember_column(offsets, line, column + len(text),
+                self._remember_column(self._column_offsets, line, column + len(text),
                                       offset + len(text.encode("utf8")))
             return dict(text=text, next=column + len(text) if more else None)
 

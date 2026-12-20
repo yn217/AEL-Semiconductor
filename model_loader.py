@@ -334,6 +334,9 @@ class Model:
         self._sv_unit_builds = {}
         self._sv_unit_lock = threading.Lock()
         self._sv_outlines = {}
+        self._sv_fold_units = {}
+        self._sv_fold_ends = OrderedDict()
+        self._sv_fold_details = OrderedDict()
         self.sv_unit_lookup = {}
         self.sv_anchor_indexes = OrderedDict()
         self._digest_cache = CanonicalCache()
@@ -685,11 +688,86 @@ class Model:
             {"name": name, "line": line, "column": column}
             for _offset, name, line, column in outline[start:start + size]]}
 
+    def sv_fold_window(self, art, first, last):
+        """Return design-unit boundaries starting in a bounded source window."""
+        from bisect import bisect_left, bisect_right
+        if not 1 <= first <= last or last - first >= 192:
+            raise ValueError("Invalid SV fold window")
+        with self._sv_unit_lock:
+            cached = self._sv_fold_units.get(art)
+        if cached is None:
+            units = self.sv_units(art)
+            ordered = tuple(sorted((line, column, name, end) for name, entries in units.items()
+                                   for _start, end, line, column in entries))
+            with self._sv_unit_lock:
+                cached = self._sv_fold_units.setdefault(art, ordered)
+        lo = bisect_left(cached, first, key=lambda item: item[0])
+        hi = bisect_right(cached, last, key=lambda item: item[0])
+        source = self.sources[art]
+        items = []
+        for line, column, name, end in cached[lo:min(hi, lo + 100)]:
+            end_key = (art, end)
+            with self._sv_unit_lock:
+                end_line = self._sv_fold_ends.get(end_key)
+                if end_line is not None:
+                    self._sv_fold_ends.move_to_end(end_key)
+            if end_line is None:
+                end_line, _ = source.coordinate_at_byte(end)
+                with self._sv_unit_lock:
+                    self._sv_fold_ends[end_key] = end_line
+                    while len(self._sv_fold_ends) > 4096:
+                        self._sv_fold_ends.popitem(last=False)
+            if end_line > line:
+                items.append(dict(name=name, line=line, column=column, endLine=end_line))
+        return dict(items=items, overflow=hi - lo > 100)
+
     def sv_module_index(self, art, name):
         from sv_adapter import parse_module
         key = (art, name)
         return self.sv_module_indexes.get_or_build(key, lambda: parse_module(
             self.sources[art], name, unit_ranges=self.sv_units(art).get(name, [])))
+
+    def sv_fold_detail_window(self, art, module_line, first, last):
+        """Index nested foldable statements only for an explicitly selected module."""
+        from bisect import bisect_left, bisect_right
+        if not 1 <= module_line or not 1 <= first <= last or last - first >= 192:
+            raise ValueError("Invalid SV fold detail window")
+        key = (art, module_line)
+        with self._sv_unit_lock:
+            entries = self._sv_fold_details.get(key)
+            if entries is not None:
+                self._sv_fold_details.move_to_end(key)
+        if entries is None:
+            self.sv_fold_window(art, module_line, module_line)
+            with self._sv_unit_lock:
+                boundaries = self._sv_fold_units[art]
+            lo = bisect_left(boundaries, module_line, key=lambda row: row[0])
+            hi = bisect_right(boundaries, module_line, key=lambda row: row[0])
+            units = [(name, self.sources[art].byte_offset(line, column), end)
+                     for line, column, name, end in boundaries[lo:hi]]
+            if len(units) != 1:
+                raise ValueError("Module boundary is ambiguous or unavailable")
+            name, start, end = units[0]
+            index = self.sv_module_index(art, name)
+            if index.parseLevel != "L1-selective":
+                raise ValueError("Module syntax is unavailable for folding")
+            kinds = {"AlwaysBlock", "AlwaysFFBlock", "AlwaysCombBlock", "AlwaysLatchBlock",
+                     "ConditionalStatement", "CaseStatement"}
+            entries = tuple(sorted((node["span"]["startLine"], node["span"]["startColumn"],
+                                    node["span"]["endLine"], node["locator"]["nodeKind"])
+                for node in index.nodes if node["locator"]["nodeKind"] in kinds
+                and start <= node["startByte"] < node["endByte"] <= end
+                and node["span"]["endLine"] > node["span"]["startLine"]))
+            with self._sv_unit_lock:
+                self._sv_fold_details[key] = entries
+                self._sv_fold_details.move_to_end(key)
+                while len(self._sv_fold_details) > 8:
+                    self._sv_fold_details.popitem(last=False)
+        lo = bisect_left(entries, first, key=lambda row: row[0])
+        hi = bisect_right(entries, last, key=lambda row: row[0])
+        return dict(items=[dict(name=kind, line=line, column=column, endLine=end)
+                           for line, column, end, kind in entries[lo:min(hi, lo + 100)]],
+                    overflow=hi - lo > 100)
 
     def sv_anchor_index(self, art, anchor, cancel_event=None):
         from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units,
@@ -1118,8 +1196,11 @@ class Model:
                     seen = set()
                     for item in r["diagramView"]["elements"]:
                         eid = item["elementId"]
-                        if eid in seen or eid not in ids:
-                            raise ValueError("Missing or duplicate diagram element: " + eid)
+                        if eid in seen:
+                            raise ValueError("Duplicate diagram element: " + eid)
+                        if eid not in ids:
+                            self.report("ANC-001", rid, "Invalid diagram: Missing or duplicate diagram element: " + eid,
+                                        partial=True)
                         seen.add(eid)
                         for aid in item["anchorIds"]:
                             self.ref(rid, aid, "Anchor")

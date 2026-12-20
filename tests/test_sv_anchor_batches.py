@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import threading
 import unittest
 from collections import defaultdict
 from collections import OrderedDict
@@ -12,6 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model_loader import Model
 from source_index import IndexCancelled
 
+
+
+def _bare_model():
+    """A Model without __init__, carrying the unit-scan state sv_units() now requires."""
+    model = Model.__new__(Model)
+    model._sv_unit_builds = {}
+    model._sv_unit_lock = threading.Lock()
+    return model
 
 class SvAnchorBatchTest(unittest.TestCase):
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
@@ -31,7 +40,7 @@ class SvAnchorBatchTest(unittest.TestCase):
                        if n["locator"]["nodeKind"] == "ParameterDeclaration"
                        or (n["locator"]["nodeKind"] == "ModuleDeclaration" and n["locator"]["symbol"] == "WIDTH")]
             self.assertEqual(len(anchors), 3)
-            model = Model.__new__(Model)
+            model = _bare_model()
             model.by_kind = {"Anchor": anchors}
             model.records = {"ART": dict(kind="Artifact"), **{a["id"]: a for a in anchors}}
             model.sources = {"ART": source}
@@ -103,7 +112,7 @@ class SvAnchorBatchTest(unittest.TestCase):
             path = Path(folder) / "units.sv"
             path.write_text("".join(f"module m{i}; assign x = y; endmodule\n"
                                     for i in range(8)), encoding="utf8")
-            model = Model.__new__(Model)
+            model = _bare_model()
             model.sources = {"ART": open_source(path)}
             model.sv_unit_ranges = {}
             model.sv_module_indexes = ModuleIndexCache()
@@ -128,7 +137,7 @@ class SvAnchorBatchTest(unittest.TestCase):
                 node = next(n for n in index.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
                 anchors.append(dict(id=f"A{i}", artifact="ART", anchorKind="sv_ast",
                                     locator=node["locator"], snapshot=dict(contentHash=source.hash, span=node["span"])))
-            model = Model.__new__(Model)
+            model = _bare_model()
             model.by_kind = {"Anchor": anchors + [dict(a, id=a["id"] + "B") for a in anchors]}
             model.records = {"ART": dict(kind="Artifact")}
             model.sources = {"ART": source}
@@ -144,7 +153,7 @@ class SvAnchorBatchTest(unittest.TestCase):
             model.report.assert_not_called()
 
     def test_interleaved_units_are_resolved_once_and_failures_preserved(self):
-        model = Model.__new__(Model)
+        model = _bare_model()
         model.by_kind = defaultdict(list)
         model.records = {"ART": {"kind": "Artifact"}}
         model.sources = {"ART": object()}

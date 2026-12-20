@@ -1,4 +1,24 @@
 :root{color-scheme:dark;--bg:#090f18;--panel:#101925;--bar:#172433;--line:#29394b;--text:#e1ebf5;--dim:#9bafc3;--a:#5cdeeb;--b:#bba6ff;--c:#6be2b0;--warn:#ffc671}
+#ai-review-dock{background:var(--panel);border-top:1px solid var(--line);min-height:0;overflow:auto;flex:0 0 min(var(--ai-dock-size,240px),45vh);padding:6px 12px}
+#ai-review-dock[hidden]{display:none}
+#ai-review-dock[data-placement=right]:not(.maximized){flex:0 0 max(240px,var(--ai-dock-size,280px));border-left:1px solid var(--line);border-top:0;max-width:480px}
+#ai-review-dock.maximized{position:fixed;inset:100px 8px 38px;z-index:9;border:1px solid var(--line);border-radius:6px}
+#ai-review-dock header{padding:4px;flex-wrap:wrap;gap:5px}
+#ai-review-dock input[type=range]{writing-mode:horizontal-tb;width:120px;height:auto;appearance:auto;cursor:pointer}
+#ai-review-dock .ai-dock-content{padding:4px;overflow-wrap:anywhere}
+#ai-review-dock article{border:1px solid var(--line);border-radius:5px;padding:6px;margin:6px 0}
+#ai-review-dock blockquote{margin:4px 0;padding-left:8px;border-left:2px solid var(--b);white-space:pre-wrap}
+#ai-review-dock textarea{display:block;width:min(100%,600px);min-height:48px;background:var(--bar);color:var(--text);border:1px solid var(--line);font:inherit}
+#context-inspector{flex:0 0 280px;min-width:0;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:8px 12px}
+#context-inspector[hidden]{display:none}
+#context-inspector header{padding:4px 0;justify-content:space-between}
+#context-inspector h3{font-size:14px;margin:10px 0 4px;overflow-wrap:anywhere}
+#context-inspector p{margin:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#context-inspector article{padding:6px 0;border-bottom:1px solid var(--line)}
+#context-inspector article button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+#context-inspector [aria-current=true]{border-color:var(--a);color:var(--a)}
+#context-inspector nav{margin:8px 0;padding:4px;flex-wrap:wrap;background:var(--bar)}
+@media(max-width:1499px){#context-inspector{position:fixed;z-index:8;right:8px;top:110px;bottom:38px;width:min(280px,85vw);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 28px #0005}}
 .light{color-scheme:light;--bg:#edf2f6;--panel:#ffffff;--bar:#f5f8fb;--line:#cad6e0;--text:#182738;--dim:#506379;--a:#007488;--b:#6543b2;--c:#08744d;--warn:#945600}
 *{box-sizing:border-box}
 .link-overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:hidden}
@@ -111,6 +131,7 @@ h2 button{font-size:13px;padding:2px 7px}
 #workspace h2 #right-kind{width:auto;max-width:120px}
 #workspace h2 #manual-requirement[hidden]{display:none}
 section>div{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#spec,#rtl,#verification{flex:1 1 0;min-height:0}
 article{padding:15px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 article[data-id],.mapped{cursor:pointer}
 article:hover,.mapped:hover{background:var(--bar)}
@@ -265,13 +286,15 @@ section:has(> #compare-patterns:not([hidden])) > #rtl{flex:1 1 0;min-height:0}
 #compare-patterns .compare-check input{appearance:auto;writing-mode:horizontal-tb;width:auto;height:auto;cursor:pointer}
 #workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])){
     display:grid;grid-template-columns:minmax(0,60fr) minmax(0,40fr);
-    grid-template-rows:repeat(4,auto) minmax(0,1fr)
-}
-#workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])):has(> #topology:not([hidden])){
-    grid-template-rows:repeat(5,auto) minmax(0,1fr)
+    grid-template-rows:repeat(6,auto) minmax(0,1fr)
 }
 #workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])) > :not(#rtl):not(#compare-patterns){grid-column:1/-1}
+#workspace>section[data-compare-inline="true"] > #rtl{grid-column:1;grid-row:7;min-height:0}
+#workspace>section[data-compare-inline="true"] > #compare-patterns:not([hidden]){grid-column:2;grid-row:7}
 #workspace>section[data-compare-inline="true"] > #compare-patterns:not([hidden]){min-height:0;border-top:0;border-left:1px solid var(--line)}
+#workspace.three-pane>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])){
+    grid-template-columns:minmax(0,7fr) minmax(0,5fr)
+}
 #status{max-width:65%;overflow:auto;white-space:nowrap}
 #summary{min-width:0}
 #summary button{white-space:nowrap}
@@ -417,9 +440,10 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .timing-grid th,.timing-grid td{min-width:76px;white-space:nowrap}
 .timing-grid thead th{position:sticky;top:0;background:var(--bar);z-index:2;height:26px;box-sizing:border-box}
 .timing-grid thead tr:nth-child(2) th{top:26px}
-.timing-grid tbody th,.timing-grid thead th[rowspan]{position:sticky;left:0;background:var(--panel);z-index:1}
-.timing-grid thead th[rowspan]{z-index:3;top:0}
+.timing-grid tbody th,.timing-grid thead tr:first-child th:first-child{position:sticky;left:0;background:var(--panel);z-index:1}
+.timing-grid thead tr:first-child th:first-child{z-index:3;top:0}
 .timing-grid .timing-empty{color:var(--muted);text-align:center}
+.timing-grid .timing-gap{color:var(--muted);text-align:center;border-inline:1px dashed var(--line)}
 .timing-grid button[aria-pressed=true]{outline:2px solid var(--accent,#3977bb)}
 .timing-waves{margin:8px 0;border:1px solid var(--line);padding:6px}
 .timing-wave-scroll{overflow:auto;max-height:36vh}
@@ -438,6 +462,11 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .interaction-preview [data-detail] pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 .decision-preview{width:min(1100px,94vw);max-width:none;max-height:88vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
 .decision-preview header,.decision-preview nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+/* The global splitter rule (input{writing-mode:vertical-lr;height:100%;appearance:none}) must not reach form controls in these dialogs. */
+.decision-preview :is(input,select),.interaction-preview :is(input,select){writing-mode:horizontal-tb;appearance:auto;width:auto;height:auto;margin:0 4px;cursor:pointer;touch-action:auto}
+.decision-preview :is(input,select):not([type=checkbox]),.interaction-preview :is(input,select):not([type=checkbox]){cursor:auto;padding:4px 6px;color:inherit;background:var(--bar);border:1px solid var(--line)}
+.decision-preview input[type=text],.interaction-preview input[type=text]{cursor:text}
+.decision-preview [hidden]{display:none!important}
 .decision-scroll{max-height:48vh;overflow:auto}
 .decision-scroll table{border-collapse:collapse;width:100%;font-size:13px}
 .decision-scroll th,.decision-scroll td{border:1px solid var(--line);padding:5px;text-align:left}
@@ -455,3 +484,10 @@ dialog[aria-label="RTL 設計単位"]{width:min(560px,92vw);max-height:80vh;back
 dialog[aria-label="RTL 設計単位"] header{display:flex;justify-content:space-between;align-items:center}
 dialog[aria-label="RTL 設計単位"] [data-units]{display:grid;gap:4px;max-height:55vh;overflow:auto}
 dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overflow-wrap:anywhere}
+.sv-fold-hidden{display:none!important}
+#rtl.sv-fold-enabled .num{width:62px;min-width:62px}
+.row:has(>.sv-fold-toggle){position:relative}
+.sv-fold-toggle{position:absolute;left:0;top:0;width:18px;height:100%;padding:0;border:0;background:transparent;color:var(--dim);cursor:pointer}
+.sv-fold-toggle:focus-visible,.sv-fold-skip:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+.sv-fold-skip{margin-left:12px;font:inherit;font-size:11px}
+.sv-fold-skip[hidden]{display:none}

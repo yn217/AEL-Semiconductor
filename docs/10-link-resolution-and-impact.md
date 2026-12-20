@@ -59,3 +59,40 @@ TR-AT-07: 間接関係やAI候補を直接承認済みと誤表示しない。
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+## 旧原文を使った範囲の再探索
+
+範囲アンカーの旧原文を用意し、次のコマンドで現行原文の一致候補を確認できる。
+
+```powershell
+python sael.py --project examples/sync_fifo --format json relocate-anchor ANC-SPEC-002 --baseline examples/sync_fifo/specs/fifo.md
+```
+
+旧原文の内容ハッシュと対象範囲のハッシュを照合する。改行を正規化し、
+Unicode の文字位置で一致範囲を返す。複数一致は ambiguous、該当なしは missing。
+最大16候補で打ち切り、truncated を表示する。コメント内の一致も候補に含むため、
+原文の文脈を確認する。アンカー、承認、正本は変更しない。終了コードは一意候補で0、
+複数または欠落で1、入力エラーで2。
+
+Workbench の関連付けレビューでは、未解決の範囲から保持済み旧原文を使って同じ探索を実行できる。
+旧原文がない場合は CLI に旧ファイルを指定する。比較ビューへ候補を開いて確認する。
+LF と CRLF の識別子は、保持時に照合可能な参照として保存する。
+旧版を保持する前に失った原文は復元できない。候補表示で承認や正本は更新しない。
+
+実装 Trace の候補は、未解決範囲ごとに選択して範囲修正案へ移せる。
+既存の範囲順序と役割を引き継ぐ。登録 Artifact の contentHash が旧版のままの場合、
+保存操作を停止する。登録メタデータを現行原文に合わせて Git レビューし、
+Workbench を再読み込みしてから草案を作成する。旧 Trace は保持する。
+
+Workbench の旧原文探索結果から登録更新をプレビューし、理由と確認を指定して更新できます。
+更新後は画面を再読み込みします。範囲候補の選択と Trace のレビューは別途必要です。
+
+### 原文変更後の Artifact 登録更新
+
+旧原文による再配置候補を確認した後、`refresh-artifact` で登録ハッシュを更新できます。
+
+```powershell
+python sael.py --project <project> --format json refresh-artifact ART-RTL --reason "原文変更を確認"
+python sael.py --project <project> --format json refresh-artifact ART-RTL --reason "原文変更を確認" --apply <planDigest>
+```
+
+プレビューと同じ理由・版・内容の場合に限り、単独の Artifact 登録を改版します。原文は変更しません。文書変換由来の登録と bundle は対象外です。旧メタデータと更新理由はローカルキャッシュに保存されます。更新後も既存アンカーの確認と関連付けの再レビューが必要です。共有履歴には登録差分を Git で確認して記録してください。

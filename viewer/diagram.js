@@ -103,7 +103,9 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement}){
       }
       original=svg.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number)
       box=[...original];canvas.append(svg)
-      $('info').textContent=(data.viewId||'SVG')+' · rev '+data.revision+(data.stale?' · 要更新':'')
+      $('info').textContent=(data.viewId||'SVG')+' · rev '+data.revision+(data.stale?' · 要更新':'')+
+        (data.missingElementIds?.length?' · 欠落要素 '+data.missingElementIds.length:'')
+      $('info').title=(data.missingElementIds||[]).join(', ')
       details.textContent=data.stale?'原文変更後のため関連付けは無効です。':'要素を選択してください。'
       let drag=null,moved=false
       svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.8:1.25,point(e))},{passive:false})

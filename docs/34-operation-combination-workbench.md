@@ -6,6 +6,10 @@
 
 `interaction_preview.py` は候補の構造を検査し、snapshot と候補ファイルの digest を応答に含める。行列と時系列は分割取得する。単一 clock domain の手動候補を対象とし、承認・実行・動作意味の証明は行わない。正式な正本統合、レビュー保存、実測波形、複数 domain の解析は未完了。
 
+`during` と `interrupted_by` は第2動作の開始が第1区間内にあることを検査する。`overlap` は両区間の交差を検査する。境界 edge の一致は構造上許容し、その動作が実際に成立するかはレビュー対象とする。
+時系列の「時間関係・資源関係」から occurrence の phase、edge、登録済みの transaction/resource ラベルを確認できる。別ページの端点への移動も可能。
+表示範囲の診断候補は、期待値未記載、根拠未記載・未解決、同一観測点の整数リテラル競合を区別する。自由記述の意味や仕様全体の欠落は自動判定しない。
+
 対象試験は `python -B -m unittest discover -s tests -p test_interaction_preview.py`。内蔵ブラウザの操作確認は `tests/inapp_workbench_server.py` のプローブを使用する。
 
 ## 1. 目的と適用範囲

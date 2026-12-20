@@ -25,7 +25,7 @@ export class RecordStore extends Map {
     this.patternCatalog=new Map()
     this.destinationCatalog=new Map()
     this.searchIndexes=new Map()
-    this.catalogVersion=0
+    this.destinationVersions=new Map()
     for(const record of records)this.set(record.id,record)
   }
   index(record, remove=false) {
@@ -50,15 +50,27 @@ export class RecordStore extends Map {
     if(this.has(id))this.index(this.get(id),true)
     super.set(id,record)
     this.index(record)
-    if(this.isDestination(previous)||this.isDestination(record))this.invalidateDestinations()
+    if(!previous||previous.kind!==record.kind||previous.artifactKind!==record.artifactKind||
+      previous.title!==record.title)this.invalidateDestinations(previous,record)
     return this
   }
-  isDestination(record){return record?.kind==='Artifact'||record?.kind==='VerificationPattern'}
-  invalidateDestinations(){this.catalogVersion++;this.searchIndexes.clear()}
+  destinationKind(record){
+    return record?.kind==='VerificationPattern'?'VerificationPattern':
+      record?.kind==='Artifact'?record.artifactKind:null
+  }
+  invalidateDestinations(...records){
+    const kinds=new Set(records.map(record=>this.destinationKind(record)).filter(Boolean))
+    if(!kinds.size)return
+    for(const kind of kinds)this.destinationVersions.set(kind,(this.destinationVersions.get(kind)||0)+1)
+    for(const key of this.searchIndexes.keys()){
+      if(key.split('|').some(kind=>kinds.has(kind)))this.searchIndexes.delete(key)
+    }
+  }
+  destinationVersion(kinds){return kinds.map(kind=>this.destinationVersions.get(kind)||0).join(',')}
   delete(id) {
     const previous=this.get(id)
     if(this.has(id))this.index(this.get(id),true)
-    if(this.isDestination(previous))this.invalidateDestinations()
+    this.invalidateDestinations(previous)
     return super.delete(id)
   }
   anchorsFor(id){return this.anchorCatalog.get(id)?.values()||[]}
@@ -81,7 +93,8 @@ export class RecordStore extends Map {
       }
       return result
     }
-    const key=[...kinds].sort().join('|'), version=this.catalogVersion
+    kinds=[...kinds].sort()
+    const key=kinds.join('|'), version=this.destinationVersion(kinds)
     if(!this.searchIndexes.has(key)) {
       const build=async()=>{
         const runs=[]
@@ -96,7 +109,7 @@ export class RecordStore extends Map {
             runs.push(entries)
             entries=[]
             await new Promise(resolve=>setTimeout(resolve,0))
-            if(version!==this.catalogVersion)return []
+            if(version!==this.destinationVersion(kinds))return []
           }
         }
         entries.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)
@@ -107,7 +120,7 @@ export class RecordStore extends Map {
       this.searchIndexes.set(key,build())
     }
     const runs=await this.searchIndexes.get(key)
-    if(!isCurrent() || version!==this.catalogVersion)return []
+    if(!isCurrent() || version!==this.destinationVersion(kinds))return []
     const result=[], seen=new Set()
     let scanned=0
     for(const entries of runs) {
@@ -120,9 +133,10 @@ export class RecordStore extends Map {
       for(let i=lo;i<entries.length && entries[i][0].startsWith(query);i++) {
         if(++scanned%2000===0) {
           await new Promise(resolve=>setTimeout(resolve,0))
-          if(!isCurrent() || version!==this.catalogVersion)return []
+          if(!isCurrent() || version!==this.destinationVersion(kinds))return []
         }
-        const record=entries[i][1]
+        const record=this.get(entries[i][1].id)
+        if(!record)continue
         if(!seen.has(record.id) && eligible(record)) {
           seen.add(record.id)
           result.push(record)

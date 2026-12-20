@@ -2,6 +2,7 @@ import sys
 import hashlib
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,18 @@ from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_indexed_line_reuses_long_line_checkpoints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'long.sv'
+            prefix = ('甲😀' * 400000 + '\r\n').encode('utf8')
+            path.write_bytes(prefix + b'next\n')
+            source = index_files({'rtl': path}, root)['rtl']
+            token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
+            with patch.object(source, 'coordinate_at_byte', wraps=source.coordinate_at_byte) as locate:
+                self.assertEqual(indexed_line(source, len(prefix), token), 2)
+                locate.assert_called_once_with(len(prefix))
+
     def test_indexed_line_uses_same_version_and_sparse_offsets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

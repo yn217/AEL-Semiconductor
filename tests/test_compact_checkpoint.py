@@ -1,5 +1,5 @@
 import copy
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import sys
@@ -14,6 +14,36 @@ from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_unprocessed_job_pages_only_expand_requested_ranges(self):
+        job = dict(state='completed', _unprocessedRefs=self.refs)
+        with patch.object(serve, '_range_wire', wraps=serve._range_wire) as wire:
+            page = serve._rtl_job_range_page(job, 2, 3)
+        self.assertEqual(page['total'], 8)
+        self.assertEqual([r['rangeId'] for r in page['items']], ['RTL-2', 'RTL-3', 'RTL-4'])
+        self.assertEqual(wire.call_count, 3)
+        self.assertEqual(serve._rtl_job_range_page(job, 99, 3)['items'], [])
+        with self.assertRaises(ValueError):
+            serve._rtl_job_range_page(job, 0, 101)
+        with self.assertRaises(serve.Changed):
+            serve._rtl_job_range_page(dict(job, state='running'), 0, 3)
+        legacy = dict(state='canceled', data={'unprocessedRanges': [{'rangeId': 'OLD'}]})
+        self.assertEqual(serve._rtl_job_range_page(legacy, 0, 1)['items'], [{'rangeId': 'OLD'}])
+
+    def test_internal_ranges_expand_only_for_full_response(self):
+        refs = (self.refs[5], self.refs[1], self.refs[5])
+        self.assertEqual(serve._checkpoint_ref_indices(refs, self.task), [5, 1, 5])
+        job = dict.fromkeys(('jobId', 'taskId', 'snapshotId', 'profileId', 'state',
+                             'completedUnits', 'totalUnits', 'message', 'diagnostics'))
+        job.update(data={'status': 'canceled'}, _unprocessedRefs=refs)
+        with patch.object(serve, '_range_wire', side_effect=AssertionError('unexpected expansion')):
+            compact = serve.State._public_task_job(job, compact=True)
+        self.assertEqual(compact['data']['unprocessedRangeCount'], 3)
+        full = serve.State._public_task_job(job)
+        self.assertEqual([r['rangeId'] for r in full['data']['unprocessedRanges']],
+                         ['RTL-5', 'RTL-1', 'RTL-5'])
+        with self.assertRaises(ValueError):
+            serve._checkpoint_ref_indices((replace(self.refs[0], digest='b' * 64),), self.task)
+
     def test_checkpoint_packs_only_requested_ranges(self):
         def row(ref):
             return dict(artifactId=ref.artifact_id, rangeId=ref.range_id, startByte=ref.start_byte,
@@ -30,7 +60,7 @@ class CompactCheckpointTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             serve._pack_checkpoint_data(dict(unprocessedRanges=[dict(row(self.refs[0]), digest="bad")]), self.task)
 
-    def test_streamed_plan_matches_v2_across_batches(self):
+    def test_streamed_plan_matches_v3_across_batches(self):
         refs = tuple(ContextSlice("ART-RTL", f"RTL-{i}", i * 100, (i + 1) * 100, "a" * 64)
                      for i in range(600))
         task = replace(self.task, slices=refs, preamble="仕様".encode())
@@ -59,7 +89,7 @@ class CompactCheckpointTest(unittest.TestCase):
         encoded = serve._serialize_task_plan(self.task, self.plan)
         self.assertEqual("".join(serve._iter_task_plan_json(self.task, self.plan)),
                          json.dumps(encoded, ensure_ascii=False, separators=(",", ":")))
-        self.assertEqual(encoded["formatVersion"], 2)
+        self.assertEqual(encoded["formatVersion"], 3)
         self.assertNotIn("slices", encoded["plan"]["assignments"][0])
         task, plan = serve._deserialize_task_plan(json.loads(json.dumps(encoded)))
         self.assertEqual(task, self.task)
@@ -76,6 +106,11 @@ class CompactCheckpointTest(unittest.TestCase):
 
     def test_legacy_format_still_loads(self):
         value = serve._serialize_task_plan(self.task, self.plan)
+        value["task"]["slices"] = [asdict(ref) for ref in self.task.slices]
+        value["formatVersion"] = 2
+        task, plan = serve._deserialize_task_plan(value)
+        self.assertEqual(task, self.task)
+        self.assertEqual(plan, self.plan)
         value.pop("formatVersion")
         for assignment in value["plan"]["assignments"]:
             assignment["slices"] = [value["task"]["slices"][i] for i in assignment.pop("sliceIndices")]
@@ -84,6 +119,14 @@ class CompactCheckpointTest(unittest.TestCase):
         task, plan = serve._deserialize_task_plan(value)
         self.assertEqual(task, self.task)
         self.assertEqual(plan, self.plan)
+
+    def test_compact_slice_shape_is_validated(self):
+        encoded = serve._serialize_task_plan(self.task, self.plan)
+        for invalid in ([], ["ART"], {}, encoded["task"]["slices"][0] + ["extra"]):
+            value = copy.deepcopy(encoded)
+            value["task"]["slices"][0] = invalid
+            with self.assertRaises(ValueError):
+                serve._deserialize_task_plan(value)
 
     def test_plan_pages_are_bounded_and_ranges_are_addressable(self):
         page = serve._rtl_plan_page(self.plan, {"ASTRA": object()}, start=1, size=1)
@@ -153,6 +196,9 @@ class CompactCheckpointTest(unittest.TestCase):
                 job["data"] = {"status": "in_progress", "note": "x" * 100000}
                 job["_finishedAssignments"].add(0)
                 state._persist_rtl_job_locked(job)
+                job["data"] = {"status": "canceled"}
+                job["_unprocessedRefs"] = (self.refs[5], self.refs[1])
+                state._persist_rtl_job_locked(job)
                 self.assertEqual(serialize.call_count, 1)
             with (patch.object(serve, "_load_chunked_plan", wraps=serve._load_chunked_plan) as load,
                   patch.object(serve.json, "loads", wraps=json.loads) as parse):
@@ -166,6 +212,8 @@ class CompactCheckpointTest(unittest.TestCase):
             self.assertEqual(restored["_plan"], self.plan)
             self.assertEqual(restored["_finishedAssignments"], {0})
             self.assertEqual(restored["state"], "canceled")
+            self.assertEqual(restored["_unprocessedRefs"], (self.refs[5], self.refs[1]))
+            self.assertEqual(serve.State._public_task_job(restored, compact=True)["data"]["unprocessedRangeCount"], 2)
 
     def test_compact_poll_wire_reuses_only_unchanged_results(self):
         root = Path(__file__).resolve().parents[1] / "examples/sync_fifo"

@@ -1,4 +1,5 @@
 from concurrent.futures import Future, ThreadPoolExecutor
+from collections import OrderedDict
 from pathlib import Path
 import sys
 from threading import Event, Lock
@@ -18,7 +19,28 @@ class SvUnitSingleFlightTest(unittest.TestCase):
         model._sv_unit_builds = {}
         model._sv_unit_lock = Lock()
         model._sv_outlines = {}
+        model._sv_fold_units = {}
+        model._sv_fold_ends = OrderedDict()
         return model
+
+    def test_fold_window_uses_indexed_boundaries_and_reuses_unit_scan(self):
+        model = self.model()
+        model.sv_unit_ranges["RTL"] = {"fifo": [(10, 80, 2, 1), (90, 120, 12, 3)],
+                                       "ctrl": [(0, 8, 1, 1)]}
+        from types import SimpleNamespace
+        calls = []
+        def coordinate(end):
+            calls.append(end)
+            return {8: 1, 80: 9, 120: 15}[end], 1
+        model.sources["RTL"] = SimpleNamespace(coordinate_at_byte=coordinate)
+        self.assertEqual(model.sv_fold_window("RTL", 2, 10), dict(items=[
+            dict(name="fifo", line=2, column=1, endLine=9)], overflow=False))
+        self.assertEqual(model.sv_fold_window("RTL", 11, 15)["items"][0]["endLine"], 15)
+        self.assertEqual(model.sv_fold_window("RTL", 16, 20)["items"], [])
+        model.sv_fold_window("RTL", 2, 10)
+        self.assertEqual(calls.count(80), 1)
+        with self.assertRaises(ValueError):
+            model.sv_fold_window("RTL", 1, 193)
 
     def test_outline_pages_preserve_source_order_and_duplicate_names(self):
         model = self.model()

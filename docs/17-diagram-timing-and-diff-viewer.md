@@ -11,7 +11,7 @@ Element metadata: elementId, kind(module/instance/port/net/junction/annotation),
 対応リンクのtargetはdiagramId+viewId+elementId+revision。SVG DOMの連番や見かけのラベルだけに依存しない。編集後ID維持、要素削除はmissing、階層移動は候補再解決。
 選択API: revealElements(ids, viewportPolicy), selectElements(ids), getSelection(), getElementMetadata(ids), getCapabilities()。描画形式は既存レンダラーの埋込または読み取り専用静的SVG+element mapping。静的画像のみの場合は矩形アンカー精度と表示制限を明示。連携プロトコルは契約試験後決定。
 
-契約候補（未採用）: `tests/contracts/check_diagram_editor_roundtrip.py` は読み取り専用の固定mockエディタで、targetにdiagramId・viewId・elementId・revision・contentHashを持たせて往復を試す。旧revisionのtargetはversionMismatch、存在しないIDはmissingとして成功扱いしない。原文ハッシュ未更新の編集はstaleで関連付けなし。要素を削除した図は現在ビュー全体が422となり、要素単位のmissing表示は未実装。実エディタとの相互運用と階層移動時の候補再解決は未実測。
+契約候補（未採用）: `tests/contracts/check_diagram_editor_roundtrip.py` は読み取り専用の固定mockエディタで、targetにdiagramId・viewId・elementId・revision・contentHashを持たせて往復を試す。旧revisionのtargetはversionMismatch、存在しないIDはmissingとして成功扱いしない。原文ハッシュ未更新の編集はstaleで関連付けなし。削除要素は missingElementIds に分離し、当該要素への関連取得を空にする。残りの図と有効な関連は表示する。実エディタとの相互運用と階層移動時の候補再解決は未実測。
 
 ## SVG 読み取りアダプター
 
@@ -35,6 +35,12 @@ Artifact metadata: timingId, sourceRevision, profileId, provenance(specification
 Signal: signalId, displayName, hierarchicalPath?, width, domainId, valueEncoding。
 Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイクル区間はclock domainと結合し、波形時刻と仕様サイクルを根拠なしに同一視しない。4-state、バス、未知/未観測、圧縮範囲を表示。waveform実測のファイルhash/run IDを保持。
 選択API: revealRange(signalIds, interval), selectRange, getSelection, getCapabilities。100信号×500cycleを初期契約fixture候補、長時間の実波形は窓単位で取得。VCD/FST/商用波形への対応は別アダプター検証とする。
+
+## Timing Chart のローカル読み取り
+
+Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルはブラウザ内で読み取り、保存や外部送信は行わない。形式は [Timing Chart Editor の DATA_FORMAT](https://github.com/yn217/Semiconductor-Timing-Chart-Editor/blob/main/timing-chart-v2/docs/DATA_FORMAT.md) を参照した。binary/bus/state の変化点を表示し、未対応信号は件数を表示する。時計生成、シナリオ、時間軸の折畳みは未対応。入力上限4 MiB、表示32信号、可視変化点5,000件。
+
+信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復、版固定の対応付けは未実装。確認には `node tests/timing_chart.mjs` を使用する。
 
 ## VCD の読み取り専用ビュー
 

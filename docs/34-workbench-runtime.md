@@ -881,3 +881,4 @@ FIFOの比較データは `python -m unittest discover -s tests -p test_api_read
 範囲索引は座標タプルと二分探索を使い、表示窓の範囲だけ応答用レコードへ変換する。単一行の索引も行ごとの辞書を作らず座標順に保持する。同条件の測定では集計79ms、1Artifactの初回統合266msだった。重複・交差範囲の結果は独立した参照実装と照合する。
 
 表示窓に複数行と単一行の範囲が混在する場合も、Coreは座標順で返す。Workerは転送された範囲が既に整列済みで互いに離れている場合、そのバッファを再利用する。重複や未整列の入力は従来どおり整列・統合する。
+RTL 未処理範囲の compact／詳細応答の追加割当量は `tests/rtl_plan_scale.py` の `compact_projection_peak_bytes` と `full_projection_peak_bytes` で比較できる。`tracemalloc` による処理中の Python 割当量を測り、既存の入力オブジェクトとブラウザ・provider は含まない。Windows の合成 10,000 範囲の結果は [測定記録](../evidence/core/rtl-compact-projection-scale.json) に示す。

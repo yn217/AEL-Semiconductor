@@ -1,7 +1,12 @@
 const kinds=new Set(['spec','rtl','test','uvm','sva','checker','coverage'])
 
+export function isComparableArtifact(record){
+  return record.kind==='Artifact'&&(kinds.has(record.artifactKind)||
+    record.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(record.path||''))
+}
+
 export function fileCatalog(records,allArtifacts=false){
-  return records.filter(r=>r.kind==='Artifact'&&(allArtifacts?!!r.hash&&!!r.path:kinds.has(r.artifactKind)))
+  return records.filter(r=>allArtifacts?r.kind==='Artifact'&&!!r.hash&&!!r.path:isComparableArtifact(r))
     .map(r=>({id:r.id,text:(r.path+' '+r.id).toLocaleLowerCase()}))
 }
 

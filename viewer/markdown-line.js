@@ -2,6 +2,33 @@
 // Coordinates are Unicode code points, as in the anchor contract.
 const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
+// Cache only unselected rendered lines. Keys must include source revision,
+// line, and Markdown context. Bound both entries and retained HTML size.
+export function createMarkdownRenderCache({maxEntries=4096,maxChars=2*1024*1024}={}){
+  const entries=new Map()
+  let chars=0
+  function remove(key){
+    const value=entries.get(key)
+    if(!value)return
+    chars-=value.html.length
+    entries.delete(key)
+  }
+  return {
+    get(key){
+      const value=entries.get(key)
+      if(value){entries.delete(key);entries.set(key,value)}
+      return value
+    },
+    set(key,value){
+      remove(key)
+      if(maxEntries<1||value.html.length>maxChars)return
+      while(entries.size&&(entries.size>=maxEntries||chars+value.html.length>maxChars))
+        remove(entries.keys().next().value)
+      entries.set(key,value);chars+=value.html.length
+    }
+  }
+}
+
 export function markdownFenceRows(rows,first,initial=null){
   let state=initial
   const fenced=new Set()
@@ -72,6 +99,12 @@ export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()
 }
 
 export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false,resolveArtifact=null){
+  // Plain prose needs no code-point array or inline parsing. Keep the same
+  // source-start span used by the full renderer for selection coordinates.
+  if(!intervals.length&&!fenced&&!table&&!/[`*_[|!~\\]/.test(text)&&
+    !/^\s*(?:[#>+\-]|\d{1,9}[.)])/.test(text)){
+    return {className:'',html:text?'<span data-source-start="0">'+escape(text)+'</span>':''}
+  }
   const chars=Array.from(text), length=chars.length
   // Many trace anchors can overlap the same line. Paint their union once.
   const sorted=intervals.map(([a,b])=>[Math.max(0,a),Math.min(length,b)])

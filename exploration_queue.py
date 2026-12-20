@@ -1,0 +1,354 @@
+"""Spike: durable exploration queue over the CANDIDATE DDL db/combination-work-state-candidate.sql.
+
+D16 / docs/35 §7, §10 (EXP-D03, D04, D07). The DDL is a candidate and has not been adopted, so this
+module is a library for checking that the candidate behaves as the spec requires. It is not wired to
+the Core, the API or any real project database, and it takes caller-supplied timestamps (UTC ISO
+strings) so behaviour is deterministic. Nothing here evaluates, approves or reviews a target.
+"""
+from pathlib import Path
+import json
+import re
+import sqlite3
+
+DDL = Path(__file__).with_name('db') / 'combination-work-state-candidate.sql'
+FINAL = ('proposed', 'needs_review', 'blocked', 'failed')
+DONE = ('proposed', 'needs_review', 'reviewed')
+BAD = ('blocked', 'failed', 'canceled')
+UTC = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')  # one strict form, so string order is time order
+
+
+class QueueError(Exception):
+    """A request that must not change state (stale cursor, lost lease, unknown run)."""
+
+
+def open_queue(path=':memory:'):
+    conn = sqlite3.connect(path, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute('PRAGMA foreign_keys = ON')
+    if conn.execute('PRAGMA user_version').fetchone()[0] == 0:
+        conn.executescript(DDL.read_text(encoding='utf-8'))
+    return conn
+
+
+def _decimal(value, name):
+    if not isinstance(value, str) or not value.isascii() or not value.isdecimal() or (len(value) > 1 and value[0] == '0'):
+        raise QueueError(f'{name} must be a canonical decimal string')
+    return value
+
+
+def _utc(value, name):
+    if not isinstance(value, str) or not UTC.fullmatch(value):
+        raise QueueError(f'{name} must be YYYY-MM-DDTHH:MM:SSZ (UTC)')
+    return value
+
+
+def create_run(conn, run, now):
+    _utc(now, 'now')
+    conn.execute('INSERT INTO exploration_run(run_id,project_id,snapshot_id,profile_id,plan_id,plan_revision,'
+                 'input_digest,run_revision,state,total,next_ordinal,exhausted,budget,frozen_input_json,created_at,updated_at)'
+                 " VALUES(?,?,?,?,?,?,?,1,'queued',?,'0',0,?,'{}',?,?)",
+                 (run['runId'], run['projectId'], run['snapshotId'], run['profileId'], run['planId'],
+                  run['planRevision'], run['inputDigest'], run.get('total'), run.get('budget', '1000000'), now, now))
+
+
+def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, fail_after_items=False):
+    """Register one page of targets and advance the cursor in ONE transaction.
+
+    A cursor that is not the stored one is refused (a stale or replayed page). Re-registering a
+    target_key is skipped, so a retried page leaves one row per target. Any failure rolls the
+    cursor back, so the next attempt restarts from the same ordinal with no hole.
+    """
+    _decimal(expected_next, 'expected cursor')
+    _decimal(next_ordinal, 'next cursor')
+    _utc(now, 'now')
+    # The page is exactly the ordinals the cursor passes over, in order, once each.
+    if [o for o, _ in items] != [str(i) for i in range(int(expected_next), int(next_ordinal))]:
+        raise QueueError('Items must be exactly the ordinals from the cursor to the next cursor')
+    if len({key for _, key in items}) != len(items):
+        raise QueueError('Duplicate target in one page')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT next_ordinal, exhausted, state, total FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['next_ordinal'] != expected_next or run['exhausted'] or run['state'] in ('canceled', 'stale', 'completed'):
+            raise QueueError('Cursor is not the stored cursor')
+        if run['total'] is not None and int(next_ordinal) > int(run['total']):
+            raise QueueError('Cursor would pass the known total')
+        added = 0
+        for ordinal, target_key in items:
+            _decimal(ordinal, 'ordinal')
+            existing = conn.execute('SELECT ordinal FROM exploration_item WHERE run_id=? AND target_key=?',
+                                    (run_id, target_key)).fetchone()
+            if existing is not None:
+                if existing['ordinal'] != ordinal:
+                    raise QueueError('Target already registered at another ordinal')
+                continue
+            conn.execute("INSERT INTO exploration_item(run_id,target_key,ordinal,status,revision,attempts,evaluation_status,"
+                         "diagnostic_json) VALUES(?,?,?,'queued',1,0,'not_evaluated','[]')", (run_id, target_key, ordinal))
+            added += 1
+        if fail_after_items:
+            raise RuntimeError('injected failure after the items were written')
+        conn.execute("UPDATE exploration_run SET next_ordinal=?, exhausted=?, run_revision=run_revision+1, updated_at=?,"
+                     " state=CASE WHEN state='queued' THEN 'running' ELSE state END WHERE run_id=?",
+                     (next_ordinal, int(bool(exhausted)), now, run_id))
+        conn.execute('COMMIT')
+        return added
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def acquire(conn, run_id, token, now, lease_until):
+    """Take the lowest queued ordinal. Expired leases are returned to the queue first."""
+    _utc(now, 'now')
+    _utc(lease_until, 'lease_until')
+    if lease_until <= now or not isinstance(token, str) or not token:
+        raise QueueError('Lease must end after it starts and carry a token')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        if conn.execute('SELECT 1 FROM exploration_attempt WHERE run_id=? AND lease_token=?', (run_id, token)).fetchone():
+            raise QueueError('Lease token was already used in this run')
+        conn.execute("UPDATE exploration_attempt SET ended_at=?, result='expired' WHERE ended_at IS NULL AND run_id=? AND "
+                     "(run_id,target_key,lease_token) IN (SELECT run_id,target_key,lease_token FROM exploration_item "
+                     "WHERE run_id=? AND status='running' AND lease_until<?)", (now, run_id, run_id, now))
+        conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
+                     "WHERE run_id=? AND status='running' AND lease_until<?", (run_id, now))
+        run = conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        budget = int(run['budget'])
+        started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
+        # maxCases-style budget: it caps how many DIFFERENT targets are started, not the denominator. Re-running an
+        # already started target (expiry, retry) does not spend more of it.
+        row = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item i WHERE run_id=? AND status='queued' "
+                           'AND (attempts>0 OR ?<?) '
+                           'AND NOT EXISTS (SELECT 1 FROM exploration_dependency d JOIN exploration_item p ON p.run_id=d.run_id '
+                           'AND p.target_key=d.depends_on WHERE d.run_id=i.run_id AND d.target_key=i.target_key '
+                           "AND p.status NOT IN ('proposed','needs_review','reviewed')) "
+                           'ORDER BY length(ordinal), ordinal LIMIT 1', (run_id, started, budget)).fetchone()
+        if row is None:
+            conn.execute('COMMIT')
+            return None
+        attempt = row['attempts'] + 1
+        conn.execute("UPDATE exploration_item SET status='running', attempts=?, lease_token=?, lease_until=? "
+                     'WHERE run_id=? AND target_key=?', (attempt, token, lease_until, run_id, row['target_key']))
+        conn.execute('INSERT INTO exploration_attempt(run_id,target_key,attempt_no,lease_token,started_at) VALUES(?,?,?,?,?)',
+                     (run_id, row['target_key'], attempt, token, now))
+        conn.execute('COMMIT')
+        return dict(targetKey=row['target_key'], ordinal=row['ordinal'], attempt=attempt, leaseToken=token)
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
+    """Record a worker's result. Refused unless the caller holds the live lease for the target."""
+    if status not in FINAL:
+        raise QueueError('Invalid result status')
+    _utc(now, 'now')
+    if output_json is not None:
+        try:
+            json.loads(output_json)
+        except (TypeError, ValueError):
+            raise QueueError('output_json must be valid JSON') from None
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        row = conn.execute('SELECT status, lease_token, lease_until FROM exploration_item WHERE run_id=? AND target_key=?',
+                           (run_id, target_key)).fetchone()
+        if row is None or row['status'] != 'running' or row['lease_token'] != token or row['lease_until'] < now:
+            raise QueueError('Lease is not held')  # lost, replaced or expired: late commits change nothing
+        conn.execute('UPDATE exploration_item SET status=?, lease_token=NULL, lease_until=NULL, output_json=?, '
+                     'evaluation_status=? WHERE run_id=? AND target_key=?',
+                     (status, output_json, 'failed' if status == 'failed' else 'unknown' if status == 'blocked' else 'not_evaluated',
+                      run_id, target_key))
+        conn.execute('UPDATE exploration_attempt SET ended_at=?, result=? WHERE run_id=? AND lease_token=?',
+                     (now, status, run_id, token))
+        _propagate_blocks(conn, run_id)
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def _propagate_blocks(conn, run_id):
+    """Queued items that depend (directly or through others) on a blocked/failed/canceled item become blocked.
+    Items with no such dependency are untouched, so independent work continues."""
+    while True:
+        rows = conn.execute(
+            "SELECT i.target_key, json_group_array(p.target_key) AS causes FROM exploration_item i "
+            'JOIN exploration_dependency d ON d.run_id=i.run_id AND d.target_key=i.target_key '
+            'JOIN exploration_item p ON p.run_id=d.run_id AND p.target_key=d.depends_on '
+            "WHERE i.run_id=? AND i.status='queued' AND p.status IN ('blocked','failed','canceled') GROUP BY i.target_key",
+            (run_id,)).fetchall()
+        if not rows:
+            return
+        for row in rows:
+            conn.execute("UPDATE exploration_item SET status='blocked', evaluation_status='unknown', diagnostic_json=? "
+                         'WHERE run_id=? AND target_key=?',
+                         (json.dumps({'blockedBy': sorted(json.loads(row['causes']))}), run_id, row['target_key']))
+
+
+def add_dependency(conn, run_id, target_key, depends_on):
+    """Register that target_key needs depends_on first. Unknown targets, self edges and cycles are refused."""
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        for key in (target_key, depends_on):
+            if conn.execute('SELECT 1 FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, key)).fetchone() is None:
+                raise QueueError('Unknown target')
+        if target_key == depends_on:
+            raise QueueError('A target cannot depend on itself')
+        stack, seen = [depends_on], set()
+        while stack:                                   # does depends_on already (transitively) need target_key?
+            node = stack.pop()
+            if node == target_key:
+                raise QueueError('Dependency cycle')
+            if node not in seen:
+                seen.add(node)
+                stack.extend(r[0] for r in conn.execute(
+                    'SELECT depends_on FROM exploration_dependency WHERE run_id=? AND target_key=?', (run_id, node)))
+        conn.execute('INSERT OR IGNORE INTO exploration_dependency(run_id,target_key,depends_on) VALUES(?,?,?)',
+                     (run_id, target_key, depends_on))
+        _propagate_blocks(conn, run_id)
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def finalize(conn, run_id, now, budget_stopped=False):
+    """Set the run to `completed` only when the whole known set is enumerated and every item is finished
+    (proposed / needs_review / reviewed). Anything else - a budget stop, an unfinished enumeration, an unknown
+    total, a blocked / failed / queued / stale item - is `partial`. Stale and canceled runs are left alone."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state, total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['state'] in ('stale', 'canceled'):
+            conn.execute('COMMIT')
+            return run['state']
+        counts = {r['status']: r['n'] for r in conn.execute(
+            'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
+        enumerated = bool(run['exhausted']) and run['total'] is not None and run['next_ordinal'] == run['total'] \
+            and sum(counts.values()) == int(run['total'])
+        finished = enumerated and not budget_stopped and counts and all(status in DONE for status in counts)
+        state = 'completed' if finished else 'partial'
+        conn.execute('UPDATE exploration_run SET state=?, updated_at=? WHERE run_id=?', (state, now, run_id))
+        conn.execute('COMMIT')
+        return state
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def submit_request(conn, project_id, request_id, request_digest, run_id, make_response):
+    """Idempotent request receipt (work_request).
+
+    First call: make_response() runs OUTSIDE any transaction (so it may itself save pages, acquire, finalize...) and its
+    JSON-serialisable result is stored and returned. A repeat with the same project, id, digest and run returns the
+    STORED response and does not call make_response again. The same id with a different digest or run is a conflict.
+    If two callers race on a new id, both may run make_response, but only the first stored response is ever returned.
+    The run must belong to project_id.
+    """
+    for name, value in (('project_id', project_id), ('request_id', request_id), ('request_digest', request_digest)):
+        if not isinstance(value, str) or not value:
+            raise QueueError(name + ' must be a non-empty string')
+
+    def lookup():
+        run = conn.execute('SELECT project_id FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None or run['project_id'] != project_id:
+            raise QueueError('Unknown run for this project')
+        row = conn.execute('SELECT request_digest, run_id, response_json FROM work_request WHERE project_id=? AND request_id=?',
+                           (project_id, request_id)).fetchone()
+        if row is None:
+            return None
+        if row['request_digest'] != request_digest or row['run_id'] != run_id:
+            raise QueueError('Request id was already used with different content')
+        return json.loads(row['response_json'])
+
+    stored = lookup()
+    if stored is not None:
+        return stored
+    try:
+        response_json = json.dumps(make_response(), sort_keys=True, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        raise QueueError('Response is not serialisable') from error
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        stored = lookup()                       # another caller may have stored it meanwhile: theirs wins
+        if stored is None:
+            conn.execute('INSERT INTO work_request(project_id,request_id,request_digest,run_id,response_json) VALUES(?,?,?,?,?)',
+                         (project_id, request_id, request_digest, run_id, response_json))
+            stored = json.loads(response_json)
+        conn.execute('COMMIT')
+        return stored
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def mark_stale(conn, run_id, current_input_digest, now):
+    """The input version changed: the run and every item that is not already stale become stale, atomically.
+
+    Nothing is deleted (past results stay readable as stale). A running item loses its lease and its open
+    attempt is closed as `stale`, so a late commit from that worker is refused. An unchanged digest is a no-op.
+    """
+    _utc(now, 'now')
+    if not isinstance(current_input_digest, str) or not current_input_digest:
+        raise QueueError('input digest required')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT input_digest, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['input_digest'] == current_input_digest or run['state'] == 'stale':   # nothing new to invalidate
+            conn.execute('COMMIT')
+            return 0
+        conn.execute("UPDATE exploration_attempt SET ended_at=?, result='stale' WHERE run_id=? AND ended_at IS NULL", (now, run_id))
+        cursor = conn.execute("UPDATE exploration_item SET status='stale', lease_token=NULL, lease_until=NULL, revision=revision+1 "
+                              "WHERE run_id=? AND status<>'stale'", (run_id,))
+        conn.execute("UPDATE exploration_run SET state='stale', run_revision=run_revision+1, updated_at=? WHERE run_id=?", (now, run_id))
+        conn.execute('COMMIT')
+        return cursor.rowcount
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def retry(conn, run_id, target_key, now):
+    """Explicit retry of a blocked / failed / canceled item. Stale items cannot be retried: their input changed."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        if run is None or row is None:
+            raise QueueError('Unknown run or target')
+        if run['state'] in ('stale', 'canceled') or row['status'] not in ('blocked', 'failed', 'canceled'):
+            raise QueueError('Only a blocked, failed or canceled item of a live run can be retried')
+        conn.execute("UPDATE exploration_item SET status='queued', revision=revision+1, output_json=NULL, "
+                     "evaluation_status='not_evaluated', diagnostic_json='{}' WHERE run_id=? AND target_key=?", (run_id, target_key))
+        if run['state'] == 'completed':           # a re-queued item means the run is no longer complete
+            conn.execute("UPDATE exploration_run SET state='partial', updated_at=? WHERE run_id=?", (now, run_id))
+        _propagate_blocks(conn, run_id)           # still-failed dependencies re-block it at once, with a reason
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def progress(conn, run_id):
+    run = conn.execute('SELECT total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+    if run is None:
+        raise QueueError('Unknown run')
+    counts = {r['status']: r['n'] for r in conn.execute(
+        'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
+    total = run['total']
+    budget = int(conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()['budget'])
+    started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
+    waiting = conn.execute("SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND status='queued' AND attempts=0", (run_id,)).fetchone()[0]
+    return dict(total=total, enumerated=run['next_ordinal'], exhausted=bool(run['exhausted']), items=counts,
+                budget=str(budget), started=started, budgetExhausted=started >= budget and waiting > 0,
+                remaining=None if total is None else str(int(total) - int(run['next_ordinal'])))

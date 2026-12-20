@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups} from '../viewer/trace-edges.mjs'
+import {createRowGeometry} from '../viewer/trace-edges.mjs'
+{
+  let reads=0
+  const row={getBoundingClientRect(){return {top:++reads,bottom:reads+10}}}
+  const measure=createRowGeometry()
+  assert.equal(measure(row),measure(row))
+  assert.equal(reads,1)
+  assert.equal(createRowGeometry()(row).top,2)
+}
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -14,6 +23,14 @@ assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
 assert.deepEqual(textSlice('😀x',5,6,7),{from:2,to:3})
 assert.equal(textSlice('abc',0,3,4),null)
+for(const text of ['a😀日'.repeat(1000),'😀'.repeat(1024),'ascii'.repeat(300),'\ud800x'.repeat(400)]){
+  const index=createTextColumnIndex(text)
+  assert.equal(index.length,[...text].length)
+  for(const start of [0,17])for(const first of [0,1,255,256,257,511,999,3000,4000]){
+    for(const size of [1,5,300])assert.deepEqual(index.slice(start,first,first+size),
+      textSlice(text,start,first,first+size))
+  }
+}
 
 // Markdown segments carry original code-point offsets even when syntax is hidden.
 const textNode=(data,x,hidden=false)=>({data,x,hidden,parentElement:{closest:()=>false}})
@@ -23,17 +40,25 @@ const segments=[
   {dataset:{sourceStart:'5'},nodes:[textNode('**',30,true)]}
 ]
 globalThis.NodeFilter={SHOW_TEXT:4}
+globalThis.MutationObserver=class {
+  observe(){} disconnect(){} takeRecords(){return []}
+}
 globalThis.document={
   createTreeWalker(group){let i=0;return {nextNode:()=>group.nodes[i++]||null}},
   createRange(){return {setStart(n,i){this.n=n;this.a=i},setEnd(n,i){this.b=i},
     getClientRects(){return this.n.hidden?[]:[{left:this.n.x+this.a,right:this.n.x+this.b,
       top:10,bottom:20}]}}}
 }
-const row={dataset:{sourceLine:'1'},querySelectorAll:()=>segments}
+let scans=0
+const row={dataset:{sourceLine:'1'},querySelectorAll:()=>{scans++;return segments}}
 const bounds2={left:0,right:100,top:0,bottom:100}
 assert.deepEqual(sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right'),
   {x:13,y:15})
 assert.equal(sourceRangePoint(row,{startLine:1,startColumn:1,endLine:1,endColumn:3},bounds2,'left'),null)
+assert.equal(scans,1,'mapped rows reuse the text index across draws')
+assert.equal(invalidateSourceRange(row),true)
+sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right')
+assert.equal(scans,2,'changed rows rebuild the text index')
 
 const anchor=(id,artifact,startLine,endLine=startLine)=>({id,artifact,valid:true,
   snapshot:{span:{startLine,endLine,startColumn:1,endColumn:4}}})
@@ -72,6 +97,17 @@ assert.deepEqual(traceEdges(manyImpact,manyReq,id=>manyDb.get(id),{artifact:'RTL
   acceptSource:a=>a.id==='S29',acceptDest:a=>a.id==='D29'}).map(e=>[e.source.id,e.dest.id]),[['S29','D29']])
 const child={id:'CHILD',parent:'REQ',sourceAnchors:['S2']}, unrelated={id:'OTHER',parent:'OTHER'}
 const family=new Map([...db,['CHILD',child],['OTHER',unrelated]])
+const directLimited=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
+  anchor:a,refs:[{t:{id:'T'+i,reviewState:'approved'},node:manyReq}]
+}))},manyReq,id=>manyDb.get(id),{artifact:'RTL',directOnly:true})
+// Use a single source so the three-link limit, rather than the endpoint
+// limit, determines the result.
+const directThree=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
+  anchor:a,refs:[{t:{id:'T'+i,reviewState:'approved'},node:{id:'REQ',sourceAnchors:['S0']}}]
+}))},{id:'REQ',sourceAnchors:['S0']},id=>manyDb.get(id),{artifact:'RTL',directOnly:true})
+assert.equal(directThree.groups.length,3)
+assert.equal(directThree.overflow,true)
+assert.ok(directLimited.overflow)
 const childImpact={targets:[{anchor:destinations[1],refs:[
   {t:{id:'TC',reviewState:'approved'},node:{id:'CHILD'}},
   {t:{id:'TO',reviewState:'approved'},node:{id:'OTHER'}}]}]}
@@ -86,6 +122,19 @@ const visible=traceEdges({targets:largeTargets},requirement,find,{artifact:'RTL'
   acceptDest:a=>{checked++;return a.snapshot.span.startLine<=9000&&a.snapshot.span.endLine>=8999}})
 assert.deepEqual([...new Set(visible.map(e=>e.dest.id))],['L1000','L1001','LONG'])
 assert.ok(checked<=3)
+// Many unrelated links overlap the same line. Direct lookup should inspect
+// only the selected owner's targets after the index is built.
+let refReads=0
+const overlapping=Array.from({length:10000},(_,i)=>({
+  anchor:anchor('O'+i,'RTL',1),
+  get refs(){refReads++;return [{t:{id:'T'+i,reviewState:'approved'},
+    node:i===9999?manyReq:{id:'OTHER-'+i}}]}
+}))
+const directOptions={artifact:'RTL',directOnly:true,destinationWindow:{first:1,last:1}}
+assert.equal(traceEndpointGroups({targets:overlapping},manyReq,id=>manyDb.get(id),directOptions).groups.length,1)
+refReads=0
+assert.equal(traceEndpointGroups({targets:overlapping},manyReq,id=>manyDb.get(id),directOptions).groups.length,1)
+assert.equal(refReads,0)
 checked=0
 traceEdges({targets:largeTargets.slice(0,200)},requirement,find,{artifact:'RTL',
   destinationWindow:{first:9999,last:10000},acceptDest:()=>{checked++;return true}})

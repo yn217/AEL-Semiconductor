@@ -77,6 +77,18 @@ def read(source):
     return ET.tostring(root, encoding="unicode"), ids
 
 
+def element_mapping(view, ids):
+    """Separate registered elements from IDs absent in the current drawing."""
+    mapped, missing, seen = [], [], set()
+    for item in view.get("elements", []):
+        eid = item["elementId"]
+        if eid in seen:
+            raise ValueError("Duplicate diagram element: " + eid)
+        seen.add(eid)
+        (mapped if eid in ids else missing).append(eid)
+    return mapped, missing
+
+
 def links(model, artifact, element_id=None):
     view = model.records[artifact]["diagramView"]
     result = []

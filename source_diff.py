@@ -169,6 +169,16 @@ def alignment(project, before, after):
 
 def _compute_alignment(project, before, after):
     old_count, new_count = physical_lines(before), physical_lines(after)
+    # Indexed hashes cover the complete raw bytes. Avoid starting Git and
+    # streaming a potentially huge unchanged file through its diff engine.
+    if before.hash == after.hash:
+        with before.path.open("rb") as stream:
+            before.check(stream)
+        with after.path.open("rb") as stream:
+            after.check(stream)
+        if old_count != new_count:
+            raise ValueError("Identical source hashes have inconsistent line counts")
+        return ([(0, old_count, 1, old_count, 1, new_count, "equal")] if old_count else []), old_count
     command = ["git", "-C", str(project), "diff", "--no-index", "--no-ext-diff",
                "--no-textconv", "--no-color", "--text", "--unified=0",
                "--", str(before.path), str(after.path)]
@@ -236,6 +246,43 @@ def _compute_alignment(project, before, after):
     return segments, row
 
 
+def change_neighbors(segments, begin, end):
+    """Find changed segment starts outside the displayed aligned row window."""
+    previous = None
+    index = bisect_right(segments, begin - 1, key=lambda segment: segment[0]) - 1
+    while index >= 0:
+        offset, *_, kind = segments[index]
+        if kind != "equal":
+            previous = offset + 1
+            break
+        index -= 1
+    index = bisect_right(segments, end - 1, key=lambda segment: segment[0])
+    following = None
+    while index < len(segments):
+        offset, *_, kind = segments[index]
+        if kind != "equal":
+            following = offset + 1
+            break
+        index += 1
+    return previous, following
+
+
+def source_columns(model, project, artifact, revision, side, line, column=1):
+    """Read a bounded Unicode window from either version of a registered file."""
+    record = model.records.get(artifact)
+    if not record or record.get("kind") != "Artifact" or artifact not in model.sources:
+        raise ValueError("Unknown artifact")
+    if side not in ("old", "new") or type(line) is not int or type(column) is not int:
+        raise ValueError("Invalid source column window")
+    commit = resolve_commit(project, revision)
+    if side == "new":
+        result = model.sources[artifact].columns(line, column)
+    else:
+        with open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
+            result = before.columns(line, column)
+    return dict(result, commit=commit, side=side, line=line, column=column)
+
+
 def compare(model, project, artifact, revision, first=1):
     if not 1 <= first <= 10**9:
         raise ValueError("Invalid source window")
@@ -275,6 +322,8 @@ def compare(model, project, artifact, revision, first=1):
                              "newText": new_lines[i] if new else None,
                              "oldTruncated": old and a+lo+i in old_truncated,
                              "newTruncated": new and b+lo+i in new_truncated})
+    previous_change, next_change = change_neighbors(segments, begin, end)
     return {"commit": commit, "artifactId": artifact, "contentHash": source.hash,
             "first": first, "next": first + PAGE if end < total else None,
+            "previousChange": previous_change, "nextChange": next_change,
             "rows": rows}

@@ -4,84 +4,138 @@ import {request as fetch} from './connection.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
 import {setupMatrix} from './matrix.js'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt} from './span-index.js'
+import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference} from './markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
+import {setupInspector} from './inspector.mjs'
+import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
+import {setupTimingChart} from './timing-view.js'
 import {setupDiagram} from './diagram.js'
 import {setupEda} from './eda.js'
 import {setupUvm} from './uvm.js'
 import {setupSva} from './sva.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
-import {setupSplitLayout,setupCompareLayout} from './split-layout.mjs'
+import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
-import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache} from './source-window.mjs'
+import {setupSvFolding} from './sv-folding.mjs'
+import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
-let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey=''
+let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
 const edgeWindowRows=new WeakMap()
-function emitEdges(rtl,edges,resolve=null){
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve}}))
+function emitEdges(rtl,edges,resolve=null,pattern=null){
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern}}))
 }
 function queueRemoteEdges(){
-  clearTimeout(remoteEdgeTimer)
-  if(!remoteEdgeContext)return
+  remoteEdgeDirty=true
+  if(!remoteEdgeContext||remoteEdgeTimer||remoteEdgeRequest)return
   remoteEdgeTimer=setTimeout(async()=>{
+    remoteEdgeTimer=0;remoteEdgeDirty=false
     const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
     if(!context||!view||view.art!==context.artifact||view.archiveFile)return
     function visibleWindow(id,source){
       if(!source||source.archiveFile)return null
       const element=$(id)
       let rows=edgeWindowRows.get(source)
-      if(!rows){rows=[...element.querySelectorAll('[data-source-line]')];edgeWindowRows.set(source,rows)}
+      if(!rows){rows=[...element.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')];edgeWindowRows.set(source,rows)}
       return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect())
     }
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
     if(!rtl||!spec)return
     const {first,last}=rtl
-    const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last].join('/')
+    const specPane=$('spec')
+    const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last,
+      pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth].join('/')
     if(key===remoteEdgeKey)return
     remoteEdgeRequest?.abort()
     const controller=remoteEdgeRequest=new AbortController()
     remoteEdgeKey=key
     try{
-      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1'})
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
-      const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
-      if(!response.ok)throw Error('Trace edges unavailable')
-      const edges=await response.json()
+      const excludedSource=new Set(),excludedDest=new Set()
+      const panes=[specPane,pane].map(element=>({element,rows:[...element.querySelectorAll('[data-source-line]')],
+        bounds:element.getBoundingClientRect()}))
+      function visible(anchor,index){
+        const {rows,bounds}=panes[index]
+        const matching=rows.filter(row=>row.dataset.sourceArtifact===anchor.artifact)
+        for(const row of visibleSpanElements(matching,anchor.snapshot.span,bounds)){
+          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right'))return true
+        }
+        return false
+      }
+      let edges
+      // A bounded server window may contain anchors clipped by horizontal
+      // scrolling. Ask for the next endpoints only when the window overflowed.
+      for(let attempt=0;attempt<8;attempt++){
+        if(excludedSource.size)query.set('excludeSource',[...excludedSource].join(','))
+        if(excludedDest.size)query.set('excludeDest',[...excludedDest].join(','))
+        const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
+        if(!response.ok)throw Error('Trace edges unavailable')
+        edges=await response.json()
+        if(!edges.overflow||controller.signal.aborted)break
+        let added=0
+        for(const group of edges.groups){
+          for(const [anchors,set,index] of [[group.sources,excludedSource,0],[group.destinations,excludedDest,1]]){
+            for(const anchor of anchors)if(set.size<32&&[...set,anchor.id].join(',').length<=4096&&
+              !set.has(anchor.id)&&!visible(anchor,index)){
+              set.add(anchor.id);added++
+            }
+          }
+        }
+        if(!added||attempt===7)break
+      }
       if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key)emitEdges(true,edges)
     }catch{
       if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
         remoteEdgeKey='';emitEdges(true,[])
       }
+    }finally{
+      if(remoteEdgeRequest===controller){
+        remoteEdgeRequest=null
+        if(remoteEdgeDirty)queueRemoteEdges()
+      }
     }
-  },100)
+  },50)
 }
 function setRemoteEdges(context){
   const prior=remoteEdgeContext
   if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state){
     queueRemoteEdges();return
   }
-  remoteEdgeRequest?.abort();remoteEdgeContext=context;remoteEdgeKey=''
+  remoteEdgeRequest?.abort();remoteEdgeRequest=null
+  clearTimeout(remoteEdgeTimer);remoteEdgeTimer=0;remoteEdgeDirty=false
+  remoteEdgeContext=context;remoteEdgeKey=''
   if(context){emitEdges(true,[]);queueRemoteEdges()}
 }
-document.addEventListener('scroll',event=>{if(['rtl','spec'].includes(event.target?.id))queueRemoteEdges()},true)
+const edgeScrollLeft=new WeakMap()
+let horizontalEdgeTimer=0
+document.addEventListener('scroll',event=>{
+  const pane=event.target
+  if(!['rtl','spec'].includes(pane?.id))return
+  const previous=edgeScrollLeft.get(pane)??0
+  edgeScrollLeft.set(pane,pane.scrollLeft)
+  if(previous!==pane.scrollLeft){
+    clearTimeout(horizontalEdgeTimer)
+    horizontalEdgeTimer=setTimeout(queueRemoteEdges,120)
+  }else queueRemoteEdges()
+},true)
 window.addEventListener('resize',queueRemoteEdges)
 window.addEventListener('sael:split-orientation',queueRemoteEdges)
 const candidateState=document.createElement('small')
@@ -189,7 +243,8 @@ setupProjectSettings(snapshot)
 const openRelationMap=setupRelationMap()
 bindLazyButton($('diff-open'),async()=>{
   const {setupSourceDiff}=await import('./source-diff.js')
-  setupSourceDiff(snapshot,worker)
+  setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
+    openCatalogItem(patternId,{requirementId,checkpointId}))
 },error=>{$('notice').textContent=error.message})
 const columnDialog=document.createElement('dialog')
 columnDialog.setAttribute('aria-label','原文の列表示')
@@ -323,6 +378,9 @@ const known=new Map(records.filter(r=>r.kind==='Requirement').map(r=>[r.id,r]))
 // when two pages refer to the same child requirement or shared pattern.
 const loaded=new Set()
 const remoteImpacts=new Map()
+const remoteImpactWeights=new Map()
+let remoteImpactWeight=0
+const remoteImpactBudget=16000
 const remotePatterns=new Map()
 function rememberPatternPage(id,page){
   remotePatterns.delete(id)
@@ -481,11 +539,18 @@ async function fetchWindow(id,signal){
     remoteRangeOwners.set(value.followRanges,'ia:'+id)
     value.previewRanges=value.previewAnchor?[value.previewAnchor]:[]
     remoteRangeOwners.set(value.previewRanges,'ip:'+id)
+    remoteImpactWeight-=remoteImpactWeights.get(id)||0
+    const weight=Math.max(1,(value.active?.length||0)+(value.components?.length||0)+
+      (value.targets||[]).reduce((n,target)=>n+1+(target.refs?.length||0),0))
+    remoteImpactWeights.set(id,weight)
+    remoteImpactWeight+=weight
     remoteImpacts.delete(id)
     remoteImpacts.set(id,value)
-    while(remoteImpacts.size>2){
-      const oldest=[...remoteImpacts.keys()].find(key=>key!==current?.id&&key!==pinned?.id)
+    while(remoteImpacts.size>32||remoteImpactWeight>remoteImpactBudget){
+      const oldest=[...remoteImpacts.keys()].find(key=>key!==id&&key!==current?.id&&key!==pinned?.id)
       if(!oldest)break
+      remoteImpactWeight-=remoteImpactWeights.get(oldest)||0
+      remoteImpactWeights.delete(oldest)
       remoteImpacts.delete(oldest)
       loaded.delete(oldest)
     }
@@ -722,17 +787,20 @@ const links=(id,rel)=>outgoing.get(id+'/'+rel)||[]
 const emptyRanges=Object.freeze([]), specRanges=new WeakMap()
 const spec = r=>{
   const ids=r.sourceAnchors
-  if(!ids)return emptyRanges
+  if(!ids)return r.sourcePreview?.valid?[r.sourcePreview]:emptyRanges
   let ranges=specRanges.get(ids)
   if(!ranges){
     ranges=ids.map(id=>db.get(id)).filter(a=>a?.valid)
-    specRanges.set(ids,ranges)
+    // Windowed catalogs may arrive before their anchor records. Do not
+    // permanently cache an incomplete list while hydration is in progress.
+    if(ranges.length===ids.length)specRanges.set(ids,ranges)
+    if(!ranges.length&&r.sourcePreview?.valid)return [r.sourcePreview]
   }
   return ranges
 }
 function implementation(r){
   const remote=remoteImpacts.get(r.id)
-  if(remote)return remote
+  if(remote){remoteImpacts.delete(r.id);remoteImpacts.set(r.id,remote);return remote}
   if(largeImpactEntry?.id===r.id)return largeImpactEntry.value
   const cached=impactCache.get(r.id)
   if(cached){impactCache.delete(r.id);impactCache.set(r.id,cached);return cached.value}
@@ -812,18 +880,33 @@ function implementation(r){
   return value
 }
 const rtl=r=>implementation(r).active
+// Fetch only the window the user is approaching. The click still resolves
+// the current link and controls navigation and highlighting.
+function warmRelatedRtl(anchor){
+  const file=anchor?.valid&&db.get(anchor.artifact)
+  if(!file||file.artifactKind!=='rtl'||!Number.isInteger(file.lines))return
+  const first=sourceWindowFirst(line(anchor),file.lines,page)
+  sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+  svContextCache.warm(file,first)
+  warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
+}
 function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
   const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved},index)=>{
+    const ordinal=offset+index+1
+    const position=ordinal+'/'+total
     const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
-    if(!a?.valid)return '<small>'+esc(detail)+' 未解決</small>'
-    const label=(allApproved?'承認済':'候補')+' · L'+line(a)+' · '+refs[0].ref.role
+    if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
+    const file=db.get(a.artifact)
+    const direct=refs.some(x=>x.node.id===r.id)
+    const label=position+' · '+(allApproved?'承認済':'候補')+' · '+(direct?'直接':'子要求経由')+
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role
     return '<button title="'+esc(detail)+'" data-id="'+a.id+'">'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
-      (files.length>3?' · '+esc(db.get(a.artifact).path):'')+'</button>'+
+      '</button>'+
       '<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'" aria-label="'+a.id+' の関連理由">根拠</button>'
   }).join('')
   const page=total>100?'<div class="link-pages"><button data-link-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+
@@ -1374,6 +1457,14 @@ function choose(r){
   // loading. The full render replaces this single-range preview on hydration.
   const preview=r.sourcePreview
   if(snapshot.windowed&&!loaded.has(r.id)&&preview?.valid&&raw&&!leftPattern&&!specTabs.current){
+    const file=db.get(preview.artifact)
+    if(file){
+      const first=sourceWindowFirst(line(preview),file.lines,page)
+      const count=Math.min(page,file.lines-first+1)
+      sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+      warmSourceMap(file.id,first,count)
+      warmFenceContext(file,first)
+    }
     load('spec',preview.artifact,[preview],line(preview))
   }
   scheduleRender()
@@ -1396,6 +1487,12 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
+const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
+  jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
+$('rtl').addEventListener('sv-fold-changed',()=>{
+  const view=mounted.get('rtl');if(view)edgeWindowRows.delete(view)
+  queueRemoteEdges()
+})
 $('interaction-preview-open').hidden=!snapshot.interactionPreview
 bindLazyButton($('interaction-preview-open'),async()=>{
   const {setupInteractionPreview}=await import('./interaction-preview.mjs')
@@ -1424,7 +1521,9 @@ function clearSearchHighlight(){
   for(const [id,view] of mounted)if(view.art===searchHighlight.artifact)mounted.delete(id)
   searchHighlight=null
 }
-const pages=createSourcePageCache(), requests=new Map(), positions=new Map(), epochs=new Map()
+// Repeated comparisons revisit distinct windows. Keep source text in memory
+// within a byte budget so those revisits avoid another HTTP read.
+const pages=createSourcePageCache({maxPages:64,maxBytes:8*1024*1024}), requests=new Map(), positions=new Map(), epochs=new Map()
 // implementation() returns a stable active-range array from the impact LRU.
 // Reuse its per-file filter and high-fanout interval index across selections;
 // WeakMap keeps old graph revisions collectible when their cache entries age out.
@@ -1468,7 +1567,7 @@ function warmSourceMap(artifact,first,count){
     return response.json()
   }).then(lines=>{
     const mapped=new Set(lines)
-    if(sourceMaps.size>=16)sourceMaps.delete(sourceMaps.keys().next().value)
+    if(sourceMaps.size>=128)sourceMaps.delete(sourceMaps.keys().next().value)
     sourceMaps.set(key,mapped)
     return mapped
   }).finally(()=>pendingSourceMaps.delete(key))
@@ -1476,6 +1575,22 @@ function warmSourceMap(artifact,first,count){
   task.catch(()=>{})
 }
 const fenceContexts=new Map()
+const pendingFenceContexts=new Map()
+function warmFenceContext(file,first){
+  if(!formattedMarkdown||file.artifactKind!=='spec'||first<=1)return
+  const key=file.id+'/'+first
+  if(fenceContexts.has(key)||pendingFenceContexts.has(key)||pendingFenceContexts.size>=3)return
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+  const task=fetch('/api/v1/markdown-context?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+    .then(response=>{if(!response.ok)throw Error('Markdown context');return response.json()})
+    .then(state=>{
+      if(fenceContexts.size>=128&&!fenceContexts.has(key))fenceContexts.delete(fenceContexts.keys().next().value)
+      fenceContexts.set(key,state)
+      return state
+    }).finally(()=>pendingFenceContexts.delete(key))
+  pendingFenceContexts.set(key,task)
+  task.catch(()=>{})
+}
 const prefetchedRangeData=new Map()
 const svContextCache=createSvContextCache(async(file,first,signal)=>{
   const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
@@ -1640,7 +1755,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     }
     if(!lines)lines=new Set(await json(browse+'source-map?'+query))
     if(controller.signal.aborted)return null
-    return remember(sourceMaps,key,lines,16)
+    return remember(sourceMaps,key,lines,128)
   }
   const rangeTask=async()=>{
     if(!remoteOwner)return null
@@ -1668,10 +1783,14 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(file.artifactKind!=='spec'||!formattedMarkdown||fenced||first<=1)return null
     const key=art+'/'+first
     if(fenceContexts.has(key))return fenceContexts.get(key)
+    if(pendingFenceContexts.has(key)){
+      try{return await pendingFenceContexts.get(key)}
+      catch(error){if(controller.signal.aborted)throw error}
+    }
     const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
     const state=await json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
     if(controller.signal.aborted)return null
-    return remember(fenceContexts,key,state,16)
+    return remember(fenceContexts,key,state,128)
   }
   const metadataTask=Promise.all([measureTask('map',mapTask()),measureTask('ranges',rangeTask()),
     measureTask('fence',fenceTask())])
@@ -1744,7 +1863,15 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   }catch(error){
     if(!controller.signal.aborted){
       controller.abort()
-      if(error.name!=='AbortError')pane.textContent='原文の紐付けまたは表示位置を取得できません。'
+      if(error.name!=='AbortError'&&epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
+        // Keep the fetched source readable while withholding unverified links.
+        rememberDetachedWindow(id,prior,pane)
+        mounted.delete(id)
+        renderSourceMetadataFailure(pane,rows,first,()=>{
+          if(epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+          load(id,art,inputActive,target,false,windowMove,archiveFile)
+        })
+      }
     }
     return
   }finally{controller.loading=false}
@@ -1773,16 +1900,20 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   let syntaxAnalysis=null
   try{
     if(!['spec','log'].includes(file.artifactKind)){
-      let context=priorSyntax
-      if(!context&&first>1){
-        context=await svContextCache.read(file,first,controller.signal)
+      if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed){
+        syntaxAnalysis=prior.syntaxAnalysis
+      }else{
+        let context=priorSyntax
+        if(!context&&first>1){
+          context=await svContextCache.read(file,first,controller.signal)
+        }
+        syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
       }
-      syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
     }
   }catch(error){
     if(error.name==='AbortError')return
     $('notice').textContent=error.message+' 原文を表示します。'
-    syntaxAnalysis={tokens:rows.map(()=>[]),states:[]}
+    syntaxAnalysis={tokens:rows.map(()=>[]),states:[],failed:true}
   }
   if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
   const codeTokens=syntaxAnalysis?.tokens
@@ -1791,7 +1922,9 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(prior.active!==active||prior.highlightIndex!==selectedIndex){
       const before=prior.highlightIndex||buildHighlightIndex(art,prior.active.filter(a=>a.valid))
       const after=selectedIndex||buildHighlightIndex(art,active.filter(a=>a.valid))
-      dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights)
+      const candidates=highlightLinesInWindow(before,first,first+rows.length-1)
+      for(const line of highlightLinesInWindow(after,first,first+rows.length-1))candidates.add(line)
+      dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
     }
     for(const [lo,hi] of dirtyRowRuns(dirty,first,rows.length)){
       const offset=lo-first, end=hi-first, controlCount=Number(!!controls)
@@ -1840,7 +1973,8 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     const button=pane.querySelector('[data-column-line="'+target+'"]')
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
-  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
   if(id==='rtl'||id==='spec')queueRemoteEdges()
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
@@ -1905,28 +2039,22 @@ function prefetchSource(view,first){
   if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
   sourcePrefetch.add(key)
   if(file.artifactKind!=='spec')svContextCache.warm(file,first)
-  const json=async(path,headers)=>{
-    const response=await fetch(path,{headers})
-    if(!response.ok)throw Error('prefetch')
-    return response.json()
-  }
   const save=(cache,k,value,limit)=>{
     if(cache.size>=limit&&!cache.has(k))cache.delete(cache.keys().next().value)
     cache.set(k,value)
   }
   ;(async()=>{
-    let rows=pages.get(url)
-    if(!rows){
-      const result=await sourceRows.warm(url)
-      rows=result?.rows
-      if(!rows||result.status===422)return
-    }
-    const last=first+rows.length-1
+    // The visible window length is known from the indexed file. Start link
+    // metadata alongside the source read so a selection can reuse both.
+    const count=Math.min(page,file.lines-first+1)
+    if(count<1)return
+    const last=first+count-1
     const params=()=>new URLSearchParams({artifact:file.id,first:String(first),last:String(last)})
-    const tasks=[]
-    const mapKey=file.id+'/'+first+'/'+rows.length
+    const tasks=[sourceRows.warm(url)]
+    const mapKey=file.id+'/'+first+'/'+count
     if(snapshot.lazyAnchors&&!sourceMaps.has(mapKey)){
-      tasks.push(json(browse+'source-map?'+params()).then(lines=>save(sourceMaps,mapKey,new Set(lines),16)))
+      warmSourceMap(file.id,first,count)
+      if(pendingSourceMaps.has(mapKey))tasks.push(pendingSourceMaps.get(mapKey))
     }
     if(owner){
       const rangeKey=owner+'/'+file.id+'/'+first
@@ -1938,15 +2066,20 @@ function prefetchSource(view,first){
     }
     const fenceKey=file.id+'/'+first
     if(file.artifactKind==='spec'&&formattedMarkdown&&first>1&&!fenceContexts.has(fenceKey)){
-      const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
-      tasks.push(json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
-        .then(state=>save(fenceContexts,fenceKey,state,16)))
+      warmFenceContext(file,first)
+      if(pendingFenceContexts.has(fenceKey))tasks.push(pendingFenceContexts.get(fenceKey))
     }
     await Promise.allSettled(tasks)
   })().catch(()=>{}).finally(()=>sourcePrefetch.delete(key))
 }
 // Shift overlapping source windows near the viewport edges. Keep the first
 // visible row at the same pixel position so scrolling can continue naturally.
+function firstVisibleSourceIndex(pane,base,count,top){
+  if(!pane.querySelector('.sv-fold-hidden'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+  const rows=[...pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')]
+  const index=firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)
+  return index<0?-1:Number(rows[index].dataset.sourceLine)-Number(pane.children[base].dataset.sourceLine)
+}
 for(const id of ['spec','rtl','verification']){
   const pane=$(id)
   let frame=0, moving=false
@@ -1957,6 +2090,9 @@ for(const id of ['spec','rtl','verification']){
       const view=mounted.get(id), file=view?.file
       if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length||requests.get(id)?.loading)return
       const bottom=pane.scrollHeight-pane.clientHeight-pane.scrollTop
+      // A folded unit can extend past this source window. Its skip control
+      // opens the following line without mounting the hidden source rows.
+      if(id==='rtl'&&bottom<48&&pane.querySelector('.sv-fold-skip:not([hidden])'))return
       const lastFirst=Math.max(1,file.lines-page+1)
       if(bottom<800&&view.first<lastFirst)prefetchSource(view,Math.min(lastFirst,view.first+sourceStep))
       else if(pane.scrollTop<800&&view.first>1)prefetchSource(view,Math.max(1,view.first-sourceStep))
@@ -1970,7 +2106,7 @@ for(const id of ['spec','rtl','verification']){
       // Rows are vertically ordered, including wrapped Markdown rows.
       // Probe only logarithmically many rectangles at a window boundary.
       if(pane.children.length<base+view.rows.length)return
-      const index=firstRowAfter(view.rows.length,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+      const index=firstVisibleSourceIndex(pane,base,view.rows.length,top)
       if(index<0)return
       const anchor=view.first+index
       if(anchor<first||anchor>=first+page)return
@@ -1990,8 +2126,7 @@ function refreshSourceWindows(){
     const base=Number(pane.firstElementChild?.classList.contains('paging'))
     if(pane.children.length<base+view.rows.length)continue
     const bounds=pane.getBoundingClientRect()
-    const index=firstRowAfter(view.rows.length,i=>pane.children[base+i].getBoundingClientRect().bottom,
-      bounds.top+(base?32:0))
+    const index=firstVisibleSourceIndex(pane,base,view.rows.length,bounds.top+(base?32:0))
     if(index<0)continue
     const anchor=view.first+index, row=pane.children[base+index]
     const first=sourceWindowFirst(anchor,view.file.lines,page)
@@ -2011,6 +2146,7 @@ window.addEventListener('resize',()=>{
     refreshSourceWindows()
   })
 },{passive:true})
+const markdownRenderCache=createMarkdownRenderCache()
 function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null){
   const sourceKind=artifactKind||db.get(art)?.artifactKind
   const markdown=sourceKind==='spec', plain=sourceKind==='log'
@@ -2039,9 +2175,15 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     if(markdown&&formattedMarkdown&&!truncated?.has(n)){
       const length=sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
-      const rendered=markdownLine(text,intervals,fenced?.has(n),
-        target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),tables?.has(n),
-        target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id)
+      const inFence=!!fenced?.has(n), inTable=!!tables?.has(n)
+      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,text]):null
+      let rendered=cacheKey?markdownRenderCache.get(cacheKey):null
+      if(!rendered){
+        rendered=markdownLine(text,intervals,inFence,
+          target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),inTable,
+          target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id)
+        if(cacheKey)markdownRenderCache.set(cacheKey,rendered)
+      }
       return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
@@ -2190,6 +2332,7 @@ function pattern(p){
     }).join('')+'</article>'
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
+let threePane=false, priorCompare=false
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
@@ -2555,7 +2698,31 @@ if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')
   if(left)raw=true
 }
 window.addEventListener('pagehide',()=>{artifactTabs.save();specTabs.save()})
+const inspectorToggle=document.createElement('button')
+inspectorToggle.id='inspector-toggle'
+inspectorToggle.textContent='Inspector'
+$('navigator-toggle').after(inspectorToggle)
+const inspector=setupInspector(inspectorToggle,$('workspace'),{
+  file:id=>db.get(id),
+  openAnchor:anchor=>{
+    const kind=db.get(anchor.artifact)?.artifactKind
+    if(kind==='rtl')rightKind='rtl'
+    else if(['sva','checker','coverage'].includes(kind))rightKind='sva'
+    else if(['test','uvm'].includes(kind))rightKind='test'
+    preserveSpecScroll=true;render(anchor)
+  },
+  openAll:()=>{
+    const body=$('trace-dock-body')
+    if(body.hidden)$('trace-dock').querySelector('[data-trace-toggle]').click()
+    $('trace-dock').scrollIntoView({block:'nearest'})
+  }
+})
+const aiDockToggle=document.createElement('button')
+aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
+inspectorToggle.after(aiDockToggle)
+const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
+  if(threePane&&rightKind!=='rtl')setThreePane(false,false)
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
   const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
@@ -2582,6 +2749,8 @@ function render(jump){
   if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
+  inspector.update(r,shownImpact,jump)
+  aiDock.update(r.id)
   const stepper=$('related-stepper')
   stepper.hidden=!['rtl','sva','test'].includes(rightKind)
   for(const button of stepper.querySelectorAll('button')){
@@ -2750,6 +2919,7 @@ function render(jump){
   const manual=artifactTabs.current
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
   $('sv-outline-open').hidden=(manual?.kind||rightKind)!=='rtl'
+  $('sv-fold-enable').hidden=(manual?.kind||rightKind)!=='rtl'
   definitionButton.hidden=(manual?.kind||rightKind)!=='rtl'
   if(manual){
     rightKind=manual.kind
@@ -2877,12 +3047,17 @@ function render(jump){
   preserveRightScroll=false
   workModes.update(rightKind)
   const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
-  if(hasEdges&&impact.remoteId&&!explicitRTL){
+  if(hasEdges&&snapshot.windowed&&!explicitRTL){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown||explicitCandidate}
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null)
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+      includeProposed:previewMode.candidateShown||explicitCandidate}
+    const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
+      ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
+    const patternEdge=pattern?{id:pattern.id,requirement:r.id,
+      sources:spec(r).length?spec(r):[r.sourcePreview].filter(Boolean),state:pattern.lifecycle}:null
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null,patternEdge)
   }
 }
 const reasonsDialog=document.createElement('dialog')
@@ -3231,6 +3406,10 @@ document.onclick=async e=>{
   if(id==='prevReq')return choose(reqs[start-1])
   if(id==='nextReq')return choose(reqs[start+windowSize])
   let item=db.get(id)||known.get(id)
+  if(!item&&e.target.closest('#links button[data-id]')){
+    const anchor=linksImpact?.targets.find(target=>target.anchor?.id===id)?.anchor
+    if(anchor?.valid){item=anchor;db.set(id,anchor)}
+  }
   const observedCheckpoint=e.target.closest('[data-observed-checkpoint]')
   if(observedCheckpoint){
     selectedPattern=observedCheckpoint.closest('.pattern-card')?.dataset.id||selectedPattern
@@ -3334,6 +3513,9 @@ window.addEventListener('sael:source-jump',async event=>{
   if(![span.startLine,span.startColumn,span.endLine,span.endColumn].every(n=>Number.isSafeInteger(n)&&n>0)||
     span.endLine<span.startLine||(span.endLine===span.startLine&&span.endColumn<=span.startColumn)||
     (Number.isInteger(artifact.lines)&&span.endLine>artifact.lines))return
+  // An explicit source jump supersedes any pending requirement navigation,
+  // even when its own requirement is already cached.
+  cancelNavigation()
   clearSearchHighlight()
   if(detail.search){
     searchHighlight={artifact:artifact.id,span:detail.span}
@@ -3343,7 +3525,6 @@ window.addEventListener('sael:source-jump',async event=>{
   if(requirement){
     current=requirement
     if(snapshot.windowed&&!loaded.has(requirement.id)){
-      cancelNavigation()
       const token=navigation,controller=new AbortController()
       pendingWindow=controller
       $('review-open').disabled=true
@@ -3392,8 +3573,8 @@ quickInput.onkeydown=e=>{
   if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button')?.focus()}
 }
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
-async function openCatalogItem(id){
-      const item=db.get(id)||known.get(id)
+async function openCatalogItem(id,impact=null){
+      const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
       if(!item)return
       if(quickOpen.open)quickOpen.close()
       quickController?.abort()
@@ -3427,7 +3608,8 @@ async function openCatalogItem(id){
             if(!response.ok)throw Error('パタンを取得できません。')
             pattern=await response.json()
           }else pattern=item
-          let owner=pattern.requirements?.[0]
+          let owner=impact?.requirementId||pattern.requirements?.[0]
+          if(impact&&!pattern.requirements?.includes(owner))throw Error('要求とパタンの関連を確認できません。')
           if(!owner){
             if(!snapshot.windowed)owner=reverse([id])[0]?.id
             else{
@@ -3446,8 +3628,9 @@ async function openCatalogItem(id){
             if(!remotePatterns.get(target.id)?.ids.includes(id))await fetchPatternPage(target.id,{pattern:id},controller.signal)
           }
           if(controller.signal.aborted||current.id!==target.id)return
-          selectedPattern=id;selectedCheckpoint=pattern.expected[0]?.id||null
-          leftPattern=true;follow=true;rightKind='sva';assertions=true;scheduleRender()
+          selectedPattern=id;selectedCheckpoint=impact?.checkpointId||pattern.expected[0]?.id||null
+          if(impact&&!pattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=null
+          leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
         }
       }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
     }
@@ -3705,10 +3888,38 @@ function selectRightKind(kind,restoreComparison=false){
 }
 $('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
-setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
+const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
   'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
   $('split-orientation'))
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'))
+const threeButton=$('three-pane')
+function setThreePane(enabled,redraw=true){
+  if(enabled===threePane)return
+  threePane=enabled
+  if(enabled){
+    priorCompare=comparePatterns
+    if(rightKind!=='rtl')selectRightKind('rtl')
+    comparePatterns=true
+  }else comparePatterns=priorCompare
+  compareKey=''
+  $('workspace').classList.toggle('three-pane',enabled)
+  threeButton.setAttribute('aria-pressed',String(enabled))
+  splitLayout.setThreePane(enabled)
+  preserveSpecScroll=true;preserveRightScroll=true
+  if(redraw)render()
+}
+function updateThreePaneAvailability(){
+  const available=threePaneAvailable(window.innerWidth,window.innerHeight)
+  threeButton.disabled=!available
+  if(!available&&threePane)setThreePane(false)
+}
+threeButton.onclick=()=>setThreePane(!threePane)
+$('split-orientation').addEventListener('click',()=>setThreePane(false),true)
+compareToggle.addEventListener('click',event=>{
+  if(threePane){event.preventDefault();event.stopImmediatePropagation();setThreePane(false)}
+},true)
+window.addEventListener('resize',updateThreePaneAvailability)
+updateThreePaneAvailability()
 if(!current){
   if(snapshot.session){
     const {setupFirstRequirement}=await import('./manual-requirement.mjs')
@@ -3784,6 +3995,7 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
     else $('status').textContent='要求を選択してください。'
   }
+  setupTimingChart({searchRtl:term=>sourceSearch.open('rtl',term)})
   setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
       statement:current.statement,anchor:spec(current)[0]||null}:null})
@@ -3798,6 +4010,12 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
       if(record?.kind==='Requirement')choose(record)
     }catch(error){$('status').textContent=error.message}
   }})
+for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e=>{
+  const button=e.target.closest('button[data-id]')
+  if(!button||!$('links').contains(button))return
+  const target=linksImpact?.targets.find(item=>item.anchor?.id===button.dataset.id)
+  if(target)warmRelatedRtl(target.anchor)
+})
 document.addEventListener('click',event=>{
   const artifact=event.target.closest('[data-artifact-open]')
   if(artifact){

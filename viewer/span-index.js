@@ -131,6 +131,45 @@ export function visibleHighlights(index,line,columns){
   return items
 }
 
+// Return only lines touched by this paint index inside the mounted window.
+// The tree prunes unrelated spans; packed indexes are already merged in order.
+export function highlightLinesInWindow(index,first,last){
+  const lines=new Set()
+  if(!index||last<first)return lines
+  function add(start,end){
+    for(let line=Math.max(first,start);line<=Math.min(last,end);line++)lines.add(line)
+  }
+  if(index.packed){
+    const p=index.packed
+    let lo=0,hi=p.length/4
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(p[mid*4+2]<first)lo=mid+1
+      else hi=mid
+    }
+    for(let i=lo*4;i<p.length&&p[i]<=last;i+=4)add(p[i],p[i+2])
+  }else{
+    let lo=0,hi=index.items.length
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(index.items[mid].snapshot.span.startLine<=last)lo=mid+1
+      else hi=mid
+    }
+    function visit(node,left,right){
+      if(left>=lo||index.maxEnd[node]<first)return
+      if(right-left===1){
+        const span=index.items[left].snapshot.span
+        add(span.startLine,span.endLine)
+        return
+      }
+      const mid=(left+right)>>>1
+      visit(node*2,left,mid);visit(node*2+1,mid,right)
+    }
+    visit(1,0,index.base)
+  }
+  return lines
+}
+
 export function columnHighlights(index,line,first,last){
   if(!index)return []
   if(index.packed)return packedColumns(index,line,first,last)

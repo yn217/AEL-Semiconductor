@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
-import {buildHighlightIndex,visibleHighlights} from '../viewer/span-index.js'
+import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/span-index.js'
 import {visibleSourcePosition} from '../viewer/source-window.mjs'
 
 // A sticky paging header obscures the first row. Hidden panes must retain
@@ -42,6 +42,18 @@ const after=buildHighlightIndex('A',[anchor(10,1,5),anchor(11,2,4),anchor(1000,1
 assert.deepEqual([...changedHighlightRows(before,after,10,['abcdef','abcdef','abcdef'],null,visibleHighlights)],[11,12])
 const far=buildHighlightIndex('A',[anchor(10,5000,5010)])
 assert.deepEqual([...changedHighlightRows(undefined,far,10,['abc'],new Set([10]),visibleHighlights)],[10])
+// Sparse line discovery must produce the same paint changes as a full scan.
+const long={snapshot:{span:{startLine:3,startColumn:2,endLine:13,endColumn:4}}}
+const sparse=buildHighlightIndex('A',[long,anchor(16,2,4),anchor(50,1,2)])
+const packed=buildPackedHighlight('A',new Float64Array([5,1,8,3,15,2,15,4,80,1,80,2]))
+for(const [a,b] of [[sparse,packed],[undefined,sparse],[packed,undefined]]){
+  const candidates=highlightLinesInWindow(a,6,18)
+  for(const line of highlightLinesInWindow(b,6,18))candidates.add(line)
+  const rows=Array(13).fill('abcdef')
+  const full=changedHighlightRows(a,b,6,rows,null,visibleHighlights)
+  const partial=changedHighlightRows(a,b,6,rows,null,visibleHighlights,candidates)
+  assert.deepEqual([...partial].sort((x,y)=>x-y),[...full].sort((x,y)=>x-y))
+}
 
 const jumpParams=new URLSearchParams({rev:'snap',file:'ART-RTL',sl:'3',sc:'2',el:'4',ec:'7'})
 const lookup=id=>id==='ART-RTL'?{id,kind:'Artifact',artifactKind:'rtl',lines:10}:null

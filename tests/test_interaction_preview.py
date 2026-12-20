@@ -1,17 +1,42 @@
 from pathlib import Path
+import json
+import re
+import os
+from tempfile import TemporaryDirectory
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from interaction_preview import interaction_page
+from interaction_preview import interaction_page, gap_candidates
 
 
 class InteractionPreviewTest(unittest.TestCase):
     def setUp(self):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})
+
+    def test_preview_reuses_version_and_reloads_replaced_file(self):
+        raw = (self.model.root / 'analysis/interaction-preview.json').read_bytes()
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            path = root / 'analysis/interaction-preview.json'
+            path.write_bytes(raw)
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            first = interaction_page(model)
+            with patch.object(Path, 'open', side_effect=AssertionError('unexpected reread')):
+                self.assertEqual(interaction_page(model)['previewDigest'], first['previewDigest'])
+            data = json.loads(raw)
+            data['title'] += ' updated'
+            replacement = path.with_suffix('.tmp')
+            replacement.write_text(json.dumps(data), encoding='utf8')
+            os.replace(replacement, path)
+            second = interaction_page(model)
+            self.assertNotEqual(first['previewDigest'], second['previewDigest'])
+            self.assertEqual(second['title'], data['title'])
 
     def test_symmetric_and_directional_pairs(self):
         a = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=12)
@@ -41,6 +66,11 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(first['previewDigest'], last['previewDigest'])
         self.assertFalse(last['behaviorVerified'])
         self.assertTrue(last['case']['expectations'][0]['sourceAnchorRefs'])
+        relation = first['case']['relations'][0]
+        self.assertEqual(relation['kind'], 'before')
+        self.assertEqual(first['case']['relatedOccurrences'][relation['to']]['edge'], 1)
+        self.assertEqual(first['case']['relatedOccurrences'][relation['to']]['stepIndex'], 1)
+        self.assertEqual(last['case']['relations'][0], relation)
 
     def test_invalid_profile_and_window(self):
         self.model.profile = 'other'
@@ -51,6 +81,188 @@ class InteractionPreviewTest(unittest.TestCase):
             interaction_page(self.model, size=51, matrix=(0, 0, 'same_edge'))
         with self.assertRaises(KeyError):
             interaction_page(self.model, case_id='UNKNOWN')
+
+    def test_isolated_missing_and_conflicting_expectations_are_reported(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = data['cases'][0]
+        case['expectations'].append(dict(case['expectations'][0], id='E9', value='1', sourceAnchorRefs=[]))
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            page = interaction_page(model, case_id=case['id'])
+        self.assertIn(dict(code='missing_basis', expectationIds=['E9']), page['diagnostics'])
+        self.assertIn(dict(code='conflicting_literals', expectationIds=['E0', 'E9']), page['diagnostics'])
+        self.assertFalse(page['behaviorVerified'])
+
+    def test_gaps_only_separates_stated_cases_from_missing_and_unanchored_ones(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        ids = [c['id'] for c in data['cases']]
+        clean, empty, blank = ids[0], ids[1], ids[2]
+        anchor = 'ANC-TEST'
+        for case in data['cases']:
+            for e in case['expectations']:
+                e['sourceAnchorRefs'] = [anchor]
+        for case in data['cases']:
+            if case['id'] == empty:
+                case['expectations'] = []
+            if case['id'] == blank:
+                case['expectations'][0]['value'] = ''
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S',
+                                    records={anchor: dict(kind='Anchor', artifact='A')},
+                                    resolved={anchor}, anchor_spans={anchor: dict(start=0, end=1)})
+            everything = interaction_page(model, size=100)
+            gaps = interaction_page(model, size=100, gaps_only=True)
+            unanchored = SimpleNamespace(**dict(vars(model), resolved=set()))
+            lost = interaction_page(unanchored, size=100, gaps_only=True)
+        by_id = {c['id']: c['gaps'] for c in everything['cases']}
+        self.assertEqual(by_id[clean], [])
+        self.assertEqual(by_id[empty], ['no_expectation'])
+        self.assertIn('missing_value', by_id[blank])
+        self.assertEqual(everything['total'], len(ids))
+        self.assertEqual({c['id'] for c in gaps['cases']}, {k for k, v in by_id.items() if v})
+        self.assertNotIn(clean, {c['id'] for c in gaps['cases']})
+        self.assertEqual(gaps['total'], len(gaps['cases']))
+        # When the anchor stops resolving, previously clean cases become gaps (basis unresolved).
+        self.assertIn(clean, {c['id'] for c in lost['cases']})
+        self.assertIn('unresolved_basis', {g for c in lost['cases'] if c['id'] == clean for g in c['gaps']})
+
+    def test_gaps_only_filters_a_pair_listing_too(self):
+        everything = interaction_page(self.model, pair=('same_edge', 'WRITE', 'READ'), size=100)
+        gaps = interaction_page(self.model, pair=('same_edge', 'WRITE', 'READ'), size=100, gaps_only=True)
+        self.assertEqual(everything['total'], 4)
+        self.assertTrue(all(c['gaps'] for c in gaps['cases']))
+        self.assertLessEqual(gaps['total'], everything['total'])
+
+    def test_gap_candidates_keep_undefined_unconfirmed_basis_and_conflict_apart(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        anchor = 'ANC-TEST'
+        for case in data['cases']:
+            for e in case['expectations']:
+                e['sourceAnchorRefs'] = [anchor]
+        a, b, c, d = (x['id'] for x in data['cases'][:4])
+        data['cases'][1]['expectations'] = []
+        data['cases'][2]['expectations'][0]['value'] = ''
+        first = data['cases'][0]['expectations'][0]
+        first['value'] = '1'
+        data['cases'][0]['expectations'].append(dict(first, id='E9', value='2'))
+        data['cases'][3]['expectations'][0]['sourceAnchorRefs'] = ['ANC-MISSING']
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S',
+                                    records={anchor: dict(kind='Anchor', artifact='A')},
+                                    resolved={anchor}, anchor_spans={anchor: dict(start=0, end=1)})
+            records = gap_candidates(model)
+            again = gap_candidates(model)
+            only_conflict = gap_candidates(model, 'conflict')
+        by_case = {}
+        for r in records:
+            by_case.setdefault(r['caseRefs'][0], set()).add(r['group'])
+        self.assertEqual(by_case[a], {'conflict'})
+        self.assertEqual(by_case[b], {'undefined'})
+        self.assertEqual(by_case[c], {'undefined'})
+        self.assertEqual(by_case[d], {'basis_unconfirmed'})
+        self.assertEqual([r['id'] for r in records], [r['id'] for r in again])
+        self.assertEqual(len({r['id'] for r in records}), len(records))
+        self.assertTrue(all(r['reviewState'] == 'candidate' and r['disposition'] == 'open' and r['generated']
+                            for r in records))
+        self.assertEqual({r['group'] for r in only_conflict}, {'conflict'})
+        self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {None})
+        self.assertEqual([r['kind'] for r in only_conflict], ['conflicting_rules'])
+        # Both sides of a conflict are returned verbatim and no priority is invented.
+        pair = only_conflict[0]
+        self.assertEqual(sorted(e['id'] for e in pair['expectations']), sorted(pair['expectationRefs']))
+        self.assertEqual({e['value'] for e in pair['expectations']}, {'1', '2'})
+        self.assertIsNone(pair['priorityBasis'])
+
+    def test_full_simultaneous_and_ordered_cases_match_the_independent_oracle(self):
+        """OPC-FIFO-01 (same edge) and -02 (read then write) against docs/22 and specs/fifo.md, not the fixture."""
+        spec = (self.model.root / 'specs/fifo.md').read_text(encoding='utf8')
+        oracle = (ROOT / 'docs/22-fixture-test-oracles.md').read_text(encoding='utf8')
+        depth = int(re.search(r'DEPTH=(\d+)', spec)[1])
+        row = re.search(r'\|VP-FIFO-003-03\|[^|]*\|[^|]*\|([^|]*)\|', oracle)[1]
+        # Oracle: full + simultaneous read/write accepts only the read and leaves DEPTH-1 entries.
+        self.assertIn('readのみ受付', row)
+        self.assertIn('occupancy=DEPTH-1', row)
+        same = interaction_page(self.model, case_id='OPC-FIFO-01')['case']
+        got = {(e['phase'], e['observable']): e['value'] for e in same['expectations']}
+        self.assertEqual(got[('sample', 'wr_accept')], '0')
+        self.assertEqual(got[('sample', 'rd_accept')], '1')
+        self.assertEqual(got[('post', 'occupancy')], str(depth - 1))
+        self.assertEqual(len(same['steps']), 1)  # simultaneous: one edge, both requests
+        self.assertEqual({o['stepRef'] for o in same['occurrences']}, {'S0'})
+        ordered = interaction_page(self.model, case_id='OPC-FIFO-02')['case']
+        by_step = {}
+        for e in ordered['expectations']:
+            by_step.setdefault(e['stepRef'], {})[(e['phase'], e['observable'])] = e['value']
+        # Read first (8 -> 7), then the write is accepted (7 -> 8): the order is what differs.
+        self.assertEqual(by_step['S0'][('post', 'occupancy')], str(depth - 1))
+        self.assertEqual(by_step['S1'][('sample', 'wr_accept')], '1')
+        self.assertEqual(by_step['S1'][('post', 'occupancy')], str(depth))
+        edges = {s['id']: s['edge'] for s in ordered['steps']}
+        self.assertLess(edges['S0'], edges['S1'])
+        self.assertEqual({o['id']: o['stepRef'] for o in ordered['occurrences']}, {'R': 'S0', 'W': 'S1'})
+        pairs = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=12)
+        counts = {(c['left'], c['right']): c['count'] for c in pairs['cells']}
+        before = interaction_page(self.model, pair=('before', 'READ', 'WRITE'), size=100)
+        self.assertIn('OPC-FIFO-02', {c['id'] for c in before['cases']})
+        self.assertIn('OPC-FIFO-01', {c['id'] for c in interaction_page(
+            self.model, pair=('same_edge', 'READ', 'WRITE'), size=100)['cases']})
+        self.assertNotIn('OPC-FIFO-01', {c['id'] for c in before['cases']})
+        self.assertTrue(counts[('READ', 'WRITE')])
+
+    def test_same_operation_in_different_transactions_keeps_distinct_and_directional_pairs(self):
+        """OPC-AT-05 / OPC-D02: WRITE x WRITE is not collapsed, and before keeps its direction."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+
+        def case(case_id, kind, first, second, offset=None):
+            steps = [dict(id='S0', edge=0, domainRef='CLK'), dict(id='S1', edge=0 if kind == 'same_edge' else 1,
+                                                                    domainRef='CLK')]
+            if kind == 'same_edge':
+                steps = steps[:1]
+            return dict(id=case_id, title=case_id, initial='', steps=steps, expectations=[], resourceRelations=[],
+                        occurrences=[dict(id='A', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef=first),
+                                     dict(id='B', operationId='WRITE', phaseId='request', stepRef=steps[-1]['id'],
+                                          transactionRef=second)],
+                        relations=[dict(kind=kind, domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                        minOffset=0 if kind == 'same_edge' else 1, maxOffset=0 if kind == 'same_edge' else 1)])
+        base['cases'] = [case('OPC-AXX-01', 'before', 'T1', 'T2'), case('OPC-AXX-02', 'before', 'T2', 'T1'),
+                         case('OPC-AXX-03', 'same_edge', 'T2', 'T1'), case('OPC-AXX-04', 'same_edge', 'T1', 'T2'),
+                         case('OPC-AXX-05', 'before', None, None)]
+        with TemporaryDirectory() as folder:
+            (Path(folder) / 'analysis').mkdir()
+            (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(base), encoding='utf8')
+            model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+            before = {c['id']: c['pairs'] for c in interaction_page(
+                model, pair=('before', 'WRITE', 'WRITE'), size=100)['cases']}
+            same = {c['id']: c['pairs'] for c in interaction_page(
+                model, pair=('same_edge', 'WRITE', 'WRITE'), size=100)['cases']}
+            cell = interaction_page(model, matrix=(0, 0, 'before'), size=10)['cells']
+        ids = lambda pairs: [p['id'] for p in pairs]
+        self.assertEqual(ids(before['OPC-AXX-01']), ['before:WRITE[T1]>WRITE[T2]'])
+        self.assertEqual(ids(before['OPC-AXX-02']), ['before:WRITE[T2]>WRITE[T1]'])  # reversed order: another ID
+        self.assertEqual(ids(before['OPC-AXX-05']), ['before:WRITE>WRITE'])           # no guess without a transaction
+        self.assertEqual(before['OPC-AXX-05'][0]['left']['transactionRef'], None)
+        # same_edge is symmetric: T2/T1 and T1/T2 are one pair.
+        self.assertEqual(ids(same['OPC-AXX-03']), ids(same['OPC-AXX-04']))
+        self.assertEqual(ids(same['OPC-AXX-03']), ['same_edge:WRITE[T1]>WRITE[T2]'])
+        self.assertEqual(len({p['id'] for pairs in before.values() for p in pairs}), 3)
+        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3)])  # the operation matrix keeps its meaning
+        for bad in ('', '  ', 5, 'x' * 129, 'T1]>WRITE[T2', 'a:b', 'a b'):
+            base['cases'] = [case('OPC-AXX-09', 'before', bad, 'T2')]
+            with TemporaryDirectory() as folder:
+                (Path(folder) / 'analysis').mkdir()
+                (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(base), encoding='utf8')
+                model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+                with self.assertRaises(ValueError, msg=repr(bad)):
+                    interaction_page(model, size=5)
 
 
 if __name__ == '__main__':

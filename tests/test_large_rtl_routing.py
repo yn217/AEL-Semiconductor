@@ -17,6 +17,78 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_concurrent_lexical_search_retries_after_owner_cancellation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a"*64),)
+            entered, waiting, release, canceled = Event(), Event(), Event(), Event()
+            calls = []
+
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+
+            def scan(root, source, slices, words, cancel_event, **kwargs):
+                calls.append(1)
+                if len(calls) == 1:
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError()
+                    if cancel_event.is_set():
+                        raise task_router.source_index.IndexCancelled("canceled")
+                return [("ready", 7, 12)]
+
+            with (patch.object(task_router, "Future", ObservedFuture),
+                  patch.object(task_router, "_large_rtl_search_hints", side_effect=scan)):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"}, canceled)
+                    self.assertTrue(entered.wait(3))
+                    second = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"})
+                    try:
+                        self.assertTrue(waiting.wait(3))
+                        canceled.set()
+                    finally:
+                        release.set()
+                    with self.assertRaises(task_router.source_index.IndexCancelled):
+                        first.result(timeout=3)
+                    self.assertEqual(second.result(timeout=3), [("ready", 7, 12)])
+            self.assertEqual(len(calls), 2)
+
+    def test_concurrent_lexical_search_shares_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a"*64),)
+            entered, waiting, release = Event(), Event(), Event()
+
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+
+            def scan(*args, **kwargs):
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError()
+                return [("ready", 7, 12)]
+
+            with (patch.object(task_router, "Future", ObservedFuture),
+                  patch.object(task_router, "_large_rtl_search_hints", side_effect=scan) as search):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"})
+                    self.assertTrue(entered.wait(3))
+                    second = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"})
+                    try:
+                        self.assertTrue(waiting.wait(3))
+                    finally:
+                        release.set()
+                    self.assertEqual(first.result(timeout=3), second.result(timeout=3))
+                self.assertEqual(search.call_count, 1)
+
     def test_rtl_windows_prefer_complete_lines_and_preserve_long_utf8(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'large.sv'
@@ -178,6 +250,26 @@ class LargeRtlRoutingTest(unittest.TestCase):
                 canceled.set()
                 with self.assertRaises(task_router.source_index.IndexCancelled):
                     task_router.large_rtl_search_hints(root, source, refs, {"ready"}, canceled)
+
+    def test_partition_coordinate_digest_reused_for_warm_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "sample.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a" * 64),)
+            context = task_router.ContextSliceSet(refs, source.stamp[2], source.stamp[2], True)
+            with patch.object(task_router.source_index, "cache_dir", return_value=root):
+                digest = context.coordinate_digest
+                expected = task_router.large_rtl_search_hints(root, source, refs, {"ready"})
+                with patch.object(task_router, "_range_coordinate_digest", side_effect=AssertionError):
+                    self.assertEqual(context.coordinate_digest, digest)
+                    actual = task_router.large_rtl_search_hints(
+                        root, source, refs, {"ready"}, coordinate_digest=context.coordinate_digest)
+                self.assertEqual([list(item) for item in expected], actual)
+                changed = task_router.ContextSliceSet(
+                    (ContextSlice("ART-RTL", "R-ONE", 0, 5, "a" * 64),), 5, 5, True)
+                self.assertNotEqual(digest, changed.coordinate_digest)
 
     def test_cached_and_fresh_plan_have_same_priority(self):
         import model_loader
