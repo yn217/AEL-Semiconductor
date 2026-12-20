@@ -1617,6 +1617,21 @@ class State:
         return SnapshotTaskAdapter(self.task_adapters[provider_id],
                                    lambda: self._require_current_task_snapshot(snapshot_id))
 
+    def _check_resume_providers(self, assignments, task):
+        assignments = tuple(assignments)
+        missing = sorted({item.provider_id for item in assignments} - set(self.task_adapters))
+        if missing:
+            raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+        for item in assignments:
+            adapter = self.task_adapters[item.provider_id]
+            if (getattr(adapter, "provider_id", None) != item.provider_id
+                    or getattr(adapter, "model_id", None) != item.model_id
+                    or getattr(adapter, "is_local", None) != item.is_local):
+                raise Changed("provider identity changed; plan a new task")
+        if any(not item.is_local for item in assignments) and not (
+                self.external_send_enabled and task.external_allowed):
+            raise PermissionError("external context delivery is disabled")
+
     def _mark_task_snapshot_stale(self, job_id, snapshot_id):
         with self.task_lock:
             if self.versions and self.versions[0].snapshot_id == snapshot_id:
@@ -2343,12 +2358,8 @@ class State:
                 raise Changed("snapshot changed; plan a new task for the current snapshot")
             job["_pat"]["model"] = self.versions[0]
             plan = job["_pat"]["plan"]
-            missing = sorted({item.provider_id for item in plan.assignments} - set(self.task_adapters))
-            if missing:
-                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
-            if any(not item.is_local for item in plan.assignments) and not (
-                    self.external_send_enabled and job["_pat"]["task"].external_allowed):
-                raise PermissionError("external context delivery is disabled")
+            remaining = [item for i, item in enumerate(plan.assignments) if i not in job["_pat"]["finished"]]
+            self._check_resume_providers(remaining, job["_pat"]["task"])
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
             job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)
@@ -2426,12 +2437,9 @@ class State:
                 raise Changed("snapshot changed; plan a new task for the current snapshot")
             if job.get("_model") is None:
                 raise Changed("snapshot model has not been loaded yet")
-            missing = sorted({item.provider_id for item in job["_plan"].assignments} - set(self.task_adapters))
-            if missing:
-                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
-            if any(not item.is_local for item in job["_plan"].assignments) and not (
-                    self.external_send_enabled and job["_task"].external_allowed):
-                raise PermissionError("external context delivery is disabled")
+            self._check_resume_providers(
+                (item for i, item in enumerate(job["_plan"].assignments)
+                 if i not in job["_finishedAssignments"]), job["_task"])
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
             job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)

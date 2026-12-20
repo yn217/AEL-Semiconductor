@@ -29,7 +29,8 @@ def make(count=160):
     state.task_jobs = {"JOB": {"jobId": "JOB", "taskId": "TASK-ONE", "snapshotId": "snap", "profileId": "default",
         "state": "queued", "completedUnits": 0, "totalUnits": len(plan.assignments), "message": "q", "data": None,
         "diagnostics": []}}
-    state.task_adapters, state.local_adapter_locks = {"MODEL-B": object()}, {}
+    state.task_adapters, state.local_adapter_locks = {
+        "MODEL-B": SimpleNamespace(provider_id="MODEL-B", model_id="local", is_local=True)}, {}
     state.provider_load_lock, state.provider_load = Lock(), {}
     state.external_send_enabled = False
     state.versions = (SimpleNamespace(snapshot_id="snap"),)
@@ -37,6 +38,22 @@ def make(count=160):
 
 
 class PatternJobResume(unittest.TestCase):
+    def test_resume_rejects_changed_provider_identity_before_dispatch(self):
+        for field, value in (("provider_id", "OTHER"), ("model_id", "new-model"), ("is_local", False)):
+            with self.subTest(field=field):
+                state, model, task, plan, ranges = make()
+                state.task_slots.release()
+                state.task_jobs["JOB"].update(state="canceled",
+                    _pat=state._new_pattern_state(model, task, plan, ranges))
+                setattr(state.task_adapters["MODEL-B"], field, value)
+                with patch.object(serve.task_router, "execute_pattern_assignment") as provider:
+                    with self.assertRaises(Changed):
+                        state.resume_pattern_job("JOB", "snap")
+                    provider.assert_not_called()
+                self.assertEqual(state.task_jobs["JOB"]["state"], "canceled")
+                self.assertTrue(state.task_slots.acquire(blocking=False))
+                state.task_slots.release()
+
     def test_cancel_immediately_after_enqueue_before_worker_start(self):
         state, model, task, plan, ranges = make()
         state.task_slots.release()

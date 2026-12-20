@@ -322,6 +322,13 @@ class TaskExecutionTests(unittest.TestCase):
             self.assertEqual(recovered["state"], "canceled")
             self.assertEqual(restarted.task_jobs["JOB-DURABLE"]["_task"].preamble, b"bounded spec context")
             self.assertEqual(restarted.task_jobs["JOB-DURABLE"]["_plan"].task_digest, task.digest)
+            adapter.model_id = "different-model"
+            try:
+                with self.assertRaises(serve.Changed):
+                    restarted.resume_rtl_job("JOB-DURABLE", "snap")
+                self.assertEqual(restarted.task_jobs["JOB-DURABLE"]["state"], "canceled")
+            finally:
+                adapter.model_id = provider.model_id
             with patch.object(serve.task_router, "execute_assignment", return_value={
                     "proposals": [{"id": "CAND-DURABLE"}], "unresolved": [],
                     "searchedArtifactIds": ["ART-RTL"]}):
