@@ -43,7 +43,7 @@ function packedColumns(index,line,first,last) {
   let lo=0,hi=count
   while(lo<hi){
     const mid=(lo+hi)>>>1, i=mid*4
-    if(p[i+2]<line||(p[i+2]===line&&p[i+3]<=first))lo=mid+1
+    if(p[i+2]<line||(p[i+2]===line&&p[i+3]<=Math.max(1,first)))lo=mid+1
     else hi=mid
   }
   const result=[]
@@ -72,7 +72,11 @@ export function buildSpanIndexes(records){
     const minEnd=new Int32Array(base*2)
     minEnd.fill(2147483647)
     const ends=new Int32Array(items.length)
-    for(let i=0;i<items.length;i++)ends[i]=minEnd[base+i]=maxEnd[base+i]=items[i].snapshot.span.endLine
+    for(let i=0;i<items.length;i++){
+      const span=items[i].snapshot.span
+      const last=span.endLine-Number(span.endLine>span.startLine&&span.endColumn===1)
+      ends[i]=minEnd[base+i]=maxEnd[base+i]=last
+    }
     ends.sort()
     for(let i=base-1;i;i--){
       maxEnd[i]=Math.max(maxEnd[i*2],maxEnd[i*2+1])
@@ -147,7 +151,8 @@ export function highlightLinesInWindow(index,first,last){
       if(p[mid*4+2]<first)lo=mid+1
       else hi=mid
     }
-    for(let i=lo*4;i<p.length&&p[i]<=last;i+=4)add(p[i],p[i+2])
+    for(let i=lo*4;i<p.length&&p[i]<=last;i+=4)
+      add(p[i],p[i+2]-Number(p[i+2]>p[i]&&p[i+3]===1))
   }else{
     let lo=0,hi=index.items.length
     while(lo<hi){
@@ -159,7 +164,7 @@ export function highlightLinesInWindow(index,first,last){
       if(left>=lo||index.maxEnd[node]<first)return
       if(right-left===1){
         const span=index.items[left].snapshot.span
-        add(span.startLine,span.endLine)
+        add(span.startLine,span.endLine-Number(span.endLine>span.startLine&&span.endColumn===1))
         return
       }
       const mid=(left+right)>>>1

@@ -9,6 +9,21 @@ from browse import BrowseIndex
 
 
 class LazyAnchorTest(unittest.TestCase):
+    def test_exclusive_end_at_next_line_start(self):
+        anchors = [dict(id="ANC-" + str(i), kind="Anchor", valid=True, artifact="ART-ONE",
+                        snapshot=dict(span=dict(startLine=2, startColumn=3, endLine=4, endColumn=column)))
+                   for i, column in enumerate((1, 2))]
+        with patch("browse.LAZY_ANCHOR_LIMIT", 0):
+            index = BrowseIndex(anchors)
+        self.assertEqual(index.anchor_page("ART-ONE", 3)["total"], 2)
+        self.assertEqual(index.anchor_page("ART-ONE", 4)["items"], ["ANC-1"])
+        self.assertEqual(index.mapped_lines("ART-ONE", 4, 4), [4])
+        anchors[1]["valid"] = False
+        with patch("browse.LAZY_ANCHOR_LIMIT", 0):
+            index = BrowseIndex(anchors)
+        self.assertEqual(index.anchor_page("ART-ONE", 4)["total"], 0)
+        self.assertEqual(index.mapped_lines("ART-ONE", 4, 4), [])
+
     def test_small_catalog_keeps_anchor_locations(self):
         anchor = dict(id="ANC-ONE", kind="Anchor", valid=True, artifact="ART-ONE",
                       snapshot=dict(span=dict(startLine=2, startColumn=1, endLine=3, endColumn=4)))

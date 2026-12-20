@@ -247,11 +247,14 @@ class BrowseIndex:
                     checkpoint(position)
                     span = anchor["snapshot"]["span"]
                     starts.append(span["startLine"])
-                    ends.append(span["endLine"])
+                    # End coordinates are exclusive. A span ending at column
+                    # one does not cover text on that final line.
+                    last_line = span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1)
+                    ends.append(last_line)
                     if lines and span["startLine"] <= lines[-1][1] + 1:
-                        lines[-1][1] = max(lines[-1][1], span["endLine"])
+                        lines[-1][1] = max(lines[-1][1], last_line)
                     else:
-                        lines.append([span["startLine"], span["endLine"]])
+                        lines.append([span["startLine"], last_line])
                 base = 1 << (len(anchors) - 1).bit_length()
                 minimum = array("q", [2**63 - 1]) * (base * 2)
                 maximum = array("q", [0]) * (base * 2)
