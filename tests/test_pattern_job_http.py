@@ -127,6 +127,21 @@ class PatternJobHttp(unittest.TestCase):
                 self.assertEqual(status, 409, (state, action))                         # a pattern job is never driven as an RTL job
             self.assertEqual(self.state.task_jobs[job_id]["state"], state)
 
+    def test_completed_pattern_job_is_restored_by_a_new_state(self):
+        job_id = self.finished_job()
+        original = self.state.task_job(job_id, self.model.snapshot_id)
+        # Wait for the worker's final checkpoint transaction.
+        self.assertTrue(self.state.task_slots.acquire(timeout=10))
+        self.state.task_slots.release()
+        with self.state.task_lock:
+            pass
+        restarted = serve.State(SimpleNamespace(project=self.state.project, profile=None,
+            server_port=8765, task_cache=self.state.task_cache))
+        restarted.publish(model_loader.load(self.state.project))
+        restored = restarted.task_job(job_id, self.model.snapshot_id)
+        self.assertEqual(restored["state"], "completed")
+        self.assertEqual(restored["data"], original["data"])
+
 
 if __name__ == "__main__":
     unittest.main()

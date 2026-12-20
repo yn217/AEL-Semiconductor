@@ -31,6 +31,7 @@ import task_router
 import source_index
 from browse import BrowseIndex, EAGER_LIMIT, SelectionBuildError
 from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
+from pattern_checkpoint import PatternCheckpoints
 from source_index import Changed, PAGE
 
 
@@ -590,10 +591,10 @@ class RestoredJobStore(OrderedDict):
     def __getitem__(self, key):
         with self.load_lock:
             item = super().__getitem__(key)
-            if item.get("_restorePending"):
+            if item.get("_restorePending") or item.get("_restorePatternPending"):
                 item = self.loader(key)
                 if item is None:
-                    super().pop(key, None)
+                    OrderedDict.__delitem__(self, key)
                     raise KeyError(key)
                 super().__setitem__(key, item)
             return item
@@ -680,7 +681,11 @@ class State:
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plans (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plan_chunks (job_id TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(job_id,ordinal))")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_summaries (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+        self.pattern_checkpoints = PatternCheckpoints(self.task_cache)
         self._restore_task_jobs()
+        for job_id, summary in self.pattern_checkpoints.summaries():
+            if job_id not in self.task_jobs:
+                self.task_jobs[job_id] = dict(summary, _restorePatternPending=True)
         for spec in self.task_providers:
             adapter = self.task_adapters.get(spec.provider_id)
             if adapter is not None and (getattr(adapter, "provider_id", None) != spec.provider_id
@@ -1069,6 +1074,64 @@ class State:
         self._attach_task_models(model)
         return model
 
+    def _persist_pattern_job_locked(self, job):
+        store = getattr(self, "pattern_checkpoints", None)
+        if store is None:
+            return  # isolated State instances used by unit tests
+        state = job["_pat"]
+        summary = {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
+                   "state", "completedUnits", "totalUnits", "message")}
+        progress = {"data": job.get("data"), "diagnostics": job.get("diagnostics", []),
+                    "candidates": state["candidates"], "unresolved": state["unresolved"],
+                    "searched": sorted(state["searched"]), "finished": sorted(state["finished"]),
+                    "failed": sorted(state["failed"]), "truncated": state["truncated"]}
+        inputs = None
+        if not job.get("_patternPersisted"):
+            inputs = {"version": 1, "plan": _serialize_task_plan(state["task"], state["plan"]),
+                      "context": {key: base64.b64encode(value).decode("ascii")
+                                  for key, value in state["context"].items()}}
+        store.save(job["jobId"], summary, progress, inputs)
+        job["_patternPersisted"] = True
+
+    def _restore_pattern_job(self, job_id):
+        try:
+            inputs, progress = self.pattern_checkpoints.load(job_id)
+            summary = {key: value for key, value in OrderedDict.__getitem__(self.task_jobs, job_id).items()
+                       if not key.startswith("_")}
+            if inputs.get("version") != 1:
+                return None
+            task, plan = _deserialize_task_plan(inputs["plan"])
+            if (task.kind != "propose_pattern" or task.task_id != summary["taskId"]
+                    or task.snapshot_id != summary["snapshotId"] or task.profile_id != summary["profileId"]):
+                return None
+            context = {key: base64.b64decode(value, validate=True) for key, value in inputs["context"].items()}
+            for ref in task.slices:
+                payload = context.get(ref.range_id)
+                if payload is None or len(payload) != ref.size_bytes or hashlib.sha256(payload).hexdigest() != ref.digest:
+                    return None
+            finished = progress["finished"]
+            if (not isinstance(finished, list) or any(type(i) is not int or not 0 <= i < len(plan.assignments)
+                                                      for i in finished) or len(set(finished)) != len(finished)):
+                return None
+            current = self.versions[0] if self.versions else self._attached_task_model
+            status = "canceled" if summary["state"] in {"queued", "running"} else summary["state"]
+            if current is not None and current.snapshot_id != task.snapshot_id:
+                status = "stale"
+            job = dict(summary, state=status, data=progress["data"], diagnostics=progress["diagnostics"],
+                       _patternPersisted=True)
+            if status == "canceled":
+                job["message"] = "保存済みの割当から再開できます"
+                job["_pat"] = dict(self._new_pattern_state(current, task, plan, context),
+                    candidates=progress["candidates"], unresolved=progress["unresolved"],
+                    searched=set(progress["searched"]), finished=set(finished),
+                    failed=set(progress["failed"]), truncated=bool(progress["truncated"]))
+            if status != summary["state"]:
+                saved_summary = {key: job[key] for key in summary}
+                self.pattern_checkpoints.save(job_id, saved_summary, progress)
+            return job
+        except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError, sqlite3.Error):
+            return None
+
     def _persist_rtl_job_locked(self, job):
         data, range_indices = _pack_checkpoint_data(job.get("data"), job["_task"])
         if "_unprocessedRefs" in job:
@@ -1131,6 +1194,12 @@ class State:
 
     def _restore_one_job(self, job_id):
         try:
+            pending = OrderedDict.__getitem__(self.task_jobs, job_id)
+        except KeyError:
+            pending = {}
+        if pending.get("_restorePatternPending"):
+            return self._restore_pattern_job(job_id)
+        try:
             with closing(sqlite3.connect(self.task_cache, timeout=15)) as db:
                 row = db.execute("SELECT j.payload,p.payload FROM rtl_jobs j LEFT JOIN rtl_job_plans p "
                                  "ON p.job_id=j.job_id WHERE j.job_id=?", (job_id,)).fetchone()
@@ -1172,6 +1241,13 @@ class State:
         with self.task_lock:
             self._attached_task_model = model
             for job in self.task_jobs.values():
+                if "_pat" in job:
+                    if job["snapshotId"] == model.snapshot_id:
+                        job["_pat"]["model"] = model
+                    elif job.get("state") in {"queued", "running", "canceled"}:
+                        job.update(state="stale", message="snapshotが変わりました。最新版で再計画してください",
+                                   _cancelRequested=True)
+                        self._persist_pattern_job_locked(job)
                 if "_task" not in job:
                     continue
                 if job["snapshotId"] != model.snapshot_id:
@@ -2070,6 +2146,12 @@ class State:
                    "data": None, "diagnostics": [], "created": time.monotonic(),
                    "_pat": self._new_pattern_state(model, task, plan, context_ranges)}
             self.task_jobs[job_id] = job
+            try:
+                self._persist_pattern_job_locked(job)
+            except (ValueError, OSError, sqlite3.Error):
+                self.task_jobs.pop(job_id, None)
+                self.task_slots.release()
+                raise
             self.task_plans.pop(task_id, None)
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
@@ -2162,6 +2244,7 @@ class State:
                             if current:
                                 current["completedUnits"] = len(state["finished"])
                                 current["data"] = self._pattern_partial(current, diagnostics)
+                                self._persist_pattern_job_locked(current)
             except _PatternCanceled:
                 canceled = True
             with self.task_lock:
@@ -2213,8 +2296,14 @@ class State:
                 self.task_slots.release()
                 if current and canceled and current.get("state") != "stale":
                     current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません")
-                elif current:
-                    current.pop("_pat", None)             # only a canceled job can resume; free its context bytes
+                if current:
+                    try:
+                        self._persist_pattern_job_locked(current)
+                    except (ValueError, OSError, sqlite3.Error):
+                        current.update(state="failed", message="再開状態を保存できませんでした",
+                                       data=None, diagnostics=["pattern checkpoint persistence failed"])
+                    if current.get("state") != "canceled":
+                        current.pop("_pat", None)
 
     @staticmethod
     def _pattern_partial(job, diagnostics):
@@ -2252,6 +2341,7 @@ class State:
             if not self.versions or self.versions[0].snapshot_id != snapshot_id:
                 job.update(state="stale", message="snapshotが変わりました。最新版で新しいタスクを作成してください")
                 raise Changed("snapshot changed; plan a new task for the current snapshot")
+            job["_pat"]["model"] = self.versions[0]
             plan = job["_pat"]["plan"]
             missing = sorted({item.provider_id for item in plan.assignments} - set(self.task_adapters))
             if missing:
@@ -2262,6 +2352,12 @@ class State:
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
             job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)
+            try:
+                self._persist_pattern_job_locked(job)
+            except (ValueError, OSError, sqlite3.Error):
+                job.update(state="canceled", message="再開状態を保存できませんでした")
+                self.task_slots.release()
+                raise
         worker = threading.Thread(target=self._run_pattern_task, args=(job_id,), daemon=True)
         try:
             worker.start()
@@ -2269,6 +2365,7 @@ class State:
             with self.task_lock:
                 job.update(state="canceled", message="再開に失敗しました")
                 self.task_slots.release()
+                self._persist_pattern_job_locked(job)
             raise
         return self.task_job(job_id, snapshot_id)
 
@@ -2285,6 +2382,8 @@ class State:
             job = next((item for item in reversed(self.task_jobs.values())
                         if item["taskId"] == body["taskId"]
                         and item["snapshotId"] == body["snapshotId"]), None)
+            if job:
+                job = self.task_jobs.get(job["jobId"])
             if not job or job["state"] != "completed" or not job.get("data"):
                 raise Changed("pattern candidate job is unavailable or stale")
             candidate = next((item for item in job["data"].get("proposals", [])
