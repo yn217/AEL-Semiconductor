@@ -11,7 +11,7 @@ OracleResult={caseId,checkpointId,requirementRefs,expected,actual,status,reason,
 ## 5. AXI系Write Arbiter
 2 initiator、1 outstanding、INCRのみ。独立ledgerはaccepted AW payload、owner、target AW handshake済み、受理W数、B完了を保持。IDLE選択はRR、AW stall保持、target AW前W拒否、owner以外READY=0、WLAST提示だけで解放しない。B handshakeで完了、次edge以降新AW。LEN/LAST/BID違反は環境違反、回復TBD。全AXI準拠を主張しない。公平性は有限完了仮定付き。
 ## 6. L2 MSHR
-2 bank、共有4 entry、各2 waiter。独立line mapとwaiter queue、command受理ledger、refill data、response ledger。pre状態で新規/merge/stall判定。最低番号FREEは評価案。mergeと同entry refillはmergeを含めてRESPONDへ。最後responseと新規要求同edgeではpre FREEのみ利用。同line RESPONDはstall。command/response stall保持。未知refillは環境違反。reset前応答の廃棄は環境契約と分離。公平性上限未定。
+2 bank、共有4 entry、各2 waiter。独立line mapとwaiter queue、command受理ledger、refill data、response ledger。pre状態で新規/merge/stall判定。最低番号FREEは評価案。mergeと同entry refillはmergeを含めてRESPONDへ。最後responseと新規要求同edgeではpre FREEのみ利用。同line RESPONDはstall。command/response stall保持。未知refillは環境違反。reset前応答の廃棄は環境契約と分離。公平性上限未定。評価用RTLでの実行: `tests/l2_mshr_oracle.py` が `verif/l2_mshr_trace_tb.sv` のポート記録だけを読み、line単位のledgerで判定する（#211）。entry番号はmemory command portに出た値だけを使い、最低番号FREEの選択やRESPOND間の応答順はRTLの選択に任せ、ポートとの整合だけを検査する。
 ## 7. NoC
 2 input×2 VC、1 output、各VC容量4。独立credit ledgerとpacket owner、pending output、flit順序を管理。pre credit>0のみ送信候補、returnは同edgeの0を救済しない。credit更新はVC別。tail/single受理のみ解放、stall中保持。Cでsend+returnの算術と到達性を分離。違反回復TBD、飽和で隠さない。ネットワーク全体deadlock freedomは対象外。
 ## 8. 実装順と合格条件
