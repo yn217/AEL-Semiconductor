@@ -40,7 +40,6 @@ UNSCHEMATIZED = {
     'GET /api/v1/sv-context',
     'GET /api/v1/sv-definition',
     'GET /api/v1/sva/{snapshotId}/{artifactId}',
-    'GET /api/v1/tasks/rtl/plan-jobs/{jobId}',
     'GET /api/v1/tasks/rtl/plans/{taskId}',
     'GET /api/v1/uvm/{snapshotId}/{artifactId}',
     'GET /api/v1/waveform/{snapshotId}/{artifactId}',
@@ -55,8 +54,6 @@ UNSCHEMATIZED = {
     'POST /api/v1/tasks/requirements/save',
     'POST /api/v1/tasks/rtl/jobs/{jobId}/cancel',
     'POST /api/v1/tasks/rtl/jobs/{jobId}/resume',
-    'POST /api/v1/tasks/rtl/plan-jobs',
-    'POST /api/v1/tasks/rtl/plan-jobs/{jobId}/cancel',
 }
 
 

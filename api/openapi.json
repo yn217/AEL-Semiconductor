@@ -5100,7 +5100,54 @@
         },
         "responses": {
           "202": {
-            "description": "Queued job with jobId, snapshotId and state"
+            "description": "Queued job with jobId, snapshotId and state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "422": {
             "description": "Invalid request"
@@ -5135,7 +5182,54 @@
         ],
         "responses": {
           "200": {
-            "description": "Plan job status"
+            "description": "Plan job status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Job unavailable for snapshot"
@@ -5186,7 +5280,54 @@
         },
         "responses": {
           "200": {
-            "description": "Current job state"
+            "description": "Current job state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Job unavailable for snapshot"
@@ -6044,6 +6185,260 @@
           },
           "422": {
             "description": "Candidate or review reason is invalid"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/requirements/plan-jobs": {
+      "post": {
+        "operationId": "startRequirementsPlanJob",
+        "description": "Queue one local requirements planning job. The request follows the requirements plan contract and the response contains a job ID. Results always use summary mode. No provider is contacted.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/paths/~1api~1v1~1tasks~1requirements~1plan/post/requestBody"
+        },
+        "responses": {
+          "202": {
+            "description": "Queued job with jobId, snapshotId and state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request"
+          },
+          "429": {
+            "description": "Planning capacity is full"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/requirements/plan-jobs/{jobId}": {
+      "get": {
+        "operationId": "getRequirementsPlanJob",
+        "description": "Return queued, running, completed, canceled or failed. Completed jobs include the summary plan in result.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan job status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Job unavailable for snapshot"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/requirements/plan-jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "cancelRequirementsPlanJob",
+        "description": "Request cooperative cancellation of a queued or running plan.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshotId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "snapshotId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current job state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Job unavailable for snapshot"
           }
         }
       }
