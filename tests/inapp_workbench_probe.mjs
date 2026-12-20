@@ -40,6 +40,21 @@ try{
       node.data='日😀'.repeat(300)
       check(matches(),'Changed Unicode node refreshes trace columns')
     }finally{row.remove()}
+    const viewport=document.createElement('div'), longRow=document.createElement('div')
+    viewport.style.cssText='position:fixed;top:0;left:0;width:100px;height:40px;overflow:auto;opacity:0'
+    longRow.style.cssText='white-space:pre;font:14px monospace;width:max-content'
+    longRow.dataset.sourceLine='1';longRow.textContent='x'.repeat(200)
+    viewport.append(longRow);document.body.append(viewport)
+    try{
+      const early={startLine:1,endLine:1,startColumn:1,endColumn:4}
+      const late={startLine:1,endLine:1,startColumn:190,endColumn:194}
+      const bounds=()=>viewport.getBoundingClientRect()
+      check(!!sourceRangePoint(longRow,early,bounds(),'right')&&
+        !sourceRangePoint(longRow,late,bounds(),'right'),'Horizontal trace visibility before scroll')
+      viewport.scrollLeft=viewport.scrollWidth-viewport.clientWidth
+      check(!sourceRangePoint(longRow,early,bounds(),'right')&&
+        !!sourceRangePoint(longRow,late,bounds(),'right'),'Horizontal trace visibility after scroll')
+    }finally{viewport.remove()}
   }
   const layoutFrame=document.createElement('iframe')
   layoutFrame.title='Wide comparison layout probe'

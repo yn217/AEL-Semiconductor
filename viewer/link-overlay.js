@@ -1,4 +1,4 @@
-import {visibleSpanElements,visibleSpanRow,sourceRangePoint,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -187,11 +187,9 @@ export function setupLinkOverlay(){
       }
       measured.set(key,result);return result
     }
-    const visibility=new Map()
     function visible(pane,anchor,bounds){
-      const key=pane.id+'|'+anchor.id
-      if(!visibility.has(key))visibility.set(key,!!visibleSpanRow(sourceRows(pane,anchor.artifact),anchor.snapshot.span,bounds,measure))
-      return visibility.get(key)
+      const direction=pane===left?(stacked||side?'right':'left'):(stacked||!side?'right':'left')
+      return !!point(pane,anchor,bounds,direction)
     }
     let edges=traceState.edges
     if(traceState.resolve){
@@ -199,7 +197,9 @@ export function setupLinkOverlay(){
       const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b,measure)
       const sourceArtifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
       const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a,measure)
-      const key=JSON.stringify([sourceArtifact,sourceWindow,artifact,destinationWindow])
+      // Horizontal scrolling can reveal a different range on the same lines.
+      const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,
+        artifact,destinationWindow,right.scrollLeft,b.width])
       edges=sourceWindow&&destinationWindow?traceResolution.get(key,()=>
         traceState.resolve({destinationWindow,acceptSource:anchor=>visible(left,anchor,a),
           acceptDest:anchor=>visible(right,anchor,b)})):[]
