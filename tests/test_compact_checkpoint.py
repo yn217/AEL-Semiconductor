@@ -30,7 +30,7 @@ class CompactCheckpointTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             serve._pack_checkpoint_data(dict(unprocessedRanges=[dict(row(self.refs[0]), digest="bad")]), self.task)
 
-    def test_streamed_plan_matches_v2_across_batches(self):
+    def test_streamed_plan_matches_v3_across_batches(self):
         refs = tuple(ContextSlice("ART-RTL", f"RTL-{i}", i * 100, (i + 1) * 100, "a" * 64)
                      for i in range(600))
         task = replace(self.task, slices=refs, preamble="仕様".encode())
@@ -59,7 +59,7 @@ class CompactCheckpointTest(unittest.TestCase):
         encoded = serve._serialize_task_plan(self.task, self.plan)
         self.assertEqual("".join(serve._iter_task_plan_json(self.task, self.plan)),
                          json.dumps(encoded, ensure_ascii=False, separators=(",", ":")))
-        self.assertEqual(encoded["formatVersion"], 2)
+        self.assertEqual(encoded["formatVersion"], 3)
         self.assertNotIn("slices", encoded["plan"]["assignments"][0])
         task, plan = serve._deserialize_task_plan(json.loads(json.dumps(encoded)))
         self.assertEqual(task, self.task)
@@ -76,6 +76,11 @@ class CompactCheckpointTest(unittest.TestCase):
 
     def test_legacy_format_still_loads(self):
         value = serve._serialize_task_plan(self.task, self.plan)
+        value["task"]["slices"] = [vars(ref).copy() for ref in self.task.slices]
+        value["formatVersion"] = 2
+        task, plan = serve._deserialize_task_plan(value)
+        self.assertEqual(task, self.task)
+        self.assertEqual(plan, self.plan)
         value.pop("formatVersion")
         for assignment in value["plan"]["assignments"]:
             assignment["slices"] = [value["task"]["slices"][i] for i in assignment.pop("sliceIndices")]
@@ -84,6 +89,14 @@ class CompactCheckpointTest(unittest.TestCase):
         task, plan = serve._deserialize_task_plan(value)
         self.assertEqual(task, self.task)
         self.assertEqual(plan, self.plan)
+
+    def test_compact_slice_shape_is_validated(self):
+        encoded = serve._serialize_task_plan(self.task, self.plan)
+        for invalid in ([], ["ART"], {}, encoded["task"]["slices"][0] + ["extra"]):
+            value = copy.deepcopy(encoded)
+            value["task"]["slices"][0] = invalid
+            with self.assertRaises(ValueError):
+                serve._deserialize_task_plan(value)
 
     def test_plan_pages_are_bounded_and_ranges_are_addressable(self):
         page = serve._rtl_plan_page(self.plan, {"ASTRA": object()}, start=1, size=1)

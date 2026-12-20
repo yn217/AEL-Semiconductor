@@ -154,7 +154,7 @@ def _store_chunked_plan(db, job_id, task, plan):
 
 
 def _iter_task_plan_json(task, plan):
-    """Stream the v2 wire format without a second full copy of all ranges."""
+    """Stream the compact v3 wire format without copying all ranges."""
     from itertools import islice
     dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     positions = {item: index for index, item in enumerate(task.slices)}
@@ -171,8 +171,8 @@ def _iter_task_plan_json(task, plan):
 
     header = {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
               "snapshot_id": task.snapshot_id, "profile_id": task.profile_id}
-    yield '{"formatVersion":2,"task":' + dump(header)[:-1] + ',"slices":'
-    yield from array(vars(item) for item in task.slices)
+    yield '{"formatVersion":3,"task":' + dump(header)[:-1] + ',"slices":'
+    yield from array(_pack_context_slice(item) for item in task.slices)
     yield ',"sensitivity":' + dump(task.sensitivity) + ',"external_allowed":' + dump(task.external_allowed)
     yield ',"preamble":' + dump(base64.b64encode(task.preamble).decode("ascii"))
     if task.heavy_ranges is not None:
@@ -322,13 +322,18 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
         yield offset, batch
 
 
+def _pack_context_slice(item):
+    return [item.artifact_id, item.range_id, item.start_byte, item.end_byte, item.digest,
+            item.start_line, item.end_line, item.json_text_bytes]
+
+
 def _serialize_task_plan(task, plan):
     positions = {item: index for index, item in enumerate(task.slices)}
     return {
-        "formatVersion": 2,
+        "formatVersion": 3,
         "task": {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
             "snapshot_id": task.snapshot_id, "profile_id": task.profile_id,
-            "slices": [vars(item) for item in task.slices], "sensitivity": task.sensitivity,
+            "slices": [_pack_context_slice(item) for item in task.slices], "sensitivity": task.sensitivity,
             "external_allowed": task.external_allowed,
             "preamble": base64.b64encode(task.preamble).decode("ascii"),
             **({"heavyIndices": [i for i, ref in enumerate(task.slices)
@@ -370,7 +375,16 @@ def _rtl_plan_page(plan, adapters, start=0, size=50, assignment=None, unprocesse
 def _deserialize_task_plan(value):
     task_value, plan_value = value["task"], value["plan"]
     context_slice = task_router.ContextSlice
-    slices = tuple(context_slice(**item) for item in task_value["slices"])
+    version = value.get("formatVersion", 1)
+    if type(version) is not int or version not in (1, 2, 3):
+        raise ValueError("unsupported task checkpoint format")
+    def decode_slice(item):
+        if version == 3:
+            if not isinstance(item, list) or len(item) != 8:
+                raise ValueError("invalid compact checkpoint slice")
+            return context_slice(*item)
+        return context_slice(**item)
+    slices = tuple(decode_slice(item) for item in task_value["slices"])
     heavy = task_value.get("heavyIndices")
     if heavy is not None:
         if (not isinstance(heavy, list) or any(type(i) is not int or not 0 <= i < len(slices) for i in heavy)
@@ -382,16 +396,13 @@ def _deserialize_task_plan(value):
         slices,
         task_value["sensitivity"], task_value["external_allowed"],
         base64.b64decode(task_value["preamble"], validate=True), heavy)
-    version = value.get("formatVersion", 1)
-    if type(version) is not int or version not in (1, 2):
-        raise ValueError("unsupported task checkpoint format")
     def indexed_slices(indices):
         if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(task.slices)
                                                 for i in indices):
             raise ValueError("invalid checkpoint slice index")
         return tuple(task.slices[i] for i in indices)
     def assignment_slices(item):
-        return (indexed_slices(item["sliceIndices"]) if version == 2 else
+        return (indexed_slices(item["sliceIndices"]) if version >= 2 else
                 tuple(context_slice(**ref) for ref in item["slices"]))
     assignments = tuple(task_router.Assignment(item["provider_id"], item["model_id"],
         assignment_slices(item), item["context_bytes"],
@@ -399,7 +410,7 @@ def _deserialize_task_plan(value):
         for item in plan_value["assignments"])
     plan = task_router.RoutePlan(plan_value["task_id"], plan_value["snapshot_id"],
         plan_value["status"], assignments,
-        (indexed_slices(plan_value["unprocessedIndices"]) if version == 2 else
+        (indexed_slices(plan_value["unprocessedIndices"]) if version >= 2 else
          tuple(context_slice(**item) for item in plan_value["unprocessed"])),
         tuple(plan_value["diagnostics"]), plan_value["task_digest"])
     if task.digest != plan.task_digest or task.snapshot_id != plan.snapshot_id:
