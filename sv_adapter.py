@@ -21,14 +21,34 @@ _SAFE_DIRECTIVE = re.compile(
 )
 
 
-def _strip_safe_directives(raw):
-    """Blank supported standalone directives without changing byte offsets."""
-    if b"\x60" not in raw:
+_PREPROCESS_TOKENS = re.compile(rb'//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z)|'
+                                rb'"(?:\\[\s\S]|[^"\\])*(?:"|\Z)|\\[^\s]+|`')
+
+
+def _prepare_syntax(raw):
+    """Preserve offsets, ignoring backticks in comments, strings and escaped names.
+
+    Return None for actual preprocessing, which can access files or expand
+    tokens outside the original source coordinates.
+    """
+    if b"\0" in raw:
+        return None
+    if b"`" not in raw:
         return raw
-    return b"".join(
-        re.sub(rb"[^\r\n]", b" ", line) if _SAFE_DIRECTIVE.fullmatch(line) else line
-        for line in raw.splitlines(keepends=True)
-    )
+    result = None
+    for token in _PREPROCESS_TOKENS.finditer(raw):
+        if token.group() != b'`':
+            continue
+        start = raw.rfind(b'\n', 0, token.start()) + 1
+        newline = raw.find(b'\n', token.end())
+        end = len(raw) if newline < 0 else newline + 1
+        line = raw[start:end]
+        if not _SAFE_DIRECTIVE.fullmatch(line):
+            return None
+        if result is None:
+            result = bytearray(raw)
+        result[start:end] = re.sub(rb"[^\r\n]", b" ", line)
+    return bytes(result) if result is not None else raw
 
 
 class NodeBudgetExceeded(ValueError):
@@ -1011,8 +1031,8 @@ def _navigation_module_impl(source, start, end):
         stream.seek(start)
         raw = stream.read(end - start)
         source.check(stream)
-    raw = _strip_safe_directives(raw)
-    if b"\x60" in raw or b"\x00" in raw:
+    raw = _prepare_syntax(raw)
+    if raw is None:
         return None
     tree = syntax.SyntaxTree.fromText(raw.decode("utf8"))
     if any(d.isError() for d in tree.diagnostics):
@@ -1211,8 +1231,8 @@ def _parse_unit(index, source, stream, syntax, start, end, line, column, cancel=
             source.check(stream)
         finally:
             stream.seek(position)
-        sanitized = _strip_safe_directives(raw)
-        if b"\x60" in sanitized or b"\x00" in sanitized:
+        sanitized = _prepare_syntax(raw)
+        if sanitized is None:
             index.diagnostics.append(f"Unsupported preprocessing in unit at line {line}")
             return False
         tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
@@ -1291,8 +1311,8 @@ def parse(source, *, cancel=None):
             raw = f.read(MAX_BYTES + 1)
             source.check(f)
         # Preprocessing is disabled to prevent includes from accessing arbitrary paths.
-        sanitized = _strip_safe_directives(raw)
-        if b"\x00" in sanitized or b"\x60" in sanitized:
+        sanitized = _prepare_syntax(raw)
+        if sanitized is None:
             index.diagnostics.append("Preprocessing or non-text input unsupported")
             return index
         try:

@@ -19,6 +19,23 @@ import serve
 
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class SvAdapterTest(unittest.TestCase):
+    def test_literal_backticks_do_not_disable_source_anchors(self):
+        raw = (b'// example `include "outside.svh"\r\n'
+               b'/* documentation\r\n`timescale 1ns/1ps // */\r\n'
+               b'`timescale 1ns/1ps\r\n'
+               b'module m; string s = "literal `name"; assign ready = 1; endmodule\r\n')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'literal.sv'
+            path.write_bytes(raw)
+            source = source_index.open_source(path)
+            index = sv_adapter.parse(source)
+            self.assertEqual(index.parseLevel, 'L1', index.diagnostics)
+            assign = next(n for n in index.nodes if n['locator']['nodeKind'] == 'ContinuousAssign')
+            self.assertEqual(assign['span']['startLine'], 5)
+            self.assertEqual(sv_adapter.parse_module(source, 'm').parseLevel, 'L1-selective')
+            self.assertIsNone(sv_adapter._prepare_syntax(b'module m; `MACRO endmodule'))
+            self.assertIsNone(sv_adapter._prepare_syntax(b'`include "outside.svh"\nmodule m; endmodule'))
+
     def test_selected_unit_rejects_preprocessor_includes(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "unsafe.sv"
