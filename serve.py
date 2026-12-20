@@ -3403,10 +3403,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Draft context unavailable")
                 return self.send(encode(context))
             if url.path == "/api/v1/interaction-preview":
-                keys = set(params)
+                keys = set(params) - {"gaps"}
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
                                 {"snapshot", "row", "col", "size", "relation"},
                                 {"snapshot", "left", "right", "relation", "start", "size"}):
+                    return self.error(400, "Invalid interaction arguments")
+                if params.get("gaps", "0") not in ("0", "1") or (
+                        "gaps" in params and ("case" in keys or "row" in keys)):
                     return self.error(400, "Invalid interaction arguments")
                 numbers = keys & {"start", "size", "row", "col"}
                 if any(not params[k].isascii() or not params[k].isdecimal()
@@ -3426,7 +3429,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = interaction_page(model, start=int(params.get("start", "0")),
                         size=int(params.get("size", "50")), case_id=params.get("case"),
                         matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
-                        pair=(params["relation"], params["left"], params["right"]) if "left" in params else None)
+                        pair=(params["relation"], params["left"], params["right"]) if "left" in params else None,
+                        gaps_only=params.get("gaps") == "1")
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 except KeyError:
