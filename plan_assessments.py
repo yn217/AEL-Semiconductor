@@ -1,0 +1,125 @@
+"""Local, versioned applicability assessments. Never edits canonical obligations."""
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+import sqlite3
+
+from model_loader import safe_path
+from verification_plan import VIEWPOINT_ORDER
+
+
+class Conflict(ValueError):
+    pass
+
+
+def _path(root):
+    for suffix in ("", "-journal", "-wal", "-shm"):
+        safe_path(root, ".sael-workbench/plan-assessments.sqlite" + suffix)
+    return safe_path(root, ".sael-workbench/plan-assessments.sqlite")
+
+
+def _key(model, requirement, acceptance, viewpoint):
+    if not all(isinstance(v, str) for v in (requirement, acceptance, viewpoint)):
+        raise ValueError("Invalid assessment target")
+    req = model.records.get(requirement, {})
+    if (req.get("kind") != "Requirement" or req.get("verificationScope") != "leaf"
+            or req.get("lifecycle") == "deprecated" or model.profile not in req["applicability"]["profiles"]
+            or acceptance not in {a["id"] for a in req["acceptance"]} or viewpoint not in VIEWPOINT_ORDER):
+        raise ValueError("Invalid assessment target")
+    return (model.profile, model.snapshot_id, requirement, acceptance, viewpoint)
+
+
+def _latest(db, key):
+    return db.execute("SELECT revision,payload FROM assessment WHERE profile=? AND snapshot=? "
+        "AND requirement=? AND acceptance=? AND viewpoint=? ORDER BY revision DESC LIMIT 1", key).fetchone()
+
+
+def load(model, requirement, acceptance, viewpoint):
+    key = _key(model, requirement, acceptance, viewpoint)
+    path = _path(model.root)
+    row = None
+    if path.exists():
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assessment'").fetchone():
+                row = _latest(db, key)
+    req = model.records[requirement]
+    anchors = [a for a in req["sourceAnchors"] if a in model.resolved]
+    return dict(revision=row[0] if row else 0, assessment=json.loads(row[1]) if row else None,
+                sourceAnchorRefs=anchors, snapshotId=model.snapshot_id)
+
+
+def current(model):
+    """Latest local entries for this exact snapshot. Older revisions remain in the journal."""
+    path = _path(model.root)
+    if not path.exists():
+        return {}
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assessment'").fetchone():
+            return {}
+        rows = db.execute("""
+            SELECT requirement,acceptance,viewpoint,payload FROM (
+              SELECT requirement,acceptance,viewpoint,payload,
+                ROW_NUMBER() OVER (PARTITION BY requirement,acceptance,viewpoint ORDER BY revision DESC) AS n
+              FROM assessment WHERE profile=? AND snapshot=?
+            ) WHERE n=1
+        """, (model.profile, model.snapshot_id))
+        return {(r, a, v): json.loads(payload) for r, a, v, payload in rows}
+
+
+def state(assessment):
+    if not assessment or assessment["status"] == "rejected":
+        return "not_assessed"
+    if assessment["status"] == "approved" and assessment["decision"] in ("applicable", "NA"):
+        return assessment["decision"]
+    return "candidate"
+
+
+def submit(model, body):
+    common = {"snapshotId", "requirementId", "acceptanceId", "viewpoint", "revision", "action"}
+    action = body.get("action")
+    fields = {"decision", "reason", "actor", "sourceAnchorRefs"} if action == "draft" else {"decision", "reason", "actor"}
+    if action not in ("draft", "review") or set(body) != common | fields:
+        raise ValueError("Invalid assessment request")
+    if body["snapshotId"] != model.snapshot_id:
+        raise Conflict("Snapshot changed")
+    if (type(body["revision"]) is not int or body["revision"] < 0
+            or any(not isinstance(body[k], str) or not 1 <= len(body[k].strip()) <= limit
+                   for k, limit in (("reason", 2000), ("actor", 100)))):
+        raise ValueError("Invalid revision, actor or reason")
+    key = _key(model, body["requirementId"], body["acceptanceId"], body["viewpoint"])
+    if action == "draft":
+        refs = body["sourceAnchorRefs"]
+        allowed = set(model.records[body["requirementId"]]["sourceAnchors"]) & set(model.resolved)
+        if (body["decision"] not in ("applicable", "NA", "undecided") or not isinstance(refs, list)
+                or not refs or any(not isinstance(r, str) or r not in allowed for r in refs)
+                or len(set(refs)) != len(refs)):
+            raise ValueError("Resolved requirement anchors and a valid decision are required")
+    elif body["decision"] not in ("approved", "rejected"):
+        raise ValueError("Invalid review decision")
+    path = _path(model.root)
+    path.parent.mkdir(exist_ok=True)
+    _path(model.root)
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("CREATE TABLE IF NOT EXISTS assessment (profile TEXT, snapshot TEXT, requirement TEXT, "
+                   "acceptance TEXT, viewpoint TEXT, revision INTEGER, payload TEXT NOT NULL, "
+                   "PRIMARY KEY(profile,snapshot,requirement,acceptance,viewpoint,revision))")
+        row = _latest(db, key)
+        revision = row[0] if row else 0
+        if revision != body["revision"]:
+            raise Conflict("Assessment revision changed")
+        previous = json.loads(row[1]) if row else None
+        if action == "review":
+            if not previous or previous["status"] != "draft":
+                raise Conflict("A current draft is required")
+            if previous["actor"].casefold() == body["actor"].strip().casefold():
+                raise ValueError("A different reviewer is required")
+            result = dict(previous, status=body["decision"], reviewer=body["actor"].strip(),
+                          reviewReason=body["reason"].strip())
+        else:
+            result = dict(status="draft", decision=body["decision"], actor=body["actor"].strip(),
+                          reason=body["reason"].strip(), sourceAnchorRefs=refs)
+        result.update(revision=revision+1, createdAt=datetime.now(timezone.utc).isoformat())
+        db.execute("INSERT INTO assessment VALUES (?,?,?,?,?,?,?)", (*key, revision+1,
+                   json.dumps(result, ensure_ascii=False, sort_keys=True)))
+    return result

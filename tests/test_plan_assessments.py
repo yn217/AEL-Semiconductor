@@ -1,0 +1,59 @@
+import copy
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import model_loader
+import plan_assessments as ledger
+from api_read import View
+
+
+class AssessmentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original = model_loader.load(ROOT / "examples" / "sync_fifo")
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.model = copy.copy(self.original)
+        self.model.root = Path(self.temp.name)
+        req = next(r for r in self.model.by_kind["Requirement"]
+                   if r["verificationScope"] == "leaf" and self.model.profile in r["applicability"]["profiles"]
+                   and r["acceptance"] and any(a in self.model.resolved for a in r["sourceAnchors"]))
+        self.key = (req["id"], req["acceptance"][0]["id"], "FUNC")
+        self.body = dict(snapshotId=self.model.snapshot_id, requirementId=self.key[0], acceptanceId=self.key[1],
+                         viewpoint=self.key[2], revision=0, action="draft", decision="NA", actor="author",
+                         reason="Spec excludes this case",
+                         sourceAnchorRefs=[next(a for a in req["sourceAnchors"] if a in self.model.resolved)])
+
+    def test_review_is_separate_versioned_and_snapshot_bound(self):
+        self.assertIsNone(ledger.load(self.model, *self.key)["assessment"])
+        draft = ledger.submit(self.model, self.body)
+        self.assertEqual(ledger.state(draft), "candidate")
+        review = {k: v for k, v in self.body.items() if k != "sourceAnchorRefs"}
+        review.update(action="review", decision="approved", revision=1)
+        with self.assertRaises(ValueError):
+            ledger.submit(self.model, review)
+        review["actor"] = "reviewer"
+        approved = ledger.submit(self.model, review)
+        self.assertEqual(ledger.state(approved), "NA")
+        self.assertEqual(ledger.load(self.model, *self.key)["revision"], 2)
+        with self.assertRaises(ledger.Conflict):
+            ledger.submit(self.model, self.body)
+        with self.assertRaises(ledger.Conflict):
+            ledger.submit(self.model, dict(self.body, snapshotId="old"))
+        view = View(self.model)
+        code, result = view.get("/api/v1/verification-plan",
+                                dict(profile=self.model.profile, snapshot=view.snapshot))
+        self.assertEqual(code, 200)
+        self.assertEqual(result["data"]["assessmentCounts"]["NA"], 1)
+
+    def test_missing_or_unrelated_evidence_is_rejected(self):
+        for refs in ([], ["UNKNOWN"], self.body["sourceAnchorRefs"] * 2):
+            with self.assertRaises(ValueError):
+                ledger.submit(self.model, dict(self.body, sourceAnchorRefs=refs))
+        self.assertFalse((Path(self.temp.name) / ".sael-workbench").exists())

@@ -378,13 +378,30 @@ class View:
                         unavailableArtifacts=unavailable, units=page(units))
         elif route == "verification-plan":
             import verification_plan
+            import plan_assessments
             with self.plan_lock:
                 if self.plan_projection is None:
                     self.plan_projection = verification_plan.build(m)
                 plan = self.plan_projection
             page(plan["rows"])
-            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells")},
-                        rows=verification_plan.page(plan, offset, limit))
+            assessments = {key: value for key, value in plan_assessments.current(m).items() if key[:2] in plan["keys"]}
+            counts = dict(not_assessed=plan["denominator"], candidate=0, applicable=0, NA=0)
+            for assessment in assessments.values():
+                state = plan_assessments.state(assessment)
+                if state != "not_assessed":
+                    counts["not_assessed"] -= 1
+                    counts[state] += 1
+            rows = verification_plan.page(plan, offset, limit)
+            for row in rows:
+                for cell in row["cells"]:
+                    cell["assessmentState"] = plan_assessments.state(
+                        assessments.get((row["requirementId"], row["acceptanceId"], cell["viewpoint"])))
+            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys")},
+                        rows=rows, assessmentCounts=counts)
+        elif route == "plan-assessment":
+            import plan_assessments
+            require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))
+            data = plan_assessments.load(m, p["requirement"], p["acceptance"], p["viewpoint"])
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

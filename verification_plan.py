@@ -52,12 +52,12 @@ def build(model):
     for req in requirements:
         for ac in req["acceptance"]:
             rows.append((req["id"], ac["id"]))
-    return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows),
+    return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
                 denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells)
 
 
 def page(plan, offset, limit):
     """Expand the 17 columns only for the requested acceptance window."""
     return [dict(requirementId=req, acceptanceId=ac, cells=[
-        plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[]))
+        dict(plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[])))
         for vp in VIEWPOINT_ORDER]) for req, ac in plan["rows"][offset:offset + limit]]
