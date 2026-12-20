@@ -69,6 +69,27 @@ class ElaborationTests(unittest.TestCase):
         self.assertEqual(items["top.u8"]["parent"], "top")
         self.assertEqual(items["top.u8"]["line"], items["top.u16"]["line"])  # one shared definition site
 
+    def test_parameter_variants_keep_instances_apart_and_never_fake_a_width(self):
+        # #172 acceptance probes: every way of choosing the width, an unresolved width, and equal widths.
+        leaf = "module leaf #(parameter int WIDTH=8)(input logic [WIDTH-1:0] a, output logic [WIDTH-1:0] y); assign y=a; endmodule\n"
+        def run(top_body, extra=""):
+            result = self._elaborate_fixture(relative="rtl/v.sv", text=leaf + extra + "module top;\n" + top_body + "endmodule\n")
+            return result, {row["path"]: row for row in result["items"]}
+        widths = lambda items, *paths: [items[p]["parameters"]["WIDTH"] for p in paths]
+        positional, items = run("logic [15:0] x; leaf #(8) u8(.a(8'd0)); leaf #(16) u16(.a(16'd0));\n")
+        self.assertEqual(positional["status"], "elaborated", positional.get("diagnostics"))
+        self.assertEqual(widths(items, "top.u8", "top.u16"), ["8", "16"])
+        derived, items = run("localparam int W = 4*4; leaf #(.WIDTH(W)) u16(.a(16'd0)); leaf #(.WIDTH(W/2)) u8(.a(8'd0));\n")
+        self.assertEqual(widths(items, "top.u16", "top.u8"), ["16", "8"])
+        looped, items = run("for (genvar i = 0; i < 2; i++) begin : g leaf #(.WIDTH(8*(i+1))) u(.a('0)); end\n")
+        self.assertEqual(widths(items, "top.g[0].u", "top.g[1].u"), ["8", "16"])
+        same, items = run("leaf #(8) x(.a(8'd0)); leaf #(8) y(.a(8'd0));\n")
+        self.assertEqual(set(items) - {"top"}, {"top.x", "top.y"})            # equal widths are still two instances
+        unresolved, items = run("leaf #(.WIDTH(nopkg::W)) u(.a('0));\n")
+        self.assertNotEqual(unresolved["status"], "elaborated")
+        self.assertNotIn("top.u", items, "an unresolved width must not appear as a resolved instance")
+        self.assertTrue(unresolved["diagnostics"])
+
     def test_unsupported_or_invalid_source_is_not_reported_as_success(self):
         result = self._elaborate_fixture(relative="rtl/bad.sv", text="module top; width_leaf u(); endmodule\n")
         self.assertNotEqual(result["status"], "elaborated")
