@@ -67,16 +67,21 @@ class ValidationReader:
                 return None
             self.stream.seek(start)
             raw = self.stream.read(end - start)
-            self.blocks[block] = (raw.split(b"\n"), len(raw))
-            self.cached_bytes += len(raw)
+            lines = raw.split(b"\n")
+            offsets = array("I", [0])
+            for part in lines[:-1]:
+                offsets.append(offsets[-1] + len(part) + 1)
+            size = len(raw) + len(offsets) * offsets.itemsize
+            self.blocks[block] = (lines, offsets, size)
+            self.cached_bytes += size
             while self.cached_bytes > 8 * LIMIT and len(self.blocks) > 1:
-                _, (_, size) = self.blocks.popitem(last=False)
+                _, (_, _, size) = self.blocks.popitem(last=False)
                 self.cached_bytes -= size
         self.blocks.move_to_end(block)
-        lines, _ = self.blocks[block]
+        lines, offsets, _ = self.blocks[block]
         if row >= len(lines):
             raise ValueError("Invalid source coordinate")
-        return lines, row, start
+        return lines, row, start + offsets[row]
 
     def byte_offset(self, line, column=1):
         if not isinstance(column, int) or isinstance(column, bool) or column < 1:
@@ -88,7 +93,7 @@ class ValidationReader:
         text = lines[row].removesuffix(b"\r").decode("utf8")
         if column > len(text) + 1:
             raise ValueError("Column out of range")
-        return start + sum(len(part) + 1 for part in lines[:row]) + len(text[:column - 1].encode("utf8"))
+        return start + len(text[:column - 1].encode("utf8"))
 
     def range_text(self, first, column, last, end_column, max_bytes=65536):
         # Multi-line and unusually large blocks use the normal bounded reader.
