@@ -123,11 +123,19 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     root = compilation.getRoot()
     diagnostics = list(compilation.getAllDiagnostics())
     errors = [d for d in diagnostics if d.isError()]
-    if errors:
+    unresolved = _unresolved(slang, manager, errors, file_ids) if errors else []
+    # ELAB-D06: only an unresolved package keeps the rest of the hierarchy usable (partial).
+    # An unknown module (ELAB-D07: no invented blackbox ports), any other error, or reaching the
+    # error limit still fails the whole run.
+    partial = (bool(errors) and len(unresolved) == len(errors) and len(errors) < opts.errorLimit
+               and all(u["kind"] == "package" for u in unresolved))
+    if errors and not partial:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
-                    items=[], truncated=False, unresolved=_unresolved(slang, manager, errors, file_ids),
+                    items=[], truncated=False, unresolved=unresolved,
                     errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
     rows, port_count, unselected, unselected_truncated = [], 0, [], False
+    # A partial result stays marked partial even when a limit also stops the walk.
+    carried = dict(partial=True, unresolved=unresolved, errorCount=len(errors), errorsTruncated=False) if partial else {}
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
     def descendants(scope, depth, parent):
@@ -136,7 +144,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     while pending and len(rows) < MAX_NODES:
         symbol, depth, parent = pending.pop()
         if depth > 32:
-            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True)
+            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True, **carried)
         if isinstance(symbol, slang.ast.InstanceSymbol):
             path = symbol.hierarchicalPath
             definition = symbol.definition
@@ -144,7 +152,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
             port_count += min(len(ports), 100)
             if port_count > 100000:
-                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True)
+                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True, **carried)
             filename = str(manager.getFileName(loc))
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, module=definition.name,
@@ -170,9 +178,12 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     line=manager.getLineNumber(loc)))
         elif isinstance(symbol, slang.ast.InstanceArraySymbol):
             pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
-    return dict(status="elaborated" if not pending else "limit", diagnostics="",
-                items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
-                unselectedTruncated=unselected_truncated)
+    result = dict(status=("partial" if partial else "elaborated") if not pending else "limit",
+                  diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",
+                  items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
+                  unselectedTruncated=unselected_truncated)
+    result.update(carried)
+    return result
 
 
 _UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",
