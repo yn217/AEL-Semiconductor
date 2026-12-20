@@ -158,13 +158,22 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     '<h4>保存済み候補（最新100件）</h4><div data-saved></div>'+
     '<h4>承認済み区間の組合せ</h4><button type="button" data-explore>選択した軸を展開</button>'+
     '<div data-space role="status"></div><button type="button" data-back disabled>前へ</button>'+
-    '<button type="button" data-forward disabled>次へ</button>'
+    '<button type="button" data-forward disabled>次へ</button>'+
+    '<h4>列挙台帳</h4><label>累積予算 <input data-budget type="text" value="1000"></label>'+
+    '<button type="button" data-open-frontier>選択軸の台帳を開く</button>'+
+    '<button type="button" data-advance disabled>次の50件を登録</button><p data-frontier role="status"></p>'+
+    '<button type="button" data-queue disabled>登録済みを見る</button>'+
+    '<button type="button" data-queue-next disabled>登録一覧の次へ</button><div data-queue-list role="status"></div>'
   parent.append(details)
   const q=s=>details.querySelector(s), cuts=q('[data-cuts]'), result=q('[data-result]')
-  let spaceHistory=[], spaceNext=null, spaceSelection=[], spaceTicket=0
+  let spaceHistory=[], spaceNext=null, spaceSelection=[], spaceTicket=0, frontier=null, frontierTicket=0
+  let queueNext=null, queueTicket=0
   function clearSpace(){
     spaceTicket++;spaceHistory=[];spaceNext=null;spaceSelection=[]
     q('[data-back]').disabled=true;q('[data-forward]').disabled=true;q('[data-space]').replaceChildren()
+    frontierTicket++;frontier=null;q('[data-advance]').disabled=true;q('[data-frontier]').textContent=''
+    queueTicket++;queueNext=null;q('[data-queue]').disabled=true;q('[data-queue-next]').disabled=true
+    q('[data-queue-list]').replaceChildren()
   }
   async function saved(){
     const target=q('[data-saved]')
@@ -256,6 +265,55 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     if(spaceNext){const start=spaceNext;spaceHistory.push(q('[data-space]').dataset.start||'0');explore(start)}
   }
   q('[data-back]').onclick=()=>{if(spaceHistory.length)explore(spaceHistory.pop())}
+  async function updateFrontier(action){
+    const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
+    const target=q('[data-frontier]'), ticket=++frontierTicket
+    if(!selected.length){target.textContent='承認済みの軸を選択してください。';return}
+    if(action==='advance'&&!frontier)return
+    const body={snapshotId:snapshot.snapshotId,...key,scopeDigests:selected,action,budget:q('[data-budget]').value.trim()}
+    if(action==='advance'){body.expectedNext=frontier.next;body.limit=50}
+    q('[data-open-frontier]').disabled=true;q('[data-advance]').disabled=true
+    try{
+      const response=await request('/api/v1/partition-frontier',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify(body)})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'台帳を更新できません')
+      if(signal.aborted||ticket!==frontierTicket)return
+      frontier=payload.data
+      target.textContent='登録 '+frontier.next+' / '+frontier.total+' · 予算 '+frontier.budget+
+        ' · '+frontier.state+' · 評価・レビュー未完了'
+      q('[data-advance]').disabled=frontier.enumerationComplete
+      q('[data-queue]').disabled=false
+    }catch(error){if(!signal.aborted&&ticket===frontierTicket){frontier=null;target.textContent=error.message+'。台帳を開き直してください。'}}
+    finally{q('[data-open-frontier]').disabled=false}
+  }
+  q('[data-open-frontier]').onclick=()=>updateFrontier('open')
+  q('[data-advance]').onclick=()=>updateFrontier('advance')
+  async function queuePage(start){
+    if(!frontier)return
+    const ticket=++queueTicket, target=q('[data-queue-list]')
+    q('[data-queue-next]').disabled=true;target.textContent='登録一覧を取得中…'
+    try{
+      const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
+        scope:frontier.scopeDigest,start,limit:'50'})
+      const response=await request('/api/v1/partition-frontier?'+query,{
+        signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'登録一覧を取得できません')
+      if(signal.aborted||ticket!==queueTicket)return
+      const data=payload.data
+      target.textContent='登録済み '+data.registered+' / '+data.total+' · 開始 '+start
+      for(const row of data.rows){
+        const line=document.createElement('p')
+        line.textContent=row.ordinal+' · '+row.state+' · '+row.selections.map(s=>s.axis+' ['+s.lower+','+s.upper+']').join(' × ')
+        target.append(line)
+      }
+      queueNext=data.next;q('[data-queue-next]').disabled=!queueNext
+    }catch(error){if(!signal.aborted&&ticket===queueTicket)target.textContent=error.message}
+  }
+  q('[data-queue]').onclick=()=>queuePage('0')
+  q('[data-queue-next]').onclick=()=>{if(queueNext)queuePage(queueNext)}
   q('[data-add]').onclick=()=>{
     if(cuts.children.length>=256)return
     const row=document.createElement('div')

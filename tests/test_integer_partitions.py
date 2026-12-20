@@ -10,6 +10,7 @@ import integer_partitions as ip
 import model_loader
 import partition_drafts
 import partition_space
+import partition_frontier
 from plan_assessments import Conflict
 
 
@@ -103,3 +104,22 @@ class PartitionTests(unittest.TestCase):
             self.assertEqual(first_page["scopeDigest"], last_page["scopeDigest"])
             with self.assertRaises(ValueError):
                 partition_space.page(local, dict(query, start="7"))
+            context = {k: v for k, v in query.items() if k not in ("start", "limit")}
+            opened = partition_frontier.update(local, dict(context, action="open", budget="3"))
+            self.assertEqual(opened["next"], "0")
+            advance = dict(context, action="advance", budget="3", expectedNext="0", limit=2)
+            self.assertEqual(partition_frontier.update(local, advance)["next"], "2")
+            with self.assertRaises(Conflict):
+                partition_frontier.update(local, advance)
+            with self.assertRaises(RuntimeError):
+                partition_frontier.update(local, dict(advance, expectedNext="2", budget="6"), fail_after_items=True)
+            paused = partition_frontier.update(local, dict(advance, expectedNext="2"))
+            self.assertEqual((paused["next"], paused["state"]), ("3", "budget_stopped"))
+            finished = partition_frontier.update(local, dict(advance, expectedNext="3", budget="6", limit=10))
+            self.assertTrue(finished["enumerationComplete"])
+            self.assertFalse(finished["evaluationComplete"])
+            queue = partition_frontier.targets(local, finished["scopeDigest"], "0", 2)
+            self.assertEqual(queue["next"], "2")
+            self.assertEqual([r["state"] for r in queue["rows"]], ["queued", "queued"])
+            self.assertEqual(len({r["targetKey"] for r in queue["rows"]}), 2)
+            self.assertIsNone(partition_frontier.targets(local, finished["scopeDigest"], "2", 100)["next"])

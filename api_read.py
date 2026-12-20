@@ -406,6 +406,14 @@ class View:
             import partition_drafts
             require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))
             data = dict(drafts=partition_drafts.list_drafts(m, p["requirement"], p["acceptance"], p["viewpoint"]))
+        elif route == "partition-frontier":
+            import partition_frontier
+            from plan_assessments import Conflict
+            require(p.get("scope"))
+            try:
+                data = partition_frontier.targets(m, p["scope"], p.get("start", "0"), limit)
+            except Conflict as exc:
+                raise RequestError(409, str(exc)) from exc
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":
