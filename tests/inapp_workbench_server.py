@@ -26,9 +26,11 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
         if path == "/__link_probe.mjs":
             return self.send((ROOT / "tests/inapp_link_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/__relocation_probe.mjs":
+            return self.send((ROOT / "tests/inapp_relocation_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__gap_probe.mjs":
             return self.send((ROOT / "tests/inapp_gap_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__restart_probe.mjs":
@@ -99,6 +101,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8892)
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
+    parser.add_argument("--relocation-sandbox", action="store_true", help="Pin and edit an isolated specification for relocation review")
     parser.add_argument("--review-sandbox", action="store_true",
                         help="Permit review writes only in a temporary fixture copy")
     parser.add_argument("--gap-sandbox", action="store_true",
@@ -127,7 +130,7 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox else fixture)
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))
@@ -236,6 +239,12 @@ def main():
         server.source_fingerprint = evidence_fingerprint()
         server.state = serve.State(server)
         server.state.refresh()
+        if args.relocation_sandbox:
+            original = server.state.versions[0].sources["ART-SPEC"]
+            server.state.archive.pin("ART-SPEC", original)
+            source = server.project / "specs/fifo.md"
+            source.write_bytes(b"<!-- relocation probe -->\n" + source.read_bytes())
+            server.state.refresh(verify=True)
         if args.impact_sandbox:
             source = server.project / "verif/fifo_sva.sv"
             source.write_text(source.read_text("utf8") + "\n// isolated impact probe\n", encoding="utf8")

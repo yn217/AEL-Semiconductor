@@ -424,7 +424,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         })())
         anchor=await anchorRequests.get(id)
       }
-      if(!anchor||anchor.valid===false)return {id}
+      if(!anchor)return {id}
+      if(anchor.valid===false)return {id,anchor}
       const file=db.get(anchor.artifact)
       if(!file)return {id}
       const preview=await readRangePreview(reader,file,anchor.snapshot.span,page,signal)
@@ -434,6 +435,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       if (ticket !== generation) return
       if (!anchor) {
         add(panel, 'p', id + '　未解決')
+        continue
+      }
+      if(anchor.valid===false){
+        add(panel,'p',id+' · 未解決 · '+anchor.artifact)
+        if(anchor.locator?.type==='range'){
+          const search=add(panel,'button','旧原文から一致範囲を探索')
+          const results=add(panel,'div','')
+          search.onclick=async()=>{
+            search.disabled=true;results.textContent='探索中…'
+            try{
+              const response=await fetch('/api/browse/'+snapshotId+'/relocate-anchor/'+id,{signal})
+              if(!response.ok)throw Error(response.status===404?
+                '旧原文が保持されていません。旧版を用意して CLI の relocate-anchor を使用してください。':
+                response.status===503?'探索中です。後で再試行してください。':'版を再確認してください。')
+              const data=await response.json()
+              if(signal.aborted)return
+              results.replaceChildren()
+              add(results,'small','文字列一致の候補 · '+data.status+(data.truncated?' · 一部省略':'')+
+                ' · コメント内の一致を含みます。承認状態は変わりません。')
+              for(const span of data.candidates){
+                const jump=add(results,'button','候補 '+span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn)
+                jump.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+                  detail:{artifact:anchor.artifact,span,search:true,relatedIds:[trace.from.id]}
+                }))
+              }
+            }catch(error){if(!signal.aborted)results.textContent=error.message}
+            finally{search.disabled=false}
+          }
+        }
         continue
       }
       const span = anchor.snapshot.span

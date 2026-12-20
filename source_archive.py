@@ -97,6 +97,7 @@ class SourceArchive:
             return pending.result()
         try:
             result = self._pin(artifact, source)
+            self._write_lf_reference(artifact, source)
             pending.set_result(result)
             return result
         except BaseException as exc:
@@ -105,6 +106,39 @@ class SourceArchive:
         finally:
             with self._lock:
                 self._pinning.pop(key, None)
+
+    def _write_lf_reference(self, artifact, source):
+        """Persist the normalized identity for anchors created from Git LF."""
+        path = self.path(artifact, source.lf_hash).with_suffix(".lfref")
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.root, prefix=".lfref-", delete=False) as out:
+                temporary = Path(out.name)
+                out.write(source.hash.encode("ascii"))
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(temporary, path)
+            temporary = None
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def get_normalized(self, artifact, digest):
+        """Resolve an LF identity through a verified archived source."""
+        exact = self.get(artifact, digest)
+        if exact is not None:
+            return exact
+        path = self.path(artifact, digest).with_suffix(".lfref")
+        try:
+            with path.open("rb") as stream:
+                raw = stream.read(65)
+            target = raw.decode("ascii")
+            if not HASH.fullmatch(target):
+                return None
+            source = self.get(artifact, target)
+            return source if source and source.lf_hash == digest else None
+        except (FileNotFoundError, UnicodeError):
+            return None
 
     def _pin(self, artifact, source):
         destination = self.path(artifact, source.hash)

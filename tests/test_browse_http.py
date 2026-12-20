@@ -98,6 +98,24 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(self.base_url + path, timeout=5) as response:
             return json.loads(response.read())
 
+    def test_anchor_relocation_preview_http(self):
+        path = '/api/browse/' + self.revision + '/relocate-anchor/ANC-SPEC-002'
+        result = self.get(path)
+        self.assertTrue(result['candidateOnly'])
+        self.assertEqual(result['status'], 'candidate')
+        self.assertEqual(result['candidates'][0]['startLine'], 35)
+        with self.assertRaises(HTTPError) as error:
+            self.get(path + '?unexpected=1')
+        self.assertEqual(error.exception.code, 400)
+        with patch.object(self.state, 'source_for', return_value=None):
+            model = self.state.versions[0]
+            anchor = model.records['ANC-SPEC-002']
+            changed = dict(anchor, snapshot=dict(anchor['snapshot'], contentHash='0'*64))
+            with patch.dict(model.records, {'ANC-SPEC-002': changed}):
+                with self.assertRaises(HTTPError) as error:
+                    self.get(path)
+                self.assertEqual(error.exception.code, 404)
+
     def test_preview_position_http(self):
         source = self.state.versions[0].sources['ART-RTL']
         token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
