@@ -6,6 +6,7 @@ from array import array
 from functools import lru_cache
 import re
 from source_index import Changed, IndexCancelled
+from analysis_budget import SV_PARSE_BUDGET
 
 MAX_BYTES = 8 * 1024**2
 SELECTIVE_INDEX_BYTES = 1024**2
@@ -857,6 +858,13 @@ def _navigation_units(source):
 
 @lru_cache(maxsize=4)
 def _navigation_module(source, start, end):
+    if not 0 <= end - start <= MAX_SELECTED_UNIT_BYTES:
+        return None
+    with SV_PARSE_BUDGET.reserve(end - start):
+        return _navigation_module_impl(source, start, end)
+
+
+def _navigation_module_impl(source, start, end):
     """Index simple module-local names. Refuse unsupported or shadowed names."""
     if end - start > MAX_SELECTED_UNIT_BYTES:
         return None
@@ -1058,6 +1066,30 @@ def definition_in_profile(model, artifact, line, column):
                 span=dict(startLine=first[0], startColumn=first[1], endLine=last[0], endColumn=last[1]))
 
 
+def _parse_unit(index, source, stream, syntax, start, end, line, column):
+    # Keep raw buffers and the native syntax tree inside the admission lease.
+    with SV_PARSE_BUDGET.reserve(end - start):
+        position = stream.tell()
+        try:
+            source.check(stream)
+            stream.seek(start)
+            raw = stream.read(end - start)
+            source.check(stream)
+        finally:
+            stream.seek(position)
+        sanitized = _strip_safe_directives(raw)
+        if b"\x60" in sanitized or b"\x00" in sanitized:
+            index.diagnostics.append(f"Unsupported preprocessing in unit at line {line}")
+            return False
+        tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
+        errors = [str(d.code) for d in tree.diagnostics if d.isError()]
+        if errors:
+            index.diagnostics.extend(errors)
+            return False
+        index._build(tree, syntax, raw, start, line, column)
+        return True
+
+
 def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
     units = parsed = selected_units = 0
     module_filter = set(module_filter) if module_filter is not None else None
@@ -1073,30 +1105,9 @@ def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
             if end - start > byte_budget:
                 index.diagnostics.append(f"Compilation unit at line {line} exceeds L1 byte budget ({byte_budget} bytes)")
                 continue
-            # The unit scanner may be suspended on this stream. Restore its
-            # position after reading the unit, as in _unit_module_name.
-            position = stream.tell()
             try:
-                source.check(stream)
-                stream.seek(start)
-                raw = stream.read(end - start)
-                source.check(stream)
-            finally:
-                stream.seek(position)
-            try:
-                sanitized = _strip_safe_directives(raw)
-                # Never allow includes or macro expansion in the syntax-only
-                # indexer. Profile elaboration stages explicitly registered files.
-                if b"\x60" in sanitized or b"\x00" in sanitized:
-                    index.diagnostics.append(f"Unsupported preprocessing in unit at line {line}")
-                    continue
-                tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
-                errors = [str(d.code) for d in tree.diagnostics if d.isError()]
-                if errors:
-                    index.diagnostics.extend(errors)
-                    continue
-                index._build(tree, syntax, raw, start, line, column)
-                parsed += 1
+                if _parse_unit(index, source, stream, syntax, start, end, line, column):
+                    parsed += 1
             except NodeBudgetExceeded as exc:
                 index.diagnostics.append(str(exc))
                 # Once the global node budget is exhausted, parsing later
@@ -1136,23 +1147,24 @@ def parse(source):
             if index.nodes:
                 index.parseLevel = "L1-partial"
         return index
-    with source.path.open("rb") as f:
-        source.check(f)
-        raw = f.read(MAX_BYTES + 1)
-        source.check(f)
-    # Preprocessing is disabled to prevent includes from accessing arbitrary paths.
-    sanitized = _strip_safe_directives(raw)
-    if b"\x00" in sanitized or b"\x60" in sanitized:
-        index.diagnostics.append("Preprocessing or non-text input unsupported")
-        return index
-    try:
-        tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
-        index.diagnostics.extend(str(d.code) for d in tree.diagnostics if d.isError())
-        if not index.diagnostics:
-            index._build(tree, syntax, raw)
-    except (ValueError, RuntimeError, AttributeError, IndexError) as exc:
-        index = Index(source)
-        index.diagnostics.append(str(exc))
+    with SV_PARSE_BUDGET.reserve(source.stamp[2]):
+        with source.path.open("rb") as f:
+            source.check(f)
+            raw = f.read(MAX_BYTES + 1)
+            source.check(f)
+        # Preprocessing is disabled to prevent includes from accessing arbitrary paths.
+        sanitized = _strip_safe_directives(raw)
+        if b"\x00" in sanitized or b"\x60" in sanitized:
+            index.diagnostics.append("Preprocessing or non-text input unsupported")
+            return index
+        try:
+            tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
+            index.diagnostics.extend(str(d.code) for d in tree.diagnostics if d.isError())
+            if not index.diagnostics:
+                index._build(tree, syntax, raw)
+        except (ValueError, RuntimeError, AttributeError, IndexError) as exc:
+            index = Index(source)
+            index.diagnostics.append(str(exc))
     return index
 
 
