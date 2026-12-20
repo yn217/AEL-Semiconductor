@@ -1,5 +1,7 @@
 evidence/core/fifo-sva-coverage.dat -text
 evidence/core/fifo-verilator-current/* -text
+evidence/core/fifo-verilator-current/capture.json text eol=lf
+evidence/core/fifo-verilator-current/fifo_simulation.log whitespace=-trailing-space,cr-at-eol
 examples/async_fifo/specs/*.md text eol=lf
 examples/async_fifo/rtl/*.sv text eol=lf
 examples/async_fifo/verif/*.sv text eol=lf
