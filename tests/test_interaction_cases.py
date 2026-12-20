@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from interaction_cases import validate_interaction
+from interaction_cases import validate_interaction, interaction_diagnostics
 
 
 class InteractionTest(unittest.TestCase):
@@ -18,7 +18,7 @@ class InteractionTest(unittest.TestCase):
             relations=[dict(kind="before", domainRef="CLK", **{"from": "A", "to": "B"},
                             minOffset=1, maxOffset=1)],
             resourceBindings=[dict(label=x) for x in ("a", "b", "c")],
-            resourceRelations=[], expectations=[dict(stepRef="S1")])
+            resourceRelations=[], expectations=[dict(id="E1", stepRef="S1")])
 
     def test_read_then_write(self):
         self.assertFalse(validate_interaction(self.case, self.ops)["behaviorVerified"])
@@ -64,3 +64,22 @@ class InteractionTest(unittest.TestCase):
         relation["kind"] = "during"
         with self.assertRaises(ValueError):
             validate_interaction(case, self.ops)
+
+    def test_diagnostics_distinguish_missing_basis_and_literal_conflict(self):
+        def observation(key, value, refs, phase='sample'):
+            return dict(id=key, stepRef='S0', phase=phase, observable='accept',
+                        value=value, sourceAnchorRefs=refs)
+        rows = [observation('A', '0', ['ANC']), observation('B', '1', ['OLD']),
+                observation('C', '', []), observation('D', '1', ['ANC'], 'post'),
+                observation('E', '保持', ['ANC'])]
+        findings = interaction_diagnostics(rows, {'ANC'})
+        self.assertIn(dict(code='missing_value', expectationIds=['C']), findings)
+        self.assertIn(dict(code='missing_basis', expectationIds=['C']), findings)
+        self.assertIn(dict(code='unresolved_basis', expectationIds=['B']), findings)
+        self.assertIn(dict(code='conflicting_literals', expectationIds=['A', 'B']), findings)
+        self.assertEqual(len(findings), 4)
+
+    def test_duplicate_expectation_ids_are_rejected(self):
+        self.case['expectations'].append(dict(self.case['expectations'][0]))
+        with self.assertRaises(ValueError):
+            validate_interaction(self.case, self.ops)

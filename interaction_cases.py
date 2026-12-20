@@ -3,6 +3,7 @@
 Checks do not establish behavioral correctness or approve a scenario.
 """
 from decision_table import _unique
+import re
 
 
 def validate_interaction(case, operations):
@@ -75,7 +76,31 @@ def validate_interaction(case, operations):
     for relation in case["resourceRelations"]:
         if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
             raise ValueError("Conflicting resource relations")
-    for expectation in case["expectations"]:
+    for expectation in _unique(case["expectations"], "expectation").values():
         if expectation["stepRef"] not in steps:
             raise ValueError("Unknown expectation step")
     return {"status": "structurally_valid", "behaviorVerified": False}
+
+
+def interaction_diagnostics(expectations, resolved_anchors):
+    """Report candidate gaps without deriving behavior from RTL or prose."""
+    findings, literals = [], {}
+    for expectation in expectations:
+        key = expectation['id']
+        value = expectation.get('value')
+        if value is None or isinstance(value, str) and not value.strip():
+            findings.append(dict(code='missing_value', expectationIds=[key]))
+        refs = expectation.get('sourceAnchorRefs', [])
+        if not refs:
+            findings.append(dict(code='missing_basis', expectationIds=[key]))
+        elif any(ref not in resolved_anchors for ref in refs):
+            findings.append(dict(code='unresolved_basis', expectationIds=[key]))
+        # Free text and expressions require human interpretation. Compare only
+        # explicit integer literals at the same observation point.
+        if isinstance(value, str) and re.fullmatch(r'[+-]?[0-9]{1,64}', value.strip()):
+            point = (expectation['stepRef'], expectation['phase'], expectation['observable'])
+            literals.setdefault(point, []).append((key, int(value)))
+    for entries in literals.values():
+        if len({value for _, value in entries}) > 1:
+            findings.append(dict(code='conflicting_literals', expectationIds=[key for key, _ in entries]))
+    return findings

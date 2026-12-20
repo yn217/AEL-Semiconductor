@@ -1,4 +1,6 @@
 from pathlib import Path
+import json
+from tempfile import TemporaryDirectory
 import sys
 from types import SimpleNamespace
 import unittest
@@ -56,6 +58,20 @@ class InteractionPreviewTest(unittest.TestCase):
             interaction_page(self.model, size=51, matrix=(0, 0, 'same_edge'))
         with self.assertRaises(KeyError):
             interaction_page(self.model, case_id='UNKNOWN')
+
+    def test_isolated_missing_and_conflicting_expectations_are_reported(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = data['cases'][0]
+        case['expectations'].append(dict(case['expectations'][0], id='E9', value='1', sourceAnchorRefs=[]))
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            page = interaction_page(model, case_id=case['id'])
+        self.assertIn(dict(code='missing_basis', expectationIds=['E9']), page['diagnostics'])
+        self.assertIn(dict(code='conflicting_literals', expectationIds=['E0', 'E9']), page['diagnostics'])
+        self.assertFalse(page['behaviorVerified'])
 
 
 if __name__ == '__main__':

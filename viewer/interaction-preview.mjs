@@ -43,6 +43,26 @@ export function timelineWaves(grid,rows=grid.rows){
   return lanes
 }
 
+export function interactionFindingView(findings,expectations,inspect){
+  if(!findings?.length)return null
+  const box=document.createElement('details'), summary=document.createElement('summary')
+  summary.textContent='表示範囲の診断候補 · '+findings.length+' 件';box.append(summary)
+  const names={missing_value:'期待値未記載',missing_basis:'仕様根拠未記載',
+    unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合'}
+  const byId=new Map(expectations.map(e=>[e.id,e]))
+  for(const finding of findings){
+    const row=document.createElement('p');row.textContent=names[finding.code]||finding.code
+    for(const key of finding.expectationIds){
+      const observation=byId.get(key)
+      if(!observation)continue
+      const button=document.createElement('button');button.textContent=key+' · 根拠'
+      button.onclick=()=>inspect(observation);row.append(' ',button)
+    }
+    box.append(row)
+  }
+  return box
+}
+
 export function setupInteractionPreview(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
@@ -296,6 +316,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
           }
         }
       }
+      const findings=interactionFindingView(data.diagnostics,c.expectations,inspect)
+      if(findings)out.append(findings)
       const waveBox=node('details',''),waveControls=node('nav',''),waveScroll=node('div','')
       waveBox.className='timing-waves';waveBox.open=true
       waveScroll.className='timing-wave-scroll'

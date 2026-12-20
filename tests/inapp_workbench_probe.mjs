@@ -33,6 +33,12 @@ try{
   check(!!listTemplate.content.querySelector('.md-list-marker')&&
     !!listTemplate.content.querySelector('strong mark')&&!!listTemplate.content.querySelector('em'),
     'Markdown list and emphasis retain source mapping')
+  const {interactionFindingView}=await import('/interaction-preview.mjs')
+  let inspected=null
+  const findingView=interactionFindingView([{code:'conflicting_literals',expectationIds:['A','B']}],
+    [{id:'A'},{id:'B'}],item=>{inspected=item.id})
+  findingView.querySelectorAll('button')[1].click()
+  check(inspected==='B'&&findingView.textContent.includes('競合'),'Interaction diagnostics open their evidence')
   const {prepareSvAnalysis}=await import('/sv-lex-jobs.mjs')
   const {svWindowAnalysis,renderSvSlice}=await import('/sv-lex.mjs')
   const dense=Array.from({length:32},()=>('assign logic x = 1; ').repeat(100))
