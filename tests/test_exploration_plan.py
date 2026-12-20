@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from exploration_plan import (KINDS, mixed_radix, new_cursor, page, product_count, progress,
-                              skeleton_at, skeleton_count)
+                              scope_statement, skeleton_at, skeleton_count)
 
 PLAN = dict(id='PLAN-1', revision=1)
 
@@ -121,6 +121,35 @@ class ProductAndCursorTests(unittest.TestCase):
         self.assertIsNone(progress(0, 0)['rate'])
         self.assertEqual(progress(4, 1)['rate'], 0.25)
         self.assertEqual(progress(2 ** 54, 1)['total'], str(2 ** 54))  # exact decimal string, not a float
+
+
+class ScopeStatementTests(unittest.TestCase):
+    def test_the_ten_operation_scope_states_what_is_explored_and_what_is_not_without_merging_them(self):
+        got = scope_statement(10)
+        self.assertEqual([(r['kind'], r['count']) for r in got['explored']],
+                         [('simultaneous_pair', 55), ('ordered_pair', 100), ('simultaneous_triple', 220)])
+        # Independent oracle: the unexplored kinds, counted by brute force.
+        self.assertEqual(sum(1 for _ in product(range(10), repeat=3)), 1000)
+        self.assertEqual(sum(1 for _ in combinations_with_replacement(range(10), 4)), 715)
+        self.assertEqual([(r['kind'], r['count']) for r in got['unexplored']],
+                         [('ordered_triple', 1000), ('simultaneous_quad', 715), ('arity_five_or_more', None)])
+        self.assertEqual(got['maxArity'], 3)
+        # Order is not collapsed: ordered pairs (100) are not the 55 simultaneous pairs, and 1000 ordered triples are
+        # not the 220 simultaneous triples.
+        counts = {r['kind']: r['count'] for r in got['explored'] + got['unexplored']}
+        self.assertNotEqual(counts['ordered_pair'], counts['simultaneous_pair'])
+        self.assertNotEqual(counts['ordered_triple'], counts['simultaneous_triple'])
+
+    def test_small_and_invalid_sizes(self):
+        zero = scope_statement(0)
+        self.assertEqual([r['count'] for r in zero['explored']], [0, 0, 0])
+        self.assertEqual([r['count'] for r in zero['unexplored'][:2]], [0, 0])
+        one = scope_statement(1)
+        self.assertEqual([r['count'] for r in one['explored']], [1, 1, 1])
+        self.assertEqual([r['count'] for r in one['unexplored'][:2]], [1, 1])
+        for bad in (-1, 1.5, True, '3', None):
+            with self.assertRaises(ValueError, msg=bad):
+                scope_statement(bad)
 
 
 if __name__ == '__main__':
