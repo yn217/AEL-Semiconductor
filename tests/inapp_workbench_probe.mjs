@@ -103,6 +103,7 @@ try{
     const select=find('#jump'),ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-PROBE-'))
     check(ids.length>=2,'Burst fixture requirements available')
     const originalFetch=window.fetch,pending=[]
+    let returned=0
     window.fetch=async(input,options)=>{
       if(!String(input).includes('/window/REQ-PROBE-'))return originalFetch(input,options)
       let release
@@ -111,6 +112,7 @@ try{
       // Deliberately ignore cancellation to simulate a late transport.
       const response=await originalFetch(input,{...options,signal:undefined})
       await gate
+      returned++
       return response
     }
     try{
@@ -122,6 +124,25 @@ try{
       // Cached selections may not issue requests. Finish on a known delayed
       // request so the final response can be released before older ones.
       const final=pending.at(-1).url.match(/\/window\/(REQ-PROBE-\d+)\?/)[1]
+      // Obtain the expected selection from an independent, unmodified session.
+      const reference=document.createElement('iframe')
+      reference.title='Selection reference'
+      reference.style.cssText='position:fixed;left:0;top:0;width:1280px;height:720px;opacity:0;pointer-events:none;border:0'
+      reference.src='/?layoutChild=1'
+      document.body.append(reference)
+      const rows=doc=>[...doc.querySelectorAll('#spec .raw.selected')]
+        .map(row=>[row.dataset.sourceLine||'',row.textContent.trim()])
+      let expected
+      try{
+        await waitFor(()=>reference.contentDocument?.querySelector('#jump option[value="'+final+'"]'),
+          'reference selection available')
+        const doc=reference.contentDocument,control=doc.querySelector('#jump')
+        control.value=final
+        control.dispatchEvent(new Event('change'))
+        await waitFor(()=>doc.querySelector('#status')?.textContent.startsWith(final+'　')&&rows(doc).length>0,
+          'reference selection rendered')
+        expected=JSON.stringify(rows(doc))
+      }finally{reference.remove()}
       select.value=final;select.dispatchEvent(new Event('change'))
       await new Promise(requestAnimationFrame)
       const latest=pending.findLast(item=>item.url.includes('/window/'+final+'?'))
@@ -129,8 +150,16 @@ try{
       latest.release()
       await waitFor(()=>find('#status')?.textContent.includes(final)&&!find('#status').textContent.includes('取得中'),
         'latest selection rendered')
-      for(const request of [...pending].reverse())if(request!==latest)request.release()
-      await pause(700)
+      check(JSON.stringify(rows(document))===expected,'Latest selection matches independent reference')
+      let preserved=0
+      for(const request of [...pending].reverse())if(request!==latest){
+        request.release()
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+        if(JSON.stringify(rows(document))!==expected)throw Error('Older response changed reference rows')
+        preserved++
+      }
+      await waitFor(()=>returned===pending.length,'all delayed responses returned')
+      check(preserved>0,'Older responses preserve reference rows · '+preserved)
       check(find('#status').textContent.includes(final)&&select.value===final,
         'Reverse responses preserve final selection')
       check(!!find('#spec .raw.selected'),'Final specification highlight remains visible')
