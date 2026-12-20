@@ -3,10 +3,10 @@
 The structure check covers REQ-AF-003/004 (two synchronizer stages per
 direction, only the second stage used by the flags, domain reset on both
 stages). The simulation covers two independent clocks, sender Gray steps,
-pointer wrap, full/empty suppression, FIFO order and a common reset with data
-inside (VP-AF-01/02/03 and a minimal VP-AF-06). Clock stop (VP-AF-04/05),
-synchronizer fault injection beyond the structure check (VP-AF-07) and CDC
-evidence (VP-AF-08) are not covered here.
+pointer wrap, full/empty suppression, FIFO order, clock stop/restart and a
+common reset with data inside (VP-AF-01 through VP-AF-06). Synchronizer fault
+injection beyond the structure check (VP-AF-07) and CDC evidence (VP-AF-08)
+are not covered by the smoke simulation.
 """
 from pathlib import Path
 import re
