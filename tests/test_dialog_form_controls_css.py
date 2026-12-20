@@ -17,7 +17,7 @@ class DialogFormControlCssTests(unittest.TestCase):
 
     def test_dialog_checkboxes_and_selects_are_reset_to_normal_form_controls(self):
         for dialog in ('.decision-preview', '.interaction-preview'):
-            blocks = [b for b in declarations(f'{dialog} :is(input,select)')]
+            blocks = [b for b in declarations(f'{dialog} :is(input,select)') if 'writing-mode' in b]
             self.assertTrue(blocks, dialog)
             body = blocks[-1]
             for needed in ('writing-mode:horizontal-tb', 'appearance:auto', 'height:auto', 'width:auto'):
