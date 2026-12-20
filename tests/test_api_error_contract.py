@@ -66,12 +66,14 @@ class ApiErrorContract(unittest.TestCase):
                 self.rejected(400, 'patterns', limit='1', cursor=bad)
         with self.subTest('different filter'):
             self.rejected(400, 'patterns', limit='1', cursor=cursor, requirement='REQ-FIFO-002')
-        with self.subTest('different limit'):
+        with self.subTest('different limit (implementation-specific: docs/20 binds snapshot+filter+sort, not limit)'):
             self.rejected(400, 'patterns', limit='2', cursor=cursor)
         with self.subTest('other route'):
             self.rejected(400, 'matrix', limit='1', cursor=cursor)
 
-    def test_cursor_from_another_snapshot_view_is_rejected(self):
+    def test_cursor_is_bound_to_the_issuing_process_key(self):
+        # Both Views load the same fixture and share a snapshot id; only the random HMAC key differs. This does
+        # not test cross-snapshot binding (a different snapshot id is refused earlier with 409).
         cursor = self.call('patterns', limit='1')[1]['nextCursor']
         other = View(load(ROOT / 'examples/sync_fifo'))
         params = dict(profile=self.model.profile, snapshot=other.snapshot, limit='1', cursor=cursor)
