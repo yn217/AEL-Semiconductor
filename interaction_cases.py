@@ -22,6 +22,9 @@ def validate_interaction(case, operations):
             raise ValueError("Duplicate domain edge")
         edges.add(identity)
     for occurrence in occurrences.values():
+        ref = occurrence.get("transactionRef")
+        if ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", ref)):
+            raise ValueError("Invalid transaction reference")
         op, phase, step = occurrence["operationId"], occurrence["phaseId"], occurrence["stepRef"]
         if op not in phases or phase not in phases[op] or step not in steps:
             raise ValueError("Unknown occurrence reference")

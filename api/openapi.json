@@ -238,7 +238,7 @@
     "/api/v1/interaction-preview": {
       "get": {
         "operationId": "getInteractionPreview",
-        "description": "Reads the local operation-interaction preview as a paginated case list, relation pair matrix, filtered pair list, or single case timeline window. Each view accepts one exact key set (for example snapshot+start+size for the case list); `snapshot` alone, or snapshot+case without the required companions, returns 400. Requires the current session.",
+        "description": "Reads the local operation-interaction preview as a paginated case list, relation pair matrix, filtered pair list, or single case timeline window. Each view accepts one exact key set (for example snapshot+start+size for the case list); `snapshot` alone, or snapshot+case without the required companions, returns 400. Requires the current session. In a filtered pair list each case carries `pairs`: the distinct (operationId, transactionRef) pairs of its relations. The same operation in different transactions is a different pair, `before` keeps its direction, only same_edge is symmetric, and an occurrence without transactionRef is never given one.",
         "parameters": [
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
