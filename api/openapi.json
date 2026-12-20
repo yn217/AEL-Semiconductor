@@ -2300,7 +2300,20 @@
               "actions": {"type": "array", "items": {"type": "string"}},
               "snapshotId": {"type": "string"}, "profileId": {"type": "string"},
               "anchors": {"type": "object"}, "drafts": {"type": "array", "items": {"type": "object"}},
-              "recheck": {"type": "object"}
+              "recheck": {"type": "object"},
+              "downstream": {
+                "type": "object",
+                "description": "RTL and verification standing of the requirements/patterns the gap anchors feed. Independent of the gap state: resolved or accepted_risk never implies RTL changed, verification exists or anything passed. executed is always not_assessed.",
+                "properties": {
+                  "requirements": {"type": "array", "items": {"type": "string"}},
+                  "obligations": {"type": "array", "items": {"type": "string"}},
+                  "patterns": {"type": "array", "items": {"type": "string"}},
+                  "rtl": {"$ref": "#/components/schemas/GapDownstreamStanding"},
+                  "verification": {"$ref": "#/components/schemas/GapDownstreamStanding"},
+                  "executed": {"type": "string", "enum": ["not_assessed"]},
+                  "note": {"type": "string"}
+                }
+              }
             }
           }}}},
           "400": {"description": "Invalid gap review context", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
@@ -10142,10 +10155,10 @@
             }
           },
           "400": {
-            "description": "Invalid page parameters"
+            "description": "Invalid page parameters", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           },
           "409": {
-            "description": "Job or results unavailable for snapshot"
+            "description": "Job or results unavailable for snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           }
         }
       }
@@ -17660,6 +17673,7 @@
       }
     },
     "schemas": {
+      "GapDownstreamStanding": {"type": "object", "required": ["status", "approvedLinks", "candidateLinks", "rejectedLinks"], "properties": {"status": {"type": "string", "enum": ["no_link", "candidate_only", "approved"]}, "approvedLinks": {"type": "array", "items": {"type": "string"}}, "candidateLinks": {"type": "array", "items": {"type": "string"}}, "rejectedLinks": {"type": "array", "items": {"type": "string"}}}},
       "Span": {
         "type": "object",
         "properties": {

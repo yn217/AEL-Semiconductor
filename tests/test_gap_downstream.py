@@ -1,0 +1,91 @@
+"""#175 / D21 (GREV-AT-06, GREV-D05, GREV-D06): resolving or risk-accepting a spec gap leaves RTL / verification standing
+visible and never turns it into a pass."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gap_workbench
+import model_loader
+
+GAP = dict(sourceAnchorRefs=['A1'])
+
+
+def model(records, reviews=None):
+    return SimpleNamespace(records=records, reviews=reviews or {})
+
+
+def req(rid, anchors):
+    return dict(kind='Requirement', sourceAnchors=anchors)
+
+
+def trace(source, relation):
+    return dict(kind='Trace', relation=relation, **{'from': {'id': source}})
+
+
+class Downstream(unittest.TestCase):
+    def test_nothing_registered_is_no_link_and_never_executed(self):
+        out = gap_workbench.downstream(model({'R': req('R', ['A1'])}), GAP)
+        self.assertEqual((out['requirements'], out['rtl']['status'], out['verification']['status']), (['R'], 'no_link', 'no_link'))
+        self.assertEqual(out['executed'], 'not_assessed')
+
+    def test_candidate_approved_and_rejected_links_are_told_apart(self):
+        records = {'R': req('R', ['A1']), 'IMPL1': trace('R', 'implemented_by'), 'IMPL2': trace('R', 'implemented_by'),
+                   'OB1': dict(kind='VerificationObligation', requirementId='R'),
+                   'VP': dict(kind='VerificationPattern', requirements=['R']),
+                   'VER': trace('VP', 'verified_by'), 'OTHER': trace('ZZ', 'implemented_by')}
+        out = gap_workbench.downstream(model(records), GAP)
+        self.assertEqual((out['rtl']['status'], out['rtl']['candidateLinks']), ('candidate_only', ['IMPL1', 'IMPL2']))
+        self.assertEqual((out['obligations'], out['patterns']), (['OB1'], ['VP']))
+        self.assertEqual(out['verification']['candidateLinks'], ['VER'])
+        reviews = {'IMPL1': dict(decision='approved'), 'IMPL2': dict(decision='rejected')}
+        out = gap_workbench.downstream(model(records, reviews), GAP)
+        self.assertEqual((out['rtl']['status'], out['rtl']['approvedLinks'], out['rtl']['rejectedLinks'], out['rtl']['candidateLinks']),
+                         ('approved', ['IMPL1'], ['IMPL2'], []))
+        only_rejected = gap_workbench.downstream(model(records, {'IMPL1': dict(decision='rejected'), 'IMPL2': dict(decision='rejected')}), GAP)
+        self.assertEqual(only_rejected['rtl']['status'], 'no_link')                    # a rejected link is not coverage
+        self.assertEqual(out['verification']['status'], 'candidate_only')              # approving RTL says nothing about verification
+
+    def test_unrelated_anchors_and_missing_data_do_not_leak_in(self):
+        out = gap_workbench.downstream(model({'R': req('R', ['A9'])}), GAP)
+        self.assertEqual(out['requirements'], [])
+        empty = gap_workbench.downstream(SimpleNamespace(), dict(sourceAnchorRefs=None))
+        self.assertEqual((empty['requirements'], empty['rtl']['status'], empty['executed']), ([], 'no_link', 'not_assessed'))
+
+    def test_real_fixture_requirement_shows_unapproved_rtl_and_verification_links(self):
+        real = model_loader.load(Path(__file__).resolve().parents[1] / 'examples' / 'sync_fifo')
+        out = gap_workbench.downstream(real, dict(sourceAnchorRefs=['ANC-SPEC-003-A']))
+        self.assertIn('REQ-FIFO-003-A', out['requirements'])
+        self.assertTrue(out['obligations'])
+        self.assertEqual(out['rtl']['approvedLinks'], [])                              # the fixture has no approved review
+        self.assertEqual(out['executed'], 'not_assessed')
+
+
+class ThroughTheView(unittest.TestCase):
+    def test_a_risk_accepted_gap_still_shows_missing_rtl_and_verification_and_no_pass(self):
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        with TemporaryDirectory() as tmp:
+            gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'], expectationRefs=['E'],
+                       sourceAnchorRefs=['A1'], snapshotId='S', profileId='P')
+            records = {'A1': dict(kind='Anchor', artifact='SPEC'), 'R': req('R', ['A1'])}
+            m = SimpleNamespace(root=Path(tmp).resolve(), snapshot_id='S', profile='P', resolved={'A1'}, records=records,
+                                reviews={}, anchor_spans={'A1': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
+            with patch.object(gap_workbench, 'gap_candidates', side_effect=lambda _: [gap]):
+                view = gap_workbench.view(m, gap['id'])
+                body = lambda v, **kw: dict(id='GA-' + kw.pop('n') * 32, gapId=gap['id'], expectedRevision=v['state']['revision'],
+                    expectedDigest=v['state']['digest'], previousActionId=v['state']['head'], snapshotId='S', profileId='P',
+                    reason='reviewed', relatedRefs=[], actorId='reviewer', limitedScopeAcknowledged=True,
+                    confirmedByUser=True, **kw)
+                gap_workbench.submit(m, body(view, n='A', action='confirm'))
+                gap_workbench.submit(m, body(gap_workbench.view(m, gap['id']), n='B', action='accept_risk'))
+                after = gap_workbench.view(m, gap['id'])
+        self.assertEqual((after['state']['review'], after['state']['disposition']), ('confirmed', 'accepted_risk'))
+        down = after['downstream']
+        self.assertEqual((down['requirements'], down['rtl']['status'], down['verification']['status'], down['executed']),
+                         (['R'], 'no_link', 'no_link', 'not_assessed'))
+
+
+if __name__ == '__main__':
+    unittest.main()
