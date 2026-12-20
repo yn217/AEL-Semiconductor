@@ -4029,7 +4029,7 @@ class Handler(BaseHTTPRequestHandler):
                                             span["endLine"], span["endColumn"], 4096)
                                         quote = assignment_source(quote, candidate["assignmentForm"])
                                         result = check_assignment(ac["condition"], ac["expected"], quote)
-                                        if result["status"] == "consistent_two_state":
+                                        if result["status"] in ("consistent_two_state", "unknown"):
                                             if four_checks < 16:
                                                 result["fourState"] = check_four_state(ac["condition"], ac["expected"], quote)
                                                 four_checks += 1

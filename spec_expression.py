@@ -6,9 +6,10 @@ type inference, four-state evaluation or natural-language interpretation.
 import re
 
 TOKEN = re.compile(r"\s+|[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+"
-                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||==|!=|<=|>=|[!<>()~&^|]")
+                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||===|!==|==|!=|<=|>=|[!<>()~&^|]")
 OPS = {'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'),
        '&': (5, 'bit_and'), '==': (6, 'eq'), '!=': (6, 'ne'),
+       '===': (6, 'case_eq'), '!==': (6, 'case_ne'),
        '<': (7, 'lt'), '<=': (7, 'le'), '>': (7, 'gt'), '>=': (7, 'ge')}
 
 

@@ -7,6 +7,20 @@ from boolean_trace_check import check_assignment, check_four_state, check_hypoth
 
 
 class BooleanTraceCheckTest(unittest.TestCase):
+    def test_case_equality_and_four_state_literals(self):
+        self.assertEqual(check_four_state("a === 1'bx", "q=1", "assign q = a === 1'bx;")['status'],
+                         'consistent_when_guard_true')
+        self.assertEqual(check_four_state("a === 1'bz", "q=1'bz", "assign q = a;")['status'],
+                         'consistent_when_guard_true')
+        self.assertEqual(check_four_state("a === 1'bx", "q=1'bx", "assign q = a == 1'bx;")['status'],
+                         'consistent_when_guard_true')
+        bad = check_four_state("a === 1'bz", 'q=1', "assign q = a === 1'bx;")
+        self.assertEqual((bad['status'], bad['actual']), ('counterexample_four_state', '0'))
+        self.assertEqual(check_assignment('1', 'q=1', "assign q = a === 1'bx;")['status'], 'unknown')
+        result = check_hypothetical_assignment("a === 1'bx", "q=1", "assign ready = a === 1'bx;",
+                                               'continuous_statement', True)
+        self.assertEqual(result['fourState']['status'], 'consistent_when_guard_true')
+
     def test_scalar_bitwise_rtl_and_four_state(self):
         guard = 'empty && rd_en && rst_n'
         source = 'assign rd_accept = rst_n & rd_en & ~empty;'

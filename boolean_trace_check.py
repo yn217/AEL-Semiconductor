@@ -30,7 +30,7 @@ def check_hypothetical_assignment(condition, expected, quote, form, four_state=F
     hypothetical = assignment[1] + '=' + outcome['value']['text']
     result = check_assignment(condition, hypothetical, source)
     result['assumedTarget'] = dict(spec=target, rtl=assignment[1])
-    if four_state and result['status'] == 'consistent_two_state':
+    if four_state and result['status'] in ('consistent_two_state', 'unknown'):
         result['fourState'] = check_four_state(condition, hypothetical, source)
     return result
 
@@ -41,6 +41,12 @@ def _literal(text):
     if text in ('1', "1'b1", "1'B1"):
         return True
     raise ValueError('Only Boolean literals are supported')
+
+
+def _four_literal(text):
+    if re.fullmatch(r"1'[bB][xXzZ]", text):
+        return text[-1].lower()
+    return '1' if _literal(text) else '0'
 
 
 def _check_bitwise_width(tree):
@@ -68,13 +74,13 @@ def _compile(tree, names):
     if kind in ('not', 'bit_not'):
         child = _compile(tree['operand'], names)
         return lambda env: not child(env)
-    if kind in ('and', 'or', 'bit_and', 'bit_or', 'bit_xor', 'eq', 'ne'):
+    if kind in ('and', 'or', 'bit_and', 'bit_or', 'bit_xor', 'eq', 'ne', 'case_eq', 'case_ne'):
         left, right = _compile(tree['left'], names), _compile(tree['right'], names)
         if kind in ('and', 'bit_and'):
             return lambda env: left(env) and right(env)
         if kind in ('or', 'bit_or'):
             return lambda env: left(env) or right(env)
-        if kind == 'eq':
+        if kind in ('eq', 'case_eq'):
             return lambda env: left(env) == right(env)
         return lambda env: left(env) != right(env)
     raise ValueError('Unsupported Boolean expression')
@@ -130,17 +136,20 @@ def _four_compile(tree, names):
         names.add(name)
         return lambda env: env[name]
     if kind == 'literal':
-        value = '1' if _literal(tree['text']) else '0'
+        value = _four_literal(tree['text'])
         return lambda env: value
     if kind == 'group':
         return _four_compile(tree['operand'], names)
     if kind in ('not', 'bit_not'):
         child = _four_compile(tree['operand'], names)
         return lambda env: {'0': '1', '1': '0', 'x': 'x', 'z': 'x'}[child(env)]
-    if kind not in ('and', 'or', 'bit_and', 'bit_or', 'bit_xor', 'eq', 'ne'):
+    if kind not in ('and', 'or', 'bit_and', 'bit_or', 'bit_xor', 'eq', 'ne', 'case_eq', 'case_ne'):
         raise ValueError('Unsupported four-state expression')
     left, right = _four_compile(tree['left'], names), _four_compile(tree['right'], names)
     def evaluate(env):
+        if kind in ('case_eq', 'case_ne'):
+            equal = left(env) == right(env)
+            return str(int(equal if kind == 'case_eq' else not equal))
         a, b = _logical(left(env)), _logical(right(env))
         if kind in ('and', 'bit_and'):
             return '0' if '0' in (a, b) else '1' if a == b == '1' else 'x'
@@ -164,7 +173,7 @@ def check_four_state(condition, expected, source):
     if not assignment or outcome['kind'] != 'observed_equality' or assignment[1] != outcome['target']['text']:
         return unknown('Simple matching assignment required')
     try:
-        wanted = '1' if _literal(outcome['value']['text']) else '0'
+        wanted = _four_literal(outcome['value']['text'])
         names = set()
         guard = _four_compile(parse_condition(condition), names)
         actual = _four_compile(parse_condition(assignment[2]), names)
