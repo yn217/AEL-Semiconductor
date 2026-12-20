@@ -174,7 +174,12 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
             return dict(meta=meta, signals=[dict(id=r[0], name=r[1], width=r[2], type=r[3]) for r in rows[:100]],
                         nextOffset=offset + 100 if len(rows) > 100 else None)
         result, remaining, budget, truncated = [], MAX_EVENTS, MAX_WINDOW_BYTES, False
-        for sid in signals:
+        for position, sid in enumerate(signals):
+            # Reserve a share for every remaining lane. Unused capacity is
+            # carried forward, so a dense early signal cannot starve later ones.
+            lanes_left = len(signals) - position
+            lane_events = remaining // lanes_left
+            lane_bytes = budget // lanes_left
             row = db.execute("SELECT code,name,width FROM signals WHERE id=?", (sid,)).fetchone()
             if row is None:
                 raise ValueError("Unknown signal")
@@ -184,10 +189,11 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
                 ORDER BY t DESC,rowid DESC LIMIT 1""", (code, start, start)).fetchone()
             initial = prior[0] if prior else None
             if initial:
-                if len(initial) > budget:
+                if len(initial) > lane_bytes:
                     initial, truncated = None, True
                 else:
                     budget -= len(initial)
+                    lane_bytes -= len(initial)
             changes, valid_before = [], None
             # Stream two indexed scans. Sorting a UNION before LIMIT would
             # materialize the entire window even when only a few events fit.
@@ -199,7 +205,7 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
             order = lambda row: (row[0], row[2], row[3], row[4])
             for time, value, _, _, _ in merge(changes_cursor, epochs_cursor, key=order):
                 size = len(value) if value is not None else 0
-                if len(changes) >= remaining or size > budget:
+                if len(changes) >= lane_events or size > lane_bytes:
                     truncated = True
                     # The omitted event may share a tick with a returned
                     # event. No value at or after this tick is authoritative.
@@ -207,6 +213,7 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
                     break
                 changes.append((time, value))
                 budget -= size
+                lane_bytes -= size
             remaining -= len(changes)
             result.append(dict(id=sid, name=name, width=width, initial=initial,
                                changes=changes, validBefore=valid_before))

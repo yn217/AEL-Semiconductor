@@ -42,6 +42,30 @@ b1010 "
 
 
 class WaveformTests(unittest.TestCase):
+    def test_dense_first_lane_does_not_starve_later_signals(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'run.vcd'
+            path.write_text(VCD, encoding='ascii')
+            db = root / 'wave.sqlite'
+            waveform.build(open_source(path), db)
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.executemany('INSERT INTO changes VALUES(?,?,?,?)',
+                                 (('!', t, str(t % 2), 0) for t in range(11, 100)))
+            with patch.object(waveform, 'MAX_EVENTS', 4):
+                result = waveform.query(db, signals=[1, 2], start=0, end=100)
+            clock, data = result['signals']
+            self.assertTrue(result['truncated'])
+            self.assertEqual(len(clock['changes']), 2)
+            self.assertEqual(clock['validBefore'], 10)
+            self.assertEqual(data['changes'], [(0, 'x'), (5, '1010')])
+            self.assertIsNone(data['validBefore'])
+            with patch.object(waveform, 'MAX_WINDOW_BYTES', 6):
+                result = waveform.query(db, signals=[1, 2], start=0, end=100)
+            self.assertTrue(result['signals'][1]['changes'])
+            self.assertLessEqual(sum(len(value or '') for lane in result['signals']
+                                     for _, value in lane['changes']), 6)
+
     def test_large_window_reads_only_the_bounded_prefix(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
