@@ -3,9 +3,8 @@
 This evaluator does not establish review authority, reachability or execution
 evidence. The caller must supply independently verified rule IDs.
 """
-from hashlib import sha256
 from math import prod
-import json
+from combination_identity import canonical, identity_key
 
 
 def _unique(rows, label):
@@ -20,8 +19,7 @@ def _unique(rows, label):
 
 def case_id(table_id, profile_id, selections):
     pairs = sorted(selections.items())
-    raw = json.dumps([table_id, profile_id, pairs], ensure_ascii=True, separators=(",", ":")).encode()
-    return "DC-" + sha256(raw).hexdigest().upper()
+    return identity_key(canonical([table_id, profile_id, [list(pair) for pair in pairs]]))
 
 
 def _value(expectation):

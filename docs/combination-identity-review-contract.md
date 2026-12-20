@@ -1,4 +1,13 @@
 # ケース同一性・Gap承認遷移 詳細契約 v0.28（レビュー候補）
+## Python Core の正規化候補
+
+`combination_identity.py` は決定表と限定された2 occurrenceの動作組合せの正規化・ハッシュを実装する。
+参照・観測点・カタログの検証を先に実施する必要がある。未解決または対象外の動作組合せはキーを返さない。
+既存の手動プレビューに構造化カタログがない場合、キーを推測しない。
+決定表のプレビューは共通ハッシュ処理を利用する。
+固定ベクタは `python -m unittest discover -s tests -p test_combination_identity.py` で照合する。
+正本への統合と独立レビューは引き続き未完了。
+
 ## 1. DecisionCase
 identity=[tableId,profileId,[[axisId,partitionId],...]]。軸はASCII ID昇順、全軸を1つずつ選択。compact UTF-8 JSON、空白なし。SHA-256大文字hexにDC-を付加。snapshot、revision、期待値、画面順は含めない。partitionの意味変更は新IDまたは置換記録を要し、既存partition IDを別意味に再利用しない。
 ## 2. InteractionCaseの限定正規化
