@@ -34,6 +34,7 @@ from browse import (BrowseIndex, EAGER_LIMIT, IMPLEMENTATION_REF_WINDOW_LIMIT,
                     VERIFIED_WINDOW_LIMIT, SelectionBuildError)
 from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
 from pattern_checkpoint import PatternCheckpoints
+from rtl_result_store import RtlResultStore
 from source_index import Changed, PAGE
 
 
@@ -726,6 +727,7 @@ class State:
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plan_chunks (job_id TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(job_id,ordinal))")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_summaries (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
         self.pattern_checkpoints = PatternCheckpoints(self.task_cache)
+        self.rtl_results = RtlResultStore(self.task_cache)
         self._restore_task_jobs()
         for job_id, summary in self.pattern_checkpoints.summaries():
             if job_id not in self.task_jobs:
@@ -1248,6 +1250,7 @@ class State:
             db.execute("DELETE FROM rtl_job_plans WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
             db.execute("DELETE FROM rtl_job_plan_chunks WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
             db.execute("DELETE FROM rtl_job_summaries WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
+            db.execute("DELETE FROM rtl_job_results WHERE job_id NOT IN (SELECT job_id FROM rtl_jobs)")
         job["_planPersisted"] = True
 
     def _restore_task_jobs(self):
@@ -1321,6 +1324,8 @@ class State:
                 job["_unprocessedRefs"] = tuple(task.slices[i] for i in indices)
             if row[1] and "taskPlan" not in saved:
                 job["_planPersisted"] = True
+            if state in {"canceled", "stale"}:
+                self.rtl_results.discard_uncheckpointed(job_id, job["_finishedAssignments"])
             return job
         except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError):
             return None
@@ -2590,6 +2595,10 @@ class State:
                 unresolved = {item["requirementId"]: item for item in previous.get("unresolved", [])}
                 searched = set(previous.get("searchedArtifactIds", []))
                 finished = set(job["_finishedAssignments"])
+                # Preserve previews from checkpoints written before result paging.
+                if previous and not previous.get("resultStoreVersion"):
+                    self.rtl_results.put(job_id, [(-1, {"proposals": proposals,
+                                                       "unresolved": list(unresolved.values())})])
                 self._persist_rtl_job_locked(job)
         except Exception:
             with self.task_lock:
@@ -2607,7 +2616,6 @@ class State:
                 failed.append(index)
         def failed_ranges():
             return (ref for index in failed for ref in plan.assignments[index].slices)
-        output_truncated = False
         diagnostics = list(plan.diagnostics)
         transport_failures = 0
         checkpoint_completed = 0
@@ -2640,18 +2648,13 @@ class State:
                 offset = submitted = 0
                 futures, ready = {}, {}
                 while offset < len(pending):
-                    at_limit = len(proposals) >= 500 or len(unresolved) >= 500
                     with self.task_lock:
-                        if not at_limit and not self.task_jobs[job_id]["_cancelRequested"]:
+                        if not self.task_jobs[job_id]["_cancelRequested"]:
                             while len(futures) < limit and submitted < min(len(pending), offset + 2 * limit):
                                 index = pending[submitted]
                                 futures[pool.submit(execute_one, index, plan.assignments[index])] = index
                                 submitted += 1
                     if not futures:
-                        if at_limit:
-                            for index in islice(pending, offset, None):
-                                mark_failed(index)
-                            diagnostics.append("candidate limit reached; remaining ranges were not processed")
                         break
                     done, _ = wait(futures, return_when=FIRST_COMPLETED)
                     for future in done:
@@ -2666,8 +2669,8 @@ class State:
                     if pending[offset] not in ready:
                         continue
 
-                    completed = []
-                    while offset < len(pending) and pending[offset] in ready and not output_truncated:
+                    completed, stored = [], []
+                    while offset < len(pending) and pending[offset] in ready:
                         index = pending[offset]
                         offset += 1
                         assignment = plan.assignments[index]
@@ -2681,27 +2684,24 @@ class State:
                             if transport_failures <= 100:
                                 diagnostics.append(f"assignment {index + 1} failed validation or transport")
                             continue
-                        available = 500 - len(proposals)
-                        proposals.extend(result["proposals"][:available])
-                        if len(result["proposals"]) > available:
-                            output_truncated = True
-                            mark_failed(index)
-                            diagnostics.append("validated proposal limit reached; remaining ranges are incomplete")
+                        stored.append((index, result))
+                        proposals.extend(result["proposals"][:max(0, 500 - len(proposals))])
                         for item in result["unresolved"]:
                             key = item["requirementId"]
                             if key in unresolved:
                                 continue
                             if len(unresolved) >= 500:
-                                output_truncated = True
-                                mark_failed(index)
-                                diagnostics.append("unresolved result limit reached; remaining ranges are incomplete")
                                 break
                             unresolved[key] = item
                         searched.update(result["searchedArtifactIds"])
-                        if not output_truncated:
-                            completed.append(index)
+                        completed.append(index)
+                    # Persist validated results before advancing the checkpoint.
+                    # Replaying an assignment after a crash replaces its rows.
+                    if stored:
+                        self.rtl_results.put(job_id, stored)
                     partial_data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                         "profileId": task.profile_id, "status": "in_progress",
+                        "resultStoreVersion": 1,
                         "proposals": list(proposals), "unresolved": list(unresolved.values()),
                         "searchedArtifactIds": sorted(searched), "diagnostics": list(diagnostics)}
                     with self.task_lock:
@@ -2717,10 +2717,6 @@ class State:
                                 self._persist_rtl_job_locked(current)
                                 checkpoint_completed = 0
                                 checkpoint_time = now
-                    if output_truncated:
-                        for index in islice(pending, offset, None):
-                            mark_failed(index)
-                        break
             # Provider batches may contain non-contiguous source ranges.
             if transport_failures > 100:
                 diagnostics.append(f"{transport_failures - 100} additional assignments failed validation or transport")
@@ -2737,6 +2733,7 @@ class State:
                     (ref for index in islice(pending, offset, None) for ref in plan.assignments[index].slices))))
                 data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": "canceled", "proposals": proposals,
+                    "resultStoreVersion": 1,
                     "unresolved": list(unresolved.values()), "searchedArtifactIds": sorted(searched),
                     "diagnostics": diagnostics}
                 with self.task_lock:
@@ -2747,10 +2744,10 @@ class State:
                         data=data, diagnostics=diagnostics)
                     self._persist_rtl_job_locked(self.task_jobs[job_id])
                 return
-            status = ("incomplete_search" if failed or output_truncated or plan.status == "incomplete_search" else
+            status = ("incomplete_search" if failed or plan.status == "incomplete_search" else
                       "needs_input" if plan.status == "needs_input" or not proposals else "proposed")
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
-                    "profileId": task.profile_id, "status": status,
+                    "profileId": task.profile_id, "status": status, "resultStoreVersion": 1,
                     "proposals": proposals[:500], "unresolved": list(unresolved.values())[:500],
                     "searchedArtifactIds": sorted(searched),
                     "diagnostics": diagnostics}
@@ -3836,6 +3833,24 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.state.index_job(index_job_route.group(1))
                 return self.send(encode(dict(data=result)))
             range_route = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/jobs/([A-Z][A-Z0-9_-]*)/ranges", url.path)
+            result_route = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/results", url.path)
+            if result_route:
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=4)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) - {"snapshot", "kind", "start", "size"}
+                        or not params.get("snapshot") or params.get("kind") not in {"proposals", "unresolved"}
+                        or any(not re.fullmatch(r"[0-9]{1,10}", params[k]) for k in ("start", "size") if k in params)):
+                    return self.error(400, "Invalid result page")
+                with self.state.task_lock:
+                    self.state.task_job(result_route[1], params["snapshot"], compact=True)
+                    job = self.state.task_jobs[result_route[1]]
+                    if (getattr(job.get("_task"), "kind", None) != "propose_rtl_links"
+                            or job["state"] not in {"completed", "canceled", "stale"}
+                            or not (job.get("data") or {}).get("resultStoreVersion")):
+                        return self.error(409, "Result pages are unavailable")
+                    page = self.state.rtl_results.page(result_route[1], params["kind"],
+                        int(params.get("start", 0)), int(params.get("size", 50)))
+                return self.send(encode(dict(data=page)))
             if range_route:
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
                 params = dict(pairs)
