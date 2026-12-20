@@ -243,6 +243,37 @@ def finalize(conn, run_id, now, budget_stopped=False):
         raise
 
 
+def submit_request(conn, project_id, request_id, request_digest, run_id, make_response):
+    """Idempotent request receipt (work_request). The first call stores make_response() (a JSON-serialisable value)
+    and returns it; a repeat with the same id and digest returns the STORED response without calling
+    make_response again; the same id with a different digest is a conflict and changes nothing."""
+    for name, value in (('project_id', project_id), ('request_id', request_id), ('request_digest', request_digest)):
+        if not isinstance(value, str) or not value:
+            raise QueueError(name + ' must be a non-empty string')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        if conn.execute('SELECT 1 FROM exploration_run WHERE run_id=?', (run_id,)).fetchone() is None:
+            raise QueueError('Unknown run')
+        row = conn.execute('SELECT request_digest, run_id, response_json FROM work_request WHERE project_id=? AND request_id=?',
+                           (project_id, request_id)).fetchone()
+        if row is not None:
+            if row['request_digest'] != request_digest or row['run_id'] != run_id:
+                raise QueueError('Request id was already used with different content')
+            conn.execute('COMMIT')
+            return json.loads(row['response_json'])
+        try:
+            response_json = json.dumps(make_response(), sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError) as error:
+            raise QueueError('Response is not serialisable') from error
+        conn.execute('INSERT INTO work_request(project_id,request_id,request_digest,run_id,response_json) VALUES(?,?,?,?,?)',
+                     (project_id, request_id, request_digest, run_id, response_json))
+        conn.execute('COMMIT')
+        return json.loads(response_json)
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
 def mark_stale(conn, run_id, current_input_digest, now):
     """The input version changed: the run and every item that is not already stale become stale, atomically.
 
