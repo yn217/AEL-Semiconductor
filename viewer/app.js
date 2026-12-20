@@ -1733,6 +1733,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const name=pane.parentNode.querySelector('h2 small')
   if(name&&name.textContent!==file.path){name.textContent=file.path;name.title=file.path}
   const prior=mounted.get(id)
+  const retainSlidingWindow=!!windowMove&&prior?.art===art&&prior.hash===file.hash&&pane.contains(prior.node)
   // A cached impact reuses the same file-local ranges. Unrelated UI updates
   // need no source fetch, set construction, HTML generation or scroll change.
   const pending=requests.get(id)
@@ -1848,7 +1849,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     const url='/api/lines/'+art+'/'+file.hash+'/'+first
     rows=pages.get(url)
     if(!rows){
-      if(!savedScroll)pane.textContent='読み込み中…'
+      if(!savedScroll&&!retainSlidingWindow)pane.textContent='読み込み中…'
       controller.loading=true
       try{
         const result=await measureTask('source-read',sourceRows.read(url,controller.signal))
@@ -1866,7 +1867,11 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
           pages.set(url,rows)
         }
       }catch(error){
-        if(!controller.signal.aborted)pane.textContent=error.message==='409'?'版が変わりました。再読み込みしてください。':'取得失敗。読込範囲の上限は 1 MiB です。'
+        if(!controller.signal.aborted){
+          const message=error.message==='409'?'版が変わりました。再読み込みしてください。':'取得失敗。読込範囲の上限は 1 MiB です。'
+          if(retainSlidingWindow)$('notice').textContent=message+' 現在の表示範囲を維持します。'
+          else pane.textContent=message
+        }
         controller.abort()
         return
       }finally{controller.loading=false}
@@ -1908,6 +1913,10 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(!controller.signal.aborted){
       controller.abort()
       if(error.name!=='AbortError'&&epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
+        if(retainSlidingWindow){
+          $('notice').textContent='関連情報を取得できません。現在の表示範囲を維持します。'
+          return
+        }
         // Keep the fetched source readable while withholding unverified links.
         rememberDetachedWindow(id,prior,pane)
         mounted.delete(id)
