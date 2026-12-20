@@ -33,13 +33,14 @@ call("setRemoteEdges({id:'REQ',artifact:'RTL',state:'approved'})")
 const first=runTimer()
 assert.equal(requests.length,1)
 for(let i=2;i<=20;i++){mounted.get('rtl').first=i;call('queueRemoteEdges()')}
-assert.equal(timers.size,1)
+assert.equal(timers.size,0)
+assert.equal(requests[0].signal.aborted,false)
+// An obsolete overflowing viewport must not issue additional page requests.
+requests[0].resolve({ok:true,json:async()=>({groups:[],overflow:true})})
+await first
 const second=runTimer()
 assert.equal(requests.length,2)
-assert.equal(requests[0].signal.aborted,true)
 assert.ok(requests[1].url.includes('first=20'))
-requests[0].resolve({ok:true,json:async()=>({groups:[],overflow:false,obsolete:true})})
-await first
 call("setRemoteEdges({id:'OTHER',artifact:'RTL',state:'approved'})")
 assert.equal(requests[1].signal.aborted,true)
 requests[1].resolve({ok:true,json:async()=>({groups:[],overflow:false,obsolete:true})})

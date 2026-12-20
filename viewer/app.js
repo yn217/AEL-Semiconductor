@@ -47,9 +47,9 @@ function emitEdges(rtl,edges,resolve=null,pattern=null){
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
-  // A new viewport must be able to supersede an in-flight request. Waiting
-  // for all overflow pages of the old viewport stalls links during scrolling.
-  if(!remoteEdgeContext||remoteEdgeTimer)return
+  // Coalesce scroll events while a request is in flight. Repeated aborts
+  // otherwise starve the overlay whenever latency exceeds the timer delay.
+  if(!remoteEdgeContext||remoteEdgeTimer||remoteEdgeRequest)return
   remoteEdgeTimer=setTimeout(async()=>{
     remoteEdgeTimer=0;remoteEdgeDirty=false
     const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
@@ -108,7 +108,8 @@ function queueRemoteEdges(){
           edges=await response.json()
           if(!controller.signal.aborted)tracePageCache.set(url,edges)
         }
-        if(!edges.overflow||controller.signal.aborted)break
+        // Skip additional pages for a viewport already superseded by scroll.
+        if(!edges.overflow||controller.signal.aborted||remoteEdgeDirty)break
         let added=0
         for(const group of edges.groups){
           for(const [anchors,set,index] of [[group.sources,excludedSource,0],[group.destinations,excludedDest,1]]){
