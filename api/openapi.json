@@ -8158,7 +8158,37 @@
         },
         "responses": {
           "200": {
-            "description": "Cancellation requested or job already terminal"
+            "description": "Cancellation requested or job already terminal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RtlTaskJob"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Job unavailable for snapshot"
@@ -8201,7 +8231,37 @@
         },
         "responses": {
           "202": {
-            "description": "Job resumed"
+            "description": "Job resumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/RtlTaskJob"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Job or snapshot is stale"

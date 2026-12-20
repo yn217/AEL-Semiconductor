@@ -24,8 +24,6 @@ UNSCHEMATIZED = {
     'POST /api/v1/spec-import',
     'POST /api/v1/tasks/checkpoints/execute',
     'POST /api/v1/tasks/impacts/execute',
-    'POST /api/v1/tasks/rtl/jobs/{jobId}/cancel',
-    'POST /api/v1/tasks/rtl/jobs/{jobId}/resume',
 }
 
 
