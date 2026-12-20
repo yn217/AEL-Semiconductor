@@ -4,10 +4,10 @@ import {request as fetch} from './connection.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
 import {setupMatrix} from './matrix.js'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt} from './span-index.js'
+import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference} from './markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
@@ -1803,7 +1803,9 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(prior.active!==active||prior.highlightIndex!==selectedIndex){
       const before=prior.highlightIndex||buildHighlightIndex(art,prior.active.filter(a=>a.valid))
       const after=selectedIndex||buildHighlightIndex(art,active.filter(a=>a.valid))
-      dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights)
+      const candidates=highlightLinesInWindow(before,first,first+rows.length-1)
+      for(const line of highlightLinesInWindow(after,first,first+rows.length-1))candidates.add(line)
+      dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
     }
     for(const [lo,hi] of dirtyRowRuns(dirty,first,rows.length)){
       const offset=lo-first, end=hi-first, controlCount=Number(!!controls)
@@ -2021,6 +2023,7 @@ window.addEventListener('resize',()=>{
     refreshSourceWindows()
   })
 },{passive:true})
+const markdownRenderCache=createMarkdownRenderCache()
 function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null){
   const sourceKind=artifactKind||db.get(art)?.artifactKind
   const markdown=sourceKind==='spec', plain=sourceKind==='log'
@@ -2049,9 +2052,15 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     if(markdown&&formattedMarkdown&&!truncated?.has(n)){
       const length=sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
-      const rendered=markdownLine(text,intervals,fenced?.has(n),
-        target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),tables?.has(n),
-        target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id)
+      const inFence=!!fenced?.has(n), inTable=!!tables?.has(n)
+      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,text]):null
+      let rendered=cacheKey?markdownRenderCache.get(cacheKey):null
+      if(!rendered){
+        rendered=markdownLine(text,intervals,inFence,
+          target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),inTable,
+          target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id)
+        if(cacheKey)markdownRenderCache.set(cacheKey,rendered)
+      }
       return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'

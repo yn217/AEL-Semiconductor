@@ -1,5 +1,7 @@
 # Workbench 内蔵ブラウザ操作記録
 
+scale-markdown-cache.json は未選択Markdown行の描画キャッシュと関連範囲の疎な比較を追加した版の計測です。1920×1080の生成データで再選択の仕様表示p95は252.3msでした。150ms目標は未達で、前回計測より遅い結果でした。実ブラウザの改善効果は確認できていません。CPU単体の比較は tests/markdown_render_scale.mjs と evidence/core/markdown-render-scale.json を参照してください。DOM・通信時間は単体比較に含みません。
+
 scale-syntax-reuse.json は表示済みRTLの構文解析結果を再利用する版の生成プロジェクト計測です。1920×1080、各30回で、再選択の明示リンクからRTL表示までのp95は109.1ms、仕様表示は177.8msでした。キャッシュ常駐は保証していません。仕様表示は150msを超え、総合受入は未判定です。先読みの並行化による効果はこの選択計測では分離していません。
 
 workbench-probe.json は tests/inapp_workbench_server.py と tests/inapp_workbench_probe.mjs が収集した操作結果です。DEMO 同期 FIFO fixture を使用しました。

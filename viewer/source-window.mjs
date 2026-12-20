@@ -114,11 +114,14 @@ export function dirtyRowRuns(lines,first,count){
 
 // Compare paint coverage only in the mounted window. Indexes may contain
 // millions of spans, while the window contains only a few hundred rows.
-export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights){
+export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidateLines=null){
   const signature=(index,line,columns)=>visibleHighlights(index,line,columns).map(({snapshot:{span:s}})=>
     [s.startLine===line?s.startColumn:0,s.endLine===line?s.endColumn:columns+1].join(':')).join('|')
   const dirty=new Set()
-  for(let i=0;i<rows.length;i++){
+  const indexes=candidateLines?Array.from(candidateLines,line=>line-first):
+    Array.from({length:rows.length},(_,i)=>i)
+  for(const i of indexes){
+    if(i<0||i>=rows.length)continue
     const line=first+i, columns=truncated?.has(line)?Number.MAX_SAFE_INTEGER:
       Math.min(sourceColumnLength(rows[i]),4096)
     if(signature(before,line,columns)!==signature(after,line,columns))dirty.add(line)
