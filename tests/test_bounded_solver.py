@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bounded_solver
-from bounded_solver import solve, reach
+from bounded_solver import solve, reach, SolverCache
 from expr_eval import evaluate_condition
 
 X = dict(type='Int', min=0, max=7)
@@ -190,6 +190,51 @@ class BoundedReachabilityTests(unittest.TestCase):
         self.assertEqual(got['status'], 'timeout')
         self.assertIn('SEARCH_SPACE_LIMIT', [d['code'] for d in got['diagnostics']])
         self.assertEqual(got['stateSpace'], 3001 * 3001)
+
+
+class SolverCacheTests(unittest.TestCase):
+    def setUp(self):
+        self.task = dict(task('gap', ['x < 3', 'x > 3']), snapshotId='S1', profileId='default')
+
+    def test_sol_d08_results_are_reused_only_for_the_same_snapshot_profile_version_and_input(self):
+        cache, calls = SolverCache(), []
+
+        def counting(t):
+            calls.append(t['snapshotId'])
+            return solve(t)
+
+        first = cache.solve(self.task, counting)
+        again = cache.solve(self.task, counting)
+        self.assertEqual((first['cached'], again['cached'], len(calls)), (False, True, 1))
+        self.assertEqual(again['witness'], first['witness'])
+        for change in (dict(snapshotId='S2'), dict(profileId='other'), dict(queries=['x < 3', 'x > 4']),
+                       dict(maxAssignments=999)):
+            self.assertFalse(cache.solve(dict(self.task, **change), counting)['cached'], change)
+        with patch.object(bounded_solver, 'SOLVER_VERSION', 'enum-2'):
+            self.assertIsNone(cache.get(self.task))  # another solver version is never served
+
+    def test_timeout_and_unknown_are_never_cached_and_stale_entries_can_be_dropped(self):
+        cache = SolverCache()
+        slow = dict(self.task, maxAssignments=1)
+        self.assertEqual(cache.solve(slow)['status'], 'timeout')
+        self.assertIsNone(cache.get(slow))
+        self.assertFalse(cache.solve(slow)['cached'])
+        unknown = dict(self.task, queries=['x + 1 < 3', 'x > 3'])
+        self.assertEqual(cache.solve(unknown)['status'], 'unknown')
+        self.assertIsNone(cache.get(unknown))
+        cache.solve(self.task)
+        cache.solve(dict(self.task, snapshotId='S2'))
+        self.assertEqual(cache.invalidate(snapshot_id='S1'), 1)
+        self.assertIsNone(cache.get(self.task))
+        self.assertIsNotNone(cache.get(dict(self.task, snapshotId='S2')))
+
+    def test_tasks_without_snapshot_or_profile_are_refused_and_the_cache_is_bounded(self):
+        cache = SolverCache(max_entries=2)
+        with self.assertRaises(ValueError):
+            cache.solve(task('gap', ['x < 3', 'x > 3']))
+        for n in range(4):
+            cache.solve(dict(self.task, queries=[f'x < {n}', 'x > 6']))
+        self.assertEqual(len(cache._items), 2)
 
 
 if __name__ == '__main__':
