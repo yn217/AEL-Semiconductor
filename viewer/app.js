@@ -445,6 +445,11 @@ function requestVerificationRanges(id){
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
 const traceDock=setupTraceDock({
+  loadSources:async(id,start,signal)=>{
+    const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})
+    if(!response.ok)throw Error('仕様範囲を取得できません。')
+    return response.json()
+  },
   loadPage:async(id,start,state,signal)=>{
     const query=new URLSearchParams({start:String(start),state})
     const response=await fetch(browse+'trace-dock/'+id+'?'+query,{signal})

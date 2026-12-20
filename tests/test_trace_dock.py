@@ -39,6 +39,23 @@ class TraceDockTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.index.trace_dock_page("MISSING")
 
+    def test_requirement_source_pages_preserve_unresolved_anchors(self):
+        refs = [f"SRC-{i}" for i in range(205)]
+        rows = [dict(id="REQ", kind="Requirement", sourceAnchors=refs)]
+        rows.extend(dict(id=aid, kind="Anchor", valid=True, artifact="SPEC",
+                         snapshot=dict(span=dict(startLine=i + 1, endLine=i + 1,
+                                                 startColumn=1, endColumn=2)))
+                    for i, aid in enumerate(refs[:-1]))
+        index = BrowseIndex(rows)
+        pages = [index.trace_dock_sources("REQ", start) for start in (0, 100, 200)]
+        self.assertEqual([item["id"] for p in pages for item in p["items"]], refs)
+        self.assertIsNone(pages[-1]["items"][-1]["anchor"])
+        self.assertEqual(pages[1]["items"][0]["anchor"]["snapshot"]["span"]["startLine"], 101)
+        with self.assertRaises(ValueError):
+            index.trace_dock_sources("REQ", 206)
+        with self.assertRaises(KeyError):
+            index.trace_dock_sources("MISSING")
+
 
 if __name__ == "__main__":
     unittest.main()

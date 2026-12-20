@@ -55,6 +55,11 @@ class PlanHTTP(unittest.TestCase):
                         self.assertIn("javascript", response.headers["Content-Type"])
                         self.assertTrue(response.read())
                 row = get("verification-plan", limit="1")["rows"][0]
+                source_url = origin + "/api/browse/" + model.snapshot_id + "/trace-dock-sources/" + row["requirementId"]
+                with urlopen(Request(source_url + "?start=0", headers=headers), timeout=10) as response:
+                    sources = json.load(response)
+                    self.assertEqual(sources["offset"], 0)
+                    self.assertGreater(len(sources["items"]), 0)
                 key = dict(requirementId=row["requirementId"], acceptanceId=row["acceptanceId"], viewpoint="BND")
                 assessment = get("plan-assessment", requirement=key["requirementId"],
                                  acceptance=key["acceptanceId"], viewpoint="BND")

@@ -1,4 +1,4 @@
-export function setupTraceDock({loadPage,loadEvidence,jump,review}){
+export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
   const dock=document.getElementById('trace-dock'), body=dock.querySelector('[data-trace-body]')
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
   const filter=dock.querySelector('[data-trace-filter]'), prev=dock.querySelector('[data-trace-prev]')
@@ -51,14 +51,40 @@ export function setupTraceDock({loadPage,loadEvidence,jump,review}){
     }
   }
   const label={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
-  let owner=null, offset=0, total=0, controller=null, selected=null, items=[], needsPage=true
+  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], needsPage=true
+  function cancelSources(){sourceController?.abort();sourceController=null}
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
+    cancelSources()
     selected=index
     detail.replaceChildren(node('strong',item.trace.id+' · '+(label[item.trace.reviewState]||item.trace.reviewState)),
       node('p',item.owner+' · '+item.ref.role),node('p',item.trace.rationale||'理由は未登録です。'))
     const button=node('button','関連付けをレビュー')
     button.onclick=()=>review(item.trace.id);detail.append(button)
+    const sources=node('section',''), heading=node('strong','要求の仕様範囲')
+    sources.append(heading);detail.append(sources)
+    async function sourcePage(start){
+      cancelSources()
+      const active=sourceController=new AbortController()
+      sources.replaceChildren(heading,node('p','仕様範囲を取得中…'))
+      try{
+        const result=await loadSources(item.owner,start,active.signal)
+        if(active.signal.aborted)return
+        sources.replaceChildren(heading)
+        if(!result.total)sources.append(node('p','仕様範囲は未登録です。'))
+        for(const ref of result.items){
+          const go=node('button',ref.id+(ref.anchor?.valid?' · L'+ref.anchor.snapshot.span.startLine:' · 未解決'))
+          go.disabled=!ref.anchor?.valid||!ref.anchor.snapshot?.span
+          go.onclick=()=>jump(ref.anchor,{id:item.owner})
+          sources.append(go)
+        }
+        const prev=node('button','仕様範囲の前へ'), next=node('button','仕様範囲の次へ')
+        prev.disabled=start===0;next.disabled=start+result.items.length>=result.total
+        prev.onclick=()=>sourcePage(Math.max(0,start-100));next.onclick=()=>sourcePage(start+result.items.length)
+        sources.append(prev,node('span',result.total?start+1+'–'+(start+result.items.length)+' / '+result.total:'0'),next)
+      }catch(error){if(!active.signal.aborted)sources.replaceChildren(heading,node('p',error.message))}
+    }
+    sourcePage(0)
     renderRows()
   }
   function renderRows(){
@@ -80,6 +106,7 @@ export function setupTraceDock({loadPage,loadEvidence,jump,review}){
   }
   async function page(start){
     if(!owner||start<0||body.hidden||active!==0)return
+    cancelSources()
     needsPage=false
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
@@ -99,6 +126,7 @@ export function setupTraceDock({loadPage,loadEvidence,jump,review}){
   toggle.onclick=()=>{
     body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden))
     toggle.textContent=body.hidden?'確認ドックを開く':'確認ドックを閉じる'
+    if(body.hidden){cancelSources()}
     if(body.hidden&&controller){controller.abort();controller=null;needsPage=true}
     else if(!body.hidden&&active===0&&needsPage)page(0)
     syncEvidence()
@@ -107,6 +135,7 @@ export function setupTraceDock({loadPage,loadEvidence,jump,review}){
     evidence=target
     syncEvidence()
     if(owner?.id===requirement?.id)return
+    cancelSources()
     controller?.abort();controller=null
     owner=requirement;offset=0;total=0;items=[];selected=null;needsPage=true
     detail.textContent='関連付けを選択してください。';renderRows()

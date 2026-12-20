@@ -974,6 +974,21 @@ class BrowseIndex:
             return dict(anchor=impact["targets"][position]["anchor"],
                         offset=position // IMPACT_PAGE * IMPACT_PAGE)
 
+    def trace_dock_sources(self, rid, start=0):
+        """Page the requirement's source anchors without expanding trace pairs."""
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        refs = req.get("sourceAnchors", [])
+        if type(start) is not int or not 0 <= start <= len(refs):
+            raise ValueError("Invalid source page")
+        items = []
+        for aid in refs[start:start + IMPACT_PAGE]:
+            anchor = self.anchors.get(aid)
+            items.append(dict(id=aid, anchor={k: anchor[k] for k in
+                ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None))
+        return dict(items=items, total=len(refs), offset=start)
+
     def trace_dock_page(self, rid, start=0, state="all"):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":

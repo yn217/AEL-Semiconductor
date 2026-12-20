@@ -3048,13 +3048,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "relocate-anchor"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "relocate-anchor"}):
                 return self.error(409,"Reload the snapshot")
-            index = model.trace_dock_index if action == "trace-dock" else model.browse
+            index = model.trace_dock_index if action in {"trace-dock", "trace-dock-sources"} else model.browse
             if action == "relocate-anchor" and key:
                 if request_url.query:
                     return self.error(400, "Unexpected relocation parameters")
@@ -3276,6 +3276,18 @@ class Handler(BaseHTTPRequestHandler):
                     pass
                 else:
                     return self.send(encode(review_wire_page(model, window)))
+            if action == "trace-dock-sources" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                    params = dict(pairs)
+                    start = params.get("start", "0")
+                    if set(params) - {"start"} or not re.fullmatch(r"0|[1-9][0-9]{0,9}", start):
+                        raise ValueError("Invalid source page")
+                    return self.send(encode(index.trace_dock_sources(key, int(start))))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid source page")
             if action == "trace-dock" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
