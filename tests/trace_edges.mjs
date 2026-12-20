@@ -1,5 +1,25 @@
 import assert from 'node:assert/strict'
-import {createRowGeometry} from '../viewer/trace-edges.mjs'
+import {createRowGeometry,createTracePageCache} from '../viewer/trace-edges.mjs'
+{
+  const cache=createTracePageCache({maxEntries:2,maxBytes:200})
+  cache.set('/snap-a/1',{groups:[1]})
+  cache.set('/snap-a/2',{groups:[2]})
+  assert.deepEqual(cache.get('/snap-a/1'),{groups:[1]})
+  cache.set('/snap-b/1',{groups:[3]})
+  assert.equal(cache.get('/snap-a/2'),undefined)
+  assert.deepEqual(cache.get('/snap-a/1'),{groups:[1]})
+  cache.set('large',{text:'x'.repeat(200)})
+  assert.equal(cache.get('large'),undefined)
+  cache.clear()
+  assert.equal(cache.get('/snap-a/1'),undefined)
+  let requests=0
+  for(let window=0;window<12;window++)for(let pixel=0;pixel<100;pixel++){
+    const key='/snapshot/window/'+window
+    if(!cache.get(key)){requests++;cache.set(key,{groups:[window]})}
+  }
+  // A two-entry cache deliberately evicts old windows, but each pixel reuses its window.
+  assert.equal(requests,12)
+}
 {
   let reads=0
   const row={getBoundingClientRect(){return {top:++reads,bottom:reads+10}}}

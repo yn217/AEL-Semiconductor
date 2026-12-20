@@ -125,6 +125,34 @@ export function createTraceResolutionCache(){
     clear(){key=null;value=null}
   }
 }
+
+// Cache immutable server pages by their full snapshot-qualified URL. Pixel
+// movement can change endpoint visibility without changing the source window.
+export function createTracePageCache({maxEntries=48,maxBytes=2*1024*1024}={}){
+  const pages=new Map()
+  let bytes=0
+  return {
+    get(key){
+      const entry=pages.get(key)
+      if(!entry)return undefined
+      pages.delete(key);pages.set(key,entry)
+      return entry.value
+    },
+    set(key,value){
+      const prior=pages.get(key)
+      if(prior){bytes-=prior.bytes;pages.delete(key)}
+      // Conservative UTF-16 storage estimate; oversized pages are never retained.
+      const size=2*(key.length+JSON.stringify(value).length)
+      if(size>maxBytes||maxEntries<1)return
+      pages.set(key,{value,bytes:size});bytes+=size
+      while(pages.size>maxEntries||bytes>maxBytes){
+        const oldest=pages.keys().next().value
+        bytes-=pages.get(oldest).bytes;pages.delete(oldest)
+      }
+    },
+    clear(){pages.clear();bytes=0}
+  }
+}
 function windowTargets(targets,artifact,window){
   if(!window)return targets
   if(targets.length<=256)return targets.filter(({anchor})=>{

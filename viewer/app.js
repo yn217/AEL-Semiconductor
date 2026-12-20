@@ -17,7 +17,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,groupSourceRows,createRowGeometry} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,groupSourceRows,createRowGeometry,createTracePageCache} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -39,6 +39,7 @@ window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
 const edgeWindowRows=new WeakMap()
+const tracePageCache=createTracePageCache()
 function emitEdges(rtl,edges,resolve=null,pattern=null){
   window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern}}))
 }
@@ -98,9 +99,14 @@ function queueRemoteEdges(){
       for(let attempt=0;attempt<8;attempt++){
         if(excludedSource.size)query.set('excludeSource',[...excludedSource].join(','))
         if(excludedDest.size)query.set('excludeDest',[...excludedDest].join(','))
-        const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
-        if(!response.ok)throw Error('Trace edges unavailable')
-        edges=await response.json()
+        const url=browse+'impact-edges/'+context.id+'?'+query
+        edges=tracePageCache.get(url)
+        if(!edges){
+          const response=await fetch(url,{signal:controller.signal})
+          if(!response.ok)throw Error('Trace edges unavailable')
+          edges=await response.json()
+          if(!controller.signal.aborted)tracePageCache.set(url,edges)
+        }
         if(!edges.overflow||controller.signal.aborted)break
         let added=0
         for(const group of edges.groups){
