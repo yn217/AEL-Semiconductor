@@ -43,21 +43,28 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
   const prev=dialog.querySelector('[data-prev]')
   const structure=dialog.querySelector('[data-structure]')
   const trace=dialog.querySelector('[data-trace]')
-  const rankDetails=candidate=>{
+  const lazyDetails=(label,render)=>{
     const details=document.createElement('details'), summary=document.createElement('summary')
-    summary.textContent='順位の根拠 · '+candidate.score+' / 100 · 既知重み '+candidate.knownWeight
-    details.append(summary)
-    for(const [name,feature] of Object.entries(candidate.featureValues||{})){
-      const row=document.createElement('p')
-      row.textContent=name+' ('+feature.weight+'): '+(feature.value===null?'未確認':feature.value+' · '+feature.evidence)
-      details.append(row)
+    summary.textContent=label;details.append(summary)
+    const populate=()=>{
+      if(!details.open)return
+      details.removeEventListener('toggle',populate)
+      render(details)
     }
+    details.addEventListener('toggle',populate)
     return details
   }
+  const rankDetails=candidate=>{
+    return lazyDetails('順位の根拠 · '+candidate.score+' / 100 · 既知重み '+candidate.knownWeight,details=>{
+      for(const [name,feature] of Object.entries(candidate.featureValues||{})){
+        const row=document.createElement('p')
+        row.textContent=name+' ('+feature.weight+'): '+(feature.value===null?'未確認':feature.value+' · '+feature.evidence)
+        details.append(row)
+      }
+    })
+  }
   const conditionDetails=(condition,text)=>{
-    const details=document.createElement('details'), summary=document.createElement('summary')
-    summary.textContent=condition.acceptanceId+' · 条件式の構造（受入条件フィールド）'
-    details.append(summary)
+    return lazyDetails(condition.acceptanceId+' · 条件式の構造（受入条件フィールド）',details=>{
     const bytes=new TextEncoder().encode(text), decoder=new TextDecoder()
     const treeNode=tree=>{
       const item=document.createElement('li')
@@ -72,12 +79,10 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       return item
     }
     const list=document.createElement('ul');list.append(treeNode(condition.tree));details.append(list)
-    return details
+    })
   }
   const outcomeDetails=(description,ac)=>{
-    const details=document.createElement('details'), summary=document.createElement('summary')
-    summary.textContent=ac.id+' · 期待値・時点・例外の構造'
-    details.append(summary)
+    return lazyDetails(ac.id+' · 期待値・時点・例外の構造',details=>{
     const row=text=>{const p=document.createElement('p');p.textContent=text;details.append(p)}
     const expected=description.expected, timing=description.timing
     row(expected.kind==='observed_equality'?'観測等値 · '+expected.target.text+' = '+expected.value.text:
@@ -87,12 +92,10 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       row('clock・latency は未確定'+(timing.reference?' · 参照未解決 '+timing.reference:''))
     }else row('時点は未解釈 · '+ac.timing)
     for(const exception of description.exceptions)row('例外は未確認 · '+exception.text)
-    return details
+    })
   }
   const booleanDetails=checks=>{
-    const details=document.createElement('details'), summary=document.createElement('summary')
-    summary.textContent='二値条件の照合'
-    details.append(summary)
+    return lazyDetails('二値条件の照合',details=>{
     for(const check of checks){
       const p=document.createElement('p')
       const label={consistent_two_state:'仮定下で一致',counterexample_two_state:'反例あり',unknown:'未判定'}[check.status]
@@ -111,7 +114,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     const note=document.createElement('p')
     note.textContent='同名信号を独立した1ビット入力と仮定。型、時系列、階層は未確認です。四値では条件が真の組合せを照合します。'
     details.append(note)
-    return details
+    })
   }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
