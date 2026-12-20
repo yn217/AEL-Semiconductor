@@ -522,11 +522,16 @@ def _deserialize_task_plan(value):
 def requires_trace_windows(rows):
     """Bound eager payloads when a small project has many trace ranges."""
     counts = {}
+    total_refs = 0
     for row in rows:
         if row.get("kind") != "Trace":
             continue
         if row.get("reviewState") in ("rejected", "stale"):
             continue
+        # The eager snapshot includes every trace, even if each owner is small.
+        total_refs += len(row.get("anchors", ()))
+        if total_refs > TRACE_WINDOW_REF_BUDGET:
+            return True
         relation = row.get("relation")
         if relation in ("observed_by", "realized_by"):
             group, limit = "pattern", PATTERN_LINK_DEFER

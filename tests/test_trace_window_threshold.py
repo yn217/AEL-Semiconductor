@@ -28,8 +28,8 @@ class PatternWindowThresholdTest(unittest.TestCase):
         first = self.trace(IMPLEMENTATION_REF_WINDOW_LIMIT, relation="implemented_by")
         self.assertFalse(requires_trace_windows([first]))
         self.assertTrue(requires_trace_windows([first, self.trace(1, relation="implemented_by")]))
-        self.assertFalse(requires_trace_windows([first, self.trace(1, owner="REQ-2",
-                                                                  relation="implemented_by")]))
+        self.assertTrue(requires_trace_windows([first, self.trace(1, owner="REQ-2",
+                                                                 relation="implemented_by")]))
 
     def test_verification_edges_and_ranges_use_separate_budgets(self):
         edge = self.trace(0, relation="verified_by")
@@ -40,6 +40,14 @@ class PatternWindowThresholdTest(unittest.TestCase):
         ranges = self.trace(TRACE_WIRE_LIMIT, relation="verified_by")
         self.assertFalse(requires_trace_windows([ranges] * (TRACE_WINDOW_REF_BUDGET // TRACE_WIRE_LIMIT)))
         self.assertTrue(requires_trace_windows([ranges] * (TRACE_WINDOW_REF_BUDGET // TRACE_WIRE_LIMIT + 1)))
+
+    def test_eager_budget_applies_across_owners_and_relations(self):
+        half = TRACE_WINDOW_REF_BUDGET // 2
+        rows = [self.trace(half, owner="REQ-1", relation="implemented_by"),
+                self.trace(half, owner="REQ-2", relation="implemented_by")]
+        self.assertFalse(requires_trace_windows(rows))
+        rows.append(self.trace(1, owner="REQ-3", relation="allocated_to"))
+        self.assertTrue(requires_trace_windows(rows))
 
 
 if __name__ == "__main__":
