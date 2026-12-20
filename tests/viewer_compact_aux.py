@@ -42,6 +42,10 @@ def main():
             menu.locator("summary").click()
             page.locator("#aux-toggle").click()
             expect(page.locator("#interface")).to_be_hidden()
+            links.locator("button[data-id]").first.click()
+            expect(page.locator("#rtl mark").first).to_be_visible()
+            expect(page.locator("#spec mark").first).to_be_visible()
+            expect(page.locator(".link-overlay path[d]").first).to_be_attached()
             output = os.environ.get("AEL_SCREENSHOTS")
             if output:
                 folder = Path(output)
