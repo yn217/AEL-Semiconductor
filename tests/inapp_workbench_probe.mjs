@@ -580,6 +580,18 @@ try{
     check(!find('#artifact-tabs').textContent.includes('旧版保存を再試行'),'Isolated source pin succeeds')
   }
   holder.remove()
+  const inspectorToggle=find('#inspector-toggle')
+  inspectorToggle.click()
+  const inspector=find('#context-inspector')
+  check(!inspector.hidden&&inspectorToggle.getAttribute('aria-expanded')==='true'&&
+    !!inspector.querySelector('h3'),'Context inspector opens for current requirement')
+  const inspectorLink=inspector.querySelector('article button')
+  if(inspectorLink){
+    inspectorLink.click()
+    check(!!inspector.querySelector('[aria-current=true]'),'Inspector tracks selected related range')
+  }
+  inspector.querySelector('header button').click()
+  check(inspector.hidden&&document.activeElement===inspectorToggle,'Inspector closes and restores focus')
   const related=find('#links button[data-id]')
   if(related){
     const selected=find('#jump').value

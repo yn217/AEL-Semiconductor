@@ -10,6 +10,7 @@ import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
+import {setupInspector} from './inspector.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
@@ -2619,6 +2620,25 @@ if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')
   if(left)raw=true
 }
 window.addEventListener('pagehide',()=>{artifactTabs.save();specTabs.save()})
+const inspectorToggle=document.createElement('button')
+inspectorToggle.id='inspector-toggle'
+inspectorToggle.textContent='Inspector'
+$('navigator-toggle').after(inspectorToggle)
+const inspector=setupInspector(inspectorToggle,$('workspace'),{
+  file:id=>db.get(id),
+  openAnchor:anchor=>{
+    const kind=db.get(anchor.artifact)?.artifactKind
+    if(kind==='rtl')rightKind='rtl'
+    else if(['sva','checker','coverage'].includes(kind))rightKind='sva'
+    else if(['test','uvm'].includes(kind))rightKind='test'
+    preserveSpecScroll=true;render(anchor)
+  },
+  openAll:()=>{
+    const body=$('trace-dock-body')
+    if(body.hidden)$('trace-dock').querySelector('[data-trace-toggle]').click()
+    $('trace-dock').scrollIntoView({block:'nearest'})
+  }
+})
 function render(jump){
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
@@ -2646,6 +2666,7 @@ function render(jump){
   if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
+  inspector.update(r,shownImpact,jump)
   const stepper=$('related-stepper')
   stepper.hidden=!['rtl','sva','test'].includes(rightKind)
   for(const button of stepper.querySelectorAll('button')){
