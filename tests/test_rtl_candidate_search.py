@@ -75,3 +75,21 @@ class RtlCandidateSearchTest(unittest.TestCase):
             self.assertEqual(control[0]['mode'], 'control')
             with self.assertRaises(ValueError):
                 index.search(['ready'], 'write', snapshot_id='old', profile_id='P')
+
+    def test_multi_symbol_postings_merge_counts_unique_ranges(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'merge.sv'
+            path.write_text('module m; assign q = a & b; assign r = a | c; endmodule\n'
+                            'module n; assign s = b & c; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            def search(scope=None, limit=20):
+                return index.search(['c', 'a', 'b', 'a'], 'read', snapshot_id='S',
+                                    profile_id='P', scope=scope, limit=limit)
+            result = search()
+            self.assertEqual(result['total'], 3)
+            self.assertEqual([x['matchedSymbols'] for x in result['candidates']],
+                             [['a', 'b'], ['a', 'c'], ['b', 'c']])
+            limited = search('m', 1)
+            self.assertEqual(limited['total'], 2)
+            self.assertTrue(limited['truncated'])
+            self.assertEqual(limited['candidates'][0]['matchedSymbols'], ['a', 'b'])
