@@ -78,7 +78,7 @@ class ExplorationQueueTests(unittest.TestCase):
         with self.assertRaises(QueueError):
             commit_item(conn, 'R', 'T0', 'worker-B', 'failed', T3)  # no second commit
         attempts = [tuple(r) for r in conn.execute('SELECT attempt_no, lease_token, result FROM exploration_attempt ORDER BY attempt_no')]
-        self.assertEqual(attempts, [(1, 'worker-A', None), (2, 'worker-B', 'proposed')])
+        self.assertEqual(attempts, [(1, 'worker-A', 'expired'), (2, 'worker-B', 'proposed')])
 
     def test_decimal_ordinals_are_ordered_numerically_and_final_states_are_not_completion(self):
         conn = fresh()
@@ -100,6 +100,30 @@ class ExplorationQueueTests(unittest.TestCase):
             with self.assertRaises(QueueError):
                 commit_item(conn, 'R', item['targetKey'], token, bad, T1)
             conn.execute("UPDATE exploration_item SET status='proposed', lease_token=NULL, lease_until=NULL WHERE target_key='T0'")
+
+    def test_review_defects_pages_tokens_timestamps_and_json_are_refused_cleanly(self):
+        conn = fresh()
+        for items, nxt in (([('5', 'x'), ('6', 'y')], '2'),            # ordinals unrelated to the cursor
+                           ([('2', 'k'), ('2', 'm')], '2'),            # duplicate ordinal
+                           ([('0', 'k'), ('1', 'k')], '2'),            # duplicate target
+                           ([('1', 'a'), ('0', 'b')], '2'),            # out of order
+                           (page(0, 121), '121')):                      # beyond the known total of 120
+            with self.assertRaises(QueueError, msg=(items, nxt)):
+                save_page(conn, 'R', '0', items, nxt, False, T1)
+        self.assertEqual((rows(conn), progress(conn, 'R')['enumerated']), ([], '0'))
+        save_page(conn, 'R', '0', page(0, 3), '3', False, T1)
+        acquire(conn, 'R', 't1', T1, T2)
+        with self.assertRaises(QueueError):
+            acquire(conn, 'R', 't1', T1, T2)                           # token reuse is a QueueError, not IntegrityError
+        for now, until in (('2026-01-01T00:30:00+09:00', T3), (T1, '2026-01-01T00:10:00.5Z'), ('2026-01-01 00:00:01Z', T3),
+                           (T3, T1), (T1, T1)):
+            with self.assertRaises(QueueError, msg=(now, until)):
+                acquire(conn, 'R', 'tz-' + now + until, now, until)
+        with self.assertRaises(QueueError):
+            commit_item(conn, 'R', 'T0', 't1', 'proposed', T1, output_json='{not json')
+        self.assertEqual(rows(conn)[0][2], 'running')                  # the bad commit changed nothing
+        commit_item(conn, 'R', 'T0', 't1', 'proposed', T1, output_json='{"ok": true}')
+        self.assertEqual(rows(conn)[0][2], 'proposed')
 
     def test_state_survives_closing_and_reopening_the_database_file(self):
         with TemporaryDirectory() as folder:

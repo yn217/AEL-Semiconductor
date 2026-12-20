@@ -6,10 +6,13 @@ the Core, the API or any real project database, and it takes caller-supplied tim
 strings) so behaviour is deterministic. Nothing here evaluates, approves or reviews a target.
 """
 from pathlib import Path
+import json
+import re
 import sqlite3
 
 DDL = Path(__file__).with_name('db') / 'combination-work-state-candidate.sql'
 FINAL = ('proposed', 'needs_review', 'blocked', 'failed')
+UTC = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')  # one strict form, so string order is time order
 
 
 class QueueError(Exception):
@@ -31,7 +34,14 @@ def _decimal(value, name):
     return value
 
 
+def _utc(value, name):
+    if not isinstance(value, str) or not UTC.fullmatch(value):
+        raise QueueError(f'{name} must be YYYY-MM-DDTHH:MM:SSZ (UTC)')
+    return value
+
+
 def create_run(conn, run, now):
+    _utc(now, 'now')
     conn.execute('INSERT INTO exploration_run(run_id,project_id,snapshot_id,profile_id,plan_id,plan_revision,'
                  'input_digest,run_revision,state,total,next_ordinal,exhausted,budget,frozen_input_json,created_at,updated_at)'
                  " VALUES(?,?,?,?,?,?,?,1,'queued',?,'0',0,?,'{}',?,?)",
@@ -48,15 +58,21 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
     """
     _decimal(expected_next, 'expected cursor')
     _decimal(next_ordinal, 'next cursor')
+    _utc(now, 'now')
+    # The page is exactly the ordinals the cursor passes over, in order, once each.
+    if [o for o, _ in items] != [str(i) for i in range(int(expected_next), int(next_ordinal))]:
+        raise QueueError('Items must be exactly the ordinals from the cursor to the next cursor')
+    if len({key for _, key in items}) != len(items):
+        raise QueueError('Duplicate target in one page')
     conn.execute('BEGIN IMMEDIATE')
     try:
-        run = conn.execute('SELECT next_ordinal, exhausted, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        run = conn.execute('SELECT next_ordinal, exhausted, state, total FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
         if run['next_ordinal'] != expected_next or run['exhausted'] or run['state'] in ('canceled', 'stale', 'completed'):
             raise QueueError('Cursor is not the stored cursor')
-        if int(next_ordinal) < int(expected_next) or int(next_ordinal) - int(expected_next) != len(items):
-            raise QueueError('Page does not cover the cursor advance')
+        if run['total'] is not None and int(next_ordinal) > int(run['total']):
+            raise QueueError('Cursor would pass the known total')
         added = 0
         for ordinal, target_key in items:
             _decimal(ordinal, 'ordinal')
@@ -83,8 +99,17 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
 
 def acquire(conn, run_id, token, now, lease_until):
     """Take the lowest queued ordinal. Expired leases are returned to the queue first."""
+    _utc(now, 'now')
+    _utc(lease_until, 'lease_until')
+    if lease_until <= now or not isinstance(token, str) or not token:
+        raise QueueError('Lease must end after it starts and carry a token')
     conn.execute('BEGIN IMMEDIATE')
     try:
+        if conn.execute('SELECT 1 FROM exploration_attempt WHERE run_id=? AND lease_token=?', (run_id, token)).fetchone():
+            raise QueueError('Lease token was already used in this run')
+        conn.execute("UPDATE exploration_attempt SET ended_at=?, result='expired' WHERE ended_at IS NULL AND run_id=? AND "
+                     "(run_id,target_key,lease_token) IN (SELECT run_id,target_key,lease_token FROM exploration_item "
+                     "WHERE run_id=? AND status='running' AND lease_until<?)", (now, run_id, run_id, now))
         conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
                      "WHERE run_id=? AND status='running' AND lease_until<?", (run_id, now))
         row = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item WHERE run_id=? AND status='queued' "
@@ -108,6 +133,12 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
     """Record a worker's result. Refused unless the caller holds the live lease for the target."""
     if status not in FINAL:
         raise QueueError('Invalid result status')
+    _utc(now, 'now')
+    if output_json is not None:
+        try:
+            json.loads(output_json)
+        except (TypeError, ValueError):
+            raise QueueError('output_json must be valid JSON') from None
     conn.execute('BEGIN IMMEDIATE')
     try:
         row = conn.execute('SELECT status, lease_token, lease_until FROM exploration_item WHERE run_id=? AND target_key=?',
