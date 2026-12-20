@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_index
@@ -93,3 +94,24 @@ class RtlCandidateSearchTest(unittest.TestCase):
             self.assertEqual(limited['total'], 2)
             self.assertTrue(limited['truncated'])
             self.assertEqual(limited['candidates'][0]['matchedSymbols'], ['a', 'b'])
+
+    def test_search_cache_is_scoped_and_results_are_independent(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'cache.sv'
+            path.write_text('module m; assign q = a & b; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            def search(**kw):
+                return index.search(['a', 'b'], 'read', snapshot_id='S', profile_id='P', **kw)
+            result = search(scope='m')
+            result['candidates'][0]['matchedSymbols'].clear()
+            result['candidates'][0]['span'].clear()
+            with patch.object(index, '_select', side_effect=AssertionError('rescanned')):
+                cached = search(scope='m')
+            self.assertEqual(cached['candidates'][0]['matchedSymbols'], ['a', 'b'])
+            self.assertTrue(cached['candidates'][0]['span'])
+            self.assertEqual(search(scope='other')['total'], 0)
+            with self.assertRaises(ValueError):
+                index.search(['a'], 'read', snapshot_id='old', profile_id='P', scope='m')
+            for n in range(70):
+                search(scope='scope' + str(n))
+            self.assertLessEqual(len(index._search_cache), 64)
