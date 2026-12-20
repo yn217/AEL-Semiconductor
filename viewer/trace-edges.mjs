@@ -388,8 +388,19 @@ function rowTextIndex(row){
   const observer=new MutationObserver(()=>invalidateSourceRange(row))
   observer.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,
     attributeFilter:['data-source-start','class']})
-  rowTextIndexes.set(row,{nodes,observer})
+  // Syntax-highlighted generated lines can contain thousands of inline nodes.
+  // Only seek horizontally for unwrapped LTR code without bidi controls.
+  const horizontal=nodes.length>128&&row.classList?.contains('row')&&
+    getComputedStyle(row).whiteSpace==='pre'&&getComputedStyle(row).direction==='ltr'&&
+    nodes.every(({node})=>/^[\x09\x20-\x7e]*$/.test(node.data))
+  rowTextIndexes.set(row,{nodes,observer,horizontal})
   return nodes
+}
+
+function nodeBounds(node){
+  const range=document.createRange()
+  range.selectNodeContents(node)
+  return range.getBoundingClientRect()
 }
 
 function columnsFor(node){
@@ -408,10 +419,22 @@ export function sourceRangePoint(row,span,bounds,side){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
   const nodes=rowTextIndex(row)
+  const horizontal=rowTextIndexes.get(row)?.horizontal
   let lo=0,hi=nodes.length,best=null
   while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].end<=first)lo=mid+1;else hi=mid}
+  if(horizontal&&lo<nodes.length){
+    // Inline nodes on this line follow their visual order. Skip off-screen
+    // tokens with logarithmic geometry reads before checking visible tokens.
+    hi=nodes.length
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(nodeBounds(nodes[mid].node).right<=bounds.left)lo=mid+1
+      else hi=mid
+    }
+  }
   for(let i=lo;i<nodes.length&&nodes[i].start<last;i++){
     const {node,start,index}=nodes[i]
+    if(horizontal&&nodeBounds(node).left>=bounds.right)break
     const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
     if(!slice)continue
     const range=document.createRange()
