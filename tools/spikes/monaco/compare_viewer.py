@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 import serve
 
 
-def measure(playwright, lines, samples, channel):
+def measure(playwright, lines, samples, channel, measure_heap=False):
     with TemporaryDirectory(prefix="sael-viewer-spike-") as folder:
         project = shutil.copytree(ROOT / "examples/sync_fifo", Path(folder) / "fixture",
                                    ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
@@ -50,6 +50,11 @@ def measure(playwright, lines, samples, channel):
                               hidden:document.querySelector('#rtl')?.hidden,
                               right:document.querySelector('#right-kind')?.value})"""), ensure_ascii=True))
                             raise
+                        cdp = context.new_cdp_session(page) if measure_heap else None
+                        def heap():
+                            cdp.send("HeapProfiler.collectGarbage")
+                            return cdp.send("Runtime.getHeapUsage")
+                        before = heap() if cdp else None
                         # Time an explicit open of the first generated line.
                         def jump(line, signal):
                             field.fill(str(line))
@@ -76,8 +81,14 @@ def measure(playwright, lines, samples, channel):
                         rows = page.locator("#rtl .row").count()
                         if rows > 192:
                             raise RuntimeError(f"Unexpected mounted row count: {rows}")
-                        results.append(dict(lines=lines, sample=sample, openWindowMs=initial,
-                                            revealMs=reveal, mountedRows=rows))
+                        result = dict(lines=lines, sample=sample, openWindowMs=initial,
+                                      revealMs=reveal, mountedRows=rows)
+                        if cdp:
+                            after = heap()
+                            result["heap"] = dict(before=before, after=after,
+                                                  usedDelta=after["usedSize"] - before["usedSize"])
+                            cdp.detach()
+                        results.append(result)
                     finally:
                         page.close()
                 context.close()
@@ -94,11 +105,13 @@ def main():
     parser.add_argument("--samples", type=int, default=3)
     parser.add_argument("--lines", type=int, nargs="+", default=[10000, 100000])
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--heap", action="store_true", help="Measure retained Chromium JavaScript heap")
     args = parser.parse_args()
     if args.samples < 1 or min(args.lines) < 1:
         parser.error("samples and lines must be positive")
     with sync_playwright() as playwright:
-        results = [row for lines in args.lines for row in measure(playwright, lines, args.samples, args.channel)]
+        results = [row for lines in args.lines
+                   for row in measure(playwright, lines, args.samples, args.channel, args.heap)]
     report = dict(os=platform.platform(), channel=args.channel, results=results,
                   scope="Production source window jumps after startup; index and initial page load excluded.")
     output = json.dumps(report, indent=2)

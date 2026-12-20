@@ -38,6 +38,7 @@ def main():
     parser.add_argument("--channel", help="Playwright browser channel, e.g. msedge")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--render", action="store_true", help="Measure 10k/100k RTL line rendering, three samples each")
+    parser.add_argument("--heap", action="store_true", help="Measure retained Chromium JS heap for RTL models")
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(ROOT))) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -99,6 +100,34 @@ def main():
                           (await import('/render.mjs')).measureRendering()""")
                         if external:
                             raise RuntimeError(f"External requests: {external}")
+                    if args.heap:
+                        cdp = page.context.new_cdp_session(page)
+                        def heap():
+                            cdp.send("HeapProfiler.collectGarbage")
+                            return cdp.send("Runtime.getHeapUsage")
+                        measurements = []
+                        for lines in (10000, 100000):
+                            before = heap()
+                            try:
+                                page.evaluate("""async lines=>{
+                                  const text=Array.from({length:lines},(_,i)=>
+                                    'assign sig_'+i+' = req & !full;').join('\\n')
+                                  const model=monaco.editor.createModel(text,'systemverilog')
+                                  const editor=monaco.editor.create(document.getElementById('editor'),
+                                    {model,readOnly:true,minimap:{enabled:false}})
+                                  window.__spike={model,editor}
+                                  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+                                }""", lines)
+                                after = heap()
+                                measurements.append(dict(lines=lines, before=before, after=after,
+                                                         usedDelta=after["usedSize"]-before["usedSize"]))
+                            finally:
+                                page.evaluate("""()=>{window.__spike?.editor.dispose()
+                                  window.__spike?.model.dispose();delete window.__spike}""")
+                        result["heap"] = measurements
+                    if external:
+                        raise RuntimeError(f"External requests: {external}")
+                    result["externalRequests"] = len(external)
                 finally:
                     browser.close()
         finally:
