@@ -20,3 +20,7 @@ ExplorationFrontier候補={planId,revision,family,prefix,nextChildOrdinal,inputD
 AXI: AW/W/Bの独立handshake、同一/異ID、stall、burst最後、複数outstanding。L2 MSHR: hit/merge/allocation/free、同一line/異line、同一entry/異entry、refill競合。NoC: send/credit return、同一/異VC、credit 0/1/MAX、reset介入。これらは観点候補であり各IPの実際の優先順位・合法性・期待値を断定しない。原文確認後に義務化する。
 ## 9. 検査
 固定区間・骨格・transaction分割ベクタと意味試験契約を追加。参照計算は製品Core、solver、DB永続化の受入ではない。正式schema/API/DDL統合、実IP oracle、独立レビューは残る。
+
+## Workbench の整数分割候補
+
+検証計画のセルから、要求アンカーを根拠に整数の閉区間、定数比較、単独境界値を入力できる。Python 側で任意精度整数を使用し、API は十進文字列を返す。宣言された範囲の隣接性と比較の区分を検査する。原文の範囲自体の正しさは別途レビューが必要。候補はローカルに保存でき、同一 snapshot・入力の保存は冪等。保存済み一覧は最新100件。一般式、四値、複数変数、承認済み分割への昇格は未実装。

@@ -129,6 +129,8 @@ async function showAssessment(parent,{request,snapshot,row,cell,signal,onSaved})
       run(()=>send('draft',q('[data-decision]').value,q('[data-actor]').value,q('[data-reason]').value,refs))
     }
     section.append(form)
+    addPartitionPreview(section,{request,snapshot,key,signal,anchors:()=>[
+      ...form.querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)})
     if(a?.status==='draft'){
       const review=document.createElement('form')
       review.innerHTML='<p>独立レビュー</p><label>確認者 <input type="text" required maxlength="100"></label>'+
@@ -142,4 +144,96 @@ async function showAssessment(parent,{request,snapshot,row,cell,signal,onSaved})
       section.append(review)
     }
   }catch(error){if(!signal.aborted)status.textContent=error.message}
+}
+
+function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
+  const details=document.createElement('details')
+  details.innerHTML='<summary>整数条件の分割候補</summary><p>上の根拠アンカーを選択し、仕様に記載された範囲と比較定数を入力します。結果は未承認の候補です。</p>'+
+    '<form><label>軸 <input data-axis type="text" required placeholder="occupancy"></label>'+
+    '<label>下限 <input data-low type="text" required></label>'+
+    '<label>上限 <input data-high type="text" required></label>'+
+    '<div data-cuts></div><button type="button" data-add>比較を追加</button>'+
+    '<label>単独境界値（カンマ区切り） <input data-boundaries type="text"></label>'+
+    '<button type="submit">分割を確認</button></form><div data-result role="status"></div>'+
+    '<h4>保存済み候補（最新100件）</h4><div data-saved></div>'
+  parent.append(details)
+  const q=s=>details.querySelector(s), cuts=q('[data-cuts]'), result=q('[data-result]')
+  async function saved(){
+    const target=q('[data-saved]')
+    try{
+      const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
+        requirement:key.requirementId,acceptance:key.acceptanceId,viewpoint:key.viewpoint})
+      const response=await request('/api/v1/partition-drafts?'+query,{signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'取得できません')
+      if(signal.aborted)return
+      target.replaceChildren()
+      for(const item of payload.data.drafts){
+        const line=document.createElement('p')
+        line.textContent=item.result.axis+' '+item.result.lower+' ～ '+item.result.upper+' · '+
+          item.result.partitions.map(p=>'['+p.lower+','+p.upper+']').join(' ')+
+          ' · '+item.actor+' · '+item.reason+' · 未承認'
+        target.append(line)
+      }
+      if(!target.children.length)target.textContent='保存済み候補なし'
+    }catch(error){if(!signal.aborted)target.textContent=error.message}
+  }
+  details.ontoggle=()=>{if(details.open)saved()}
+  q('[data-add]').onclick=()=>{
+    if(cuts.children.length>=256)return
+    const row=document.createElement('div')
+    row.innerHTML='<select aria-label="比較演算子"></select><input type="text" aria-label="比較定数" required>'+
+      '<button type="button">削除</button>'
+    for(const op of ['<','<=','>','>=','==','!=']){
+      const option=document.createElement('option');option.value=op;option.textContent=op;row.querySelector('select').append(option)
+    }
+    row.querySelector('button').onclick=()=>row.remove()
+    cuts.append(row)
+  }
+  q('form').onsubmit=async e=>{
+    e.preventDefault()
+    const body={snapshotId:snapshot.snapshotId,...key,sourceAnchorRefs:anchors(),axis:q('[data-axis]').value.trim(),
+      lower:q('[data-low]').value.trim(),upper:q('[data-high]').value.trim(),
+      comparisons:[...cuts.children].map(row=>({operator:row.querySelector('select').value,
+        constant:row.querySelector('input').value.trim()})),
+      boundaries:q('[data-boundaries]').value.split(',').map(s=>s.trim()).filter(Boolean)}
+    result.textContent='計算中…'
+    try{
+      const response=await request('/api/v1/integer-partition-preview',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify(body)})
+      const responseBody=await response.json()
+      if(!response.ok)throw Error(responseBody.message||'計算できません')
+      if(signal.aborted)return
+      const data=responseBody.data
+      result.textContent='宣言範囲 '+data.domainSize+' 値 · '+data.partitions.length+' 区間 · 未承認'
+      const list=document.createElement('ul')
+      for(const part of data.partitions){
+        const item=document.createElement('li')
+        item.textContent=part.lower+' ～ '+part.upper+' · 代表 '+part.representatives.join(', ')
+        list.append(item)
+      }
+      result.append(list)
+      const save=document.createElement('form')
+      save.innerHTML='<label>作成者 <input type="text" required maxlength="100"></label>'+
+        '<label>理由 <input type="text" required maxlength="2000"></label><button type="submit">表示中の候補を保存</button>'
+      result.append(save)
+      save.onsubmit=async event=>{
+        event.preventDefault()
+        const [actor,reason]=save.querySelectorAll('input')
+        try{
+          const response=await request('/api/v1/partition-drafts',{method:'POST',signal,
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({proposal:body,scopeDigest:data.scopeDigest,actor:actor.value,reason:reason.value})})
+          const payload=await response.json()
+          if(!response.ok)throw Error(payload.message||'保存できません')
+          if(signal.aborted)return
+          save.remove()
+          const message=document.createElement('p');message.textContent='候補を保存しました。'
+          result.append(message);saved()
+        }catch(error){if(!signal.aborted)result.append(document.createTextNode(error.message))}
+      }
+    }catch(error){if(!signal.aborted)result.textContent=error.message}
+  }
 }

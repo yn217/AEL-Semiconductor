@@ -402,6 +402,10 @@ class View:
             import plan_assessments
             require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))
             data = plan_assessments.load(m, p["requirement"], p["acceptance"], p["viewpoint"])
+        elif route == "partition-drafts":
+            import partition_drafts
+            require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))
+            data = dict(drafts=partition_drafts.list_drafts(m, p["requirement"], p["acceptance"], p["viewpoint"]))
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

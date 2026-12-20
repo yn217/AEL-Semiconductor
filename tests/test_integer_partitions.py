@@ -1,0 +1,73 @@
+import sys
+import copy
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import integer_partitions as ip
+import model_loader
+import partition_drafts
+
+
+class PartitionTests(unittest.TestCase):
+    def make(self, **overrides):
+        args = dict(axis="occupancy", lower="0", upper="8", comparisons=[
+            dict(operator="<", constant="4"), dict(operator="==", constant="8")],
+            boundaries=["0", "1", "7", "8"], context={"profile": "p"})
+        return ip.propose(**dict(args, **overrides))
+
+    def test_fifo_and_duplicate_boundaries(self):
+        result = self.make()
+        self.assertEqual([(p["lower"], p["upper"]) for p in result["partitions"]],
+                         [("0", "0"), ("1", "1"), ("2", "3"), ("4", "6"), ("7", "7"), ("8", "8")])
+        self.assertEqual(result["domainSize"], "9")
+        self.assertEqual(result, self.make())
+        self.assertNotEqual(result["scopeDigest"], self.make(context={"profile": "q"})["scopeDigest"])
+
+    def test_comparison_truth_is_constant_in_each_interval(self):
+        ops = {"<": lambda a,b: a < b, "<=": lambda a,b: a <= b, ">": lambda a,b: a > b,
+               ">=": lambda a,b: a >= b, "==": lambda a,b: a == b, "!=": lambda a,b: a != b}
+        for op, fn in ops.items():
+            for cut in range(-4, 5):
+                result = self.make(lower="-2", upper="2", boundaries=[],
+                                   comparisons=[dict(operator=op, constant=str(cut))])
+                values = []
+                for part in result["partitions"]:
+                    interval = list(range(int(part["lower"]), int(part["upper"]) + 1))
+                    self.assertEqual(len({fn(x, cut) for x in interval}), 1)
+                    values.extend(interval)
+                self.assertEqual(values, list(range(-2, 3)))
+
+    def test_large_integers_and_invalid_input(self):
+        high = "9" * 200
+        self.assertEqual(self.make(upper=high, comparisons=[], boundaries=[])["partitions"][0]["upper"], high)
+        for overrides in (dict(lower="9"), dict(upper="01"), dict(lower="-0"),
+                          dict(comparisons=[dict(operator="&", constant="1")])):
+            with self.assertRaises(ValueError):
+                self.make(**overrides)
+
+    def test_preview_requires_current_resolved_spec_evidence(self):
+        model = model_loader.load(ROOT / "examples" / "sync_fifo")
+        req = next(r for r in model.by_kind["Requirement"] if r["verificationScope"] == "leaf"
+                   and model.profile in r["applicability"]["profiles"] and r["acceptance"]
+                   and any(a in model.resolved for a in r["sourceAnchors"]))
+        body = dict(snapshotId=model.snapshot_id, requirementId=req["id"], acceptanceId=req["acceptance"][0]["id"],
+                    viewpoint="BND", sourceAnchorRefs=[next(a for a in req["sourceAnchors"] if a in model.resolved)],
+                    axis="occupancy", lower="0", upper="8", comparisons=[], boundaries=["0", "8"])
+        self.assertEqual(len(ip.preview(model, body)["partitions"]), 3)
+        for change in (dict(snapshotId="old"), dict(sourceAnchorRefs=[]), dict(sourceAnchorRefs=["UNKNOWN"])):
+            with self.assertRaises(ValueError):
+                ip.preview(model, dict(body, **change))
+        with tempfile.TemporaryDirectory() as root:
+            local = copy.copy(model)
+            local.root = Path(root)
+            request = dict(proposal=body, scopeDigest=ip.preview(local, body)["scopeDigest"],
+                           actor="engineer", reason="FIFO boundaries")
+            first = partition_drafts.save(local, request)
+            self.assertEqual(partition_drafts.save(local, request), first)
+            self.assertEqual(partition_drafts.list_drafts(local, body["requirementId"], body["acceptanceId"], "BND"),
+                             [first])
+            with self.assertRaises(ValueError):
+                partition_drafts.save(local, dict(request, scopeDigest="wrong"))
