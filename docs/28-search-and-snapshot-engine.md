@@ -59,7 +59,7 @@ IDX-AT-06 遅延応答やsnapshot破棄時の誤表示防止。
 
 仕様差分は4 MiB超で一時SQLite索引を使用し、変更候補だけをページ索引へ出力する。
 合成10万要求・1万変更のWindows 10 / Python 3.10.9での単回測定では、
-索引作成約428 ms、差分生成約28.5秒、先頭100件取得約1.8 msだった。
+索引作成約253 ms、差分生成約20.0秒、先頭100件取得約2.3 msだった。
 実データの性能保証値ではなく、SQLiteの一時ディスク容量も必要となる。
 `python -B tests/benchmark_spec_diff.py --requirements 100000` で再測定できる。
 小規模の実装間比較は `--compare-memory`、Python割当量の測定は

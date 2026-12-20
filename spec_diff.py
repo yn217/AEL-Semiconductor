@@ -93,11 +93,12 @@ def compare_disk_sections(before, after):
     db = sqlite3.connect("")
     try:
         db.execute("PRAGMA temp_store=FILE")
-        db.execute("CREATE TABLE sections (side INTEGER, id TEXT, first INTEGER, title TEXT, hash TEXT, payload TEXT)")
-        import json
+        db.execute("""CREATE TABLE sections (
+            side INTEGER, id TEXT, first INTEGER, last INTEGER, title TEXT, hash TEXT, preview TEXT
+        )""")
         for side, source in enumerate((before, after)):
-            db.executemany("INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?)",
-                ((side, rid, row["first"], row["title"], row["textHash"], json.dumps(row, ensure_ascii=False))
+            db.executemany("INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ((side, rid, row["first"], row["last"], row["title"], row["textHash"], row["text"])
                  for rid, row in iter_sections(source)))
         db.execute("CREATE INDEX section_ids ON sections(id, side, first)")
         if not db.execute("SELECT 1 FROM sections LIMIT 1").fetchone():
@@ -124,7 +125,7 @@ def compare_disk_sections(before, after):
                 WHERE c.n0!=1 OR c.n1!=1 OR c.f0!=c.f1 OR c.t0!=c.t1
                     OR c.h0!=c.h1 OR a.rank!=b.rank
             )
-            SELECT s.id, s.side, s.payload, r.rank FROM sections s
+            SELECT s.id, s.side, s.first, s.last, s.title, s.hash, s.preview, r.rank FROM sections s
             JOIN candidates c ON c.id=s.id
             LEFT JOIN ranks r ON r.id=s.id AND r.side=s.side
             ORDER BY s.id, s.side, s.first
@@ -132,11 +133,12 @@ def compare_disk_sections(before, after):
         count = 0
         for rid, group in groupby(rows, key=lambda row: row[0]):
             sides, counts, ranks = [[], []], [0, 0], [None, None]
-            for _, side, payload, rank in group:
+            for _, side, first, last, title, digest, preview, rank in group:
                 counts[side] += 1
                 ranks[side] = rank
                 if counts[side] <= 8:
-                    sides[side].append(json.loads(payload))
+                    sides[side].append(dict(title=title, first=first, last=last,
+                                            text=preview, textHash=digest))
             old, new = sides
             if max(counts) > 1:
                 change = dict(id=rid, kind="ambiguous", old=old, new=new,
