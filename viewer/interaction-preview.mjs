@@ -162,6 +162,21 @@ export function setupInteractionPreview(button,{request,snapshot}){
     }catch(error){fail(error,signal)}
   }
   const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
+  function conflictCompare(gap){
+    const panel=el('detail');panel.replaceChildren()
+    panel.append(node('h3',gap.caseRefs[0]+' · 競合する期待'))
+    panel.append(node('p','優先順位の根拠がないため、どちらの期待も採用しません。決定は仕様作成者の判断です（'+(gap.priorityBasis?'根拠あり':'優先順位の根拠: 未記録')+'）。'))
+    const table=node('table',''), head=node('tr','')
+    for(const e of gap.expectations)head.append(node('th',e.id))
+    table.append(head)
+    for(const [label,pick] of [['観測点',e=>e.stepRef+' · '+e.phase+' · '+e.observable],['期待値',e=>String(e.value)],['根拠',e=>e.sourceAnchorRefs.length?e.sourceAnchorRefs.join(', '):'根拠なし']]){
+      const tr=node('tr','')
+      for(const e of gap.expectations)tr.append(node('td',label+': '+pick(e)))
+      table.append(tr)
+    }
+    panel.append(table)
+    panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
+  }
   async function gapList(group,start=0){
     gapController?.abort();gapController=new AbortController()
     const signal=gapController.signal, box=el('gaplist')
@@ -182,7 +197,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>first&&detail(first)))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
           if(!first)li.firstChild.disabled=true
           list.append(li)
         }

@@ -111,6 +111,10 @@ def gap_candidates(model, group=None):
             records.append(dict(
                 id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
+                expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
+                                   value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])
+                              for e in expectations if e['id'] in refs],
+                priorityBasis=None,
                 snapshotId=model.snapshot_id, profileId=model.profile, interactionDigest=digest,
                 reviewState='candidate', disposition='open', generated=True))
     return records
