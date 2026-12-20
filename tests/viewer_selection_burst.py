@@ -53,17 +53,22 @@ async def exercise(server):
             await browser.close()
 
 
-with tempfile.TemporaryDirectory() as folder:
-    project = shutil.copytree(serve.PROJECT, Path(folder) / "fixture",
-                              ignore=shutil.ignore_patterns(".sael-cache"))
-    with (project / "rtl/sync_fifo.sv").open("ab") as rtl:
-        rtl.write(b"\n" + b"// additional context\n" * 300)
-    with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
-        server.project = project
-        server.state = serve.State(server)
-        server.state.refresh()
-        Thread(target=server.serve_forever, daemon=True).start()
-        try:
-            asyncio.run(exercise(server))
-        finally:
-            server.shutdown()
+def main():
+    with tempfile.TemporaryDirectory() as folder:
+        project = shutil.copytree(serve.PROJECT, Path(folder) / "fixture",
+                                  ignore=shutil.ignore_patterns(".sael-cache"))
+        with (project / "rtl/sync_fifo.sv").open("ab") as rtl:
+            rtl.write(b"\n" + b"// additional context\n" * 300)
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.project = project
+            server.state = serve.State(server)
+            server.state.refresh()
+            Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                asyncio.run(exercise(server))
+            finally:
+                server.shutdown()
+
+
+if __name__ == "__main__":
+    main()
