@@ -55,6 +55,23 @@ def main():
                 dialog.get_by_role('button', name='並べて確認').first.click()
                 expect(dialog.locator('.candidate-compare pre mark').nth(1)).to_be_visible()
                 page.screenshot(path=str(out / 'light.png'))
+            # Exercise the bounded long-line control independently of fixture content.
+            dialog.locator('[data-close]').click() if dialog.is_visible() else None
+            page.evaluate('''async () => {
+              const {createCandidateCompare}=await import('/candidate-compare.mjs');
+              const dialog=document.createElement('dialog'), results=document.createElement('div');
+              dialog.id='long-preview-test';dialog.append(results);document.body.append(dialog);dialog.showModal();
+              const span={startLine:1,startColumn:5001,endLine:1,endColumn:5003};
+              const widget=createCandidateCompare({dialog,results,sources:[{anchorId:'a',artifact:'s',span}],
+                files:[{id:'s',hash:'h'},{id:'r',hash:'h'}],session:'test',signal:new AbortController().signal,
+                request:async url=>({ok:true,json:async()=>url.includes('source-columns')?
+                  {text:'x'.repeat(128)+'😀乙',next:9000}:{rows:['prefix'],truncated:[1]}})});
+              widget.show({artifact:'r',span});
+            }''')
+            long = page.locator('#long-preview-test .candidate-long-lines').first
+            expect(long.locator('mark')).to_have_text('😀乙')
+            long.get_by_role('button', name='次の列').click()
+            expect(long.get_by_text('L1 · 列 9000')).to_be_visible()
         finally:
             browser.close()
             server.shutdown()

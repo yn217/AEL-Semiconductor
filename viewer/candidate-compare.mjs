@@ -1,11 +1,11 @@
 import {anchorPreviewWindow} from './source-window.mjs'
 
 // Source columns use Unicode code points, as in the Core's source spans.
-export function previewSegments(text,line,span){
+export function previewSegments(text,line,span,column=1){
   const chars=Array.from(text)
   if(line<span.startLine||line>span.endLine)return [text,'','']
-  const start=line===span.startLine?Math.max(0,span.startColumn-1):0
-  const end=line===span.endLine?Math.max(start,span.endColumn-1):chars.length
+  const start=line===span.startLine?Math.max(0,Math.min(chars.length,span.startColumn-column)):0
+  const end=line===span.endLine?Math.min(chars.length,Math.max(start,span.endColumn-column)):chars.length
   return [chars.slice(0,start).join(''),chars.slice(start,end).join(''),chars.slice(end).join('')]
 }
 
@@ -31,7 +31,8 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
     function pane(label,artifact,span){
       const section=make('section'), heading=make('strong',label), code=make('pre'), nav=make('nav')
       const file=files.find(f=>f.id===artifact)
-      section.append(heading,make('small',file?.path||artifact),code,nav);columns.append(section)
+      const longLines=make('div');longLines.className='candidate-long-lines'
+      section.append(heading,make('small',file?.path||artifact),code,nav,longLines);columns.append(section)
       if(!file?.hash||!span){code.textContent='原文範囲を取得できません。';return}
       async function load(page=0){
         const window=anchorPreviewWindow(span,page), first=window.first
@@ -41,7 +42,7 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
           button.onclick=()=>load(index);nav.append(button)
         }
         nav.append(make('small','L'+first+' · '+(window.index+1)+' / '+window.count))
-        code.textContent='原文を取得中…'
+        code.textContent='原文を取得中…';longLines.replaceChildren()
         const ticket=String(first);code.dataset.window=ticket
         try{
           const query=new URLSearchParams({artifact,hash:file.hash,first:String(first)})
@@ -50,7 +51,8 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
           if(!response.ok)throw Error('原文の版または取得範囲を確認してください。')
           const data=await response.json()
           if(owner.signal.aborted||code.dataset.window!==ticket)return
-          const truncated=new Set(data.truncated), fragment=document.createDocumentFragment()
+          const truncated=new Set(data.truncated.filter(line=>line>=first&&line<first+12)), fragment=document.createDocumentFragment()
+          longLines.replaceChildren()
           data.rows.slice(0,12).forEach((text,i)=>{
             const line=first+i, row=make('span'), parts=previewSegments(text,line,span)
             row.append(document.createTextNode(String(line).padStart(5,' ')+'  '+parts[0]))
@@ -59,6 +61,35 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
             fragment.append(row)
           })
           code.replaceChildren(fragment)
+          if(truncated.size){
+            const picker=make('select'), open=make('button','長い行の列を表示'), excerpt=make('pre'), controls=make('nav')
+            picker.setAttribute('aria-label','省略された行')
+            for(const line of truncated){const option=make('option','L'+line);option.value=String(line);picker.append(option)}
+            if(truncated.has(span.startLine))picker.value=String(span.startLine)
+            longLines.append(picker,open,excerpt,controls)
+            let sequence=0
+            async function columnsAt(column){
+              const line=Number(picker.value), ticket=++sequence
+              excerpt.textContent='取得中…';controls.replaceChildren()
+              try{
+                const query=new URLSearchParams({artifact,hash:file.hash,line:String(line),column:String(column)})
+                const response=await request('/api/v1/source-columns?'+query,{signal:owner.signal,headers:{'X-SAEL-Session':session}})
+                if(!response.ok)throw Error('指定列を取得できません。')
+                const data=await response.json()
+                if(owner.signal.aborted||ticket!==sequence)return
+                const parts=previewSegments(data.text,line,span,column)
+                const mark=make('mark',parts[1])
+                excerpt.replaceChildren(document.createTextNode(parts[0]),...(parts[1]?[mark]:[]),document.createTextNode(parts[2]))
+                const previous=make('button','前の列'), next=make('button','次の列')
+                previous.disabled=column<=1;next.disabled=!data.next
+                previous.onclick=()=>columnsAt(Math.max(1,column-4096));next.onclick=()=>columnsAt(data.next)
+                controls.append(previous,make('small','L'+line+' · 列 '+column),next)
+              }catch(error){if(!owner.signal.aborted&&ticket===sequence)excerpt.textContent=error.message}
+            }
+            const jump=()=>columnsAt(Math.max(1,(Number(picker.value)===span.startLine?span.startColumn:1)-128))
+            open.onclick=jump;picker.onchange=jump
+            if(truncated.has(span.startLine))jump()
+          }
           requestAnimationFrame(()=>{
             const mark=code.querySelector('mark')
             if(!mark||owner.signal.aborted)return

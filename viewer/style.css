@@ -275,6 +275,9 @@ dialog[aria-label="原文の列表示"] input{width:140px}
 .candidate-compare pre{overflow:auto;max-height:30vh;min-height:8em;padding:8px;background:var(--code-bg,var(--bar));font:12px/1.5 Consolas,monospace}
 .candidate-compare-columns section:first-child pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .candidate-compare small{color:var(--dim);overflow-wrap:anywhere}
+.candidate-long-lines:empty{display:none}
+.candidate-long-lines select,.candidate-long-lines button{margin:2px}
+.candidate-long-lines pre{min-height:0;white-space:pre;overflow:auto}
 @media(max-width:800px){.candidate-compare-columns{grid-template-columns:1fr}.candidate-compare pre{max-height:18vh}}
 mark{font-weight:bold;background:color-mix(in srgb,var(--a) 11%,var(--panel));text-decoration:underline;text-decoration-color:var(--a);text-underline-offset:2px}
 .cp{margin-top:12px;padding-top:9px;border-top:1px dashed var(--line)}
