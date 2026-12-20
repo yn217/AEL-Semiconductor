@@ -48,6 +48,20 @@ export async function readRangePreview(read,file,span,page,signal) {
     if(signal?.aborted||error.name==='AbortError')throw error
     if(error.status===404)return {text:null,truncated:true}
     if(error.status!==400)throw error
+    if(span.endLine===span.startLine){
+      // Columns count Unicode code points. Four UTF-8 bytes per code point
+      // keeps this prefix within the Core's 64 KiB response limit.
+      let length=Math.min(16384,span.endColumn-span.startColumn-1)
+      while(length>0){
+        signal?.throwIfAborted()
+        const prefix={...span,endColumn:span.startColumn+length}
+        try{return {text:await read(file,prefix,page),truncated:true}}
+        catch(prefixError){
+          if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
+          length=Math.floor(length/2)
+        }
+      }
+    }
     if(span.endLine>span.startLine) {
       const lines=Math.min(16,page-1,span.endLine-span.startLine)
       for(const count of new Set([lines,1])){

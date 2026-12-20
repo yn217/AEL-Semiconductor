@@ -30,6 +30,20 @@ assert.deepEqual(preview,{text:'prefix',truncated:true})
 assert.equal(long.endLine,250)
 const unavailable=await readRangePreview(async()=>{throw Object.assign(Error('oversized'),{status:400})},file,long,192)
 assert.deepEqual(unavailable,{text:null,truncated:true})
+const wide={startLine:4,startColumn:9,endLine:4,endColumn:100000}
+const wideReads=[]
+const widePreview=await readRangePreview(async(_file,span)=>{
+  wideReads.push(span)
+  if(span.endColumn-span.startColumn>16384)throw Object.assign(Error('oversized'),{status:400})
+  return 'bounded prefix'
+},file,wide,192)
+assert.deepEqual(widePreview,{text:'bounded prefix',truncated:true})
+assert.equal(wideReads[1].endColumn,16393)
+assert.equal(wide.endColumn,100000)
+await assert.rejects(readRangePreview(async(_file,span)=>{
+  if(span.endColumn===wide.endColumn)throw Object.assign(Error('oversized'),{status:400})
+  throw Object.assign(Error('conflict'),{status:409})
+},file,wide,192),error=>error.status===409)
 await assert.rejects(readRangePreview(async()=>{throw new DOMException('Aborted','AbortError')},
   file,long,192))
 assert.deepEqual(await readRangePreview(async()=>{throw Object.assign(Error('missing'),{status:404})},file,long,192),{text:null,truncated:true})
