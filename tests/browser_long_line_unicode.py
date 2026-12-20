@@ -1,0 +1,77 @@
+"""AT-021: a linked RTL range beyond a long UTF-8/CRLF source line."""
+from hashlib import sha256
+from pathlib import Path
+from shutil import copytree, ignore_patterns
+from tempfile import TemporaryDirectory
+from threading import Thread
+import json
+import sys
+
+from playwright.sync_api import expect, sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+
+
+def main():
+    with TemporaryDirectory() as folder:
+        project = Path(folder) / "fifo"
+        copytree(serve.PROJECT, project, ignore=ignore_patterns(".sael-cache", ".sael-workbench"))
+        rtl = project / "rtl/sync_fifo.sv"
+        statement = "rd_data <= mem[rd_ptr];"
+        original = rtl.read_bytes().decode("utf8").replace("\r\n", "\n")
+        assert original.count(statement) == 1
+        prefix = "        /*" + "信号🙂" * 6000 + "*/ "
+        content = original.replace("        " + statement, prefix + statement).replace("\n", "\r\n").encode()
+        rtl.write_bytes(content)
+        digest = sha256(content).hexdigest()
+        artifact = project / ".sael/artifacts/ART-RTL.json"
+        record = json.loads(artifact.read_text(encoding="utf8"))
+        record["contentHash"] = digest
+        artifact.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf8")
+        anchor = project / ".sael/anchors/ANC-RTL-RD-DATA.json"
+        record = json.loads(anchor.read_text(encoding="utf8"))
+        record["snapshot"]["contentHash"] = digest
+        span = record["snapshot"]["span"]
+        span["startColumn"] = len(prefix) + 1
+        span["endColumn"] = span["startColumn"] + len(statement)
+        anchor.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf8")
+        from source_index import open_source
+        source = open_source(rtl)
+        assert source.range_text(50, span["startColumn"], 50, span["endColumn"]) == statement
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.project = project
+            server.state = serve.State(server)
+            server.state.refresh()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(channel="msedge", headless=True)
+                    page = browser.new_page(viewport={"width": 1440, "height": 900})
+                    page.goto(f"http://127.0.0.1:{server.server_port}/")
+                    page.locator("#spec .raw").first.wait_for()
+                    page.locator("#rtl .row").first.wait_for()
+                    page.locator("#jump").select_option("REQ-FIFO-001")
+                    page.locator('#links [data-id="ANC-RTL-RD-DATA"]').click()
+                    panel = page.locator("#rtl").locator("..").locator(".linked-column-panel")
+                    expect(panel).to_be_visible(timeout=15000)
+                    expect(panel.locator("mark")).to_have_text(statement)
+                    page.locator("#swap").click()
+                    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                    expect(panel.locator("mark")).to_have_text(statement)
+                    page.locator("#swap").click()
+                    more = page.locator('#rtl [data-column-line="50"]')
+                    more.click()
+                    dialog = page.locator("dialog[open]").filter(has=page.locator("pre"))
+                    expect(dialog.locator("mark")).to_have_text(statement)
+                    assert int(dialog.locator("input").input_value()) > 4096
+                    browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
+    print("AT-021: long Japanese/emoji CRLF linked range and column viewer")
+
+
+if __name__ == "__main__":
+    main()

@@ -1736,7 +1736,6 @@ function rememberDetachedWindow(id,prior,pane){
 }
 async function load(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
   const page=currentSourcePage()
-  if(linkedColumnPanels.has(id))linkedColumnPanels.get(id).hidden=true
   const started=renderMetrics?performance.now():0
   const metricSelection=renderMetrics?current?.id:null
   const metricHydrated=renderMetrics&&(!snapshot.windowed||loaded.has(metricSelection))
@@ -1817,6 +1816,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     notifyRendered(prior.first,prior.active.length>0||!!prior.highlightIndex?.packed?.length)
     return
   }
+  if(linkedColumnPanels.has(id))linkedColumnPanels.get(id).hidden=true
   const epoch=(epochs.get(id)||0)+1
   epochs.set(id,epoch)
   const target=requested??(active.length?line(active[0]):positions.get(art)||1)
