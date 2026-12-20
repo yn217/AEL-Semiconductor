@@ -118,6 +118,29 @@ class BrowseHTTPTest(unittest.TestCase):
                 fetch(query, authenticated)
             self.assertEqual(error.exception.code, status)
 
+    def test_interaction_case_exposes_anchor_links_without_inventing_any_http(self):
+        request = Request(self.base_url + '/api/v1/interaction-preview?' + urlencode(
+            dict(snapshot=self.revision, case='OPC-FIFO-01', start=0, size=5)),
+            headers={'X-SAEL-Session': self.state.token})
+        with urlopen(request, timeout=10) as response:
+            data = json.loads(response.read())
+        refs = {r for e in data['case']['expectations'] for r in e['sourceAnchorRefs']}
+        self.assertTrue(refs)
+        self.assertEqual(set(data['relatedLinks']), set(data['anchors']))
+        self.assertLessEqual(set(data['anchors']), refs)
+        for ref, group in data['relatedLinks'].items():
+            self.assertGreaterEqual(group['total'], len(group['items']))
+            for link in group['items']:
+                self.assertIn(link['reviewState'], ('proposed', 'approved', 'confirmed', 'accepted'))
+                self.assertTrue(link['requirementId'] and link['artifactKind'])
+        # The fixture's traces have no recorded review, so every link must be shown as a proposal.
+        links = [l for g in data['relatedLinks'].values() for l in g['items']]
+        self.assertTrue(links)
+        self.assertEqual({l['reviewState'] for l in links}, {'proposed'})
+        self.assertIn('rtl', {l['artifactKind'] for l in links})
+        self.assertEqual({r: g['total'] for r, g in data['relatedLinks'].items()},
+                         {'ANC-SPEC-003-A': 1, 'ANC-SPEC-007': 2})
+
     def test_interaction_preview_gaps_flag_http(self):
         def fetch(query):
             request = Request(self.base_url + '/api/v1/interaction-preview?' + urlencode(dict(snapshot=self.revision, **query)),
