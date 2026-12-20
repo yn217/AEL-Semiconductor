@@ -241,6 +241,10 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .md-rendered.md-heading{font-weight:650;color:var(--text);padding-top:12px;padding-bottom:5px}
 .md-h1{font-size:1.55em}.md-h2{font-size:1.32em}.md-h3{font-size:1.15em}
 .md-syntax{display:none}
+.md-math-preview{margin-inline-start:.5em;font-size:.8em;padding:1px 5px;vertical-align:baseline}
+.math-dialog{max-width:min(90vw,720px);color:var(--text);background:var(--surface);border:1px solid var(--line)}
+.math-dialog math{font-size:1.5em;margin:1em 0}
+.math-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dim)}
 .md-rendered code{font-family:Consolas,monospace;background:var(--bar);padding:1px 3px}
 .md-rendered .md-artifact-link{display:inline;font:inherit;color:var(--a);background:none;border:0;border-radius:0;
   padding:0;text-decoration:underline;text-underline-offset:2px;cursor:pointer}

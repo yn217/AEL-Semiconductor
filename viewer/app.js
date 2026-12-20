@@ -9,6 +9,7 @@ import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHigh
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
+import {mathExpressions,openMathPreview} from './math-preview.mjs'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
@@ -2414,7 +2415,10 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
           target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id,commentEnd)
         if(cacheKey)markdownRenderCache.set(cacheKey,rendered)
       }
-      return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+'</div>'
+      const math=!inFence&&commentEnd===null&&text.includes('$')?mathExpressions(text):[]
+      const previews=math.map((expression,i)=>'<button type="button" class="md-math-preview" data-math-source="'+
+        esc(expression)+'" aria-label="数式 '+(i+1)+' を表示">数式 '+(i+1)+'</button>').join('')
+      return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+previews+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
     if(!matched.length)return prefix+(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
@@ -4491,6 +4495,8 @@ for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e
   if(target)warmRelatedRtl(target.anchor)
 })
 document.addEventListener('click',event=>{
+  const math=event.target.closest('[data-math-source]')
+  if(math){event.stopPropagation();openMathPreview(math.dataset.mathSource);return}
   const artifact=event.target.closest('[data-artifact-open]')
   if(artifact){
     event.stopPropagation()
