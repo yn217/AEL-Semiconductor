@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -24,6 +25,47 @@ class UvmTests(unittest.TestCase):
         self.assertEqual(macro["scope"], "fifo_pkg.fifo_driver")
         self.assertEqual(uvm.page(result, kind="covergroup")["total"], 1)
         self.assertEqual(uvm.page(result, search="fifo_driver", kind="class")["total"], 1)
+
+    def test_independent_bus_fixture_structure_matches_the_source_text(self):
+        """L06 / REM-038: a second, differently shaped fixture, checked against the raw source lines."""
+        path = ROOT / "tests/fixtures/uvm_bus_example.sv"
+        lines = path.read_text(encoding="utf8").splitlines()
+        result = uvm.inspect(open_source(path))
+        self.assertEqual((result["parseDiagnostics"], result["level"], result["macrosExpanded"]), (0, "syntax_only", False))
+        self.assertTrue(result["conditional"])  # the `ifdef block is reported, not evaluated
+        def line_of(pattern):
+            hits = [i + 1 for i, text in enumerate(lines) if re.search(pattern, text)]
+            self.assertEqual(len(hits), 1, pattern)
+            return hits[0]
+        classes = {r["name"]: r for r in result["items"] if r["kind"] == "class"}
+        expected = {"bus_txn": "uvm_sequence_item", "bus_base_seq": "uvm_sequence", "bus_burst_seq": "uvm_sequence",
+                    "bus_monitor": "uvm_monitor", "bus_agent": "uvm_agent", "bus_scoreboard": "uvm_scoreboard",
+                    "bus_cov": "uvm_subscriber", "bus_env": "uvm_env", "bus_extra_test": "uvm_test"}
+        self.assertEqual({name: row["role"] for name, row in classes.items()}, expected)
+        for name in expected:
+            self.assertEqual(classes[name]["span"]["startLine"], line_of(rf"^\s*class {name}\b"), name)
+        covergroups = {r["name"]: r for r in result["items"] if r["kind"] == "covergroup"}
+        self.assertEqual(sorted(covergroups), ["cg_addr", "cg_len"])
+        self.assertTrue(all(r["scope"] == "bus_pkg.bus_cov" for r in covergroups.values()))
+        points = sorted(r["name"] for r in result["items"] if r["kind"] == "coverpoint")
+        self.assertEqual(points, ["addr[3:0]", "addr[7:4]", "len"])
+        macros = [r for r in result["items"] if r["kind"] == "macro"]
+        by_name = {}
+        for row in macros:
+            by_name.setdefault(row["name"], []).append(row)
+        # registration macros are recognised by name; the others stay explicitly unexpanded.
+        self.assertTrue(all(r["category"] == "registration" for n in ("uvm_component_utils", "uvm_object_utils")
+                            for r in by_name[n]))
+        self.assertEqual({r["category"] for n in ("uvm_do", "uvm_info", "uvm_field_int", "uvm_object_utils_end")
+                          for r in by_name[n]}, {"unexpanded"})
+        self.assertEqual(by_name["uvm_do"][0]["scope"], "bus_pkg.bus_base_seq")
+        self.assertEqual(by_name["uvm_do"][0]["span"]["startLine"], line_of(r"`uvm_do\(t\)"))
+        self.assertNotIn("BUS_DEPTH", {r["name"] for r in macros})  # `define is a directive, not a macro use
+        factory = [r for r in result["items"] if r["kind"] == "call" and r["category"] == "factory"]
+        self.assertEqual([r["scope"] for r in factory], ["bus_pkg.bus_agent.build_phase"])
+        # Nothing in the inventory is run evidence: only syntax and unexpanded macro names.
+        self.assertFalse(any("verified" in r or "executed" in r for r in result["items"]))
+        self.assertEqual(uvm.page(result, kind="class")["total"], 9)
 
     def test_conditional_and_comments_are_conservative(self):
         with TemporaryDirectory() as tmp:
