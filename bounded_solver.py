@@ -8,6 +8,7 @@ Not SAT/SMT: it enumerates the declared finite domains. Consequently
   timeout  - the enumeration budget ran out; never reported or cached as unsat.
 Only approved assumptions are used. Nothing here is verified evidence or a requirement exclusion.
 """
+from copy import deepcopy
 from hashlib import sha256
 from itertools import product
 import json
@@ -35,6 +36,10 @@ def _size(variable):
             raise ValueError('Bits width must be 1..16 for enumeration')
         return 1 << width
     raise ValueError('Unsupported variable type')
+
+
+def _digest(task):
+    return sha256(json.dumps(task, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
 
 
 def _values(variable):
@@ -84,7 +89,7 @@ def solve(task):
         size *= _size(variables[name])
     limit = task.get('maxAssignments', 100000)
     deadline = time.monotonic() + task.get('timeoutMs', 5000) / 1000
-    digest = sha256(json.dumps(task, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
+    digest = _digest(task)
     approved = [a for a in task.get('assumptions', []) if a.get('reviewState') == 'approved']
     diagnostics = [dict(code='ASSUMPTION_UNAPPROVED', assumption=a.get('id'))
                    for a in task.get('assumptions', []) if a.get('reviewState') != 'approved']
@@ -223,3 +228,51 @@ def reach(model):
         if not layer:
             break
     return finish('unknown' if undecided else 'unsat', witness=None)
+
+
+class SolverCache:
+    """Result cache keyed by snapshot, profile, solver version and the digest of the whole task (SOL-D08).
+
+    Only decided results (sat/unsat) are stored: a timeout or unknown is never remembered as an answer.
+    A result computed for another snapshot/profile/solver version is never returned; stale entries of a
+    replaced snapshot can be dropped explicitly.
+    """
+
+    def __init__(self, max_entries=256):
+        self.max_entries, self._items = max_entries, {}
+
+    @staticmethod
+    def key(task, result):
+        snapshot, profile = task.get('snapshotId'), task.get('profileId')
+        if not snapshot or not profile:
+            raise ValueError('Task needs snapshotId and profileId to be cached')
+        return snapshot, profile, result['solverVersion'], result['inputDigest']
+
+    def get(self, task):
+        """Return the stored result for exactly this task, or None. Never solves."""
+        probe = dict(solverVersion=SOLVER_VERSION, inputDigest=_digest(task))
+        found = self._items.get(self.key(task, probe))
+        return deepcopy(found) if found is not None else None
+
+    def put(self, task, result):
+        if result['status'] not in ('sat', 'unsat'):
+            return False
+        if len(self._items) >= self.max_entries:
+            self._items.pop(next(iter(self._items)))
+        self._items[self.key(task, result)] = deepcopy(result)  # callers must not alias the stored entry
+        return True
+
+    def invalidate(self, snapshot_id=None, profile_id=None):
+        stale = [k for k in self._items if (snapshot_id is None or k[0] == snapshot_id)
+                 and (profile_id is None or k[1] == profile_id)]
+        for key in stale:
+            del self._items[key]
+        return len(stale)
+
+    def solve(self, task, solver=None):
+        cached = self.get(task)
+        if cached is not None:
+            return dict(cached, cached=True)  # get() already returned a private copy
+        result = (solver or solve)(task)
+        self.put(task, result)
+        return dict(deepcopy(result), cached=False)
