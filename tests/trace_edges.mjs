@@ -8,7 +8,7 @@ import {createRowGeometry} from '../viewer/trace-edges.mjs'
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -40,17 +40,25 @@ const segments=[
   {dataset:{sourceStart:'5'},nodes:[textNode('**',30,true)]}
 ]
 globalThis.NodeFilter={SHOW_TEXT:4}
+globalThis.MutationObserver=class {
+  observe(){} disconnect(){} takeRecords(){return []}
+}
 globalThis.document={
   createTreeWalker(group){let i=0;return {nextNode:()=>group.nodes[i++]||null}},
   createRange(){return {setStart(n,i){this.n=n;this.a=i},setEnd(n,i){this.b=i},
     getClientRects(){return this.n.hidden?[]:[{left:this.n.x+this.a,right:this.n.x+this.b,
       top:10,bottom:20}]}}}
 }
-const row={dataset:{sourceLine:'1'},querySelectorAll:()=>segments}
+let scans=0
+const row={dataset:{sourceLine:'1'},querySelectorAll:()=>{scans++;return segments}}
 const bounds2={left:0,right:100,top:0,bottom:100}
 assert.deepEqual(sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right'),
   {x:13,y:15})
 assert.equal(sourceRangePoint(row,{startLine:1,startColumn:1,endLine:1,endColumn:3},bounds2,'left'),null)
+assert.equal(scans,1,'mapped rows reuse the text index across draws')
+assert.equal(invalidateSourceRange(row),true)
+sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right')
+assert.equal(scans,2,'changed rows rebuild the text index')
 
 const anchor=(id,artifact,startLine,endLine=startLine)=>({id,artifact,valid:true,
   snapshot:{span:{startLine,endLine,startColumn:1,endColumn:4}}})

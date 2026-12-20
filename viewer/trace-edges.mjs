@@ -286,15 +286,18 @@ function cachedRowTextIndex(row){
 function rowTextIndex(row){
   const cached=cachedRowTextIndex(row)
   if(cached)return cached.nodes
-  const nodes=[], walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
-  let node, column=0
-  while((node=walker.nextNode())){
-    if(node.parentElement?.closest('.num,button'))continue
-    const index=columnsFor(node)
-    let length=index?index.length:node.data.length
-    if(!index&&/[\uD800-\uDBFF]/.test(node.data)){length=0;for(const _ of node.data)length++}
-    if(length)nodes.push({node,start:column,end:column+length,index})
-    column+=length
+  const nodes=[], mapped=[...row.querySelectorAll('[data-source-start]')]
+  for(const group of mapped.length?mapped:[row]){
+    const walker=document.createTreeWalker(group,NodeFilter.SHOW_TEXT)
+    let node, column=mapped.length?Number(group.dataset.sourceStart):0
+    while((node=walker.nextNode())){
+      if(node.parentElement?.closest('.num,button'))continue
+      const index=columnsFor(node)
+      let length=index?index.length:node.data.length
+      if(!index&&/[\uD800-\uDBFF]/.test(node.data)){length=0;for(const _ of node.data)length++}
+      if(length)nodes.push({node,start:column,end:column+length,index})
+      column+=length
+    }
   }
   const observer=new MutationObserver(()=>invalidateSourceRange(row))
   observer.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,
@@ -318,61 +321,20 @@ function columnsFor(node){
 export function sourceRangePoint(row,span,bounds,side){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
-  const cached=cachedRowTextIndex(row)
-  const mapped=cached?[]:[...row.querySelectorAll('[data-source-start]')]
-  if(!mapped.length){
-    const nodes=rowTextIndex(row)
-    let lo=0,hi=nodes.length,best=null
-    while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].end<=first)lo=mid+1;else hi=mid}
-    for(let i=lo;i<nodes.length&&nodes[i].start<last;i++){
-      const {node,start,index}=nodes[i]
-      const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
-      if(!slice)continue
-      const range=document.createRange()
-      range.setStart(node,slice.from);range.setEnd(node,slice.to)
-      for(const r of range.getClientRects()){
-        const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
-        const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
-        if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))best={left,right,top,bottom}
-      }
+  const nodes=rowTextIndex(row)
+  let lo=0,hi=nodes.length,best=null
+  while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].end<=first)lo=mid+1;else hi=mid}
+  for(let i=lo;i<nodes.length&&nodes[i].start<last;i++){
+    const {node,start,index}=nodes[i]
+    const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
+    if(!slice)continue
+    const range=document.createRange()
+    range.setStart(node,slice.from);range.setEnd(node,slice.to)
+    for(const r of range.getClientRects()){
+      const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
+      const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
+      if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))best={left,right,top,bottom}
     }
-    return best?{x:side==='right'?best.right:best.left,y:(best.top+best.bottom)/2}:null
   }
-  const groups=mapped.length?mapped:[row]
-  let best=null
-  let sequential=0
-  for(const group of groups){
-    if(mapped.length&&Number(group.dataset.sourceStart)>=last)break
-    const walker=document.createTreeWalker(group,NodeFilter.SHOW_TEXT)
-    let node, column=mapped.length?Number(group.dataset.sourceStart):0
-    while((node=walker.nextNode())){
-      if((mapped.length?column:sequential)>=last)break
-      if(node.parentElement?.closest('.num,button'))continue
-      const start=mapped.length?column:sequential
-      const index=columnsFor(node)
-      const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
-      if(slice){
-        const range=document.createRange()
-        range.setStart(node,slice.from);range.setEnd(node,slice.to)
-        for(const r of range.getClientRects()){
-          const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
-          const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
-          if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))
-            best={left,right,top,bottom}
-        }
-      }
-      // Keep counting hidden Markdown delimiters to preserve source columns.
-      let length=index?index.length:node.data.length
-      if(!index&&/[\uD800-\uDBFF]/.test(node.data)){
-        length=0
-        for(const _ of node.data)length++
-      }
-      column+=length
-      if(!mapped.length)sequential+=length
-    }
-    if(!mapped.length&&sequential>=last)break
-  }
-  if(!best)return null
-  const r=best
-  return {x:side==='right'?r.right:r.left,y:(r.top+r.bottom)/2}
+  return best?{x:side==='right'?best.right:best.left,y:(best.top+best.bottom)/2}:null
 }

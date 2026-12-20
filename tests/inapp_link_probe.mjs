@@ -20,6 +20,27 @@ try{
   }
   if(reads>=500||visible.join()!=='0,1,2,3,4,5,6,7')throw Error('Dense interval lookup')
   checks.push({check:'Dense interval lookup',passed:true})
+  const {sourceRangePoint,invalidateSourceRange}=await import('/trace-edges.mjs')
+  const row=document.createElement('div')
+  row.dataset.sourceLine='1'
+  row.style.cssText='position:fixed;top:10px;left:10px;white-space:pre;pointer-events:none'
+  const segment=document.createElement('span')
+  segment.dataset.sourceStart='2';segment.textContent='日😀x';row.append(segment)
+  document.body.append(row)
+  let scans=0
+  const query=row.querySelectorAll.bind(row)
+  row.querySelectorAll=(...args)=>{scans++;return query(...args)}
+  const span={startLine:1,startColumn:4,endLine:1,endColumn:5}
+  const bounds={left:0,top:0,right:innerWidth,bottom:innerHeight}
+  const first=sourceRangePoint(row,span,bounds,'right')
+  const second=sourceRangePoint(row,span,bounds,'right')
+  if(!first||first.x!==second?.x||scans!==1)throw Error('Mapped geometry reused')
+  checks.push({check:'Mapped geometry reused',passed:true})
+  segment.textContent='日😀xyz'
+  sourceRangePoint(row,span,bounds,'right')
+  if(scans!==2)throw Error('Mapped geometry invalidated')
+  checks.push({check:'Mapped geometry invalidated',passed:true})
+  invalidateSourceRange(row);row.remove()
   const theme=document.querySelector('#theme'), original=document.body.classList.contains('light')
   theme.click()
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
