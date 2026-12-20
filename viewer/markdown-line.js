@@ -29,10 +29,22 @@ export function createMarkdownRenderCache({maxEntries=4096,maxChars=2*1024*1024}
   }
 }
 
-export function markdownFenceRows(rows,first,initial=null){
-  let state=initial
+export function markdownFenceRows(rows,first,initial=null,truncated=null){
+  let state=Array.isArray(initial)?initial:initial?.fence||null
+  let comment=!!initial?.comment
   const fenced=new Set()
+  fenced.comments=new Map()
   for(let i=0;i<rows.length;i++){
+    const text=rows[i], n=first+i
+    const opening=!state&&!comment&&/^ {0,3}<!--/.exec(text)
+    if(comment||opening){
+      const close=text.indexOf('-->',opening?opening[0].length:0)
+      fenced.comments.set(n,Array.from(text.slice(0,close<0?text.length:close+3)).length)
+      // A truncated line may contain the closing delimiter beyond the preview.
+      // Do not hide subsequent source until its context is known.
+      comment=close<0&&!truncated?.has(n)
+      continue
+    }
     const match=/^ {0,3}(`{3,}|~{3,})(.*)$/.exec(rows[i])
     if(state){
       fenced.add(first+i)
@@ -98,10 +110,10 @@ export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()
   return result
 }
 
-export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false,resolveArtifact=null){
+export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false,resolveArtifact=null,commentEnd=null){
   // Plain prose needs no code-point array or inline parsing. Keep the same
   // source-start span used by the full renderer for selection coordinates.
-  if(!intervals.length&&!fenced&&!table&&!/[`*_[|!~\\]/.test(text)&&
+  if(commentEnd===null&&!intervals.length&&!fenced&&!table&&!/[`*_[|!~\\]/.test(text)&&
     !/^\s*(?:[#>+\-]|\d{1,9}[.)])/.test(text)){
     return {className:'',html:text?'<span data-source-start="0">'+escape(text)+'</span>':''}
   }
@@ -209,6 +221,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     return '<span class="md-cell"'+(interactive&&start<end?' role="button" tabindex="0" title="セルの関連範囲を選択" data-cell-start="'+start+
       '" data-cell-end="'+end+'"':'')+'>'+inline(a,b)+'</span>'
   }
+  if(commentEnd!==null)return {className:'md-comment',html:inline(commentEnd,length)}
   if(fenced||/^ {0,3}(?:```|~~~)/.test(text))return {className:'md-fence',html:piece(0,length)}
   const image=/^ {0,3}!\[([^\]\r\n]*)\]\(([^()\s]+)\)\s*$/.exec(text)
   const diagram=image&&resolveDiagram?.(image[2])

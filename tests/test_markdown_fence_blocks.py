@@ -13,6 +13,18 @@ import source_index
 
 
 class FenceBlockTests(unittest.TestCase):
+    def test_comment_context_ignores_fences_and_handles_long_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'comments.md'
+            path.write_bytes(b'<!-- start\n' + b'ordinary\n' * 300 +
+                             b'```\n' + b'x' * 70000 + b'-->\n' +
+                             b'```sv\n<!-- literal\n```\nend\n')
+            source = source_index.open_source(path)
+            self.assertEqual(source.markdown_blocks(301), dict(fence=None, comment=True))
+            self.assertEqual(source.markdown_blocks(304), dict(fence=None, comment=False))
+            self.assertEqual(source.markdown_blocks(305), dict(fence=['`', 3], comment=False))
+            self.assertEqual(source.markdown_blocks(307), dict(fence=None, comment=False))
+
     def test_concurrent_cold_fence_reads_reuse_checkpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'spec.md'

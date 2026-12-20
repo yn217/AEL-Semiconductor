@@ -1723,7 +1723,7 @@ function warmFenceContext(file,first){
   if(!formattedMarkdown||file.artifactKind!=='spec'||first<=1)return
   const key=file.id+'/'+file.hash+'/'+first
   if(fenceContexts.has(key)||pendingFenceContexts.has(key)||pendingFenceContexts.size>=3)return
-  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first),blocks:'1'})
   const task=fetch('/api/v1/markdown-context?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
     .then(response=>{if(!response.ok)throw Error('Markdown context');return response.json()})
     .then(state=>{
@@ -1953,7 +1953,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       try{return await pendingFenceContexts.get(key)}
       catch(error){if(controller.signal.aborted)throw error}
     }
-    const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
+    const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first),blocks:'1'})
     const state=await json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
     if(controller.signal.aborted)return null
     return remember(fenceContexts,key,state,128)
@@ -2062,7 +2062,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   }finally{controller.loading=false}
   if(ranges){active=ranges.active;selectedIndex=ranges.index}
   if(file.artifactKind==='spec'&&formattedMarkdown&&!fenced)
-    fenced=markdownFenceRows(rows,first,fenceState)
+    fenced=markdownFenceRows(rows,first,fenceState,truncated)
   const tables=keep&&prior?.tables?prior.tables:file.artifactKind==='spec'&&formattedMarkdown?
     markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set(),markdownNextRow):new Set()
   if(epochs.get(id)!==epoch||controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket)return
@@ -2122,7 +2122,8 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       const n=first+i, j=reusableWindowRow(prior.first,prior.rows,first,rows,i)
       if(j<0||!old[j+1]||prior.syntaxStates?.[j]?.block!==syntaxAnalysis?.states[i]?.block||
         prior.syntaxStates?.[j]?.string!==syntaxAnalysis?.states[i]?.string||!!prior.mappedLines?.has(n)!==!!mappedLines?.has(n)||
-        !!prior.truncated?.has(n)!==!!truncated?.has(n)||!!prior.fenced?.has(n)!==!!fenced?.has(n))return -1
+        !!prior.truncated?.has(n)!==!!truncated?.has(n)||!!prior.fenced?.has(n)!==!!fenced?.has(n)||
+        prior.fenced?.comments?.get(n)!==fenced?.comments?.get(n))return -1
       return j
     })
     for(let i=0;i<rows.length;){
@@ -2400,13 +2401,13 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     if(markdown&&formattedMarkdown&&!truncated?.has(n)){
       const length=sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
-      const inFence=!!fenced?.has(n), inTable=!!tables?.has(n)
-      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,text]):null
+      const inFence=!!fenced?.has(n), inTable=!!tables?.has(n), commentEnd=fenced?.comments?.get(n)??null
+      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,commentEnd,text]):null
       let rendered=cacheKey?markdownRenderCache.get(cacheKey):null
       if(!rendered){
         rendered=markdownLine(text,intervals,inFence,
           target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),inTable,
-          target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id)
+          target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id,commentEnd)
         if(cacheKey)markdownRenderCache.set(cacheKey,rendered)
       }
       return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+'</div>'

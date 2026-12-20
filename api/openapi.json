@@ -3397,7 +3397,7 @@
     "/api/v1/markdown-context": {
       "get": {
         "operationId": "readMarkdownFenceContext",
-        "description": "Returns the fenced-code state immediately before a source line.",
+        "description": "Returns the fenced-code state before a source line. With blocks=1, returns fence and HTML block-comment state.",
         "parameters": [
           {
             "name": "artifact",
@@ -3423,6 +3423,14 @@
               "type": "integer",
               "minimum": 1
             }
+          },
+          {
+            "name": "blocks",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["1"]
+            }
           }
         ],
         "responses": {
@@ -3432,6 +3440,20 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["fence", "comment"],
+                      "properties": {
+                        "fence": {
+                          "anyOf": [
+                            {"type": "null"},
+                            {"type": "array", "minItems": 2, "maxItems": 2,
+                             "prefixItems": [{"enum": ["`", "~"]}, {"type": "integer", "minimum": 3}]}
+                          ]
+                        },
+                        "comment": {"type": "boolean"}
+                      }
+                    },
                     {
                       "type": "null",
                       "description": "Not inside a fenced code block"

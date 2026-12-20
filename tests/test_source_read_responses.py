@@ -104,6 +104,9 @@ class SourceReadResponses(unittest.TestCase):
     def test_markdown_context_outside_a_fence_is_null(self):
         # sync_fifo's spec has no fenced code, so only the null form is exercised against a real response.
         self.assertIsNone(self.check('/api/v1/markdown-context', f'?artifact=ART-SPEC&hash={self.src("ART-SPEC")}&first=1'))
+        blocks = self.check('/api/v1/markdown-context',
+                            f'?artifact=ART-SPEC&hash={self.src("ART-SPEC")}&first=1&blocks=1')
+        self.assertEqual(blocks, {"fence": None, "comment": False})
 
     def test_schemas_accept_the_documented_forms_and_reject_others(self):
         md = validator('/api/v1/markdown-context', 200)

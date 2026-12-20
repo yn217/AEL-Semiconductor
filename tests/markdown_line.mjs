@@ -1,4 +1,18 @@
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../viewer/markdown-line.js'
+{
+  const fence=String.fromCharCode(96).repeat(3)
+  const rows=['<!-- start',fence,'end -->本文',fence,'<!-- code -->',fence,'<!-- hidden -->']
+  const result=markdownFenceRows(rows,1)
+  if([...result].join(',')!=='4,5,6'||result.comments.get(3)!==7||result.comments.get(7)!==15)
+    throw Error('Markdown block comments and fences')
+  const html=markdownLine(rows[2],[],false,null,false,null,result.comments.get(3)).html
+  if(html.includes('-->')||!html.includes('data-source-start="7"')||!html.includes('本文'))
+    throw Error('Comment suffix source mapping')
+  const resumed=markdownFenceRows(['end -->tail'],20,{fence:null,comment:true})
+  if(resumed.comments.get(20)!==7)throw Error('Resumed comment context')
+  const clipped=markdownFenceRows(['<!-- clipped','visible'],1,null,new Set([1]))
+  if(clipped.comments.has(2))throw Error('Truncated line must not hide later source')
+}
 function check(ok,message){if(!ok)throw Error(message)}
 for(const text of ['', '通常の仕様 😀 & <信号>', '  plain text', '123 value', 'a > b',
   '## 見出し', '- item', '1. item', '| a | b |', '**strong**', '`signal`']){

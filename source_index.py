@@ -240,6 +240,7 @@ class Source:
         self._byte_offset_cache = OrderedDict()
         self._search_pages = OrderedDict()
         self._fence_states = LexStateCache(None)
+        self._markdown_block_states = LexStateCache((None, False))
         self._sv_states = LexStateCache({"block": False, "string": False})
 
     def __init__(self, path, stamp, cancel_event=None):
@@ -731,6 +732,55 @@ class Source:
                 line += 1
             self.check(stream)
         return dict(state)
+
+    def markdown_blocks(self, first):
+        """Fence and HTML-comment state before a line, with bounded checkpoints."""
+        if not 1 <= first <= self.lines:
+            raise ValueError("Invalid Markdown line")
+        with self._fence_scan_lock:
+            with self._cache_lock:
+                line, (fence, comment) = self._markdown_block_states.checkpoint(first)
+            with self.path.open("rb") as stream:
+                self.check(stream)
+                self._seek_line(stream, line)
+                while line < first:
+                    block = (line - 1) // STRIDE
+                    if ((line - 1) % STRIDE == 0 and line + STRIDE <= first
+                            and block + 1 < len(self.offsets)):
+                        size = self.offsets[block + 1] - self.offsets[block]
+                        if size <= LIMIT:
+                            raw = stream.read(size)
+                            if not any(marker in raw for marker in (b"<!--", b"-->", b"```", b"~~~")):
+                                line += STRIDE
+                                with self._cache_lock:
+                                    self._markdown_block_states[line] = (fence, comment)
+                                continue
+                            stream.seek(-size, os.SEEK_CUR)
+                    prefix = stream.readline(64 * 1024)
+                    if not prefix:
+                        raise Changed("Markdown source ended early")
+                    marker = re.match(rb"^ {0,3}(`{3,}|~{3,})([^\r\n]*)", prefix)
+                    opening = not fence and not comment and re.match(rb"^ {0,3}<!--", prefix)
+                    if fence:
+                        if marker:
+                            fence = advance_fence(fence, *marker.groups())
+                    elif comment or opening:
+                        start = opening.end() if opening else 0
+                        comment = b"-->" not in prefix[start:]
+                    elif marker:
+                        fence = advance_fence(None, *marker.groups())
+                    tail = prefix
+                    while tail and not tail.endswith(b"\n"):
+                        chunk = stream.readline(64 * 1024)
+                        if comment and b"-->" in tail[-2:] + chunk:
+                            comment = False
+                        tail = chunk
+                    line += 1
+                    if (line - 1) % STRIDE == 0:
+                        with self._cache_lock:
+                            self._markdown_block_states[line] = (fence, comment)
+                self.check(stream)
+            return dict(fence=fence, comment=comment)
 
     def markdown_fence(self, first):
         if not 1 <= first <= self.lines:
