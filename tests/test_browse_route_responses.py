@@ -118,6 +118,24 @@ class BrowseRouteResponses(unittest.TestCase):
             status, _ = self.post(route, body)
             self.assertEqual(status, 409)
 
+    def test_interaction_draft_write_contract_and_conflict(self):
+        route = '/api/v1/interaction-draft'
+        with TemporaryDirectory() as tmp, patch('interaction_drafts._path', return_value=Path(tmp) / 'draft.sqlite'):
+            status, context = self.get(route + '?snapshot=' + self.model.snapshot_id)
+            self.assertEqual(status, 200)
+            validator(route, 200).validate(context)
+            body = dict(snapshotId=self.model.snapshot_id, baseDigest=context['baseDigest'],
+                        revision=0, table=context['table'], reason='Review candidate')
+            status, result = self.post(route, body)
+            self.assertEqual(status, 200, result)
+            validator(route, 200, 'post').validate(result)
+            status, _ = self.post(route, body)
+            self.assertEqual(status, 409)
+            status, page = self.get('/api/v1/interaction-preview?' +
+                f'snapshot={self.model.snapshot_id}&row=0&col=0&size=3&relation=same_edge&draft=1')
+            self.assertEqual(status, 200, page)
+            self.assertEqual(page['title'], context['table']['title'])
+
     def test_impact_and_reasons(self):
         impact = self.check('/api/browse/{snapshot}/impact/{requirement}', requirement=self.R)
         self.assertTrue(impact['targets'])

@@ -21,6 +21,7 @@
     }
   ],
   "paths": {
+    "/api/v1/interaction-draft":{"get":{"summary":"Read local interaction draft","parameters":[{"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"404":{"description":"Preview unavailable"},"409":{"description":"Snapshot unavailable"}}},"post":{"summary":"Save local interaction draft","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["snapshotId","baseDigest","revision","table","reason"],"properties":{"snapshotId":{"type":"string"},"baseDigest":{"type":"string"},"revision":{"type":"integer","minimum":0},"table":{"type":"object"},"reason":{"type":"string","minLength":1,"maxLength":2000},"rebase":{"type":"boolean"}},"additionalProperties":false}}}},"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"409":{"description":"Revision conflict"},"422":{"description":"Invalid candidate"}}}},
       "/api/v1/decision-draft": {
         "get": {
           "summary": "Read local decision draft",
@@ -793,6 +794,7 @@
         "operationId": "getInteractionPreview",
         "description": "Reads the local operation-interaction preview as a paginated case list, relation pair matrix, filtered pair list, or single case timeline window. Each view accepts one exact key set (for example snapshot+start+size for the case list); `snapshot` alone, or snapshot+case without the required companions, returns 400. Requires the current session. In a filtered pair list each case carries `pairs`: the distinct (operationId, transactionRef) pairs of its relations. The same operation in different transactions is a different pair, `before` keeps its direction, only same_edge is symmetric, and an occurrence without transactionRef is never given one.",
         "parameters": [
+          {"name":"draft","in":"query","required":false,"schema":{"type":"integer","minimum":1}},
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},
           {"name": "size", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,10}$"}},

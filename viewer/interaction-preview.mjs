@@ -92,7 +92,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
     <p>手動候補の期待です。実測結果や承認を表しません。</p>
     <label>時間関係 <select data-kind></select></label>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
-    <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button><p role="status"></p>
+    <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
+    <label><input type="checkbox" data-draft-view> 保存候補を表示</label><p role="status"></p>
     <nav><button data-up>行の前へ</button><button data-down>行の次へ</button>
       <button data-left>列の前へ</button><button data-right>列の次へ</button></nav>
     <section data-gaplist aria-label="仕様不足の候補"></section>
@@ -103,11 +104,68 @@ export function setupInteractionPreview(button,{request,snapshot}){
   const status=dialog.querySelector('[role=status]'), size=12
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
+  let draftRevision=null
+  const editor=document.createElement('dialog')
+  editor.className='interaction-preview'
+  editor.setAttribute('aria-label','動作組合せ候補の編集')
+  editor.innerHTML='<header><strong>動作組合せ候補を編集</strong><button data-close>閉じる</button></header>'+
+    '<p>ステップ・動作・時間関係・期待の候補です。元の仕様は変更しません。</p>'+
+    '<label>ケース JSON<textarea data-case rows="20" style="width:100%;font-family:monospace"></textarea></label>'+
+    '<label>変更理由 <input data-reason maxlength="2000"></label>'+
+    '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><p role="status"></p>'
+  document.body.append(editor)
+  const editField=editor.querySelector('[data-case]'), editStatus=editor.querySelector('[role=status]')
+  const editSave=editor.querySelector('[data-save]'), editRebase=editor.querySelector('[data-rebase]')
+  let editContext=null, editId=null, rebasing=false
+  editor.querySelector('[data-close]').onclick=()=>editor.close()
+  async function editCase(id){
+    editContext=null;editId=id;rebasing=false;editSave.disabled=true;editRebase.hidden=true
+    editField.value='';editor.querySelector('[data-reason]').value=''
+    editStatus.textContent='読み込み中…';editor.showModal()
+    try{
+      const response=await request('/api/v1/interaction-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('候補を取得できません。')
+      editContext=await response.json()
+      const candidate=editContext.table.cases.find(c=>c.id===id)
+      if(!candidate)throw Error('このケースは保存候補にありません。')
+      editField.value=JSON.stringify(candidate,null,2)
+      editStatus.textContent=editContext.stale?'元の版が変わっています。':'候補版 '+editContext.revision
+      editSave.disabled=!!editContext.stale;editRebase.hidden=!editContext.stale
+    }catch(error){editStatus.textContent=error.message}
+  }
+  editRebase.onclick=()=>{
+    if(!editContext?.stale)return
+    editContext.baseDigest=editContext.currentBaseDigest;rebasing=true
+    editRebase.hidden=true;editSave.disabled=false
+    editStatus.textContent='現行の仕様と候補を照合して保存してください。'
+  }
+  editSave.onclick=async()=>{
+    if(!editContext)return
+    editSave.disabled=true
+    try{
+      const candidate=JSON.parse(editField.value), reason=editor.querySelector('[data-reason]').value
+      if(candidate.id!==editId||!reason.trim())throw Error('ケースIDを保持し、変更理由を入力してください。')
+      const table=structuredClone(editContext.table), index=table.cases.findIndex(c=>c.id===editId)
+      if(index<0)throw Error('ケースがありません。')
+      table.cases[index]=candidate
+      const response=await request('/api/v1/interaction-draft',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:editContext.baseDigest,
+          revision:editContext.revision,table,reason,rebase:rebasing})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。開き直してください。':'時間関係と参照を確認してください。')
+      const saved=await response.json()
+      draftRevision=saved.revision;el('draft-view').checked=true;el('gaplist').hidden=true
+      digest=null;selectedPair=null;row=col=0;editor.close();matrix()
+    }catch(error){editStatus.textContent=error.message}
+    finally{editSave.disabled=false}
+  }
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   function action(text,fn){const b=node('button',text);b.onclick=fn;return b}
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
   async function get(params,signal){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
+    if(el('draft-view').checked&&draftRevision)query.set('draft',String(draftRevision))
     const res=await request('/api/v1/interaction-preview?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
     if(!res.ok)throw Error('動作組合せを取得できません。')
     const data=await res.json()
@@ -456,6 +514,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
     try{
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
+      out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
       const relations=node('details','')
       relations.append(node('summary','時間関係・資源関係'))
       function occurrenceButton(key){
@@ -505,7 +564,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
           const a=data.anchors[ref]
           if(a)panel.append(action(ref+' · 原文へ',()=>jump(a.artifact,a.span)))
           else panel.append(node('p',ref+' · 根拠未解決'))
-          if(a)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
+          if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
           for(const link of data.relatedLinks[ref]?.items||[]){
             panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
@@ -633,5 +692,23 @@ export function setupInteractionPreview(button,{request,snapshot}){
   el('right').onclick=()=>{col+=size;selectedPair=null;matrix()}
   el('close').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort()})
-  button.onclick=()=>{row=col=0;kind='same_edge';digest=null;selectedPair=null;dialog.showModal();matrix();gapList(null)}
+  el('draft-view').onchange=async()=>{
+    if(el('draft-view').checked){
+      try{
+        const response=await request('/api/v1/interaction-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('保存候補を取得できません。')
+        const context=await response.json()
+        if(!context.revision||context.stale)throw Error('現行版の保存候補がありません。')
+        draftRevision=context.revision
+      }catch(error){el('draft-view').checked=false;status.textContent=error.message;return}
+    }
+    el('gaplist').hidden=el('draft-view').checked
+    digest=null;selectedPair=null;row=col=0;matrix()
+    if(!el('draft-view').checked)gapList(null)
+  }
+  button.onclick=()=>{
+    row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
+    el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
+  }
 }

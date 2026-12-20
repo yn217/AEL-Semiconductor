@@ -144,8 +144,18 @@ def gap_candidates(model, group=None):
     return records
 
 
-def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False):
-    data, cases, pairs, preview_digest = load_interaction(model)
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False,
+                     draft_revision=None):
+    if draft_revision is None:
+        data, cases, pairs, preview_digest = load_interaction(model)
+    else:
+        import interaction_drafts
+        candidate = interaction_drafts.load(model)
+        if candidate['revision'] != draft_revision or candidate.get('stale'):
+            raise interaction_drafts.InteractionDraftConflict('Current draft unavailable')
+        raw = interaction_drafts._encode(candidate['table']).encode()
+        data, cases, pairs = _compile(raw)
+        preview_digest = sha256(raw).hexdigest()
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
     common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=preview_digest)

@@ -3695,7 +3695,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Draft context unavailable")
                 return self.send(encode(context))
             if url.path == "/api/v1/interaction-preview":
-                keys = set(params) - {"gaps"}
+                keys = set(params) - {"gaps", "draft"}
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
                                 {"snapshot", "row", "col", "size", "relation"},
                                 {"snapshot", "left", "right", "relation", "start", "size"}):
@@ -3703,10 +3703,12 @@ class Handler(BaseHTTPRequestHandler):
                 if params.get("gaps", "0") not in ("0", "1") or (
                         "gaps" in params and ("case" in keys or "row" in keys)):
                     return self.error(400, "Invalid interaction arguments")
-                numbers = keys & {"start", "size", "row", "col"}
+                numbers = (keys & {"start", "size", "row", "col"}) | ({"draft"} if "draft" in params else set())
                 if any(not params[k].isascii() or not params[k].isdecimal()
                         or len(params[k]) > 10 for k in numbers):
                     return self.error(400, "Invalid interaction page")
+                if "draft" in params and int(params["draft"]) < 1:
+                    return self.error(400, "Invalid interaction draft")
                 if any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k])
                        for k in keys & {"case", "left", "right"}):
                     return self.error(400, "Invalid interaction case")
@@ -3718,18 +3720,33 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from interaction_preview import interaction_page
+                    from interaction_drafts import InteractionDraftConflict
                     result = interaction_page(model, start=int(params.get("start", "0")),
                         size=int(params.get("size", "50")), case_id=params.get("case"),
                         matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
                         pair=(params["relation"], params["left"], params["right"]) if "left" in params else None,
-                        gaps_only=params.get("gaps") == "1")
+                        gaps_only=params.get("gaps") == "1",
+                        draft_revision=int(params["draft"]) if "draft" in params else None)
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
+                except InteractionDraftConflict as exc:
+                    return self.error(409, str(exc))
                 except KeyError:
                     return self.error(404, "Interaction case unavailable")
                 except (ValueError, TypeError):
                     return self.error(400, "Invalid interaction preview")
                 return self.send(encode(result))
+            if url.path == "/api/v1/interaction-draft":
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "Invalid interaction draft context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                import interaction_drafts
+                try:
+                    return self.send(encode(interaction_drafts.load(model)))
+                except FileNotFoundError:
+                    return self.error(404, "Interaction preview unavailable")
             if url.path == "/api/v1/decision-draft":
                 if set(params) != {"snapshot"}:
                     return self.error(400, "Invalid decision draft context")
@@ -4015,7 +4032,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -4081,6 +4098,25 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         result = gap_workbench.submit(model, body)
                     except GapConflict as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(result))
+            if self.path == "/api/v1/interaction-draft":
+                import interaction_drafts
+                required = {"snapshotId", "baseDigest", "revision", "table", "reason"}
+                if set(body) not in (required, required | {"rebase"}):
+                    return self.error(400, "Invalid interaction draft request")
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = interaction_drafts.save(model, snapshot=body["snapshotId"],
+                            digest=body["baseDigest"], revision=body["revision"], table=body["table"],
+                            reason=body["reason"], rebase=body.get("rebase", False))
+                    except interaction_drafts.InteractionDraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/decision-draft":
