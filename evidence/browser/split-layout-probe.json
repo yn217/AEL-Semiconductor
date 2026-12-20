@@ -383,10 +383,10 @@
     797
   ],
   "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
-  "sourceFingerprint": "35786fc5c9c95dffdd12a1d31c2e1687cde134bbad4bc961095e50a84a24904b",
+  "sourceFingerprint": "637ce2a683a0d76d7012129668fb312985ec8741434dd792e1fa0e1064f7468e",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-20T09:00:17.956657+00:00",
-  "baselineCommit": "b06101d333db16b5fa1281608e83a9d525674072",
+  "receivedAt": "2026-12-20T09:01:55.613704+00:00",
+  "baselineCommit": "6b8dc4cdb6fc6f04ea115185e66554529c13bac4",
   "browser": "Codex in-app browser",
-  "command": "python -B tests/inapp_workbench_server.py --port 0 --report .sael-cache/ui-evidence/split-layout-probe-2.json"
+  "command": "python -B tests/inapp_workbench_server.py --port 0 --report .sael-cache/ui-evidence/split-layout-merged.json"
 }
