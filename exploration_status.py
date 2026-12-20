@@ -8,6 +8,14 @@ Pure functions over plain dicts; nothing is executed or persisted here.
 """
 UNRESOLVED = ('blocked', 'failed', 'unknown', 'canceled')
 EVALUATED = ('proposed', 'needs_review', 'reviewed')
+PENDING = ('queued', 'running', 'stale')   # work that still has to be (re)done
+STATUSES = UNRESOLVED + EVALUATED + PENDING
+
+
+def _status(value):
+    if not isinstance(value, str) or value not in STATUSES:
+        raise ValueError('Unknown work status: ' + repr(value))
+    return value
 
 
 def _targets(items, name):
@@ -16,27 +24,34 @@ def _targets(items, name):
     return items
 
 
-def reevaluation_diff(old_targets, new_targets, results):
-    """old/new_targets: {targetId: digest}; results: {targetId: {'status': str, 'digest': str}}."""
+def reevaluation_diff(old_targets, new_targets, results, old_input_digest=None, new_input_digest=None):
+    """old/new_targets: {targetId: digest}; results: {targetId: {'status': str, 'digest': str}}.
+
+    A different plan input digest makes every old result stale (a new revision does not inherit completion)."""
     old, new = _targets(old_targets, 'old targets'), _targets(new_targets, 'new targets')
+    inputs_changed = old_input_digest != new_input_digest
     if not isinstance(results, dict):
         raise ValueError('results must be a mapping')
     for key, row in results.items():
         if key not in old:
             raise ValueError('Result for a target that was not in the old plan: ' + str(key))
-        if not isinstance(row, dict) or not isinstance(row.get('status'), str) or row.get('digest') != old[key]:
+        if not isinstance(row, dict) or row.get('digest') != old[key]:
             raise ValueError('Result does not belong to the old target digest: ' + str(key))
-    stale, keep, unresolved = [], [], []
+        _status(row.get('status'))
+    stale, keep, unresolved, pending = [], [], [], []
     for key in sorted(results):
         status = results[key]['status']
-        if key not in new or new[key] != old[key]:
+        if inputs_changed or key not in new or new[key] != old[key]:
             stale.append(key)                       # input changed or target removed: the old result no longer applies
         elif status in UNRESOLVED:
             unresolved.append(key)                  # unchanged but still not done: never counted as complete
+        elif status in PENDING:
+            pending.append(key)                     # queued/running/stale: still has to be evaluated
         else:
             keep.append(key)
-    evaluate = sorted(k for k in new if k not in results or k in stale)
-    return dict(stale=stale, keep=keep, unresolved=unresolved, evaluate=evaluate,
+    evaluate = sorted(k for k in new if k not in results or k in stale or k in pending)
+    return dict(stale=stale, keep=keep, unresolved=unresolved, pending=pending, evaluate=evaluate,
+                inputsChanged=inputs_changed,
                 added=sorted(k for k in new if k not in old), removed=sorted(k for k in old if k not in new),
                 changed=sorted(k for k in new if k in old and new[k] != old[k]))
 
@@ -49,9 +64,11 @@ def completion(total, registered, exhausted, statuses, reviewed_required=None, b
         raise ValueError('registered must be an integer within the total')
     if not isinstance(statuses, dict) or len(statuses) > registered:
         raise ValueError('More statuses than registered targets')
+    if reviewed_required is not None and (type(reviewed_required) is not int or reviewed_required < 1):
+        raise ValueError('reviewed_required must be a positive integer or None')
     counts = {}
     for status in statuses.values():
-        counts[status] = counts.get(status, 0) + 1
+        counts[_status(status)] = counts.get(_status(status), 0) + 1
     evaluated = sum(counts.get(s, 0) for s in EVALUATED)
     unresolved = sum(counts.get(s, 0) for s in UNRESOLVED)
     enumerated = bool(exhausted) and total is not None and registered == total and not budget_stopped

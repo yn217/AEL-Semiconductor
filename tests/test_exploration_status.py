@@ -26,7 +26,19 @@ class DiffTests(unittest.TestCase):
         self.assertEqual((diff['stale'], diff['evaluate'], diff['keep']), ([], ['b', 'c', 'd'], ['a']))
         self.assertEqual(reevaluation_diff({}, {}, {})['evaluate'], [])
 
+    def test_pending_results_are_re_evaluated_and_a_changed_plan_input_makes_everything_stale(self):
+        for status in ('queued', 'running', 'stale'):
+            diff = reevaluation_diff({'a': 'd'}, {'a': 'd'}, {'a': res(status, 'd')})
+            self.assertEqual((diff['keep'], diff['pending'], diff['evaluate']), ([], ['a'], ['a']), status)
+        same = reevaluation_diff({'a': 'd'}, {'a': 'd'}, {'a': res('reviewed', 'd')}, 'in1', 'in1')
+        self.assertEqual((same['keep'], same['inputsChanged']), (['a'], False))
+        moved = reevaluation_diff({'a': 'd'}, {'a': 'd'}, {'a': res('reviewed', 'd')}, 'in1', 'in2')
+        self.assertEqual((moved['stale'], moved['keep'], moved['evaluate'], moved['inputsChanged']), (['a'], [], ['a'], True))
+
     def test_inconsistent_inputs_are_rejected(self):
+        for status in ('reveiwed', None, ['x'], 5):
+            with self.assertRaises(ValueError, msg=status):
+                reevaluation_diff({'a': 'd'}, {'a': 'd'}, {'a': res(status, 'd')})
         for old, new, results in (({'a': 'd'}, {'a': 'd'}, {'z': res('proposed', 'd')}),
                                   ({'a': 'd'}, {'a': 'd'}, {'a': res('proposed', 'other')}),
                                   ({'a': 'd'}, {'a': 'd'}, {'a': 'proposed'}),
@@ -61,6 +73,16 @@ class CompletionTests(unittest.TestCase):
         self.assertFalse(completion(None, 5, True, {})['enumerationComplete'])   # exhausted without a known total
         short = completion(10, 6, True, {})                                       # producer stopped early
         self.assertEqual((short['enumerationComplete'], short['remaining']), (False, 4))
+
+    def test_unknown_statuses_and_a_zero_review_requirement_are_refused(self):
+        for status in ('weird', ['x'], None):
+            with self.assertRaises(ValueError, msg=status):
+                completion(1, 1, True, {'a': status})
+        for required in (0, True, -1, '1'):
+            with self.assertRaises(ValueError, msg=required):
+                completion(2, 2, True, {'a': 'reviewed', 'b': 'proposed'}, reviewed_required=required)
+        pending = completion(2, 2, True, {'a': 'queued', 'b': 'running'})
+        self.assertEqual((pending['evaluated'], pending['state']), (0, 'enumerated'))
 
     def test_invalid_counts_are_rejected(self):
         for args in ((-1, 0, True, {}), (3, 4, True, {}), (3, -1, True, {}), (3, 1, True, {'a': 'x', 'b': 'y'}),
