@@ -99,6 +99,9 @@ def main():
             assert 0 < sva_picker.locator('option').count() <= 20
             assert sva_nav.get_by_role('button', name='次へ').is_disabled()
             sva_picker.select_option(index=1)
+            sva_nav.get_by_role('button', name='前へ').click()
+            sva_nav.get_by_role('button', name='次へ').click()
+            assert sva_picker.input_value() == '1'
             if os.environ.get('SAEL_UI_EVIDENCE'):
                 output = Path(os.environ['SAEL_UI_EVIDENCE'])
                 output.mkdir(parents=True, exist_ok=True)

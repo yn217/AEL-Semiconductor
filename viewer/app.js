@@ -2529,7 +2529,7 @@ function pattern(p){
         '<span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span>'
     }).join('')+patternSectionControls('expected',expected)+'</article>'
 }
-const compareSvaOffsets=new Map()
+const compareSvaOffsets=new Map(), compareSvaSelections=new Map()
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let threePane=false, priorCompare=false, priorRightKind='rtl'
 const compareSectionOffsets=new Map()
@@ -2866,6 +2866,7 @@ function renderComparePatterns(r,allPatterns){
     preview.append(label)
     if(items.length){
       const picker=document.createElement('select'), code=document.createElement('div')
+      const selectionKey=selected.id+'/'+selectedCheckpoint+'/'+start
       picker.setAttribute('aria-label','対応SVAの範囲')
       for(const [i,{anchor:a,approved}] of items.entries()){
         const file=db.get(a.artifact)
@@ -2875,9 +2876,17 @@ function renderComparePatterns(r,allPatterns){
       code.className='compare-sva-code code'
       code.setAttribute('role','region')
       code.setAttribute('aria-label','対応SVA原文')
-      picker.onchange=()=>loadCompareSva(code,items[Number(picker.value)].anchor)
+      const previous=compareSvaSelections.get(selectionKey)
+      const index=items.findIndex(item=>item.anchor.id===previous)
+      picker.value=String(Math.max(0,index))
+      picker.onchange=()=>{
+        const anchor=items[Number(picker.value)].anchor
+        compareSvaSelections.delete(selectionKey);compareSvaSelections.set(selectionKey,anchor.id)
+        while(compareSvaSelections.size>256)compareSvaSelections.delete(compareSvaSelections.keys().next().value)
+        loadCompareSva(code,anchor)
+      }
       preview.append(picker,code)
-      loadCompareSva(code,items[0].anchor)
+      loadCompareSva(code,items[Math.max(0,index)].anchor)
     }else{
       const empty=document.createElement('p')
       empty.textContent=deferred&&total&&!fieldPageCache.has(svaPageKey)?
@@ -2906,6 +2915,8 @@ function renderComparePatterns(r,allPatterns){
           compareSvaOffsets.delete(key);compareSvaOffsets.set(key,offset)
           while(compareSvaOffsets.size>256)compareSvaOffsets.delete(compareSvaOffsets.keys().next().value)
           compareKey='';renderComparePatterns(r,allPatterns)
+          const buttons=[...comparePanel.querySelectorAll('[data-section="compare-sva"] button:not(:disabled)')]
+          ;(label==='次へ'?buttons.at(-1):buttons[0])?.focus({preventScroll:true})
         }
         nav.append(button)
       }
