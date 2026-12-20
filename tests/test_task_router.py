@@ -379,15 +379,30 @@ class RouterTests(unittest.TestCase):
                 },
                 sources={"ART-RTL": source}, sv_indexes={"ART-RTL": ast_index},
                 config={"projectId": "DEMO-FIFO"}, snapshot_id="snap-001", profile="default")
-            request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1"],
-                                                max_slice_bytes=32)
+            spec_path = Path(folder) / "spec.md"
+            spec_path.write_text("first\nsecond\n", encoding="utf8")
+            model.sources["ART-SPEC"] = open_source(spec_path)
+            model.records["REQ-FIFO-1"]["sourceAnchors"] = ["ANC-1", "ANC-2"]
+            model.resolved = {"ANC-1", "ANC-2"}
+            model.anchor_spans = {}
+            for i in (1, 2):
+                anchor = f"ANC-{i}"
+                model.records[anchor] = {"kind": "Anchor", "artifact": "ART-SPEC"}
+                model.anchor_spans[anchor] = dict(startLine=i, startColumn=1, endLine=i, endColumn=4)
+            with patch("task_router._span_excerpt", wraps=_span_excerpt) as excerpts:
+                request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1"],
+                                                    max_slice_bytes=32)
+            self.assertEqual(excerpts.call_count, 2)
+            self.assertIs(excerpts.call_args_list[0].args[0], excerpts.call_args_list[1].args[0])
+            self.assertIn(b"fir", request.preamble)
+            self.assertIn(b"sec", request.preamble)
             self.assertEqual(request.project_id, "DEMO-FIFO")
             self.assertEqual(request.snapshot_id, "snap-001")
             self.assertEqual(request.profile_id, "default")
             self.assertIn(b"full blocks write", request.preamble)
             self.assertEqual(request.slices, context.slices)
             provider = ProviderSpec("LOCAL-MODEL", "Local", frozenset({"propose_rtl_links"}),
-                                    1024, frozenset({"internal"}), is_local=True)
+                                    4096, frozenset({"internal"}), is_local=True)
             plan = self.router.plan(request, [provider])
             self.assertEqual(plan.status, "queued")
             self.assertEqual(plan.snapshot_id, model.snapshot_id)

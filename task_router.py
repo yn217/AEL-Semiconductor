@@ -7,6 +7,7 @@ from hashlib import sha256
 import json
 import re
 from collections import OrderedDict
+from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 from threading import Lock
@@ -268,11 +269,16 @@ def _span_excerpt(source, span, *, max_bytes=16 * 1024):
     end = source.byte_offset(span["endLine"], span["endColumn"])
     if end <= start or max_bytes < 1:
         raise ValueError("invalid excerpt range")
-    with source.path.open("rb") as stream:
-        source.check(stream)
+    if isinstance(source, source_index.ValidationReader):
+        stream = source.stream
         stream.seek(start)
         raw = stream.read(min(end - start, max_bytes))
-        source.check(stream)
+    else:
+        with source.path.open("rb") as stream:
+            source.check(stream)
+            stream.seek(start)
+            raw = stream.read(min(end - start, max_bytes))
+            source.check(stream)
     if len(raw) != min(end - start, max_bytes):
         raise ValueError("source changed while reading excerpt")
     truncated = end - start > len(raw)
@@ -1377,60 +1383,64 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                          for key in artifact_ids)
     if minimum_ranges > MAX_RTL_PLAN_RANGES:
         raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
-    requirement_context, seen_requirements = [], set()
-    context_size = 0
-    def encoded_size(value):
-        return len(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8"))
-    for requirement_id in requirement_ids:
-        if cancel_event is not None and cancel_event.is_set():
-            raise source_index.IndexCancelled("RTL planning canceled")
-        if requirement_id in seen_requirements:
-            continue
-        seen_requirements.add(requirement_id)
-        requirement = model.records.get(requirement_id)
-        if not requirement or requirement.get("kind") != "Requirement":
-            raise ValueError("task context includes an unknown requirement")
-        applicable = requirement.get("applicability", {}).get("profiles", [])
-        if applicable and model.profile not in applicable:
-            raise ValueError("requirement is outside the loaded profile")
-        item = {"requirementId": requirement_id,
-                "title": requirement.get("title", ""),
-                "statement": requirement.get("statement", ""),
-                "condition": requirement.get("applicability", {}).get("condition", ""),
-                "acceptance": requirement.get("acceptance", []),
-                "sourceAnchors": []}
-        # Reject oversized structured context before scanning any RTL or reading
-        # further excerpts. The complete envelope is checked again below.
-        context_size += encoded_size(item) + 1
-        if context_size > 256 * 1024:
-            raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
-        for anchor_id in requirement.get("sourceAnchors", []):
+    with ExitStack() as stack:
+        readers = {}
+        requirement_context, seen_requirements = [], set()
+        context_size = 0
+        def encoded_size(value):
+            return len(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8"))
+        for requirement_id in requirement_ids:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("RTL planning canceled")
-            anchor = model.records.get(anchor_id)
-            if not anchor or anchor.get("kind") != "Anchor":
+            if requirement_id in seen_requirements:
                 continue
-            anchor_artifact = anchor.get("artifact")
-            source = model.sources.get(anchor_artifact)
-            span = model.anchor_spans.get(anchor_id) if anchor_id in model.resolved else None
-            excerpt = ""
-            truncated = False
-            if source is not None and span:
-                try:
-                    excerpt, truncated = _span_excerpt(source, span)
-                except (OSError, UnicodeError, ValueError):
-                    excerpt = ""
-            entry = {"anchorId": anchor_id,
-                                         "artifactId": anchor_artifact,
-                                         "contentHash": model.sources[anchor_artifact].hash
-                                         if anchor_artifact in model.sources else None,
-                                         "span": span, "excerpt": excerpt,
-                                         "excerptTruncated": truncated}
-            context_size += encoded_size(entry) + 1
+            seen_requirements.add(requirement_id)
+            requirement = model.records.get(requirement_id)
+            if not requirement or requirement.get("kind") != "Requirement":
+                raise ValueError("task context includes an unknown requirement")
+            applicable = requirement.get("applicability", {}).get("profiles", [])
+            if applicable and model.profile not in applicable:
+                raise ValueError("requirement is outside the loaded profile")
+            item = {"requirementId": requirement_id,
+                    "title": requirement.get("title", ""),
+                    "statement": requirement.get("statement", ""),
+                    "condition": requirement.get("applicability", {}).get("condition", ""),
+                    "acceptance": requirement.get("acceptance", []),
+                    "sourceAnchors": []}
+            # Reject oversized structured context before scanning any RTL or reading
+            # further excerpts. The complete envelope is checked again below.
+            context_size += encoded_size(item) + 1
             if context_size > 256 * 1024:
                 raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
-            item["sourceAnchors"].append(entry)
-        requirement_context.append(item)
+            for anchor_id in requirement.get("sourceAnchors", []):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("RTL planning canceled")
+                anchor = model.records.get(anchor_id)
+                if not anchor or anchor.get("kind") != "Anchor":
+                    continue
+                anchor_artifact = anchor.get("artifact")
+                source = model.sources.get(anchor_artifact)
+                span = model.anchor_spans.get(anchor_id) if anchor_id in model.resolved else None
+                excerpt = ""
+                truncated = False
+                if source is not None and span:
+                    try:
+                        if anchor_artifact not in readers and len(readers) < 16:
+                            readers[anchor_artifact] = stack.enter_context(source_index.ValidationReader(source))
+                        excerpt, truncated = _span_excerpt(readers.get(anchor_artifact, source), span)
+                    except (OSError, UnicodeError, ValueError):
+                        excerpt = ""
+                entry = {"anchorId": anchor_id,
+                                             "artifactId": anchor_artifact,
+                                             "contentHash": model.sources[anchor_artifact].hash
+                                             if anchor_artifact in model.sources else None,
+                                             "span": span, "excerpt": excerpt,
+                                             "excerptTruncated": truncated}
+                context_size += encoded_size(entry) + 1
+                if context_size > 256 * 1024:
+                    raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
+                item["sourceAnchors"].append(entry)
+            requirement_context.append(item)
     if not requirement_context:
         raise ValueError("RTL link task requires at least one applicable requirement")
     contexts = []
