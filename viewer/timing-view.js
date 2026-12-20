@@ -3,7 +3,7 @@ import {readTimingSource} from './timing-source.mjs'
 import {previewSegments} from './candidate-compare.mjs'
 import {request} from './connection.mjs'
 
-export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{},session=''},trigger=null){
+export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{},jumpToRtl=()=>{},session=''},trigger=null){
   const button=trigger||document.createElement('button')
   button.textContent='Timing Chart'
   if(!trigger)document.getElementById('evidence-commands').append(button)
@@ -25,7 +25,12 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     '<input data-cursor type="number" min="0" step="0.5"></label>'+
     '<button type="button" data-next-change>次の変化</button></div><p data-values role="status"></p>'+
     '<form data-marker-form><label>マーカー名 <input data-marker-name maxlength="64" required></label>'+
-    '<button data-add-marker>カーソルを記録</button></form><div data-markers aria-label="時刻マーカー"></div></main></div>'
+    '<button data-add-marker>カーソルを記録</button></form><div data-markers aria-label="時刻マーカー"></div>'+
+    '<section data-rtl-compare hidden><strong data-rtl-title></strong><p>指定RTL内の文字列一致です。コメントも対象で、関連付けは未確認です。</p>'+
+    '<label>ファイル絞込み <input data-rtl-filter type="search"></label><label>RTL <select data-rtl-file></select></label>'+
+    '<button data-rtl-search>一致を検索</button><button data-rtl-next disabled>次の結果</button>'+
+    '<p data-rtl-status role="status"></p><div data-rtl-results></div><pre class="timing-spec-preview" data-rtl-preview></pre>'+
+    '<button data-rtl-open disabled>RTL原文へ</button></section></main></div>'
   document.body.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
   const canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d')
@@ -33,6 +38,8 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
   const chosen=new Map()
   const markers=createTimingMarkers()
   let chart=null,offset=0,ticket=0,cursor=null,geometry=null,controller=null,contextController=null,sourceLabel=''
+  let rtlController=null,rtlTerm='',rtlNext=null,rtlTarget=null,rtlPreviewTicket=0
+  const rtlFiles=files.filter(f=>f.artifactKind==='rtl'&&/^[a-f0-9]{64}$/.test(f.hash||''))
   function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
   const sources=files.filter(f=>f.artifactKind==='timing'&&/^[a-f0-9]{64}$/.test(f.hash||'')&&
     Number.isSafeInteger(f.lines)&&f.lines>0&&f.lines<=200000)
@@ -61,6 +68,10 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
         const jump=element('button','RTL 名を検索 · '+term)
         jump.onclick=()=>{panel.close();searchRtl(term)}
         selection.append(jump)
+        const compare=element('button','RTL照合 · '+term)
+        compare.onclick=()=>{resetRtl();rtlTerm=term;$('rtl-compare').hidden=false
+          $('rtl-title').textContent='RTL文字列照合 · '+term;fillRtlFiles()}
+        selection.append(compare)
       }
     }
     const a=$('start').value,b=$('end').value,start=Number(a),end=Number(b)
@@ -120,6 +131,75 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     renderMarkers()
     paintCursor()
   }
+  function resetRtl(){
+    rtlController?.abort();rtlController=null;rtlNext=null;rtlTarget=null;++rtlPreviewTicket
+    $('rtl-next').disabled=true;$('rtl-open').disabled=true
+    $('rtl-results').replaceChildren();$('rtl-preview').textContent='';$('rtl-status').textContent=''
+  }
+  function fillRtlFiles(){
+    const query=$('rtl-filter').value.toLowerCase(), select=$('rtl-file')
+    select.replaceChildren()
+    const empty=element('option','選択してください');empty.value='';select.append(empty)
+    const matches=rtlFiles.filter(f=>f.path.toLowerCase().includes(query)||f.id.toLowerCase().includes(query))
+    for(const file of matches.slice(0,100)){
+      const option=element('option',file.path);option.value=file.id;select.append(option)
+    }
+    $('rtl-status').textContent=matches.length>100?'先頭100件。ファイル名で絞り込んでください。':matches.length+' ファイル'
+  }
+  async function searchColumns(position={line:1,column:1}){
+    resetRtl()
+    const file=rtlFiles.find(f=>f.id===$('rtl-file').value)
+    if(!file||!rtlTerm)return
+    const owner=rtlController=new AbortController(), signal=owner.signal
+    $('rtl-status').textContent='検索中…'
+    try{
+      let page
+      do{
+        const searchId=crypto.randomUUID().replaceAll('-','')
+        const cancel=()=>request('/api/v1/source-search/cancel',{method:'POST',keepalive:true,
+          headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+          body:JSON.stringify({searchId})}).catch(()=>{})
+        const query=new URLSearchParams({artifact:file.id,hash:file.hash,term:rtlTerm,
+          line:String(position.line),column:String(position.column),searchId})
+        signal.addEventListener('abort',cancel,{once:true})
+        try{
+          const response=await request('/api/v1/source-search?'+query,{signal,headers:{'X-SAEL-Session':session}})
+          if(!response.ok)throw Error(response.status===429?'検索枠が混み合っています。再試行してください。':'RTLを検索できません。版を確認してください。')
+          page=await response.json()
+        }finally{signal.removeEventListener('abort',cancel)}
+        position=page.next
+      }while(!page.items.length&&position&&!signal.aborted)
+      if(signal.aborted)return
+      rtlNext=page.next;$('rtl-next').disabled=!rtlNext
+      $('rtl-status').textContent=page.items.length+' 件'+(rtlNext?' · 続きあり':' · 終了')
+      for(const item of page.items){
+        const hit=element('button','L'+item.line+':'+item.column+' · '+item.preview)
+        hit.onclick=async()=>{
+          const span={startLine:item.line,endLine:item.line,startColumn:item.column,endColumn:item.column+Array.from(rtlTerm).length}
+          const ticket=++rtlPreviewTicket, column=Math.max(1,item.column-24)
+          rtlTarget=null;$('rtl-open').disabled=true;$('rtl-preview').textContent='RTL原文を取得中…'
+          try{
+            const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(item.line),column:String(column)})
+            const response=await request('/api/v1/source-columns?'+query,{signal,headers:{'X-SAEL-Session':session}})
+            if(!response.ok)throw Error('RTL原文を取得できません。')
+            const data=await response.json()
+            if(signal.aborted||ticket!==rtlPreviewTicket)return
+            const [before,match,after]=previewSegments(data.text,item.line,span,column)
+            const preview=$('rtl-preview');preview.replaceChildren(document.createTextNode(before))
+            if(match)preview.append(element('mark',match))
+            preview.append(document.createTextNode(after))
+            if(match){rtlTarget={file,span};$('rtl-open').disabled=false}
+          }catch(error){if(!signal.aborted&&ticket===rtlPreviewTicket)$('rtl-preview').textContent=error.message}
+        }
+        $('rtl-results').append(hit)
+      }
+    }catch(error){if(!signal.aborted)$('rtl-status').textContent=error.message}
+  }
+  $('rtl-filter').oninput=()=>{resetRtl();fillRtlFiles()}
+  $('rtl-file').onchange=()=>resetRtl()
+  $('rtl-search').onclick=()=>searchColumns()
+  $('rtl-next').onclick=()=>{if(rtlNext)searchColumns(rtlNext)}
+  $('rtl-open').onclick=()=>{if(rtlTarget){const target=rtlTarget;panel.close();jumpToRtl(target.file,target.span)}}
   function paintCursor(){
     if(!geometry)return
     const {width,height,px}=geometry
@@ -198,6 +278,7 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
   }
   $('cursor').onchange=()=>{if($('cursor').value!=='')setCursor(Number($('cursor').value))}
   function reset(){
+    resetRtl();$('rtl-compare').hidden=true
     controller?.abort();controller=null
     const current=++ticket
     chart=null;sourceLabel='';cursor=null;$('cursor').value='';chosen.clear();markers.clear();renderMarkers();offset=0
@@ -239,6 +320,7 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
   $('window').onsubmit=e=>{e.preventDefault();render()}
   $('close').onclick=()=>panel.close()
   panel.onclose=()=>{
+    resetRtl()
     contextController?.abort();contextController=null
     if(controller){controller.abort();controller=null;++ticket}
   }

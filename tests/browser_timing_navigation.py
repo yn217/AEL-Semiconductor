@@ -33,14 +33,20 @@ def main():
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.route('**/api/v1/source-preview?*', lambda route: route.fulfill(
                 json={'rows': ['仕様の前文', '空時は読出し禁止', '次の節'], 'truncated': []}))
+            page.route('**/api/v1/source-search?*', lambda route: route.fulfill(
+                json={'items': [{'line': 2, 'column': 8, 'preview': 'assign rd = 1;'}], 'next': None}))
+            page.route('**/api/v1/source-columns?*', lambda route: route.fulfill(
+                json={'text': 'assign rd = 1;', 'next': None}))
             page.evaluate("""async () => {
               document.body.replaceChildren();
               const button=document.createElement('button');document.body.append(button);
               const {setupTimingChart}=await import('/timing-view.js');
-              setupTimingChart({files:[{id:'SPEC',hash:'a'.repeat(64)}],session:'test',
+              setupTimingChart({files:[{id:'SPEC',hash:'a'.repeat(64)},
+                {id:'RTL',artifactKind:'rtl',path:'rtl/fifo.sv',hash:'b'.repeat(64)}],session:'test',
                 requirementContext:()=>({id:'REQ-1',title:'Empty',anchor:{artifact:'SPEC',
                   snapshot:{span:{startLine:2,startColumn:4,endLine:2,endColumn:9}}}}),
-                jumpToSource:(anchor,id)=>{document.body.dataset.jumped=id}},button);button.click();
+                jumpToSource:(anchor,id)=>{document.body.dataset.jumped=id},
+                jumpToRtl:(file,span)=>{document.body.dataset.rtlJump=file.id+':'+span.startColumn}},button);button.click();
             }""")
             panel = page.get_by_role('dialog', name='Timing Chart 読み取り')
             expect(panel.locator('.timing-spec-preview mark')).to_have_text('読出し禁止')
@@ -70,6 +76,14 @@ def main():
             expect(panel.locator('[data-values]')).to_contain_text('rd=1')
             panel.locator('[data-markers]').get_by_role('button', name='削除').click()
             expect(panel.locator('[data-markers] button')).to_have_count(0)
+            panel.get_by_role('button', name='RTL照合 · rd').click()
+            panel.locator('[data-rtl-file]').select_option('RTL')
+            panel.locator('[data-rtl-search]').click()
+            panel.locator('[data-rtl-results] button').first.click()
+            expect(panel.locator('[data-rtl-preview] mark')).to_have_text('rd')
+            panel.locator('[data-rtl-open]').click()
+            expect(page.locator('body')).to_have_attribute('data-rtl-jump', 'RTL:8')
+            page.locator('body > button').first.click()
             panel.get_by_role('button', name='選択中の仕様原文へ').click()
             expect(page.locator('body')).to_have_attribute('data-jumped', 'REQ-1')
         finally:
