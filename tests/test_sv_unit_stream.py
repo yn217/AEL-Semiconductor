@@ -20,6 +20,21 @@ def isolated_model():
 
 
 class UnitStreamTest(unittest.TestCase):
+    def test_large_symbol_batch_keeps_selective_candidates(self):
+        from sv_adapter import candidate_named_units, candidate_named_units_batch, named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'many.sv'
+            symbols = [f'signal_{i:04d}' for i in range(1025)]
+            path.write_text('module top;\n' + '\n'.join('logic ' + s + ';' for s in symbols)
+                            + '\nendmodule\n', encoding='utf8')
+            source = open_source(path)
+            units = sorted(u for group in named_design_units(source).values() for u in group)
+            candidates = candidate_named_units_batch(source, units, symbols)
+            self.assertEqual(len(candidates), len(symbols))
+            for symbol in (symbols[0], symbols[-1]):
+                self.assertEqual(candidates[symbol], candidate_named_units(source, units, symbol))
+                self.assertTrue(candidates[symbol])
+
     def test_multiline_design_unit_headers(self):
         from sv_adapter import named_design_units
         with tempfile.TemporaryDirectory() as tmp:

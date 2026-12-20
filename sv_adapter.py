@@ -812,6 +812,18 @@ def named_design_units(source, cancel_event=None):
 
 
 def candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
+    """Scan bounded groups of identifiers without declining oversized batches."""
+    symbols = sorted(set(symbols))
+    result = {}
+    for start in range(0, len(symbols), 1024):
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("RTL candidate scan canceled")
+        result.update(_candidate_named_units_batch(
+            source, ordered, symbols[start:start + 1024], cancel_event))
+    return result
+
+
+def _candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
     """Collect conservative candidate units in one sequential source pass.
 
     A missing result means the caller must use the full index. Substring
