@@ -81,6 +81,18 @@ Ctrl+P: ファイル/要求/パタン検索、Ctrl+F: アクティブペイン�
 ## 11. 性能・品質
 P0目標: ローカル、既存索引、10k要求/50kリンク/100万RTL行の基準データ。初期の操作可能表示 p95 1.5秒以内、キャッシュ済み選択→相手表示 p95 150ms以内、非キャッシュの10k行ソース開く操作 p95 500ms以内。初回索引時間は別計測し進捗・キャンセルを提供。全ソースをブラウザに一括転送しない。初回索引中も既存文書の閲覧を可能にする。再索引時は旧版スナップショットを明示。
 P0受入は docs/05 を参照。画面の完成判定は画像レビューだけでなく実際のクリック、スクロール、版変更、複数リンク、長いコード、誤リンク、アクセシビリティ試験を含む。
+
+### 承認済み Follow の規模測定
+
+Windows / Edge、1920×1080、10,000 要求・50,000 Trace・100 万 RTL 行の合成データで測定した。先頭 32 要求の承認を用い、30 要求の初回と再選択を分けた。再選択の両ペイン表示 p95 は 97.3 ms、初回は 558.5 ms。対象 ID の選択とローカル HTTP を含み、描画判定は DOM 更新後の二回の animation frame に基づく。全要求の応答を保証する測定ではない。
+
+[生データ](../evidence/browser/scale-approved-warm-current.json)には環境、snapshot、各試行を記録した。再現には新規の出力先で以下を実行する。
+
+```sh
+python -B tests/generate_scale_project.py .sael-cache/scale-repro --bundle-size 500
+python -B tests/add_scale_reviews.py .sael-cache/scale-repro --count 32
+python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-follow --warm-selection --channel msedge --samples 30
+```
 ## 関連付け一覧と Inspector
 
 比較ビュー下部の一覧は選択要求とその子要求の実装関連付けを、関連付け・範囲の組ごとに表示する。状態フィルタは全ページを対象とし、失効・却下も取得する。100件ずつページ取得し、行から原文へ移動できる。関連付けを選ぶと理由を表示し、レビュー操作は既存のレビュー画面へ引き継ぐ。固定中のRTLと一覧の要求が異なる場合、一覧は選択中の要求を対象とする。

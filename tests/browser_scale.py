@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import subprocess
 import sys
 from threading import Thread
 
@@ -12,10 +13,12 @@ from workbench_scale import summarize
 import serve
 
 
-def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False):
+def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False):
     from playwright.sync_api import sync_playwright
     if samples < 1:
         raise ValueError("samples must be positive")
+    if warm_selection and samples < 2:
+        raise ValueError("Warm selection requires at least two distinct requirements")
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
         thread = None
         if url:
@@ -60,16 +63,18 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 cdp = page.context.new_cdp_session(page)
                 before = cdp.send("Runtime.getHeapUsage")
                 if auto_follow:
-                    selection = page.evaluate("""async (samples) => {
+                    selection = page.evaluate("""async ({samples,warm}) => {
                       const select=document.querySelector('#jump')
                   // Keep the warm-up inside the same approved sample set.
                   const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-')).slice(0,samples+2)
                       if(ids.length<2)throw Error('Scale project needs two selectable requirements')
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
-                      const times={spec:[],rtl:[],total:[]}
-                  for(let i=0;i<samples+2;i++){
-                        const id=ids[(ids.indexOf(select.value)+1)%ids.length]
+                      const times={spec:[],rtl:[],total:[]}, first={spec:[],rtl:[],total:[]}
+                      const chosen=warm?ids.slice(0,samples):ids
+                      const iterations=warm?chosen.length*2:samples+2
+                  for(let i=0;i<iterations;i++){
+                        const id=chosen[(chosen.indexOf(select.value)+1)%chosen.length]
                         const sample=await new Promise((resolve,reject)=>{
                           const start=performance.now()
                           let specMs=null,rtlMs=null,done=false
@@ -98,10 +103,13 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                           window.addEventListener('sael:pane-rendered',on)
                           select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
                         })
-                    if(i>=2)for(const key of Object.keys(times))times[key].push(sample[key])
+                    if(warm){
+                      const target=i<chosen.length?first:times
+                      for(const key of Object.keys(times))target[key].push(sample[key])
+                    }else if(i>=2)for(const key of Object.keys(times))times[key].push(sample[key])
                       }
-                      return times
-                    }""", samples)
+                      return warm?{...times,firstPass:first}:times
+                    }""", {"samples": samples, "warm": warm_selection})
                 else:
                     selection = page.evaluate("""async (samples) => {
                       const select=document.querySelector('#jump')
@@ -194,12 +202,21 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 after = cdp.send("Runtime.getHeapUsage")
                 dom = cdp.send("Memory.getDOMCounters")
                 long_tasks = page.evaluate("window.__saelLongTasks || []")
+                revision_info = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                    capture_output=True, text=True, check=False)
                 return {"snapshotId": revision, "browser": browser.version, "channel": channel,
+                        "implementationBaseCommit": revision_info.stdout.strip() if revision_info.returncode == 0 else None,
                         "os": platform.platform(), "viewport": [1920, 1080],
                         "selectionToSpecPaint": summarize(selection["spec"]),
                         ("selectionToApprovedRTLPaint" if auto_follow else "explicitCandidateToRTLPaint"): summarize(selection["rtl" if auto_follow else "candidate"]),
                         ("selectionToBothPanesPaint" if auto_follow else "selectionAndExplicitCandidateToPaint"): summarize(selection["total"]),
                         "scrollWindowToPaint": summarize(scrolling),
+                        "rawMs": {"selection": selection, "scrollWindow": scrolling},
+                        "firstPass": ({key: summarize(values) for key, values in selection["firstPass"].items()}
+                                      if auto_follow and warm_selection else None),
+                        "selectionScope": ("First pass and revisit of the same selectable scale IDs; cache residency not guaranteed"
+                                           if warm_selection else "First samples+2 selectable scale IDs, after two warmups")
+                            if auto_follow else "First selectable scale IDs after three warmups",
                         "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom, "paneGeometry": pane_geometry,
                         "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)},
                         "scope": ("Approved automatic follow" if auto_follow else "Explicit implementation link click") + "; two animation frames after DOM commit; local HTTP included"}
@@ -218,10 +235,14 @@ if __name__ == "__main__":
     parser.add_argument("--channel", help="Playwright Chromium channel, such as msedge")
     parser.add_argument("--allow-bundles", action="store_true", help="Read synthetic benchmark bundles")
     parser.add_argument("--auto-follow", action="store_true", help="Measure approved automatic RTL follow")
+    parser.add_argument("--warm-selection", action="store_true", help="Measure first pass and revisits for approved follow")
     parser.add_argument("--url", help="Reuse an already indexed local benchmark server")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    result = json.dumps(run(args.project, args.samples, args.channel, args.allow_bundles, args.url, args.auto_follow), indent=2, ensure_ascii=False)
+    if args.warm_selection and not args.auto_follow:
+        parser.error("--warm-selection requires --auto-follow")
+    result = json.dumps(run(args.project, args.samples, args.channel, args.allow_bundles, args.url,
+                            args.auto_follow, args.warm_selection), indent=2, ensure_ascii=False)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf8")
     print(result)
