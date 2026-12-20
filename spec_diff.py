@@ -1,12 +1,15 @@
 """Compare explicitly identified Markdown requirement sections across Git versions."""
 from collections import defaultdict
 import hashlib
-from comparison_cache import ComparisonCache
+from itertools import groupby
+import sqlite3
+from comparison_cache import ComparisonCache, PagedResults
 
 from project_init import headings
 import source_diff
 
 _cache = ComparisonCache()
+DISK_INDEX_THRESHOLD = 4 * 1024 * 1024
 
 
 def section_text(stream, first, last):
@@ -30,8 +33,7 @@ def section_text(stream, first, last):
     return preview.decode("utf8", errors="ignore")[:2048].rstrip(), digest.hexdigest()
 
 
-def sections(source):
-    result = defaultdict(list)
+def iter_sections(source):
     with source.path.open("rb") as stream:
         source.check(stream)
         cursor = 1
@@ -46,9 +48,15 @@ def sections(source):
                     cursor += 1
             preview, digest = section_text(stream, first, last)
             cursor = last + 1
-            result[rid].append(dict(title=title, first=first, last=last, text=preview.rstrip(),
-                                    textHash=digest))
+            yield rid, dict(title=title, first=first, last=last, text=preview.rstrip(),
+                            textHash=digest)
         source.check(stream)
+
+
+def sections(source):
+    result = defaultdict(list)
+    for rid, section in iter_sections(source):
+        result[rid].append(section)
     return result
 
 
@@ -80,6 +88,67 @@ def compare_sections(before, after):
     return changes
 
 
+def compare_disk_sections(before, after):
+    """Index large specifications on disk and emit changes in requirement order."""
+    db = sqlite3.connect("")
+    try:
+        db.execute("PRAGMA temp_store=FILE")
+        db.execute("CREATE TABLE sections (side INTEGER, id TEXT, first INTEGER, payload TEXT)")
+        import json
+        for side, source in enumerate((before, after)):
+            db.executemany("INSERT INTO sections VALUES (?, ?, ?, ?)",
+                ((side, rid, row["first"], json.dumps(row, ensure_ascii=False))
+                 for rid, row in iter_sections(source)))
+        db.execute("CREATE INDEX section_ids ON sections(id, side, first)")
+        if not db.execute("SELECT 1 FROM sections LIMIT 1").fetchone():
+            raise ValueError("No explicit REQ-ID headings found")
+        # Match the in-memory comparison's relative order for IDs unique on both sides.
+        rows = db.execute("""
+            WITH common AS (
+                SELECT id FROM sections GROUP BY id
+                HAVING SUM(side=0)=1 AND SUM(side=1)=1
+            ), ranks AS (
+                SELECT s.id, s.side,
+                    ROW_NUMBER() OVER (PARTITION BY s.side ORDER BY s.first, s.id)-1 AS rank
+                FROM sections s JOIN common c ON c.id=s.id
+            )
+            SELECT s.id, s.side, s.payload, r.rank FROM sections s
+            LEFT JOIN ranks r ON r.id=s.id AND r.side=s.side
+            ORDER BY s.id, s.side, s.first
+        """)
+        count = 0
+        for rid, group in groupby(rows, key=lambda row: row[0]):
+            sides, counts, ranks = [[], []], [0, 0], [None, None]
+            for _, side, payload, rank in group:
+                counts[side] += 1
+                ranks[side] = rank
+                if counts[side] <= 8:
+                    sides[side].append(json.loads(payload))
+            old, new = sides
+            if max(counts) > 1:
+                change = dict(id=rid, kind="ambiguous", old=old, new=new,
+                              oldCount=counts[0], newCount=counts[1])
+            else:
+                a, b = old[0] if old else None, new[0] if new else None
+                if not a or not b:
+                    kind = "add" if b else "remove"
+                else:
+                    moved = ranks[0] != ranks[1]
+                    shifted = a["first"] != b["first"]
+                    edited = (a["title"], a["textHash"]) != (b["title"], b["textHash"])
+                    if not moved and not shifted and not edited:
+                        continue
+                    kind = ("move_and_edit" if moved and edited else "move" if moved else
+                            "edit" if edited else "position_changed")
+                change = dict(id=rid, kind=kind, old=old, new=new)
+            count += 1
+            if count > 100_000:
+                raise ValueError("Specification diff exceeds 100000 changes")
+            yield change
+    finally:
+        db.close()
+
+
 def compare(model, project, artifact, revision, start=0):
     if not 0 <= start <= 100_000:
         raise ValueError("Invalid specification diff page")
@@ -91,6 +160,8 @@ def compare(model, project, artifact, revision, start=0):
     key = str(project), record["path"], commit, source.hash
     def compute():
         with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
+            if max(old.stamp[2], source.stamp[2]) > DISK_INDEX_THRESHOLD:
+                return PagedResults(compare_disk_sections(old, source), 256 * 1024 * 1024)
             before, after = sections(old), sections(source)
         if not before and not after:
             raise ValueError("No explicit REQ-ID headings found")

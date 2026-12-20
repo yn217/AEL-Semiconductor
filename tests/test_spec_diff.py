@@ -13,6 +13,18 @@ import spec_diff
 
 
 class SpecDiffTest(unittest.TestCase):
+    def test_disk_comparison_matches_in_memory_for_moves_edits_and_duplicates(self):
+        with TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "old.md", Path(tmp) / "new.md"
+            old.write_text("## REQ-A\n\nAlpha\n\n## REQ-B\n\nBeta\n\n"
+                           "## REQ-D\n\nOne\n\n## REQ-D\n\nTwo\n\n## REQ-X\n\nGone\n",
+                           encoding="utf8")
+            new.write_text("## REQ-B\n\nChanged\n\n## REQ-A\n\nAlpha\n\n"
+                           "## REQ-D\n\nOne\n\n## REQ-Z\n\nNew\n", encoding="utf8")
+            before, after = source_index.open_source(old), source_index.open_source(new)
+            expected = spec_diff.compare_sections(spec_diff.sections(before), spec_diff.sections(after))
+            self.assertEqual(list(spec_diff.compare_disk_sections(before, after)), expected)
+
     def test_many_sections_use_sequential_reader(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "many.md"
@@ -55,7 +67,8 @@ class SpecDiffTest(unittest.TestCase):
             path.write_text("## REQ-B\n\nSecond changed.\n\n## REQ-A\n\nFirst.\n", encoding="utf8")
             model = SimpleNamespace(records={"ART": {"artifactKind": "spec", "path": "spec.md"}},
                                     sources={"ART": source_index.open_source(path)})
-            result = spec_diff.compare(model, root, "ART", "HEAD")
+            with patch.object(spec_diff, "DISK_INDEX_THRESHOLD", 0):
+                result = spec_diff.compare(model, root, "ART", "HEAD")
             kinds = {change["id"]: change["kind"] for change in result["changes"]}
             self.assertEqual(kinds, {"REQ-A": "move", "REQ-B": "move_and_edit"})
             path.write_text("# Intro\n\n## REQ-A\n\nFirst.\n\n## REQ-B\n\nSecond.\n", encoding="utf8")
