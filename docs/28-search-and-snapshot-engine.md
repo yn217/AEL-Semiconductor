@@ -40,6 +40,8 @@ jobはqueued→reading→parsing→resolving→checking→publishing→completed
 ## 5. 逆引き
 選択範囲との重複をinterval検索。完全一致、包含、部分重複を区別。子の精密な式を優先し、親alwaysやその他要求を一覧から消さない。1行内複数式を区別。直接linkと間接pathを別グループにし、visited、depth、node limit、cursorを管理。打切りや解析未完は明示。
 
+関連線の可視範囲検索は、開始位置順の区間を部分木の最大終点で枝刈りする。長いアンカーが先頭にある場合も、期限切れの区間を全件走査しない。Coreとブラウザで終点の境界規約を維持し、結果順序を保持する。合成10万範囲の枝刈りと線形検索との一致は `python -B -m unittest discover -s tests -p test_interval_index.py` と `node tests/interval_window.mjs` で確認できる。
+
 ## 6. 性能・受入
 選択範囲のハイライトが1ファイルで5000件を超える場合、専用Web Workerで範囲の統合と区間索引を作る。画面側は同じ範囲の処理を再利用し、選択変更時は古いWorkerを終了する。原文表示と区間索引の結果は同期経路と同じ形式を使う。比較確認は `node tests/highlight_worker.mjs` で実行できる。
 波形カーソルの移動では描画済み波形を再利用する。信号値は時刻順の変化列を二分探索して取得する。境界値の確認は `node tests/waveform_values.mjs` で実行できる。

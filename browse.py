@@ -5,6 +5,7 @@ import sys
 from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
 from threading import Lock, Thread, BoundedSemaphore
+from interval_index import IntervalIndex
 from matrix_index import MatrixIndex, MatrixSearches, check_cancel
 from source_index import IndexCancelled
 from wire_cache import WireCache
@@ -1291,15 +1292,11 @@ class BrowseIndex:
                                     (span["startLine"], span["startColumn"]),
                                     (span["endLine"], span["endColumn"]), anchor, trace["id"], owner))
                 ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
-                ends, maximum = [], (0, 0)
-                for _, end, _, _, _ in ordered:
-                    maximum = max(maximum, end)
-                    ends.append(maximum)
                 # Bound the number of artifact indexes retained per requirement.
                 if len(indexes) >= 8:
                     indexes.pop(next(iter(indexes)))
-                indexes[key] = (ordered, ends)
-            ordered, ends = indexes[key]
+                indexes[key] = IntervalIndex(ordered)
+            edge_index = indexes[key]
             source_indexes = impact.setdefault("sourceEdgeIndexes", {})
         def source_window(owner):
             key = (owner, source_artifact)
@@ -1314,29 +1311,22 @@ class BrowseIndex:
                         source_order.append(((span["startLine"], span["startColumn"]),
                                              (span["endLine"], span["endColumn"]), anchor))
                 source_order.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
-                source_ends, maximum = [], (0, 0)
-                for _, end, _ in source_order:
-                    maximum = max(maximum, end)
-                    source_ends.append(maximum)
                 if len(source_indexes) >= 32:
                     source_indexes.pop(next(iter(source_indexes)))
-                source_indexes[key] = source_order, source_ends
+                source_indexes[key] = IntervalIndex(source_order)
                 return source_indexes[key]
         visible_sources = {}
         def sources_for(owner):
             if owner in visible_sources:
                 return visible_sources[owner]
-            source_order, source_ends = source_window(owner)
+            source_index = source_window(owner)
             sources = []
-            begin = bisect_right(source_ends, (source_first, 1)) if source_first is not None else 0
-            for pos in range(begin, len(source_order)):
-                start, end, anchor = source_order[pos]
-                if source_last is not None and start >= (source_last + 1, 1):
+            rows = (source_index.overlap((source_first, 1), (source_last + 1, 1))
+                    if source_first is not None else source_index.rows)
+            for _, _, anchor in rows:
+                sources.append(anchor)
+                if len(sources) == 9:
                     break
-                if source_first is None or end > (source_first, 1):
-                    sources.append(anchor)
-                    if len(sources) == 9:
-                        break
             visible_sources[owner] = sources
             return sources
         def endpoint(anchor):
@@ -1344,12 +1334,7 @@ class BrowseIndex:
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
         groups, source_count, dest_count = {}, 0, 0
-        for pos in range(bisect_right(ends, (first, 1)), len(ordered)):
-            start, end, anchor, trace, owner = ordered[pos]
-            if start >= (last + 1, 1):
-                break
-            if end <= (first, 1):
-                continue
+        for start, end, anchor, trace, owner in edge_index.overlap((first, 1), (last + 1, 1)):
             if grouped:
                 sources = sources_for(owner)
                 if not sources:
