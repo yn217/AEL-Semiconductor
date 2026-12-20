@@ -12,6 +12,8 @@ import sqlite3
 
 DDL = Path(__file__).with_name('db') / 'combination-work-state-candidate.sql'
 FINAL = ('proposed', 'needs_review', 'blocked', 'failed')
+DONE = ('proposed', 'needs_review', 'reviewed')
+BAD = ('blocked', 'failed', 'canceled')
 UTC = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ')  # one strict form, so string order is time order
 
 
@@ -112,7 +114,10 @@ def acquire(conn, run_id, token, now, lease_until):
                      "WHERE run_id=? AND status='running' AND lease_until<?)", (now, run_id, run_id, now))
         conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
                      "WHERE run_id=? AND status='running' AND lease_until<?", (run_id, now))
-        row = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item WHERE run_id=? AND status='queued' "
+        row = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item i WHERE run_id=? AND status='queued' "
+                           'AND NOT EXISTS (SELECT 1 FROM exploration_dependency d JOIN exploration_item p ON p.run_id=d.run_id '
+                           'AND p.target_key=d.depends_on WHERE d.run_id=i.run_id AND d.target_key=i.target_key '
+                           "AND p.status NOT IN ('proposed','needs_review','reviewed')) "
                            'ORDER BY length(ordinal), ordinal LIMIT 1', (run_id,)).fetchone()
         if row is None:
             conn.execute('COMMIT')
@@ -151,7 +156,80 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
                       run_id, target_key))
         conn.execute('UPDATE exploration_attempt SET ended_at=?, result=? WHERE run_id=? AND lease_token=?',
                      (now, status, run_id, token))
+        _propagate_blocks(conn, run_id)
         conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def _propagate_blocks(conn, run_id):
+    """Queued items that depend (directly or through others) on a blocked/failed/canceled item become blocked.
+    Items with no such dependency are untouched, so independent work continues."""
+    while True:
+        rows = conn.execute(
+            "SELECT i.target_key, json_group_array(p.target_key) AS causes FROM exploration_item i "
+            'JOIN exploration_dependency d ON d.run_id=i.run_id AND d.target_key=i.target_key '
+            'JOIN exploration_item p ON p.run_id=d.run_id AND p.target_key=d.depends_on '
+            "WHERE i.run_id=? AND i.status='queued' AND p.status IN ('blocked','failed','canceled') GROUP BY i.target_key",
+            (run_id,)).fetchall()
+        if not rows:
+            return
+        for row in rows:
+            conn.execute("UPDATE exploration_item SET status='blocked', evaluation_status='unknown', diagnostic_json=? "
+                         'WHERE run_id=? AND target_key=?',
+                         (json.dumps({'blockedBy': sorted(json.loads(row['causes']))}), run_id, row['target_key']))
+
+
+def add_dependency(conn, run_id, target_key, depends_on):
+    """Register that target_key needs depends_on first. Unknown targets, self edges and cycles are refused."""
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        for key in (target_key, depends_on):
+            if conn.execute('SELECT 1 FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, key)).fetchone() is None:
+                raise QueueError('Unknown target')
+        if target_key == depends_on:
+            raise QueueError('A target cannot depend on itself')
+        stack, seen = [depends_on], set()
+        while stack:                                   # does depends_on already (transitively) need target_key?
+            node = stack.pop()
+            if node == target_key:
+                raise QueueError('Dependency cycle')
+            if node not in seen:
+                seen.add(node)
+                stack.extend(r[0] for r in conn.execute(
+                    'SELECT depends_on FROM exploration_dependency WHERE run_id=? AND target_key=?', (run_id, node)))
+        conn.execute('INSERT OR IGNORE INTO exploration_dependency(run_id,target_key,depends_on) VALUES(?,?,?)',
+                     (run_id, target_key, depends_on))
+        _propagate_blocks(conn, run_id)
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def finalize(conn, run_id, now, budget_stopped=False):
+    """Set the run to `completed` only when the whole known set is enumerated and every item is finished
+    (proposed / needs_review / reviewed). Anything else - a budget stop, an unfinished enumeration, an unknown
+    total, a blocked / failed / queued / stale item - is `partial`. Stale and canceled runs are left alone."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state, total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['state'] in ('stale', 'canceled'):
+            conn.execute('COMMIT')
+            return run['state']
+        counts = {r['status']: r['n'] for r in conn.execute(
+            'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
+        enumerated = bool(run['exhausted']) and run['total'] is not None and run['next_ordinal'] == run['total'] \
+            and sum(counts.values()) == int(run['total'])
+        finished = enumerated and not budget_stopped and counts and all(status in DONE for status in counts)
+        state = 'completed' if finished else 'partial'
+        conn.execute('UPDATE exploration_run SET state=?, updated_at=? WHERE run_id=?', (state, now, run_id))
+        conn.execute('COMMIT')
+        return state
     except BaseException:
         conn.execute('ROLLBACK')
         raise
@@ -197,7 +275,10 @@ def retry(conn, run_id, target_key, now):
         if run['state'] in ('stale', 'canceled') or row['status'] not in ('blocked', 'failed', 'canceled'):
             raise QueueError('Only a blocked, failed or canceled item of a live run can be retried')
         conn.execute("UPDATE exploration_item SET status='queued', revision=revision+1, output_json=NULL, "
-                     "evaluation_status='not_evaluated' WHERE run_id=? AND target_key=?", (run_id, target_key))
+                     "evaluation_status='not_evaluated', diagnostic_json='{}' WHERE run_id=? AND target_key=?", (run_id, target_key))
+        if run['state'] == 'completed':           # a re-queued item means the run is no longer complete
+            conn.execute("UPDATE exploration_run SET state='partial', updated_at=? WHERE run_id=?", (now, run_id))
+        _propagate_blocks(conn, run_id)           # still-failed dependencies re-block it at once, with a reason
         conn.execute('COMMIT')
     except BaseException:
         conn.execute('ROLLBACK')

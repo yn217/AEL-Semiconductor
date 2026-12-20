@@ -4,7 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from exploration_queue import QueueError, acquire, commit_item, create_run, mark_stale, open_queue, progress, retry, save_page
+from exploration_queue import (QueueError, acquire, add_dependency, commit_item, create_run, finalize, mark_stale, open_queue,
+                               progress, retry, save_page)
 
 T0, T1, T2, T3 = ('2026-01-01T00:00:0%dZ' % n for n in range(4))
 RUN = dict(runId='R', projectId='P', snapshotId='S', profileId='default', planId='PL', planRevision=1,
@@ -199,6 +200,108 @@ class StaleAndRetryTests(unittest.TestCase):
         mark_stale(conn, 'R', 'd9', T3)
         with self.assertRaises(QueueError):                                        # stale runs cannot be retried: re-evaluate in a new plan
             retry(conn, 'R', next(k for k, v in before.items() if v == 'failed'), T3)
+
+
+def status_of(conn):
+    return {r['target_key']: r['status'] for r in conn.execute('SELECT target_key, status FROM exploration_item')}
+
+
+class DependencyAndFinalizeTests(unittest.TestCase):
+    def setUp(self):
+        self.conn = fresh()
+        save_page(self.conn, 'R', '0', page(0, 4), '4', True, T1)   # T0..T3, total 120 is unknown-complete below
+
+    def run_one(self, token, status):
+        lease = acquire(self.conn, 'R', token, T1, T3)
+        commit_item(self.conn, 'R', lease['targetKey'], token, status, T2, '{}')
+        return lease['targetKey']
+
+    def test_a_dependent_waits_for_its_dependency_and_independent_items_keep_going(self):
+        add_dependency(self.conn, 'R', 'T0', 'T1')          # T0 needs T1
+        self.assertEqual(acquire(self.conn, 'R', 'a', T1, T3)['targetKey'], 'T1')      # T0 skipped while T1 is unfinished
+        self.assertEqual(acquire(self.conn, 'R', 'b', T1, T3)['targetKey'], 'T2')      # an independent item continues
+        commit_item(self.conn, 'R', 'T1', 'a', 'proposed', T2, '{}')
+        self.assertEqual(acquire(self.conn, 'R', 'c', T1, T3)['targetKey'], 'T0')      # released once T1 is done
+
+    def test_a_failed_dependency_blocks_every_dependent_transitively_but_nothing_else(self):
+        add_dependency(self.conn, 'R', 'T0', 'T1')
+        add_dependency(self.conn, 'R', 'T3', 'T0')
+        self.assertEqual(acquire(self.conn, 'R', 'a', T1, T3)['targetKey'], 'T1')
+        commit_item(self.conn, 'R', 'T1', 'a', 'failed', T2, '{}')
+        self.assertEqual(status_of(self.conn), {'T0': 'blocked', 'T1': 'failed', 'T2': 'queued', 'T3': 'blocked'})
+        row = self.conn.execute("SELECT diagnostic_json, evaluation_status FROM exploration_item WHERE target_key='T0'").fetchone()
+        self.assertEqual((row['diagnostic_json'], row['evaluation_status']), ('{"blockedBy": ["T1"]}', 'unknown'))
+        self.assertEqual(acquire(self.conn, 'R', 'b', T1, T3)['targetKey'], 'T2')
+
+    def test_target_keys_with_commas_are_kept_whole_and_retry_under_a_failed_dependency_re_blocks_with_a_reason(self):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='3'), T0)
+        save_page(conn, 'R', '0', [('0', 'A,B'), ('1', 'C'), ('2', 'D')], '3', True, T1)
+        add_dependency(conn, 'R', 'C', 'A,B')
+        lease = acquire(conn, 'R', 'x', T1, T3)
+        self.assertEqual(lease['targetKey'], 'A,B')
+        commit_item(conn, 'R', 'A,B', 'x', 'failed', T2, '{}')
+        diag = conn.execute("SELECT diagnostic_json FROM exploration_item WHERE target_key='C'").fetchone()[0]
+        self.assertEqual(diag, '{"blockedBy": ["A,B"]}')
+        retry(conn, 'R', 'C', T3)                                                      # dependency still failed
+        row = conn.execute("SELECT status, diagnostic_json FROM exploration_item WHERE target_key='C'").fetchone()
+        self.assertEqual((row['status'], row['diagnostic_json']), ('blocked', '{"blockedBy": ["A,B"]}'))
+        retry(conn, 'R', 'A,B', T3)
+        self.assertEqual(status_of(conn)['A,B'], 'queued')
+
+    def test_retrying_an_item_reopens_a_completed_run(self):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='1'), T0)
+        save_page(conn, 'R', '0', page(0, 1), '1', True, T1)
+        lease = acquire(conn, 'R', 'w', T1, T3)
+        commit_item(conn, 'R', lease['targetKey'], 'w', 'failed', T2, '{}')
+        conn.execute("UPDATE exploration_run SET state='completed' WHERE run_id='R'")   # as if finalized earlier
+        retry(conn, 'R', 'T0', T3)
+        self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'partial')
+
+    def test_cycles_self_edges_and_unknown_targets_are_refused_without_changes(self):
+        add_dependency(self.conn, 'R', 'T0', 'T1')
+        add_dependency(self.conn, 'R', 'T1', 'T2')
+        for args in (('T2', 'T0'), ('T1', 'T0'), ('T0', 'T0'), ('T0', 'NOPE'), ('NOPE', 'T0')):
+            with self.assertRaises(QueueError, msg=args):
+                add_dependency(self.conn, 'R', *args)
+        self.assertEqual(self.conn.execute('SELECT COUNT(*) FROM exploration_dependency').fetchone()[0], 2)
+        add_dependency(self.conn, 'R', 'T0', 'T1')                                      # a repeated edge is harmless
+        self.assertEqual(self.conn.execute('SELECT COUNT(*) FROM exploration_dependency').fetchone()[0], 2)
+
+    def test_finalize_completes_only_a_fully_enumerated_and_fully_finished_run(self):
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='2'), T0)
+        save_page(conn, 'R', '0', page(0, 2), '2', True, T1)
+        self.assertEqual(finalize(conn, 'R', T2), 'partial')                           # still queued
+        statuses = ('proposed', 'needs_review')
+        for n, status in enumerate(statuses):
+            lease = acquire(conn, 'R', f'w{n}', T1, T3)
+            commit_item(conn, 'R', lease['targetKey'], f'w{n}', status, T2, '{}')
+        self.assertEqual(finalize(conn, 'R', T2, budget_stopped=True), 'partial')      # a budget stop is never complete
+        self.assertEqual(finalize(conn, 'R', T3), 'completed')
+        self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'completed')
+
+    def test_finalize_is_partial_for_blocked_items_unknown_totals_and_short_enumerations(self):
+        self.run_one('a', 'blocked')
+        self.assertEqual(finalize(self.conn, 'R', T2), 'partial')                       # total 120, only 4 enumerated
+        for label, total, exhausted in (('unknown total', None, True), ('short', '9', True)):
+            conn = open_queue()
+            create_run(conn, dict(RUN, total=total), T0)
+            save_page(conn, 'R', '0', page(0, 1), '1', exhausted, T1)
+            lease = acquire(conn, 'R', 'w', T1, T3)
+            commit_item(conn, 'R', lease['targetKey'], 'w', 'proposed', T2, '{}')
+            self.assertEqual(finalize(conn, 'R', T2), 'partial', label)
+        empty = open_queue()
+        create_run(empty, dict(RUN, total='0'), T0)
+        save_page(empty, 'R', '0', [], '0', True, T1)
+        self.assertEqual(finalize(empty, 'R', T2), 'partial')                           # nothing evaluated is not complete
+
+    def test_finalize_leaves_stale_and_canceled_runs_and_rejects_unknown_runs(self):
+        mark_stale(self.conn, 'R', 'other', T2)
+        self.assertEqual(finalize(self.conn, 'R', T3), 'stale')
+        with self.assertRaises(QueueError):
+            finalize(self.conn, 'NOPE', T3)
 
 
 if __name__ == '__main__':
