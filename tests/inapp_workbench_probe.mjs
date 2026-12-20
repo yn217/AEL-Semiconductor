@@ -248,6 +248,8 @@ try{
     await waitFor(()=>find('#verification .compare-evidence')?.dataset.evidenceKey===patternId+'/'+left.dataset.checkpoint,
       'left checkpoint evidence',90000)
     check(true,'Left pattern checkpoint opens matching evidence')
+    await waitFor(()=>find('.link-overlay > path')?.style.display==='none','unverified connector hidden')
+    check(true,'Unverified pattern selections do not draw trace connectors')
   }else if(new URLSearchParams(location.search).has('coverageProbe')){
     await click('header button[data-antecedent-open],header button[data-coverage-open]')
     const dialog=find('dialog[aria-label="SVA 前件カバレッジ"]')

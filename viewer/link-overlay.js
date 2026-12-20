@@ -9,54 +9,7 @@ export function compareConnectorGeometry(panel,code,button,row,height){
   return [button.left,(topA+bottomA)/2,code.left,(topB+bottomB)/2,
     Math.max(panel.left+2,Math.min(button.left,code.left)-6)]
 }
-// A selected checkpoint is more precise than its enclosing active card.
-// Keeping both creates overlapping rectangles and breaks the row search.
-export function connectorRows(pane){
-  const selector='[data-linked], .cp.selected-cp'
-  return Array.from(pane.querySelectorAll(selector+', article.active')).filter(row=>
-    !row.closest('[hidden]')&&(!row.matches('article.active')||!row.querySelector(selector)))
-}
-
 const connectorSelector='[data-linked], .cp.selected-cp, article.active'
-export function visibleConnectorPoints(rows,bounds,limit=8){
-  const points=[]
-  let count=0,lo=0,hi=rows.length
-  if(!bounds.width||!bounds.height)return {points,count}
-  while(lo<hi){
-    const mid=(lo+hi)>>>1
-    if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1
-    else hi=mid
-  }
-  for(let i=lo;i<rows.length;i++){
-    const rect=rows[i].getBoundingClientRect()
-    if(rect.top>=bounds.bottom)break
-    const top=Math.max(rect.top,bounds.top),bottom=Math.min(rect.bottom,bounds.bottom)
-    if(bottom>top){count++;if(points.length<limit)points.push((top+bottom)/2)}
-  }
-  return {points,count}
-}
-
-export function visibleConnectorXs(rows,bounds,limit=8){
-  const xs=[]
-  let count=0
-  if(!bounds.width||!bounds.height)return {xs,count}
-  let lo=0,hi=rows.length
-  while(lo<hi){
-    const mid=(lo+hi)>>>1
-    if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1
-    else hi=mid
-  }
-  for(let i=lo;i<rows.length;i++){
-    const r=rows[i].getBoundingClientRect()
-    if(r.top>=bounds.bottom)break
-    const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
-    if(r.bottom>bounds.top&&right>left){
-      count++
-      if(xs.length<limit)xs.push(left+Math.min(80,(right-left)/2))
-    }
-  }
-  return {xs,count}
-}
 export function affectsConnectorRows(change){
   if(change.type==='attributes'){
     if(change.attributeName==='data-linked'||change.attributeName==='hidden')return true
@@ -104,7 +57,6 @@ export function setupLinkOverlay(){
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry=''
   let traceState=null
-  const rowCache=new Map()
   const sourceCache=new Map()
   const traceResolution=createTraceResolutionCache()
   function hide(){
@@ -142,16 +94,6 @@ export function setupLinkOverlay(){
     compareGroup.style.display=''
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(draw)}
-  function points(pane){
-    const bounds=pane.getBoundingClientRect()
-    if(!bounds.width||!bounds.height)return {points:[],count:0}
-    let rows=rowCache.get(pane)
-    if(!rows){
-      rows=connectorRows(pane)
-      rowCache.set(pane,rows)
-    }
-    return visibleConnectorPoints(rows,bounds)
-  }
   function draw(){
     frame=0
     if(!document.documentElement.hasAttribute('data-render-metrics'))return drawFrame()
@@ -165,42 +107,10 @@ export function setupLinkOverlay(){
     if(!enabled){hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
     const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
-    if(traceState?.rtl){drawTraces(left,right,a,b);return}
-    if(workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20){
-      drawStacked(left,right,a,b);return
-    }
-    const leftPoints=points(left),rightPoints=points(right)
-    const lp=leftPoints.points,rp=rightPoints.points
-    if(!lp.length||!rp.length){hide();return}
-    const leftFirst=a.left<b.left
-    const x1=leftFirst?a.right:b.right, x2=leftFirst?b.left:a.left
-    if(x2<=x1){hide();return}
-    const mid=(x1+x2)/2, first=leftFirst?lp:rp, second=leftFirst?rp:lp
-    const omitted=leftPoints.count+rightPoints.count-lp.length-rp.length
-    button.title=`表示中の関連範囲 ${leftPoints.count} / ${rightPoints.count} 件`+(omitted?` · 線の省略 ${omitted} 件`:'')
-    overflow.style.display=omitted?'':'none'
-    if(omitted){
-      overflow.textContent=`+${omitted}`
-      overflow.setAttribute('x',mid);overflow.setAttribute('y',Math.max(a.top,b.top)+14)
-      overflow.setAttribute('text-anchor','middle')
-    }
-    const paths=[]
-    for(const y of first)paths.push(`M${x1} ${y} C${mid} ${y} ${mid} ${y} ${mid} ${y}`)
-    for(const y of second)paths.push(`M${mid} ${y} C${mid} ${y} ${mid} ${y} ${x2} ${y}`)
-    paths.push(`M${mid} ${Math.min(...first,...second)} V${Math.max(...first,...second)}`)
-    const dotPositions=[...first.map(y=>[x1,y]),...second.map(y=>[x2,y])]
-    const geometry=JSON.stringify([paths,dotPositions,omitted])
-    if(geometry===lastGeometry)return
-    lastGeometry=geometry
-    path.style.display=''
-    path.setAttribute('d',paths.join(' '))
-    for(let i=0;i<dots.length;i++){
-      const dot=dots[i], point=dotPositions[i]
-      if(!point){dot.style.display='none';continue}
-      dot.setAttribute('cx',point[0]);dot.setAttribute('cy',point[1])
-      dot.style.display=''
-    }
-    svg.style.display=''
+    // Only registered RTL trace endpoints establish a relationship.
+    // Other comparisons retain their selection and related-items dock.
+    if(traceState?.rtl)drawTraces(left,right,a,b)
+    else hide()
   }
   function sourceRows(pane,artifact){
     let entry=sourceCache.get(pane)
@@ -299,38 +209,6 @@ export function setupLinkOverlay(){
     }
     svg.style.display=''
   }
-  function drawStacked(left,right,a,b){
-    function columns(pane,bounds){
-      let rows=rowCache.get(pane)
-      if(!rows){rows=connectorRows(pane);rowCache.set(pane,rows)}
-      return visibleConnectorXs(rows,bounds)
-    }
-    const l=columns(left,a),r=columns(right,b)
-    if(!l.xs.length||!r.xs.length){hide();return}
-    const first=a.top<b.top?l:r, second=a.top<b.top?r:l
-    const y1=a.top<b.top?a.bottom:b.bottom, y2=a.top<b.top?b.top:a.top
-    if(y2<=y1){hide();return}
-    const mid=(y1+y2)/2, paths=[], dotsAt=[]
-    for(const x of first.xs){paths.push(`M${x} ${y1} V${mid}`);dotsAt.push([x,y1])}
-    for(const x of second.xs){paths.push(`M${x} ${mid} V${y2}`);dotsAt.push([x,y2])}
-    paths.push(`M${Math.min(...first.xs,...second.xs)} ${mid} H${Math.max(...first.xs,...second.xs)}`)
-    const omitted=l.count+r.count-l.xs.length-r.xs.length
-    const geometry=JSON.stringify([paths,dotsAt,omitted])
-    if(geometry===lastGeometry)return
-    lastGeometry=geometry;path.style.display='';path.setAttribute('d',paths.join(' '))
-    overflow.style.display=omitted?'':'none'
-    if(omitted){
-      overflow.textContent='+'+omitted;overflow.setAttribute('x',Math.min(a.right,b.right)-14)
-      overflow.setAttribute('y',mid);overflow.setAttribute('text-anchor','end')
-    }
-    button.title='上下比較 · 表示範囲 '+l.count+' / '+r.count+(omitted?' · 省略 '+omitted:'')
-    for(let i=0;i<dots.length;i++){
-      const dot=dots[i],point=dotsAt[i]
-      if(!point){dot.style.display='none';continue}
-      dot.setAttribute('cx',point[0]);dot.setAttribute('cy',point[1]);dot.style.display=''
-    }
-    svg.style.display=''
-  }
   button.addEventListener('click',()=>{
     enabled=!enabled
     button.setAttribute('aria-pressed',String(enabled))
@@ -352,7 +230,7 @@ export function setupLinkOverlay(){
           sourceCache.delete(pane);traceResolution.clear();redraw=true
         }
         const endpoints=affectsConnectorRows(change)
-        if(endpoints){rowCache.delete(pane);traceResolution.clear()}
+        if(endpoints)traceResolution.clear()
         // Replacing window rows can move endpoints even if the replaced row
         // itself has no link. Syntax-only edits inside a row cannot do so.
         if(endpoints||change.target===pane)redraw=true
