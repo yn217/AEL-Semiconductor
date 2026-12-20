@@ -3777,6 +3777,29 @@ document.onclick=async e=>{
     hitRange=null
     hitLine=Number(hit.dataset.line)
     hitArtifact=hit.dataset.artifact
+    // Pointer clicks on RTL resolve the character under the pointer. Keyboard
+    // activation and clicks on the line number retain the whole-line lookup.
+    if(e.detail>0&&hit.closest('#rtl')&&!e.target.closest('.num')){
+      const caret=document.caretRangeFromPoint?.(e.clientX,e.clientY)
+      if(caret&&hit.contains(caret.startContainer)&&!hit.firstChild.contains(caret.startContainer)){
+        const prefix=document.createRange()
+        prefix.setStartAfter(hit.firstChild)
+        prefix.setEnd(caret.startContainer,caret.startOffset)
+        let column=sourceColumnLength(prefix.toString())+1
+        const rect=caret.getBoundingClientRect()
+        if(rect.height&&e.clientX<rect.left&&column>1)column--
+        const length=sourceColumnLength(hit.textContent.slice(hit.firstChild.textContent.length))
+        if(column<=length)hitRange={column,endColumn:column+1}
+      }
+    }
+    if(hitRange){
+      hitAnchorPage=null
+      hitAnchors=snapshot.windowed?[]:columnHighlights(spans.get(hitArtifact),hitLine,hitRange.column,hitRange.endColumn).map(a=>a.id)
+      hitAnchorTotal=hitAnchors.length
+      hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+      await showHitPage()
+      return
+    }
     hitAnchorPage=snapshot.lazyAnchors?null:anchorsPageAt(spans.get(hitArtifact),hitLine,0,hitAnchorPageSize)
     if(hitAnchorPage){hitAnchorPage.start=0;hitAnchorTotal=hitAnchorPage.total}
     hitAnchors=snapshot.windowed?[]:anchorsAt(spans.get(hit.dataset.artifact),hitLine).map(anchor=>anchor.id)
