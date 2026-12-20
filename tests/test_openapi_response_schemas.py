@@ -14,9 +14,6 @@ from pathlib import Path
 API = json.loads((Path(__file__).resolve().parents[1] / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 UNSCHEMATIZED = {
-    'GET /api/browse/{snapshot}/impact-ranges/{requirement}',
-    'GET /api/browse/{snapshot}/source-map',
-    'GET /api/browse/{snapshot}/verification-ranges/{requirement}',
     'GET /api/v1/sdc/{snapshotId}/{artifactId}',
     'GET /api/v1/sva/{snapshotId}/{artifactId}',
     'GET /api/v1/uvm/{snapshotId}/{artifactId}',
