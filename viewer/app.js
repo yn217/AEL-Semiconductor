@@ -1,6 +1,7 @@
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
+import {createSourcePreviewLoader} from './source-window.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow} from './span-index.js'
@@ -1752,6 +1753,11 @@ async function fetchSourceRows(url,signal){
   return {status:response.status,rows:await response.json()}
 }
 const sourceRows=createSourceRowLoader(pages,fetchSourceRows)
+const sourcePreviews=createSourcePreviewLoader(async(url,signal)=>{
+  const response=await fetch(url,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+  if(!response.ok)throw Error(response.status)
+  return response.json()
+})
 const centerPane=createPaneCenterQueue()
 function rememberDetachedWindow(id,prior,pane){
   if(!prior?.windowKey||!pane.contains(prior.node))return
@@ -1964,10 +1970,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
         rows=result?.rows||[]
         if(result?.status===422||!result||rows.some(text=>text.length>4096)){
           const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
-          const preview=await fetch('/api/v1/source-preview?'+query,{signal:controller.signal,
-            headers:{'X-SAEL-Session':snapshot.session||''}})
-          if(!preview.ok)throw Error(preview.status)
-          const data=await preview.json()
+          const data=await sourcePreviews.read('/api/v1/source-preview?'+query,controller.signal)
           rows=data.rows;truncated=new Set(data.truncated)
         }
         if(controller.signal.aborted)return

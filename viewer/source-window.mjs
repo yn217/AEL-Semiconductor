@@ -479,6 +479,34 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){
   }
 }
 
+// Long-line previews carry truncation metadata as well as text. Share their
+// requests across panes without dropping that metadata on a cache hit.
+export function createSourcePreviewLoader(fetchPreview,{maxBytes=8*1024*1024,maxPages=32}={}){
+  const entries=new Map()
+  let bytes=0
+  const flights=createSourceRowLoader({has:()=>false},fetchPreview)
+  return {
+    async read(url,signal){
+      if(signal?.aborted)throw signal.reason||new DOMException('Aborted','AbortError')
+      const hit=entries.get(url)
+      if(hit){entries.delete(url);entries.set(url,hit);return hit.value}
+      const value=await flights.read(url,signal)
+      if(signal?.aborted)throw signal.reason||new DOMException('Aborted','AbortError')
+      if(!entries.has(url)&&Array.isArray(value?.rows)&&Array.isArray(value?.truncated)){
+        const size=2*url.length+value.rows.reduce((n,row)=>n+16+2*row.length,0)+8*value.truncated.length
+        if(size<=maxBytes&&maxPages>0){
+          while(entries.size&&(entries.size>=maxPages||bytes+size>maxBytes)){
+            const key=entries.keys().next().value
+            bytes-=entries.get(key).size;entries.delete(key)
+          }
+          entries.set(url,{value,size});bytes+=size
+        }
+      }
+      return value
+    }
+  }
+}
+
 // Move within the currently rendered source window. Page controls remain
 // available for moving to other windows.
 export function mappedFocusIndex(index,count,key){
