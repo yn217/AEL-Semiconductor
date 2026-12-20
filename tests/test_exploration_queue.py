@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from exploration_queue import QueueError, acquire, commit_item, create_run, open_queue, progress, save_page
+from exploration_queue import QueueError, acquire, commit_item, create_run, mark_stale, open_queue, progress, retry, save_page
 
 T0, T1, T2, T3 = ('2026-01-01T00:00:0%dZ' % n for n in range(4))
 RUN = dict(runId='R', projectId='P', snapshotId='S', profileId='default', planId='PL', planRevision=1,
@@ -148,6 +148,56 @@ class ExplorationQueueTests(unittest.TestCase):
         save_page(conn, 'R', '0', page(0, 3), '3', True, T1)
         with self.assertRaises(QueueError):
             save_page(conn, 'R', '3', page(3, 1), '4', False, T1)  # an exhausted run takes no more pages
+
+
+class StaleAndRetryTests(unittest.TestCase):
+    def test_a_changed_input_digest_stales_the_run_and_every_item_without_deleting_anything(self):
+        conn = fresh()
+        save_page(conn, 'R', '0', page(0, 4), '4', True, T1)
+        lease = acquire(conn, 'R', 'tok-1', T1, T3)
+        key = lease['targetKey']
+        self.assertEqual(mark_stale(conn, 'R', 'd', T2), 0)                       # same digest: nothing changes
+        self.assertEqual({r[2] for r in rows(conn)} - {'running'}, {'queued'})
+        revision = conn.execute('SELECT run_revision FROM exploration_run').fetchone()[0]
+        self.assertEqual(mark_stale(conn, 'R', 'd2', T2), 4)
+        self.assertEqual({r[2] for r in rows(conn)}, {'stale'})
+        self.assertEqual(len(rows(conn)), 4)                                       # past results stay as stale rows
+        run = conn.execute('SELECT state, run_revision FROM exploration_run').fetchone()
+        self.assertEqual((run['state'], run['run_revision']), ('stale', revision + 1))
+        with self.assertRaises(QueueError):                                        # the old worker's late commit is refused
+            commit_item(conn, 'R', key, 'tok-1', 'proposed', T2, '{}')
+        self.assertEqual(conn.execute("SELECT result FROM exploration_attempt WHERE lease_token='tok-1'").fetchone()[0], 'stale')
+        self.assertEqual(mark_stale(conn, 'R', 'd3', T3), 0)                       # already stale: no item changes
+        for bad in ('', None, 5):
+            with self.assertRaises(QueueError):
+                mark_stale(conn, 'R', bad, T3)
+        with self.assertRaises(QueueError):
+            mark_stale(conn, 'NOPE', 'x', T3)
+
+    def test_blocked_and_failed_items_retry_explicitly_while_independent_items_keep_going(self):
+        conn = fresh()
+        save_page(conn, 'R', '0', page(0, 3), '3', True, T1)
+        for token, status in (('a', 'blocked'), ('b', 'failed'), ('c', 'proposed')):
+            lease = acquire(conn, 'R', token, T1, T3)
+            commit_item(conn, 'R', lease['targetKey'], token, status, T2, '{}')
+        before = dict((r[0], r[2]) for r in rows(conn))
+        self.assertEqual(sorted(before.values()), ['blocked', 'failed', 'proposed'])
+        blocked = next(k for k, v in before.items() if v == 'blocked')
+        retry(conn, 'R', blocked, T3)
+        self.assertEqual(dict((r[0], r[2]) for r in rows(conn))[blocked], 'queued')
+        proposed = next(k for k, v in before.items() if v == 'proposed')
+        with self.assertRaises(QueueError):                                        # a finished item is not retried by accident
+            retry(conn, 'R', proposed, T3)
+        with self.assertRaises(QueueError):
+            retry(conn, 'R', 'NOPE', T3)
+        failed = next(k for k, v in before.items() if v == 'failed')
+        conn.execute("UPDATE exploration_run SET state='canceled' WHERE run_id='R'")
+        with self.assertRaises(QueueError):                                        # a canceled run is not revived by a retry
+            retry(conn, 'R', failed, T3)
+        conn.execute("UPDATE exploration_run SET state='running' WHERE run_id='R'")
+        mark_stale(conn, 'R', 'd9', T3)
+        with self.assertRaises(QueueError):                                        # stale runs cannot be retried: re-evaluate in a new plan
+            retry(conn, 'R', next(k for k, v in before.items() if v == 'failed'), T3)
 
 
 if __name__ == '__main__':
