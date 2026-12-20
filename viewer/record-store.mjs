@@ -73,6 +73,17 @@ export class RecordStore extends Map {
     this.invalidateDestinations(previous)
     return super.delete(id)
   }
+  clear() {
+    // Map.clear alone would leave the secondary catalogs and in-flight
+    // destination searches pointing at records from the previous snapshot.
+    const kinds=new Set([...this.destinationCatalog.keys(),...this.destinationVersions.keys()])
+    for(const kind of kinds)this.destinationVersions.set(kind,(this.destinationVersions.get(kind)||0)+1)
+    this.searchIndexes.clear()
+    this.anchorCatalog.clear()
+    this.patternCatalog.clear()
+    this.destinationCatalog.clear()
+    super.clear()
+  }
   anchorsFor(id){return this.anchorCatalog.get(id)?.values()||[]}
   patternsFor(id){return this.patternCatalog.get(id)?.values()||[]}
   *destinationsFor(kinds){
