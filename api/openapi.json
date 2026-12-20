@@ -8164,6 +8164,8 @@
                 "schema": {
                   "type": "object",
                   "required": [
+                    "snapshotId",
+                    "profileId",
                     "data"
                   ],
                   "properties": {
@@ -8235,6 +8237,8 @@
                 "schema": {
                   "type": "object",
                   "required": [
+                    "snapshotId",
+                    "profileId",
                     "data"
                   ],
                   "properties": {
