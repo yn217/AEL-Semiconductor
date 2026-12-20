@@ -36,7 +36,7 @@ import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
@@ -1664,10 +1664,8 @@ const centerPane=createPaneCenterQueue()
 function rememberDetachedWindow(id,prior,pane){
   if(!prior?.windowKey||!pane.contains(prior.node))return
   let cache=detachedWindows.get(id)
-  if(!cache){cache=new Map();detachedWindows.set(id,cache)}
-  cache.delete(prior.windowKey)
-  cache.set(prior.windowKey,Array.from(pane.childNodes))
-  while(cache.size>4)cache.delete(cache.keys().next().value)
+  if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
+  cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens)
 }
 async function load(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
   const page=currentSourcePage()
@@ -1945,7 +1943,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   let cachedNodes=null
   if(!keep&&!windowMove){
     let cache=detachedWindows.get(id)
-    if(!cache){cache=new Map();detachedWindows.set(id,cache)}
+    if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
     rememberDetachedWindow(id,prior,pane)
     if(windowKey&&cache.has(windowKey)){
       cachedNodes=cache.get(windowKey)

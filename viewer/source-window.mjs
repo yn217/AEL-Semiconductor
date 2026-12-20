@@ -272,6 +272,43 @@ export function createSourcePageCache({maxBytes=2*1024*1024,maxPages=8}={}){
   }
 }
 
+// Detached windows retain entire DOM trees. Bound their estimated cost as
+// well as their count so token-dense RTL cannot retain four huge trees.
+export function createDetachedWindowCache({maxBytes=4*1024*1024,maxEntries=4}={}){
+  const entries=new Map()
+  let bytes=0
+  function remove(key){
+    const entry=entries.get(key)
+    if(!entry)return false
+    bytes-=entry.bytes
+    return entries.delete(key)
+  }
+  return {
+    get size(){return entries.size},
+    get bytes(){return bytes},
+    has:key=>entries.has(key),
+    get(key){
+      const entry=entries.get(key)
+      if(!entry)return undefined
+      entries.delete(key);entries.set(key,entry)
+      return entry.nodes
+    },
+    delete:remove,
+    set(key,nodes,rows,syntaxTokens){
+      remove(key)
+      // Estimate text, row elements and syntax token elements. This is a
+      // retention budget, not a browser heap measurement.
+      let size=2*key.length+nodes.length*96
+      for(let i=0;i<rows.length;i++)
+        size+=2*rows[i].length+192+96*(syntaxTokens?.[i]?.length||0)
+      if(size>maxBytes||maxEntries<1)return
+      while(entries.size&&(entries.size>=maxEntries||bytes+size>maxBytes))
+        remove(entries.keys().next().value)
+      entries.set(key,{nodes,bytes:size});bytes+=size
+    }
+  }
+}
+
 // Prefetch is independent of a selection's lifetime. A cancelled consumer must
 // stop waiting without cancelling a prefetch that another pane may still use.
 export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={}){
