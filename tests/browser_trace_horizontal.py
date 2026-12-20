@@ -34,10 +34,21 @@ def main():
                 invalidateSourceRange(row);calls=0
                 const slow=sourceRangePoint(row,span,bounds,'right')
                 const slowCalls=calls
+                const comparisons=[]
+                for(const [startColumn,endColumn] of [[1,25001],[16000,19000],[18000,18020],[1,100]]){
+                  for(const side of ['left','right']){
+                    const part={...span,startColumn,endColumn}
+                    row.className='row';invalidateSourceRange(row)
+                    const fast=sourceRangePoint(row,part,bounds,side)
+                    row.className='plain';invalidateSourceRange(row)
+                    const slow=sourceRangePoint(row,part,bounds,side)
+                    comparisons.push(JSON.stringify(fast)===JSON.stringify(slow))
+                  }
+                }
                 row.className='row';row.firstChild.textContent='אבג '
                 invalidateSourceRange(row);calls=0
                 sourceRangePoint(row,span,bounds,'right')
-                return {fast,slow,fastCalls,slowCalls,bidiCalls:calls}
+                return {fast,slow,fastCalls,slowCalls,bidiCalls:calls,comparisons}
               }finally{
                 Range.prototype.getClientRects=original
                 invalidateSourceRange(row);pane.remove()
@@ -46,6 +57,7 @@ def main():
             assert result["fast"] == result["slow"] and result["fast"] is not None, result
             assert result["fastCalls"] < 100 and result["slowCalls"] == 5000, result
             assert result["bidiCalls"] == 5000, result
+            assert all(result["comparisons"]), result
         finally:
             browser.close()
     print("Horizontal trace geometry: PASS")

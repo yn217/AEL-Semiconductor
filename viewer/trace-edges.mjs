@@ -439,19 +439,40 @@ export function sourceRangePoint(row,span,bounds,side){
   const horizontal=rowTextIndexes.get(row)?.horizontal
   let lo=0,hi=nodes.length,best=null
   while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].end<=first)lo=mid+1;else hi=mid}
+  let stop=nodes.length
   if(horizontal&&lo<nodes.length){
     // Inline nodes on this line follow their visual order. Skip off-screen
     // tokens with logarithmic geometry reads before checking visible tokens.
     hi=nodes.length
-    while(lo<hi){
-      const mid=(lo+hi)>>>1
-      if(nodeBounds(nodes[mid].node).right<=bounds.left)lo=mid+1
-      else hi=mid
+    while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].start<last)lo=mid+1;else hi=mid}
+    stop=lo
+    lo=0;hi=stop
+    if(side==='right'){
+      // Locate the rightmost visible token, then inspect backwards. A long
+      // generated line can contain thousands of syntax-highlighted nodes.
+      while(lo<hi){
+        const mid=(lo+hi)>>>1
+        if(nodeBounds(nodes[mid].node).left<bounds.right)lo=mid+1
+        else hi=mid
+      }
+      stop=lo
+      lo=0
+    }else{
+      while(lo<hi){
+        const mid=(lo+hi)>>>1
+        if(nodeBounds(nodes[mid].node).right<=bounds.left)lo=mid+1
+        else hi=mid
+      }
     }
   }
-  for(let i=lo;i<nodes.length&&nodes[i].start<last;i++){
+  const reverse=horizontal&&side==='right'
+  for(let i=reverse?stop-1:lo;reverse?i>=0:i<stop;i+=reverse?-1:1){
     const {node,start,index}=nodes[i]
-    if(horizontal&&nodeBounds(node).left>=bounds.right)break
+    if(start>=last||nodes[i].end<=first){
+      if(reverse&&nodes[i].end<=first||!reverse&&start>=last)break
+      continue
+    }
+    if(horizontal&&(reverse?nodeBounds(node).right<=bounds.left:nodeBounds(node).left>=bounds.right))break
     const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
     if(!slice)continue
     const range=document.createRange()
@@ -461,6 +482,9 @@ export function sourceRangePoint(row,span,bounds,side){
       const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
       if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))best={left,right,top,bottom}
     }
+    // Horizontal ASCII tokens are in visual order. Once an endpoint is
+    // found, the remaining tokens cannot improve that endpoint.
+    if(horizontal&&best)break
   }
   return best?{x:side==='right'?best.right:best.left,y:(best.top+best.bottom)/2}:null
 }
