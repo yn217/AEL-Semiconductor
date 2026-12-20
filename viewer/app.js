@@ -2,7 +2,7 @@ import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {setWritable,statusMode} from './connection.mjs'
-import {fieldPage,tracesForField} from './field-pages.mjs'
+import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
@@ -2499,7 +2499,7 @@ function rememberPatternSection(key,offset){
 function patternSection(p,section){
   const key=p.id+'/'+section, items=p[section]||[]
   if(section==='expected'&&selectedPattern===p.id&&selectedCheckpoint&&checkpointFocus.get(p.id)!==selectedCheckpoint){
-    const index=items.findIndex(item=>item.id===selectedCheckpoint)
+    const index=itemPosition(items,selectedCheckpoint)
     if(index>=0)rememberPatternSection(key,Math.floor(index/20)*20)
     checkpointFocus.set(p.id,selectedCheckpoint)
     while(checkpointFocus.size>256)checkpointFocus.delete(checkpointFocus.keys().next().value)
@@ -2602,21 +2602,39 @@ function renderEvidencePane(list,owner){
   const heading=document.createElement('h3');heading.textContent='チェックポイント実行証跡'
   pane.append(heading)
   if(!list.length){const note=document.createElement('p');note.textContent='この要求に検証パタンがありません。';pane.append(note);return}
-  const pattern=list.find(p=>p.id===selectedPattern)||list[0]
+  const pattern=list[itemPosition(list,selectedPattern)]||list[0]
   selectedPattern=pattern.id
-  if(!pattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=pattern.expected[0]?.id||null
-  function picker(label,values,current,change){
+  if(itemPosition(pattern.expected,selectedCheckpoint)<0)selectedCheckpoint=pattern.expected[0]?.id||null
+  function picker(label,items,current,describe,change){
     const wrap=document.createElement('label'), select=document.createElement('select')
     wrap.textContent=label+' ';select.setAttribute('aria-label',label)
-    for(const [id,text] of values){const option=document.createElement('option');option.value=id;option.textContent=text;select.append(option)}
-    select.value=current()||'';select.onchange=()=>{if(current()===select.value)return;change(select.value)}
-    wrap.append(select);pane.append(wrap)
+    const nav=document.createElement('span');nav.className='pattern-section-pages'
+    const previous=document.createElement('button'), next=document.createElement('button'), count=document.createElement('small')
+    previous.textContent='前へ';next.textContent='次へ'
+    const index=itemPosition(items,current())
+    let offset=index<0?0:Math.floor(index/20)*20
+    function showPage(){
+      const page=fieldPage(items,offset)
+      offset=page.start;select.replaceChildren()
+      if(!page.items.some(item=>item.id===current())){
+        const placeholder=new Option('このページから選択','');placeholder.disabled=true;select.add(placeholder)
+      }
+      for(const item of page.items)select.add(new Option(describe(item),item.id))
+      select.value=page.items.some(item=>item.id===current())?current():''
+      previous.disabled=page.previous===null;next.disabled=page.next===null
+      previous.onclick=()=>{offset=page.previous;showPage()}
+      next.onclick=()=>{offset=page.next;showPage()}
+      count.textContent=(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total
+    }
+    select.onchange=()=>{if(select.value&&current()!==select.value)change(select.value)}
+    showPage();nav.append(previous,count,next);nav.hidden=items.length<=20
+    wrap.append(select);pane.append(wrap,nav)
   }
-  picker('検証パタン',list.map(p=>[p.id,p.id+' · '+p.title]),()=>selectedPattern,id=>{
+  picker('検証パタン',list,()=>selectedPattern,p=>p.id+' · '+p.title,id=>{
     selectedPattern=id;selectedCheckpoint=null;preserveSpecScroll=true;render()
   })
-  if(pattern.expected.length)picker('チェックポイント',pattern.expected.map(cp=>[cp.id,cp.id+' · '+cp.expected]),
-    ()=>selectedCheckpoint,id=>{selectedCheckpoint=id;preserveSpecScroll=true;render()})
+  if(pattern.expected.length)picker('チェックポイント',pattern.expected,
+    ()=>selectedCheckpoint,cp=>cp.id+' · '+cp.expected,id=>{selectedCheckpoint=id;preserveSpecScroll=true;render()})
   if(selectedCheckpoint){
     // Trace linkage and execution verdict are independent. Show neither as a
     // substitute for the other, even when there has been no verification run.
@@ -2762,7 +2780,7 @@ function renderComparePatterns(r,allPatterns){
   const focus=selected.id+'|'+(selectedPattern===selected.id?selectedCheckpoint||'':'')
   if(focus!==compareCheckpointFocus){
     compareCheckpointFocus=focus
-    const index=selectedPattern===selected.id?selected.expected.findIndex(cp=>cp.id===selectedCheckpoint):-1
+    const index=selectedPattern===selected.id?itemPosition(selected.expected,selectedCheckpoint):-1
     if(index>=0)compareSectionOffsets.set(selected.id+'/expected',Math.floor(index/20)*20)
   }
   function sectionPage(section,items){

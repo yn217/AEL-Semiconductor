@@ -287,6 +287,7 @@ main.stacked.max-spec>section:first-child,main.stacked.max-right>section:nth-of-
 .pattern-card{border-left:3px solid transparent}
 .pattern-card.active{border-left-color:var(--a)}
 .pattern-section-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
+.pattern-section-pages[hidden]{display:none}
 .cp-select{padding:1px 6px;margin-right:8px;font:12px Consolas,monospace}
 .selected-cp{background:color-mix(in srgb,var(--b) 12%,var(--panel))}
 #right-file{margin-left:0;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

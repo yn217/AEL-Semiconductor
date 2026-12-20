@@ -82,6 +82,15 @@ def main():
                 page.locator('details').filter(has=page.locator('#theme')).last.evaluate('e => e.open = true')
                 page.locator('#theme').click()
                 page.screenshot(path=str(output / 'pattern-pages-light.png'))
+            page.locator('#right-kind').select_option('evidence')
+            checkpoints = page.get_by_role('combobox', name='チェックポイント')
+            checkpoints.wait_for()
+            assert checkpoints.input_value() == 'CP-EXTRA-019'
+            assert checkpoints.locator('option').count() <= 21
+            navigation = page.locator('#verification label').filter(has=checkpoints).locator('+ .pattern-section-pages')
+            navigation.get_by_role('button', name='次へ').click()
+            checkpoints.select_option('CP-EXTRA-044')
+            assert checkpoints.input_value() == 'CP-EXTRA-044'
         finally:
             browser.close()
     print('Pattern section paging: PASS')

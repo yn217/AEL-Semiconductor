@@ -7,6 +7,17 @@ export function fieldPage(items,offset=0,size=20){
     previous:start>0?start-size:null,next:start+size<items.length?start+size:null}
 }
 
+// Stable snapshot arrays can be indexed once for selection restoration.
+const positionsByList=new WeakMap()
+export function itemPosition(items,id){
+  let positions=positionsByList.get(items)
+  if(!positions){
+    positions=new Map(items.map((item,index)=>[item.id,index]))
+    positionsByList.set(items,positions)
+  }
+  return positions.get(id)??-1
+}
+
 // Trace arrays are append-only within a snapshot.
 const fieldsByTraceList=new WeakMap()
 export function tracesForField(traces,field){
