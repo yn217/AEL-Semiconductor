@@ -222,6 +222,8 @@ def index_size(lines, size):
 class Source:
     def _init_caches(self):
         self._cache_lock = threading.Lock()
+        self._sv_scan_lock = threading.Lock()
+        self._fence_scan_lock = threading.Lock()
         self._search_builds = {}
         self._column_offsets = OrderedDict()
         self._byte_offset_cache = OrderedDict()
@@ -497,6 +499,18 @@ class Source:
             return dict(text=text, next=column + len(text) if more else None)
 
     def sv_context(self, first):
+        # Long cold scans populate shared checkpoints. Serialize those scans
+        # per source so concurrent pane requests can reuse the first result.
+        if not 1 <= first <= self.lines:
+            raise ValueError("Invalid source line")
+        with self._cache_lock:
+            checkpoint, _ = self._sv_states.checkpoint(first)
+        if first - checkpoint >= STRIDE:
+            with self._sv_scan_lock:
+                return self._sv_context(first)
+        return self._sv_context(first)
+
+    def _sv_context(self, first):
         """Return display lexer state before a source line, using sparse checkpoints."""
         from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, STATE_CHANGE, scan_line
         if not 1 <= first <= self.lines:
@@ -548,6 +562,16 @@ class Source:
         return dict(state)
 
     def markdown_fence(self, first):
+        if not 1 <= first <= self.lines:
+            raise ValueError("Invalid Markdown line")
+        with self._cache_lock:
+            checkpoint, _ = self._fence_states.checkpoint(first)
+        if first - checkpoint >= STRIDE:
+            with self._fence_scan_lock:
+                return self._markdown_fence(first)
+        return self._markdown_fence(first)
+
+    def _markdown_fence(self, first):
         """Return the fenced-code state immediately before a source line."""
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid Markdown line")

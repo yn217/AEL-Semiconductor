@@ -3,6 +3,8 @@ import re
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -11,6 +13,37 @@ import source_index
 
 
 class FenceBlockTests(unittest.TestCase):
+    def test_concurrent_cold_fence_reads_reuse_checkpoints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.md'
+            path.write_bytes(b'```sv\n' + b'body\n' * 700 + b'```\n')
+            source = source_index.open_source(path)
+            entered, release, started = Event(), Event(), Event()
+            positions = []
+            seek = source._seek_line
+
+            def gated_seek(stream, line):
+                positions.append(line)
+                if len(positions) == 1:
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError('seek gate')
+                return seek(stream, line)
+
+            def second():
+                started.set()
+                return source.markdown_fence(600)
+
+            with patch.object(source, '_seek_line', side_effect=gated_seek), ThreadPoolExecutor(2) as pool:
+                a = pool.submit(source.markdown_fence, 600)
+                self.assertTrue(entered.wait(5))
+                b = pool.submit(second)
+                self.assertTrue(started.wait(5))
+                release.set()
+                self.assertEqual(a.result(), ['`', 3])
+                self.assertEqual(b.result(), ['`', 3])
+            self.assertEqual(positions, [1, 513])
+
     def test_checkpoint_lookup_handles_out_of_order_writes_without_scanning(self):
         class NoIteration(source_index.LexStateCache):
             def __iter__(self):
