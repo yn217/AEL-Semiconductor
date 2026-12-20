@@ -323,6 +323,9 @@ const known=new Map(records.filter(r=>r.kind==='Requirement').map(r=>[r.id,r]))
 // when two pages refer to the same child requirement or shared pattern.
 const loaded=new Set()
 const remoteImpacts=new Map()
+const remoteImpactWeights=new Map()
+let remoteImpactWeight=0
+const remoteImpactBudget=16000
 const remotePatterns=new Map()
 function rememberPatternPage(id,page){
   remotePatterns.delete(id)
@@ -481,11 +484,18 @@ async function fetchWindow(id,signal){
     remoteRangeOwners.set(value.followRanges,'ia:'+id)
     value.previewRanges=value.previewAnchor?[value.previewAnchor]:[]
     remoteRangeOwners.set(value.previewRanges,'ip:'+id)
+    remoteImpactWeight-=remoteImpactWeights.get(id)||0
+    const weight=Math.max(1,(value.active?.length||0)+(value.components?.length||0)+
+      (value.targets||[]).reduce((n,target)=>n+1+(target.refs?.length||0),0))
+    remoteImpactWeights.set(id,weight)
+    remoteImpactWeight+=weight
     remoteImpacts.delete(id)
     remoteImpacts.set(id,value)
-    while(remoteImpacts.size>2){
-      const oldest=[...remoteImpacts.keys()].find(key=>key!==current?.id&&key!==pinned?.id)
+    while(remoteImpacts.size>32||remoteImpactWeight>remoteImpactBudget){
+      const oldest=[...remoteImpacts.keys()].find(key=>key!==id&&key!==current?.id&&key!==pinned?.id)
       if(!oldest)break
+      remoteImpactWeight-=remoteImpactWeights.get(oldest)||0
+      remoteImpactWeights.delete(oldest)
       remoteImpacts.delete(oldest)
       loaded.delete(oldest)
     }
@@ -732,7 +742,7 @@ const spec = r=>{
 }
 function implementation(r){
   const remote=remoteImpacts.get(r.id)
-  if(remote)return remote
+  if(remote){remoteImpacts.delete(r.id);remoteImpacts.set(r.id,remote);return remote}
   if(largeImpactEntry?.id===r.id)return largeImpactEntry.value
   const cached=impactCache.get(r.id)
   if(cached){impactCache.delete(r.id);impactCache.set(r.id,cached);return cached.value}
@@ -1424,7 +1434,9 @@ function clearSearchHighlight(){
   for(const [id,view] of mounted)if(view.art===searchHighlight.artifact)mounted.delete(id)
   searchHighlight=null
 }
-const pages=createSourcePageCache(), requests=new Map(), positions=new Map(), epochs=new Map()
+// Repeated comparisons revisit distinct windows. Keep source text in memory
+// within a byte budget so those revisits avoid another HTTP read.
+const pages=createSourcePageCache({maxPages:64,maxBytes:8*1024*1024}), requests=new Map(), positions=new Map(), epochs=new Map()
 // implementation() returns a stable active-range array from the impact LRU.
 // Reuse its per-file filter and high-fanout interval index across selections;
 // WeakMap keeps old graph revisions collectible when their cache entries age out.
@@ -1468,7 +1480,7 @@ function warmSourceMap(artifact,first,count){
     return response.json()
   }).then(lines=>{
     const mapped=new Set(lines)
-    if(sourceMaps.size>=16)sourceMaps.delete(sourceMaps.keys().next().value)
+    if(sourceMaps.size>=128)sourceMaps.delete(sourceMaps.keys().next().value)
     sourceMaps.set(key,mapped)
     return mapped
   }).finally(()=>pendingSourceMaps.delete(key))
@@ -1640,7 +1652,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     }
     if(!lines)lines=new Set(await json(browse+'source-map?'+query))
     if(controller.signal.aborted)return null
-    return remember(sourceMaps,key,lines,16)
+    return remember(sourceMaps,key,lines,128)
   }
   const rangeTask=async()=>{
     if(!remoteOwner)return null
@@ -1671,7 +1683,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
     const state=await json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
     if(controller.signal.aborted)return null
-    return remember(fenceContexts,key,state,16)
+    return remember(fenceContexts,key,state,128)
   }
   const metadataTask=Promise.all([measureTask('map',mapTask()),measureTask('ranges',rangeTask()),
     measureTask('fence',fenceTask())])
@@ -1938,7 +1950,7 @@ function prefetchSource(view,first){
     const tasks=[sourceRows.warm(url)]
     const mapKey=file.id+'/'+first+'/'+count
     if(snapshot.lazyAnchors&&!sourceMaps.has(mapKey)){
-      tasks.push(json(browse+'source-map?'+params()).then(lines=>save(sourceMaps,mapKey,new Set(lines),16)))
+      tasks.push(json(browse+'source-map?'+params()).then(lines=>save(sourceMaps,mapKey,new Set(lines),128)))
     }
     if(owner){
       const rangeKey=owner+'/'+file.id+'/'+first
@@ -1952,7 +1964,7 @@ function prefetchSource(view,first){
     if(file.artifactKind==='spec'&&formattedMarkdown&&first>1&&!fenceContexts.has(fenceKey)){
       const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
       tasks.push(json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
-        .then(state=>save(fenceContexts,fenceKey,state,16)))
+        .then(state=>save(fenceContexts,fenceKey,state,128)))
     }
     await Promise.allSettled(tasks)
   })().catch(()=>{}).finally(()=>sourcePrefetch.delete(key))
