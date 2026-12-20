@@ -392,12 +392,19 @@ try{
     check(!!find('#source-diff-dialog [data-rows] .diff-cell'),'Impact report rows')
     check(find('#source-diff-dialog [data-rows]').textContent.includes('再確認候補'),
       'Impact report identifies checkpoint review candidates')
+    const drill=find('#source-diff-dialog [data-rows] details button')
+    if(drill){
+      const checkpoint=drill.textContent.split(' ')[0]
+      drill.click()
+      await waitFor(()=>find('#verification .selected-cp')?.textContent.includes(checkpoint),'impact checkpoint comparison')
+      check(!find('#source-diff-dialog').open,'Impact checkpoint opens comparison')
+    }
   }else{
     await waitFor(()=>find('#source-diff-dialog [data-status]')?.textContent.includes('直前 snapshot がありません'),
       'Impact without baseline')
     check(true,'Missing impact baseline explained')
   }
-  find('#source-diff-dialog [data-close]').click()
+  if(find('#source-diff-dialog').open)find('#source-diff-dialog [data-close]').click()
   // The isolated impact fixture deliberately changes SVA source hashes.
   // The normal probe covers SVA navigation against the unchanged fixture.
   if(new URLSearchParams(location.search).get('impactProbe')!=='1'){

@@ -199,7 +199,8 @@ setupProjectSettings(snapshot)
 const openRelationMap=setupRelationMap()
 bindLazyButton($('diff-open'),async()=>{
   const {setupSourceDiff}=await import('./source-diff.js')
-  setupSourceDiff(snapshot,worker)
+  setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
+    openCatalogItem(patternId,{requirementId,checkpointId}))
 },error=>{$('notice').textContent=error.message})
 const columnDialog=document.createElement('dialog')
 columnDialog.setAttribute('aria-label','原文の列表示')
@@ -3505,8 +3506,8 @@ quickInput.onkeydown=e=>{
   if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button')?.focus()}
 }
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
-async function openCatalogItem(id){
-      const item=db.get(id)||known.get(id)
+async function openCatalogItem(id,impact=null){
+      const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
       if(!item)return
       if(quickOpen.open)quickOpen.close()
       quickController?.abort()
@@ -3540,7 +3541,8 @@ async function openCatalogItem(id){
             if(!response.ok)throw Error('パタンを取得できません。')
             pattern=await response.json()
           }else pattern=item
-          let owner=pattern.requirements?.[0]
+          let owner=impact?.requirementId||pattern.requirements?.[0]
+          if(impact&&!pattern.requirements?.includes(owner))throw Error('要求とパタンの関連を確認できません。')
           if(!owner){
             if(!snapshot.windowed)owner=reverse([id])[0]?.id
             else{
@@ -3559,8 +3561,9 @@ async function openCatalogItem(id){
             if(!remotePatterns.get(target.id)?.ids.includes(id))await fetchPatternPage(target.id,{pattern:id},controller.signal)
           }
           if(controller.signal.aborted||current.id!==target.id)return
-          selectedPattern=id;selectedCheckpoint=pattern.expected[0]?.id||null
-          leftPattern=true;follow=true;rightKind='sva';assertions=true;scheduleRender()
+          selectedPattern=id;selectedCheckpoint=impact?.checkpointId||pattern.expected[0]?.id||null
+          if(impact&&!pattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=null
+          leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
         }
       }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
     }

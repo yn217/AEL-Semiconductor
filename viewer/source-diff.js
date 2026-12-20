@@ -1,4 +1,4 @@
-export function setupSourceDiff(snapshot,worker){
+export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
   const filesById=new Map(files.map(f=>[f.id,f]))
   const dialog=document.createElement('dialog')
@@ -230,8 +230,26 @@ export function setupSourceDiff(snapshot,worker){
           c.id+' ('+({pattern:'パタン範囲',linked:'義務リンク',unmapped:'対応未確定'}[c.scope])+')'+
           (c.evidenceCount?' 旧新版の関連証跡 '+c.evidenceCount+'件 '+c.evidenceRunIds.join(', '):' 関連証跡なし')).join(' / ')+
           (cp.total>cp.items.length?' / 以降省略':''):''
-        rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),
-          cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+checks,'equal'))
+        const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+checks,'equal')
+        if(cp&&item.present&&cp.items.length){
+          const list=document.createElement('details'), summary=document.createElement('summary')
+          summary.textContent='比較画面で確認';list.append(summary)
+          for(const checkpoint of cp.items){
+            if(!checkpoint.requirementIds?.length)continue
+            const row=document.createElement('div'), select=document.createElement('select')
+            select.setAttribute('aria-label',checkpoint.id+' の要求')
+            for(const id of checkpoint.requirementIds)select.add(new Option(id,id))
+            const open=document.createElement('button');open.type='button'
+            open.textContent=checkpoint.id+' を開く'
+            open.onclick=()=>{
+              dialog.close()
+              openImpactCheckpoint({patternId:item.id,requirementId:select.value,checkpointId:checkpoint.id})
+            }
+            row.append(select,open);list.append(row)
+          }
+          explanation.append(list)
+        }
+        rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),explanation)
       }
       el('columns').innerHTML='<strong>対象 / 変更</strong><strong>影響の根拠</strong>'
       el('rows').replaceChildren(rows);el('rows').scrollTop=0

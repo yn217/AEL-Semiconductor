@@ -99,6 +99,7 @@ class DeterministicImpactTest(unittest.TestCase):
         self.assertEqual([(c["id"], c["scope"]) for c in review["items"]],
                          [("CP1", "linked"), ("CP3", "unmapped")])
         self.assertEqual(review["items"][0]["evidenceRunIds"], ["E"])
+        self.assertEqual(review["items"][0]["requirementIds"], ["R"])
         self.assertIn("E", rows)
 
     def test_profile_and_invalid_comparison(self):

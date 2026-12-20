@@ -123,9 +123,14 @@ def compare(baseline, current):
             matched = [oid for oid in refs if oid in affected]
             if not whole_pattern and refs and not matched:
                 continue
+            owners = sorted({records[oid]["requirementId"] for oid in (refs if whole_pattern else matched)
+                             if oid in records and records[oid].get("requirementId") in after})
+            if not owners and (whole_pattern or not refs):
+                owners = [rid for rid in record.get("requirements", ()) if rid in after]
             items.append(dict(id=cp["id"], scope="pattern" if whole_pattern else
                               "linked" if matched else "unmapped",
                               obligationIds=list(refs) if whole_pattern else matched,
+                              requirementIds=owners[:20],
                               evidenceRunIds=sorted(evidence_by_checkpoint[key, cp["id"]])[:10],
                               evidenceCount=len(evidence_by_checkpoint[key, cp["id"]])))
         return dict(total=len(items), items=items[:50])
