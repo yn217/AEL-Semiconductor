@@ -24,3 +24,12 @@ test('truncation is recorded inside both file formats',()=>{
   assert.match(interactionExport(cases,'csv',false,true),/\(truncated\)/)
   assert.doesNotMatch(interactionExport(cases,'csv',false),/truncated/)
 })
+
+import {expectationValueLabel} from '../viewer/interaction-preview.mjs'
+test('missing and blank expectation values are not shown as if they were values',()=>{
+  assert.equal(expectationValueLabel(null),'(値なし)')
+  assert.equal(expectationValueLabel(undefined),'(値なし)')
+  assert.equal(expectationValueLabel('  '),'(空文字)')
+  assert.equal(expectationValueLabel('null'),'null')
+  assert.equal(expectationValueLabel(0),'0')
+})

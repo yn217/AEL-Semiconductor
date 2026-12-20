@@ -1,4 +1,9 @@
 import {formatDecisionCsvCell} from './decision-preview.mjs'
+export function expectationValueLabel(value){
+  if(value===null||value===undefined)return '(値なし)'
+  if(typeof value==='string'&&!value.trim())return '(空文字)'
+  return String(value)
+}
 export function interactionExport(cases,kind,gapsOnly,truncated=false){
   // Spec-side gap state only. Execution/verification state is a separate axis and is not exported here.
   const rows=cases.map(c=>({id:c.id,title:c.title,specificationGaps:c.gaps||[]}))
@@ -166,10 +171,11 @@ export function setupInteractionPreview(button,{request,snapshot}){
     const panel=el('detail');panel.replaceChildren()
     panel.append(node('h3',gap.caseRefs[0]+' · 競合する期待'))
     panel.append(node('p','優先順位の根拠がないため、どちらの期待も採用しません。決定は仕様作成者の判断です（'+(gap.priorityBasis?'根拠あり':'優先順位の根拠: 未記録')+'）。'))
+    if(!gap.expectations||!gap.expectations.length){panel.append(node('p','比較できる期待がありません。'));return}
     const table=node('table',''), head=node('tr','')
     for(const e of gap.expectations)head.append(node('th',e.id))
     table.append(head)
-    for(const [label,pick] of [['観測点',e=>e.stepRef+' · '+e.phase+' · '+e.observable],['期待値',e=>String(e.value)],['根拠',e=>e.sourceAnchorRefs.length?e.sourceAnchorRefs.join(', '):'根拠なし']]){
+    for(const [label,pick] of [['観測点',e=>e.stepRef+' · '+e.phase+' · '+e.observable],['期待値',e=>expectationValueLabel(e.value)],['根拠',e=>e.sourceAnchorRefs.length?e.sourceAnchorRefs.join(', '):'根拠なし']]){
       const tr=node('tr','')
       for(const e of gap.expectations)tr.append(node('td',label+': '+pick(e)))
       table.append(tr)
