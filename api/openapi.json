@@ -18229,6 +18229,24 @@
       "RtlTaskPlan": {
         "type": "object",
         "properties": {
+          "providerLoads": {
+            "type": "array",
+            "description": "Planned RTL source bytes and repeated context bytes by provider.",
+            "items": {
+              "type": "object",
+              "required": ["providerId", "modelId", "isLocal", "assignmentCount", "rangeCount", "sourceBytes", "contextBytes"],
+              "properties": {
+                "providerId": {"type": "string"},
+                "modelId": {"type": "string"},
+                "isLocal": {"type": "boolean"},
+                "assignmentCount": {"type": "integer", "minimum": 0},
+                "rangeCount": {"type": "integer", "minimum": 0},
+                "sourceBytes": {"type": "integer", "minimum": 0},
+                "contextBytes": {"type": "integer", "minimum": 0}
+              },
+              "additionalProperties": false
+            }
+          },
           "taskId": {
             "type": "string"
           },

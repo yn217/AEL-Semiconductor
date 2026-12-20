@@ -644,6 +644,20 @@ class RoutePlan:
     task_digest: str
 
     @cached_property
+    def provider_loads(self):
+        """Summarize planned source and repeated context bytes by provider."""
+        loads = {}
+        for assignment in self.assignments:
+            key = assignment.provider_id, assignment.model_id, assignment.is_local
+            entry = loads.setdefault(key, dict(providerId=key[0], modelId=key[1], isLocal=key[2],
+                assignmentCount=0, rangeCount=0, sourceBytes=0, contextBytes=0))
+            entry["assignmentCount"] += 1
+            entry["rangeCount"] += len(assignment.slices)
+            entry["sourceBytes"] += sum(ref.size_bytes for ref in assignment.slices)
+            entry["contextBytes"] += assignment.context_bytes
+        return tuple(loads[key] for key in sorted(loads))
+
+    @cached_property
     def assignments_by_digest(self):
         groups = {}
         for assignment in self.assignments:

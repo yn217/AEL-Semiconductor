@@ -1457,6 +1457,7 @@ class State:
                 "artifactIds": artifact_ids,
                 "sourceBytes": context.source_bytes, "coveredBytes": context.covered_bytes,
                 "complete": context.complete, "contextBytes": task.context_bytes,
+                "providerLoads": plan.provider_loads,
                 "externalSendEnabled": self.external_send_enabled,
                 "assignments": (_rtl_plan_page(plan, self.task_adapters)["items"] if summary_only else
                                 [{"providerId": item.provider_id, "modelId": item.model_id,

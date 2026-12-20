@@ -281,6 +281,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual([(item.provider_id, [part.range_id for part in item.slices])
                           for item in plan.assignments],
                          [("MODEL-B", ["RTL-SMALL"]), ("ASTRA", ["RTL-LARGE"])])
+        loads = {item["providerId"]: item for item in plan.provider_loads}
+        self.assertEqual(loads["MODEL-B"]["sourceBytes"], 100_000)
+        self.assertEqual(loads["ASTRA"]["sourceBytes"], 600_000)
+        self.assertEqual(loads["ASTRA"]["assignmentCount"], 1)
+        self.assertEqual(loads["MODEL-B"]["rangeCount"], 1)
+        self.assertIs(plan.provider_loads, plan.provider_loads)
 
     def test_independent_pattern_batches_delegate_when_general_model_fits(self):
         request = task("propose_pattern", [part("REQ-A", 600_000, artifact="REQ-1"),

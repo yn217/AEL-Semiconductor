@@ -96,6 +96,27 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       (data.unprocessedRangeCount?' · 未割当 '+data.unprocessedRangeCount+' 範囲':'')
     if(data.unplannedRequirementIds?.length)detail.textContent+=' · 適用義務なし '+data.unplannedRequirementIds.join(', ')
     assignments.replaceChildren(detail)
+    if(taskKind==='propose_rtl_links'&&data.providerLoads?.length){
+      const section=document.createElement('section'), title=document.createElement('strong')
+      title.textContent='プロバイダー別の割当';section.append(title)
+      const table=document.createElement('table'), head=document.createElement('tr')
+      for(const label of ['Provider / Model','割当','範囲','RTL bytes','文脈 bytes']){
+        const cell=document.createElement('th');cell.scope='col';cell.textContent=label;head.append(cell)
+      }
+      table.append(head)
+      for(const load of data.providerLoads){
+        const row=document.createElement('tr')
+        for(const value of [load.providerId+' / '+load.modelId,load.assignmentCount,load.rangeCount,
+          load.sourceBytes,load.contextBytes]){
+          const cell=document.createElement('td')
+          cell.textContent=typeof value==='number'?value.toLocaleString():value;row.append(cell)
+        }
+        table.append(row)
+      }
+      const note=document.createElement('small')
+      note.textContent='文脈 bytes は各割当の共通入力を含みます。送信前のJSON化サイズとは異なります。'
+      section.append(table,note);assignments.append(section)
+    }
     if(data.unprocessedRangeCount){
       const inspect=document.createElement('button'), ranges=document.createElement('section')
       inspect.textContent='未割当範囲を表示'
