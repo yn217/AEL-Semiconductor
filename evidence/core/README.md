@@ -1,5 +1,19 @@
 # Core の構文状態取得計測
 
+## FIFO 現行実装の実行記録
+
+[fifo-verilator-current](fifo-verilator-current/capture.json) は Verilator 5.052 で
+隔離した FIFO プロジェクトを実行した際の記録。生成した scoreboard リンクと
+SVA アダプターを含む入力に対し、32 checkpoint が current として取り込まれた。
+元の `examples/sync_fifo` の証跡や承認状態は変更していない。
+14 種の前件ヒットは機能カバレッジ率や形式証明を表さない。
+
+整合性は `python tools/capture_fifo_run.py evidence/core/fifo-verilator-current` で確認できる。
+再実行は `python tests/run_fifo_sim.py <新規ディレクトリ> --coverage --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++`、
+記録の取得は `python tools/capture_fifo_run.py <実行先> <新規記録先>` を使う。
+記録には生成時の入力 digest を保持する。原文・トレース変更後の現行性は再実行または
+生成プロジェクトの再評価で確認する。コマンド中の一時パスは実行環境固有。
+
 ## DEV-001 Linux 起動スパイク
 
 [Linux 実行記録](technology-spike-linux.json)は WSL2 Linux、Python 3.11.18 で

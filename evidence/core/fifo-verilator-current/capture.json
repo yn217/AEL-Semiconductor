@@ -1,0 +1,35 @@
+{
+  "runId": "fifo-verilator-2026-12-20T215128.044881_0000",
+  "tool": {
+    "name": "Verilator",
+    "version": "Verilator 5.052 2026-09-05 rev conda-forge build"
+  },
+  "startedAt": "2026-12-20T21:51:28.044881+00:00",
+  "endedAt": "2026-12-20T21:52:26.557951+00:00",
+  "provenance": "real",
+  "state": "current",
+  "scope": "isolated project with generated scoreboard links and Verilator SVA adapter",
+  "inputs": {
+    "specDigest": "ce6f78293b8402b193dd86ff9f57cdbb566ce376b6f3dbeac65e0c799899374e",
+    "rtlDigest": "0268fee1c29e6398f33c0c6a7dbd2bf2debdd10138784f352c2f0e9675a4c254",
+    "testDigest": "2580e26ba5e23b17ddd8c78230a579cdeaf5f42e81ea39839a929119e2afe3db",
+    "traceDigest": "50c4996f83dc7d5d4a0d7ab4aa789c39e0bf188b2d87894ee76a8775fd90372f",
+    "profileDigest": "db02a1bda09558240c53d9c3f7ff8afef16c6e2f866ecd75df69393b079941b6",
+    "commandDigest": "a0a0b2267ecaed69c9889387d1e8a8f5f3b85541c6a47097c34bbb23d3f5c1db"
+  },
+  "sourceHashes": {
+    "ART-FIFO-SCOREBOARD": "ef53ecd81de705fb00db36f76391a284742c6c49677594c748a2afd7a6040ef9",
+    "ART-FIFO-SVA-ADAPTER": "992202ec2b4498a4aa2b273ee1f4f870bc9990beedc821aab741df4e0bfa1ef7",
+    "ART-RTL": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+    "ART-SPEC": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+    "ART-SVA": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2"
+  },
+  "files": {
+    "fifo_evidence.json": "fa9d740165f29d4817d169f57857b54f01e66f964b12b2aa224117e2b1ed9aa4",
+    "fifo_commands.json": "a0a0b2267ecaed69c9889387d1e8a8f5f3b85541c6a47097c34bbb23d3f5c1db",
+    "fifo_simulation.log": "08f448d0a7c0aba67c047e12f8ec123ad4ebb7f0c8e828daf57ea4ce542456be",
+    "fifo_sva_coverage.dat": "c8bc924a9cbf16baa5bcbec68d7de4b420c8821beec2f36092143891177d17a5",
+    "fifo_sva_coverage.json": "2b7acd33f3c242612e968a5204769e3b8058b0df147e2b78a58cfdadceba72ec",
+    "fifo_sva_verilator.sv": "992202ec2b4498a4aa2b273ee1f4f870bc9990beedc821aab741df4e0bfa1ef7"
+  }
+}
