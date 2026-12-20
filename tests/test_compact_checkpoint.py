@@ -1,5 +1,5 @@
 import copy
-from dataclasses import replace
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import sys
@@ -76,7 +76,7 @@ class CompactCheckpointTest(unittest.TestCase):
 
     def test_legacy_format_still_loads(self):
         value = serve._serialize_task_plan(self.task, self.plan)
-        value["task"]["slices"] = [vars(ref).copy() for ref in self.task.slices]
+        value["task"]["slices"] = [asdict(ref) for ref in self.task.slices]
         value["formatVersion"] = 2
         task, plan = serve._deserialize_task_plan(value)
         self.assertEqual(task, self.task)

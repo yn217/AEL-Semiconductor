@@ -360,7 +360,7 @@ def _utf8_bounded(value, limit):
     return True
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ContextSlice:
     artifact_id: str
     range_id: str
