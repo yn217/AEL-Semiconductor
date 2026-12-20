@@ -480,6 +480,29 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(path + urlencode(dict(query, sourceArtifact="ART-SPEC")))
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_direct_trace_index_preserves_distinct_relationships_without_visiting_children(self):
+        from browse import BrowseIndex
+        from collections import OrderedDict
+        from threading import Lock
+        index = BrowseIndex.__new__(BrowseIndex)
+        def anchor(aid, artifact):
+            return dict(id=aid, artifact=artifact, valid=True, snapshot={"span": dict(
+                startLine=1, startColumn=1, endLine=1, endColumn=5)})
+        class NoChildren(dict):
+            def get(self, *args):
+                raise AssertionError("Direct trace lookup must not traverse descendants")
+        index.records = {"REQ": dict(kind="Requirement", sourceAnchors=["SRC"])}
+        index.anchors = {"SRC": anchor("SRC", "SPEC"), "DST": anchor("DST", "RTL")}
+        index.parents = NoChildren()
+        index.impact_links = {"REQ": [dict(id=tid, relation="implemented_by", reviewState="approved",
+            anchors=[dict(anchorId="DST")]) for tid in ("TRACE-A", "TRACE-B")]}
+        index.trace_edge_cache = OrderedDict()
+        index.impact_builds = {}
+        index.impact_lock = Lock()
+        result = index.trace_edge_window("REQ", "RTL", 1, 1, "approved", "SPEC", 1, 1,
+                                         grouped=True, direct_only=True)
+        self.assertEqual([group["trace"] for group in result["groups"]], ["TRACE-A", "TRACE-B"])
+
     def test_trace_edge_window_beyond_first_candidate_page(self):
         from browse import BrowseIndex
         from collections import OrderedDict

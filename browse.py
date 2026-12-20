@@ -1276,12 +1276,12 @@ class BrowseIndex:
         impact = self._cached_impact(("trace-edges", rid), dict)
         with impact["_rangeLock"]:
             indexes = impact.setdefault("edgeIndexes", {})
-            key = (artifact, state)
+            key = (artifact, state, direct_only)
             if key not in indexes:
                 entries = {}
                 owners, visited = [rid], {rid}
                 for owner in owners:
-                    for child in getattr(self, "parents", {}).get(owner, ()):
+                    for child in (() if direct_only else getattr(self, "parents", {}).get(owner, ())):
                         if child not in visited:
                             visited.add(child)
                             owners.append(child)
@@ -1292,7 +1292,7 @@ class BrowseIndex:
                             anchor = self.anchors.get(ref["anchorId"])
                             if anchor and anchor["valid"] and anchor["artifact"] == artifact:
                                 span = anchor["snapshot"]["span"]
-                                entries.setdefault((anchor["id"], owner), (
+                                entries.setdefault((anchor["id"], owner, trace["id"]), (
                                     (span["startLine"], span["startColumn"]),
                                     (span["endLine"], span["endColumn"]), anchor, trace["id"], owner))
                 ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
