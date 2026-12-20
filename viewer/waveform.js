@@ -1,6 +1,6 @@
 import {request as fetch} from './connection.mjs'
 import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
-import {moveWindow,zoomWindow} from './wave-window.mjs'
+import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null}){
@@ -23,7 +23,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<button type="button" data-zoom>カーソル付近を拡大</button>'+
     '<label>バス表示 <select data-radix><option value="binary">2進</option><option value="hex">16進</option>'+
     '<option value="unsigned">符号なし10進</option><option value="signed">符号付き10進</option></select></label></form>'+
-    '<p data-status role="status"></p><div class="wave-canvas"><canvas></canvas></div>'+
+    '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas></canvas><i data-wave-cursor hidden></i></div></div>'+
     '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
     '<button type="button" data-next-change>次の変化</button></form>' +
@@ -31,7 +31,6 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
-  const waveformBase=document.createElement('canvas')
   let cursorGeometry=null
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
@@ -122,7 +121,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   }
   function draw(){
     canvas.onclick=null
+    canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=null
     cursorGeometry=null
+    $('wave-cursor').hidden=true
     const width=Math.max(480,canvas.parentElement.clientWidth||700), lane=42, label=180
     const height=Math.max(70,32+(wave?.signals.length||0)*lane), dpr=window.devicePixelRatio||1
     canvas.style.width=width+'px';canvas.style.height=height+'px'
@@ -156,18 +157,35 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         ctx.stroke()
       }
     })
-    waveformBase.width=canvas.width;waveformBase.height=canvas.height
-    waveformBase.getContext('2d').drawImage(canvas,0,0)
     cursorGeometry={px,width,height}
     paintCursor()
     if(cursor!==null)setCursor(cursor)
     else updateCursorControls()
-    canvas.onclick=e=>{
-      const x=e.clientX-canvas.getBoundingClientRect().left
-      if(x<label)return
-      const fraction=Math.max(0,Math.min(1000000,Math.round((x-label)/(width-label-12)*1000000)))
-      setCursor(start+span*BigInt(fraction)/1000000n)
+    const geometry=cursorGeometry
+    let pointer=null, left=0, pending=null, frame=false
+    const selectAt=x=>setCursor(waveTickAt(x-left,label,width,start,end))
+    canvas.onpointerdown=e=>{
+      if(e.button!==0)return
+      left=canvas.getBoundingClientRect().left
+      if(e.clientX-left<label)return
+      pointer=e.pointerId;canvas.setPointerCapture(pointer);selectAt(e.clientX)
     }
+    canvas.onpointermove=e=>{
+      if(e.pointerId!==pointer)return
+      pending=e.clientX
+      if(frame)return
+      frame=true
+      requestAnimationFrame(()=>{
+        frame=false
+        if(cursorGeometry===geometry&&pointer!==null&&pending!==null)selectAt(pending)
+        pending=null
+      })
+    }
+    canvas.onpointerup=e=>{
+      if(e.pointerId!==pointer)return
+      selectAt(e.clientX);pointer=null;pending=null
+    }
+    canvas.onpointercancel=()=>{pointer=null;pending=null}
     const links=$('links');links.replaceChildren()
     for(const signal of wave.signals){
       const name=signal.name.split('.').pop().replace(/\[.*$/, '')
@@ -196,13 +214,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     paintCursor()
   }
   function paintCursor(){
-    if(!cursorGeometry)return
-    const {px,width,height}=cursorGeometry
-    ctx.drawImage(waveformBase,0,0,width,height)
-    if(cursor!==null){
-      const x=px(cursor)
-      ctx.strokeStyle='#ffdb77';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
-    }
+    const mark=$('wave-cursor')
+    mark.hidden=!cursorGeometry||cursor===null
+    if(!mark.hidden)mark.style.transform='translateX('+cursorGeometry.px(cursor)+'px)'
   }
   button.onclick=()=>{
     panel.show();$('context').textContent=requirement()||'';reset()
