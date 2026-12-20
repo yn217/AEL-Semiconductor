@@ -1689,7 +1689,7 @@
     "/api/v1/rtl-candidates": {
       "get": {
         "operationId": "getRtlCandidates",
-        "description": "Searches RTL semantic dependency candidates within a snapshot-pinned module index. Exactly one query shape is accepted: {snapshot, artifact, module, symbol, mode} (symbol and mode are then both required) or {snapshot, artifact, module, requirement}. Any other key combination returns 400. Requires the current session.",
+        "description": "Searches RTL syntax candidates within a snapshot-pinned module index. Query shapes are base + {symbol,mode}, {requirement}, {requirement,condition}, {requirement,deferChecks=1}, or {requirement,checkSignal,checkStart,checkEnd} with optional checkOffset. Base is {snapshot,artifact,module}. Byte offsets identify an indexed write span. Other combinations return 400. Requires the current session.",
         "parameters": [
           {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
@@ -1701,15 +1701,42 @@
             "required": false,
             "schema": {"type": "string", "enum": ["write", "read", "control", "upstream", "downstream"]}
           },
-          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}}
+          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"}},
+          {"name": "condition", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,128}$"}},
+          {"name": "deferChecks", "in": "query", "required": false, "schema": {"type": "string", "enum": ["1"]}},
+          {"name": "checkSignal", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,255}$"}},
+          {"name": "checkStart", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,18}$"}},
+          {"name": "checkEnd", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,18}$"}},
+          {"name": "checkOffset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,7}$"}}
         ],
         "responses": {
           "200": {
-            "description": "RTL candidate search or dependency trace results",
+            "description": "RTL candidate search, dependency trace, or bounded candidate checks",
             "content": {
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["snapshotId", "checks", "nextOffset"],
+                      "properties": {
+                        "snapshotId": {"type": "string"},
+                        "checks": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["acceptanceId", "status", "fourState"], "properties": {"acceptanceId": {"type": "string"}, "status": {"enum": ["consistent_two_state", "counterexample_two_state", "unknown"]}, "fourState": {"type": "object"}}}},
+                        "nextOffset": {"type": ["integer", "null"], "minimum": 0}
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": ["requirementId", "acceptanceId", "snapshotId", "symbols", "pages", "evidence"],
+                      "properties": {
+                        "requirementId": {"type": "string"},
+                        "acceptanceId": {"type": "string"},
+                        "snapshotId": {"type": "string"},
+                        "symbols": {"type": "array", "items": {"type": "string"}},
+                        "pages": {"type": "array", "items": {"type": "object"}},
+                        "evidence": {"type": "string"}
+                      }
+                    },
                     {
                       "type": "object",
                       "required": [
@@ -2141,6 +2168,20 @@
                         },
                         "unresolvedSignals": {
                           "type": "array"
+                        },
+                        "checksDeferred": {"type": "boolean"},
+                        "bundles": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["acceptanceId", "candidates", "missing", "evidence"],
+                            "properties": {
+                              "acceptanceId": {"type": "string"},
+                              "candidates": {"type": "array", "maxItems": 8, "items": {"type": "object", "required": ["artifact", "span", "symbol", "roles"], "properties": {"artifact": {"type": "string"}, "span": {"type": "object"}, "symbol": {"type": "string"}, "roles": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}}}}},
+                              "missing": {"type": "array", "items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 2}},
+                              "evidence": {"enum": ["syntax_only"]}
+                            }
+                          }
                         },
                         "evidence": {
                           "type": "string"

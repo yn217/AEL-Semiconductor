@@ -62,6 +62,7 @@ class RtlCandidateResponses(unittest.TestCase):
         status, page = self.get(f"{BASE}&requirement=REQ-FIFO-002&deferChecks=1")
         self.assertEqual(status, 200, page)
         self.assertTrue(page["checksDeferred"])
+        self.assertEqual(list(schema().iter_errors(page)), [])
         group = next(g for g in page["groups"] if g["mode"] == "write" and g["signal"] == "rd_accept")
         candidate = group["candidates"][0]
         self.assertNotIn("checks", candidate)
@@ -69,6 +70,7 @@ class RtlCandidateResponses(unittest.TestCase):
                  f"&checkStart={candidate['byteStart']}&checkEnd={candidate['byteEnd']}")
         status, checks = self.get(query + "&checkOffset=0")
         self.assertEqual(status, 200, checks)
+        self.assertEqual(list(schema().iter_errors(checks)), [])
         self.assertTrue(checks["checks"])
         self.assertIsNone(checks["nextOffset"])
         status, checks = self.get(query + "&checkOffset=1")
@@ -76,6 +78,9 @@ class RtlCandidateResponses(unittest.TestCase):
         status, _ = self.get(query.replace(f"checkStart={candidate['byteStart']}",
                                           f"checkStart={candidate['byteStart'] + 1}"))
         self.assertEqual(status, 409)
+        status, condition = self.get(f"{BASE}&requirement=REQ-FIFO-002&condition=AC-01")
+        self.assertEqual(status, 200, condition)
+        self.assertEqual(list(schema().iter_errors(condition)), [])
 
     def test_all_five_modes_and_the_requirement_trace_match_the_schema(self):
         check, kinds = schema(), set()
