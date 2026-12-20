@@ -8,10 +8,10 @@ from preview_file import read_preview
 
 
 @lru_cache(maxsize=4)
-def _compile_preview(raw):
+def _compile_preview(raw, reviewed=()):
     # Content-keyed, bounded cache. Evaluation never mutates the compiled table.
     table = json.loads(raw)
-    preview = DecisionTablePreview(table)
+    preview = DecisionTablePreview(table, verified_rule_ids=reviewed)
     anchors = frozenset(a for rule in table["rules"] for value in rule["expectations"].values()
                         for a in value["sourceAnchorRefs"])
     return table, preview, anchors
@@ -91,6 +91,12 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
     table, preview, ids = _compile_preview(raw)
     if table["profileId"] != model.profile:
         raise ValueError("Decision preview profile differs")
+    import decision_rule_review
+    from hashlib import sha256
+    reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, table["id"], digest))
+    approved = tuple(sorted(key for key, review in reviews.items() if review["decision"] == "approved"))
+    if approved:
+        _, preview, _ = _compile_preview(raw, approved)
     page = preview.page(start, size, filters, gaps_only)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
@@ -101,7 +107,8 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         if not record or record["kind"] != "Anchor" or key not in model.resolved:
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
-    return dict(page, title=table["title"], snapshotId=model.snapshot_id,
+    review_digest = sha256(json.dumps(reviews, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return dict(page, title=table["title"], snapshotId=model.snapshot_id, reviewDigest=review_digest,
                 previewDigest=digest, anchors=anchors,
                 relatedLinks=related_links(model, anchors),
                 axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]],

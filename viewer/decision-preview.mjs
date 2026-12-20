@@ -217,7 +217,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       draftStatus.textContent='候補版 '+draftContext.revision+' を保存しました。未承認です。'
       draftRevision=draftContext.revision
       draftView.checked=true
-      digest=null;history.length=0;filters.clear()
+      digest=null;reviewDigest=null;history.length=0;filters.clear()
       editor.close();page(0n)
     }catch(error){draftStatus.textContent=error.message}
     finally{saveDraft.disabled=false}
@@ -231,7 +231,74 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const matrixCol=dialog.querySelector('[data-matrix-col]')
   const matrixOutput=dialog.querySelector('[data-matrix-output]')
   let controller=null, exportController=null, matrixController=null, matrixData=null
-  let offset=0n, following=null, digest=null, lastData=null
+  let offset=0n, following=null, digest=null, reviewDigest=null, lastData=null
+  const ruleDialog=document.createElement('dialog')
+  ruleDialog.className='decision-preview'
+  ruleDialog.setAttribute('aria-label','決定規則の候補レビュー')
+  ruleDialog.innerHTML='<header><strong>決定規則の候補レビュー</strong><button data-close>閉じる</button></header>'+
+    '<p>原文と期待を確認してください。ローカル候補の評価にのみ反映します。</p>'+
+    '<section data-rule></section><section data-anchors></section>'+
+    '<label>確認者 <input data-reviewer maxlength="100"></label>'+
+    '<label>理由 <textarea data-reason maxlength="2000"></textarea></label>'+
+    '<button data-approve>候補を承認</button><button data-reject>候補を却下</button><p data-message role="status"></p>'
+  document.body.append(ruleDialog)
+  const ruleEl=name=>ruleDialog.querySelector('[data-'+name+']')
+  let ruleContext=null,ruleTicket=0
+  ruleDialog.addEventListener('close',()=>{ruleTicket++;ruleContext=null})
+  ruleEl('close').onclick=()=>ruleDialog.close()
+  async function openRuleReview(id){
+    const ticket=++ruleTicket
+    ruleContext=null
+    ruleEl('rule').replaceChildren();ruleEl('anchors').replaceChildren()
+    ruleEl('reviewer').value=ruleEl('reason').value=''
+    ruleEl('approve').disabled=ruleEl('reject').disabled=true
+    ruleEl('message').textContent='読み込み中…'
+    ruleDialog.showModal()
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,rule:id})
+      if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+      const response=await request('/api/v1/decision-rule-review?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('規則を取得できません。')
+      const ctx=await response.json()
+      if(!ruleDialog.open||ticket!==ruleTicket)return
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+      ruleContext=ctx
+      const pre=document.createElement('pre');pre.textContent=JSON.stringify(ctx.rule,null,2);ruleEl('rule').append(pre)
+      for(const [id,anchor] of Object.entries(ctx.anchors)){
+        const b=document.createElement('button');b.textContent=id+' · 原文へ'
+        b.onclick=()=>{
+          ruleDialog.close();dialog.close()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+            artifact:anchor.artifact,span:anchor.span,search:true}}))
+        }
+        ruleEl('anchors').append(b)
+      }
+      ruleEl('message').textContent=ctx.review?ctx.review.decision+' · '+ctx.review.reviewer+' · '+ctx.review.reason:'未レビュー'
+      if(ctx.unresolved.length)ruleEl('message').textContent+=' · 根拠未解決 '+ctx.unresolved.join(', ')
+      ruleEl('approve').disabled=!!ctx.unresolved.length||!ctx.rule.sourceAnchorRefs.length||
+        Object.values(ctx.rule.expectations).some(v=>!v.sourceAnchorRefs.length)
+      ruleEl('reject').disabled=false
+    }catch(error){if(ticket===ruleTicket)ruleEl('message').textContent=error.message}
+  }
+  async function submitRule(decision){
+    if(!ruleContext)return
+    const reviewer=ruleEl('reviewer').value.trim(),reason=ruleEl('reason').value.trim()
+    if(!reviewer||!reason){ruleEl('message').textContent='確認者と理由を入力してください。';return}
+    const ctx=ruleContext
+    ruleEl('approve').disabled=ruleEl('reject').disabled=true
+    try{
+      const response=await request('/api/v1/decision-rule-review',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,previewDigest:ctx.previewDigest,
+          draftRevision:ctx.draftRevision,ruleId:ctx.rule.id,revision:ctx.review?.revision||0,decision,reviewer,reason})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。開き直してください。':'候補レビューを保存できません。')
+      ruleDialog.close();reviewDigest=null;page(0n)
+    }catch(error){ruleEl('message').textContent=error.message}
+    finally{ruleEl('approve').disabled=!!ctx.unresolved.length||!ctx.rule.sourceAnchorRefs.length||
+      Object.values(ctx.rule.expectations).some(v=>!v.sourceAnchorRefs.length);ruleEl('reject').disabled=false}
+  }
+  ruleEl('approve').onclick=()=>submitRule('approved')
+  ruleEl('reject').onclick=()=>submitRule('rejected')
   const matrixHistory=[]
   let matrixStart=0n
   const matrixNav=dialog.querySelector('[data-matrix-nav]')
@@ -332,6 +399,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
     detail.append(title)
+    for(const id of cell.matchedRuleIds||[]){
+      const button=document.createElement('button')
+      button.textContent=id+' · 規則をレビュー'
+      button.onclick=()=>openRuleReview(id)
+      detail.append(button)
+    }
     for(const value of cell.expectationCandidates){
       const p=document.createElement('p')
       p.textContent=valueLabel(value)
@@ -503,9 +576,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
       const data=await response.json()
       if(active.signal.aborted)return
-      if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest)
+      if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest||
+        reviewDigest&&reviewDigest!==data.reviewDigest)
         throw Error('候補の版が変わりました。閉じて開き直してください。')
       digest=data.previewDigest
+      reviewDigest=data.reviewDigest
       partitions=data.partitions
       lastData=data
       const signature=JSON.stringify([data.axes,data.outputs])
@@ -532,7 +607,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const active=matrixController=new AbortController()
     const rowAxis=matrixRow.value||data.axes[0],colAxis=matrixCol.value||data.axes[1]
     const outputId=matrixOutput.value||data.outputs[0]
-    const selectedFilters=new Map(filters),gaps=gapsOnly.checked,expectedDigest=digest
+    const selectedFilters=new Map(filters),gaps=gapsOnly.checked,expectedDigest=digest,expectedReview=reviewDigest
     try{
       const result=await collectDecisionMatrix(async cursor=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
@@ -543,7 +618,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('マトリクスを取得できません。')
         const result=await response.json()
-        if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest)
+        if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         return result
       },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart})
@@ -587,7 +662,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
         const data=await response.json()
-        if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest)
+        if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest||
+          reviewDigest&&reviewDigest!==data.reviewDigest)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         digest=data.previewDigest
         return data
@@ -634,9 +710,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
         draftRevision=ctx.revision
       }catch(error){draftView.checked=false;status.textContent=error.message;return}
     }
-    digest=null;history.length=0;filters.clear();filterLabels();page(0n)
+    digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
-  button.onclick=()=>{digest=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
+  button.onclick=()=>{digest=null;reviewDigest=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{
     if(detail.childNodes.length||selected.size){
