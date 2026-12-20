@@ -263,6 +263,26 @@ export function createTextColumnIndex(text){
 }
 
 const nodeColumns=new WeakMap()
+const rowTextIndexes=new WeakMap()
+export function invalidateSourceRange(row){return rowTextIndexes.delete(row)}
+
+function rowTextIndex(row){
+  const text=row.textContent, cached=rowTextIndexes.get(row)
+  if(cached&&cached.text===text&&cached.first===row.firstChild&&cached.last===row.lastChild)return cached.nodes
+  const nodes=[], walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+  let node, column=0
+  while((node=walker.nextNode())){
+    if(node.parentElement?.closest('.num,button'))continue
+    const index=columnsFor(node)
+    let length=index?index.length:node.data.length
+    if(!index&&/[\uD800-\uDBFF]/.test(node.data)){length=0;for(const _ of node.data)length++}
+    if(length)nodes.push({node,start:column,end:column+length,index})
+    column+=length
+  }
+  rowTextIndexes.set(row,{text,first:row.firstChild,last:row.lastChild,nodes})
+  return nodes
+}
+
 function columnsFor(node){
   if(node.data.length<=512)return null
   let entry=nodeColumns.get(node)
@@ -278,7 +298,27 @@ function columnsFor(node){
 export function sourceRangePoint(row,span,bounds,side){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
-  const mapped=[...row.querySelectorAll('[data-source-start]')]
+  const cached=rowTextIndexes.get(row)
+  const mapped=cached&&cached.text===row.textContent&&cached.first===row.firstChild&&cached.last===row.lastChild?
+    []:[...row.querySelectorAll('[data-source-start]')]
+  if(!mapped.length){
+    const nodes=rowTextIndex(row)
+    let lo=0,hi=nodes.length,best=null
+    while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].end<=first)lo=mid+1;else hi=mid}
+    for(let i=lo;i<nodes.length&&nodes[i].start<last;i++){
+      const {node,start,index}=nodes[i]
+      const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
+      if(!slice)continue
+      const range=document.createRange()
+      range.setStart(node,slice.from);range.setEnd(node,slice.to)
+      for(const r of range.getClientRects()){
+        const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
+        const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
+        if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))best={left,right,top,bottom}
+      }
+    }
+    return best?{x:side==='right'?best.right:best.left,y:(best.top+best.bottom)/2}:null
+  }
   const groups=mapped.length?mapped:[row]
   let best=null
   let sequential=0

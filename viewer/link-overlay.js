@@ -1,4 +1,4 @@
-import {visibleSpanElements,sourceRangePoint,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -271,6 +271,11 @@ export function setupLinkOverlay(){
     for(const pane of panes){
       for(const change of changes){
         if(!pane.contains(change.target))continue
+        if(change.type==='characterData'||change.type==='childList'||change.attributeName==='data-source-start'){
+          const target=change.target.nodeType===1?change.target:change.target.parentElement
+          const row=target?.closest('[data-source-line]')
+          if(row&&invalidateSourceRange(row))redraw=true
+        }
         if(change.type==='childList'&&change.target===pane){
           sourceCache.delete(pane);traceResolution.clear();redraw=true
         }
@@ -284,8 +289,8 @@ export function setupLinkOverlay(){
     if(comparePanel&&changes.some(change=>comparePanel.contains(change.target)))redraw=true
     if(redraw)schedule()
   })
-  for(const pane of panes)observer.observe(pane,{childList:true,subtree:true,attributes:true,
-    attributeOldValue:true,attributeFilter:['hidden','class','data-linked']})
+  for(const pane of panes)observer.observe(pane,{childList:true,characterData:true,subtree:true,attributes:true,
+    attributeOldValue:true,attributeFilter:['hidden','class','data-linked','data-source-start']})
   if(comparePanel)observer.observe(comparePanel,{childList:true,subtree:true,attributes:true,
     attributeFilter:['hidden','class','aria-pressed']})
   schedule()

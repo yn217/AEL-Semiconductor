@@ -21,7 +21,7 @@ async function click(selector){
 try{
   await waitFor(()=>find('#jump option'),'initial workbench')
   {
-    const {sourceRangePoint,textSlice}=await import('/trace-edges.mjs')
+    const {sourceRangePoint,textSlice,invalidateSourceRange}=await import('/trace-edges.mjs')
     const row=document.createElement('div')
     row.dataset.sourceLine='1'
     row.style.cssText='position:fixed;top:0;left:0;white-space:pre;opacity:0;pointer-events:none'
@@ -39,6 +39,14 @@ try{
       check(matches(),'Long Unicode trace endpoint matches DOM range')
       node.data='日😀'.repeat(300)
       check(matches(),'Changed Unicode node refreshes trace columns')
+      const replacement=document.createElement('span')
+      replacement.textContent=node.data
+      row.replaceChildren(replacement)
+      invalidateSourceRange(row)
+      const range=document.createRange(),slice=textSlice(replacement.firstChild.data,0,256,259)
+      range.setStart(replacement.firstChild,slice.from);range.setEnd(replacement.firstChild,slice.to)
+      check(Math.abs(sourceRangePoint(row,span,bounds,'right').x-range.getBoundingClientRect().right)<0.1,
+        'Replaced syntax nodes refresh cached trace columns')
     }finally{row.remove()}
     const viewport=document.createElement('div'), longRow=document.createElement('div')
     viewport.style.cssText='position:fixed;top:0;left:0;width:100px;height:40px;overflow:auto;opacity:0'
