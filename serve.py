@@ -2644,8 +2644,9 @@ class State:
 
         try:
             providers = {assignment.provider_id for assignment in plan.assignments}
-            parallelism = max([1] + [spec.max_concurrent_requests for spec in self.task_providers
-                                    if spec.provider_id in providers and not spec.is_local])
+            capacities = {spec.provider_id: 1 if spec.is_local else spec.max_concurrent_requests
+                          for spec in self.task_providers if spec.provider_id in providers}
+            parallelism = max(1, min(16, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-provider") as pool:
                 # Assignment positions are bounded integers. Avoid retaining a
                 # Python integer and list slot for every pending assignment.
@@ -2655,19 +2656,31 @@ class State:
                 # buffered replies behind a slow earlier range to one extra wave.
                 limit = parallelism
                 offset = submitted = 0
-                futures, ready = {}, {}
+                futures, ready, waiting, active = {}, {}, [], {}
                 while offset < len(pending):
                     with self.task_lock:
                         if not self.task_jobs[job_id]["_cancelRequested"]:
-                            while len(futures) < limit and submitted < min(len(pending), offset + 2 * limit):
-                                index = pending[submitted]
-                                futures[pool.submit(execute_one, index, plan.assignments[index])] = index
+                            while submitted < min(len(pending), offset + 2 * limit):
+                                waiting.append(pending[submitted])
                                 submitted += 1
+                            while len(futures) < limit:
+                                position = next((i for i, index in enumerate(waiting)
+                                    if active.get(plan.assignments[index].provider_id, 0)
+                                    < capacities.get(plan.assignments[index].provider_id, 1)), None)
+                                if position is None:
+                                    break
+                                index = waiting.pop(position)
+                                assignment = plan.assignments[index]
+                                provider = assignment.provider_id
+                                active[provider] = active.get(provider, 0) + 1
+                                futures[pool.submit(execute_one, index, assignment)] = index
                     if not futures:
                         break
                     done, _ = wait(futures, return_when=FIRST_COMPLETED)
                     for future in done:
                         index = futures.pop(future)
+                        provider = plan.assignments[index].provider_id
+                        active[provider] -= 1
                         try:
                             ready[index] = future.result()
                         except source_index.IndexCancelled:
