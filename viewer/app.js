@@ -39,6 +39,11 @@ import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
+$('aux-toggle').addEventListener('click',()=>{
+  const expanded=$('workspace').classList.toggle('aux-expanded')
+  $('aux-toggle').setAttribute('aria-pressed',String(expanded))
+  $('aux-toggle').textContent=expanded?'階層・接続情報を折り畳む':'階層・接続情報を展開'
+})
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
 const edgeWindowRows=createSourceRowCache()
 const tracePageCache=createTracePageCache()
