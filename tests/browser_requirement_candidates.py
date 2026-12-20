@@ -35,6 +35,11 @@ def main():
             dialog.get_by_role('button', name='対応候補を検索').click()
             dialog.get_by_role('button', name='条件を読むRTLを探す · AC-01').click()
             expect(dialog.get_by_text('仮の対応 · wr_accept ↔ wr_accept（未承認）').first).to_be_attached()
+            dialog.get_by_role('button', name='並べて確認').first.click()
+            compare = dialog.locator('.candidate-compare')
+            expect(compare.locator('.candidate-compare-columns section')).to_have_count(2)
+            expect(compare.locator('pre mark').first).to_be_visible()
+            expect(compare.locator('pre mark').nth(1)).to_be_visible()
             if os.environ.get('SAEL_UI_EVIDENCE'):
                 out = Path(os.environ['SAEL_UI_EVIDENCE']); out.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(out / 'dark.png'))
@@ -47,6 +52,8 @@ def main():
                 dialog.get_by_role('button', name='条件を読むRTLを探す · AC-01').click()
                 expect(dialog.get_by_text('条件識別子 · full, rst_n, wr_en')).to_be_visible()
                 expect(dialog.get_by_text('仮の対応 · wr_accept ↔ wr_accept（未承認）').first).to_be_attached()
+                dialog.get_by_role('button', name='並べて確認').first.click()
+                expect(dialog.locator('.candidate-compare pre mark').nth(1)).to_be_visible()
                 page.screenshot(path=str(out / 'light.png'))
         finally:
             browser.close()

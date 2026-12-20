@@ -1,5 +1,6 @@
 import {request as fetch} from './connection.mjs'
 import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
+import {createCandidateCompare} from './candidate-compare.mjs'
 
 export function setupSourceSearch(getFile,getFiles=()=>[]){
   const dialog=document.createElement('dialog')
@@ -252,6 +253,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       if(!response.ok)throw Error('要求とRTLの版、モジュールを確認してください。')
       const page=await response.json()
       if(current.signal.aborted)return
+      const comparison=createCandidateCompare({dialog,results,sources:page.sources||[],files:getFiles(),
+        request:fetch,session:dialog.dataset.session||'',signal:current.signal})
       status.textContent=page.requirementId+' · 仕様の識別子と構文による候補 · 承認は未実施'
       const dependency=document.createElement('section')
       dependency.hidden=true
@@ -340,6 +343,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
                     dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
                       detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))
                   }))
+                  output.append(addButton('並べて確認',()=>comparison.show(candidate)))
                   if(candidate.hypothesis){
                     const check=candidate.hypothesis, mapping=document.createElement('small')
                     mapping.textContent=check.assumedTarget
@@ -377,7 +381,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
           b.textContent=candidate.symbol+' · L'+candidate.span.startLine
           b.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
             detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))}
-          results.append(b,rankDetails(candidate))
+          results.append(b,addButton('並べて確認',()=>comparison.show(candidate)),rankDetails(candidate))
           if(candidate.checks?.length)results.append(booleanDetails(candidate.checks))
         }
       }
