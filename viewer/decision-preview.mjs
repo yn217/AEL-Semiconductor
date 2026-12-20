@@ -1,6 +1,33 @@
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const CSV_ROW_LIMIT=200n
 const CSV_PAGE_SIZE=100n
+const CSV_GAP_PAGES=10
+
+// Gap pages can be empty while their cursor still advances. The server bounds
+// each gap scan to 1,000 source rows; stop after ten pages or 200 results.
+export async function collectDecisionExport(fetchPage,gapsOnly,signal){
+  const rows=[]
+  let cursor=0n,total=0n,axes=[],outputs=[],complete=false,pages=0
+  while(rows.length<Number(CSV_ROW_LIMIT)&&pages<(gapsOnly?CSV_GAP_PAGES:2)){
+    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    const size=CSV_ROW_LIMIT-BigInt(rows.length)<CSV_PAGE_SIZE?
+      CSV_ROW_LIMIT-BigInt(rows.length):CSV_PAGE_SIZE
+    const data=await fetchPage(cursor,size,gapsOnly)
+    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    axes=data.axes;outputs=data.outputs
+    const count=BigInt(data.total)
+    if((pages&&count!==total)||count<cursor||data.rows.length>Number(size))
+      throw Error('CSV 出力のページ位置が無効です。')
+    total=count
+    rows.push(...data.rows);pages++
+    if(data.next===null){cursor=total;complete=true;break}
+    const next=BigInt(data.next)
+    if(next<=cursor||next>total)
+      throw Error('CSV 出力のページ位置が無効です。')
+    cursor=next
+  }
+  return {rows,axes,outputs,total,scanned:cursor,complete}
+}
 function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
@@ -348,38 +375,30 @@ export function setupDecisionPreview(button,{request,snapshot}){
     exportCsv.disabled=true
     const exportFilters=new Map(filters), exportGaps=gapsOnly.checked
     try{
-      const rows=[]
-      let cursor=0n, total=0n, axes=[], outputs=[]
-      while(cursor<CSV_ROW_LIMIT){
-        const batch=cursor+CSV_PAGE_SIZE<=CSV_ROW_LIMIT?CSV_PAGE_SIZE:CSV_ROW_LIMIT-cursor
+      const {rows,axes,outputs,total,scanned,complete}=await collectDecisionExport(async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
+        if(gaps)query.set('gaps','1')
         const response=await request('/api/v1/decision-preview?'+query,{
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
         const data=await response.json()
-        if(active.signal.aborted)return
         if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         digest=data.previewDigest
-        axes=data.axes;outputs=data.outputs;total=BigInt(data.total)
-        rows.push(...data.rows)
-        if(data.next===null||!data.rows.length)break
-        cursor=BigInt(data.next)
-      }
-      const scanned=BigInt(rows.length)
-      const filtered=exportGaps?rows.filter(rowHasGap):rows
-      const partial=scanned<total
-      const csv=buildDecisionCsv(axes,outputs,filtered)
+        return data
+      },exportGaps,active.signal)
+      if(active.signal.aborted)return
+      const csv=buildDecisionCsv(axes,outputs,rows)
       const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
       const url=URL.createObjectURL(blob)
       const link=document.createElement('a')
       link.href=url;link.download='decision-preview.csv'
       document.body.append(link);link.click();link.remove()
       setTimeout(()=>URL.revokeObjectURL(url),0)
-      status.textContent=partial?
-        'CSV を部分出力しました（全 '+total+' 件中、先頭 '+scanned+' 行を対象 / 出力 '+filtered.length+' 行）。':
-        'CSV を出力しました（'+filtered.length+' / '+total+' 行）。'
+      status.textContent=complete?
+        'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
+        'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
     }catch(error){if(!active.signal.aborted)status.textContent=error.message}
     finally{if(exportController===active)exportCsv.disabled=false}
   }

@@ -545,6 +545,28 @@ try{
   check([...find(decision+' tbody').rows].every(row=>
     [...row.cells].some(cell=>/未定義|未判定|競合|要レビュー/.test(cell.textContent))),
     'Decision gap rows only')
+  {
+    const originalFetch=window.fetch,create=URL.createObjectURL
+    let csvBlob,requested=false
+    const prevent=event=>{if(event.target.matches('a[download]'))event.preventDefault()}
+    window.fetch=(input,options)=>{
+      if(String(input).includes('/decision-preview?')&&String(input).includes('gaps=1'))requested=true
+      return originalFetch(input,options)
+    }
+    URL.createObjectURL=blob=>{csvBlob=blob;return create.call(URL,blob)}
+    document.addEventListener('click',prevent,true)
+    try{
+      find(decision+' [data-export-csv]').click()
+      await waitFor(()=>csvBlob,'Decision gap CSV')
+      const csv=await csvBlob.text()
+      check(requested,'Decision CSV requests server gap filter')
+      check(csv.trimEnd().split('\r\n').slice(1).every(line=>line.endsWith(',true')),
+        'Decision gap CSV contains only gaps')
+    }finally{
+      window.fetch=originalFetch;URL.createObjectURL=create
+      document.removeEventListener('click',prevent,true)
+    }
+  }
   gaps.checked=false;gaps.dispatchEvent(new Event('change',{bubbles:true}))
   await waitFor(()=>find(decision+' tbody').children.length===20,'Decision gap filter reset')
   const axis=find(decision+' [data-axis]'),value=find(decision+' [data-value]')

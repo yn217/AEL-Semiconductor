@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap} from '../viewer/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport} from '../viewer/decision-preview.mjs'
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')
@@ -48,3 +48,24 @@ assert.equal(matrix.cells.get('1\x00=bad').gapCount,1)
 assert.deepEqual(matrix.cells.get('1\x00=bad').states,{needs_review:1})
 
 console.log('Decision preview: PASS')
+const signal=new AbortController().signal
+const cursors=[]
+const sparse=await collectDecisionExport(async(cursor,size,gaps)=>{
+  cursors.push(cursor);assert.equal(gaps,true);assert.ok(size<=100n)
+  return {axes:['rst'],outputs:['wr'],total:'1500',rows:cursor===0n?[]:[gapRow],
+    next:cursor===0n?'1000':null}
+},true,signal)
+assert.deepEqual(cursors,[0n,1000n])
+assert.deepEqual(sparse.rows,[gapRow])
+assert.equal(sparse.complete,true)
+assert.equal(sparse.scanned,1500n)
+const partial=await collectDecisionExport(async cursor=>({
+  axes:[],outputs:[],total:'20000',rows:[],next:String(cursor+1000n)
+}),true,signal)
+assert.equal(partial.complete,false)
+assert.equal(partial.scanned,10000n)
+await assert.rejects(()=>collectDecisionExport(async()=>({
+  axes:[],outputs:[],total:'5',rows:[],next:'0'
+}),true,signal))
+const canceled=new AbortController();canceled.abort()
+await assert.rejects(()=>collectDecisionExport(()=>{throw Error('unexpected fetch')},true,canceled.signal))
