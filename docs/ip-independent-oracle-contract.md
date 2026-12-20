@@ -9,7 +9,7 @@ OracleResult={caseId,checkpointId,requirementRefs,expected,actual,status,reason,
 ## 4. 非同期FIFO
 32×8、独立clock、2段Gray同期。外部順序ledgerは受理write/readとresetを管理。局所受付はready/request/local flagを照合。flagの正しさは別の同期pointer観測契約で検査し、DUT flagを唯一の正解にしない。送信Grayは b XOR (b>>1)、連続受理更新は1bit変化。受信sampleの飛び越しは許容。同期段数・第1段使用は構造検査。物理skew/RDC/metastabilityはsimulationで合格にしない。flag解除の厳密cycleはTBD、停止clockの解除期限を創作しない。
 ## 5. AXI系Write Arbiter
-2 initiator、1 outstanding、INCRのみ。独立ledgerはaccepted AW payload、owner、target AW handshake済み、受理W数、B完了を保持。IDLE選択はRR、AW stall保持、target AW前W拒否、owner以外READY=0、WLAST提示だけで解放しない。B handshakeで完了、次edge以降新AW。LEN/LAST/BID違反は環境違反、回復TBD。全AXI準拠を主張しない。公平性は有限完了仮定付き。
+2 initiator、1 outstanding、INCRのみ。独立ledgerはaccepted AW payload、owner、target AW handshake済み、受理W数、B完了を保持。IDLE選択はRR、AW stall保持、target AW前W拒否、owner以外READY=0、WLAST提示だけで解放しない。B handshakeで完了、次edge以降新AW。LEN/LAST/BID違反は環境違反、回復TBD。全AXI準拠を主張しない。公平性は有限完了仮定付き。評価用RTLでの実行: `tests/axi_write_arbiter_oracle.py` が `verif/axi_write_arbiter_trace_tb.sv` のポート記録だけを読み、上記ledgerで判定する（#205）。環境違反は別軸で記録し、そのtransactionの判定を止め、caseを合格にしない。
 ## 6. L2 MSHR
 2 bank、共有4 entry、各2 waiter。独立line mapとwaiter queue、command受理ledger、refill data、response ledger。pre状態で新規/merge/stall判定。最低番号FREEは評価案。mergeと同entry refillはmergeを含めてRESPONDへ。最後responseと新規要求同edgeではpre FREEのみ利用。同line RESPONDはstall。command/response stall保持。未知refillは環境違反。reset前応答の廃棄は環境契約と分離。公平性上限未定。
 ## 7. NoC
