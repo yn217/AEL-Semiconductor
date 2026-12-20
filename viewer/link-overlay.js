@@ -67,7 +67,7 @@ export function setupLinkOverlay(){
   svg.append(path,...dots,overflow,compareGroup)
   svg.style.display='none'
   document.body.append(svg)
-  let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry=''
+  let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
   let traceState=null
   let patternCard=null
   const sourceCache=new Map()
@@ -75,7 +75,7 @@ export function setupLinkOverlay(){
   function hide(){
     path.style.display='none'
     overflow.style.display='none'
-    button.title='表示中の関連範囲を線で結びます'
+    button.title=indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':'表示中の関連範囲を線で結びます'
     for(const dot of dots)dot.style.display='none'
     svg.style.display=compareVisible?'':'none'
     lastGeometry=''
@@ -243,7 +243,8 @@ export function setupLinkOverlay(){
       overflow.setAttribute('y',stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14)
       overflow.setAttribute('text-anchor',stacked?'end':'middle')
     }
-    button.title='要求とRTLのTrace単位の関連。個別範囲の一対一対応は示しません。'+(overflowed?' 一部省略。関連箇所一覧で確認できます。':'')
+    button.title=indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':
+      '要求とRTLのTrace単位の関連。個別範囲の一対一対応は示しません。'+(overflowed?' 一部省略。関連箇所一覧で確認できます。':'')
     const geometry=JSON.stringify([paths,endpoints])
     if(geometry===lastGeometry)return
     lastGeometry=geometry;path.style.display='';path.setAttribute('d',paths.join(' '))
@@ -264,7 +265,14 @@ export function setupLinkOverlay(){
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-orientation',schedule)
   window.addEventListener('sael:trace-edges',event=>{
-    traceState=event.detail;traceResolution.clear();schedule()
+    traceState=event.detail;indexPending=event.detail.indexState?.pending||0;indexError=!!event.detail.indexState?.error
+    if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
+    traceResolution.clear();schedule()
+  })
+  window.addEventListener('sael:trace-index-state',event=>{
+    indexPending=event.detail.pending;indexError ||= event.detail.error
+    button.setAttribute('aria-busy',String(indexPending>0))
+    traceResolution.clear();schedule()
   })
   new ResizeObserver(schedule).observe(workspace)
   const observer=new MutationObserver(changes=>{

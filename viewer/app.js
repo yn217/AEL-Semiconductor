@@ -45,8 +45,11 @@ $('aux-toggle').addEventListener('click',()=>{
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
 const edgeWindowRows=createSourceRowCache()
 const tracePageCache=createTracePageCache()
-function emitEdges(rtl,edges,resolve=null,pattern=null){
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern}}))
+let activeTraceIndex=null
+function emitEdges(rtl,edges,resolve=null,pattern=null,index=null){
+  if(activeTraceIndex!==index)activeTraceIndex?.dispose()
+  activeTraceIndex=index
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,indexState:index?.state()}}))
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
@@ -3438,8 +3441,13 @@ function render(jump){
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
     const patternEdge=pattern?{id:pattern.id,requirement:r.id,
       sources:spec(r).length?spec(r):[r.sourcePreview].filter(Boolean),state:pattern.lifecycle}:null
-    const lookup=id=>db.get(id),sourceIndex=createTraceSourceIndex(lookup)
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge)
+    const indexState=(pending,error=false)=>window.dispatchEvent(new CustomEvent('sael:trace-index-state',{detail:{pending,error}}))
+    const lookup=id=>db.get(id)
+    const sourceIndex=activeTraceIndex?.owner===r&&activeTraceIndex.store===db?activeTraceIndex:
+      createTraceSourceIndex(lookup,{onStart:count=>indexState(count),onReady:count=>indexState(count),
+        onError:(_,count)=>indexState(count,true)})
+    sourceIndex.owner=r;sourceIndex.store=db
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
   }
 }
 const reasonsDialog=document.createElement('dialog')

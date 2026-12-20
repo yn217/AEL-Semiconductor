@@ -22,28 +22,60 @@ const directTargetIndexes=new WeakMap()
 // Scoped to one immutable comparison snapshot. Large requirements can have
 // thousands of source anchors; index them once and visit only the visible
 // source lines on subsequent scroll frames.
-export function createTraceSourceIndex(lookup){
-  const indexes=new WeakMap()
-  return (owner,artifact,window)=>{
+export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
+  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  const indexes=new WeakMap(), pending=new WeakSet(), failed=new WeakSet()
+  let disposed=false, pendingCount=0, hasError=false
+  function add(byArtifact,ids,ordinal){
+    const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
+    if(!anchor?.valid||!span)return
+    if(!byArtifact.has(anchor.artifact))byArtifact.set(anchor.artifact,[])
+    byArtifact.get(anchor.artifact).push({anchor,ordinal,start:span.startLine,end:span.endLine})
+  }
+  function finish(ids,byArtifact){
+    const index=new Map([...byArtifact].map(([id,rows])=>[id,createIntervalWindow(rows)]))
+    indexes.set(ids,index)
+    return index
+  }
+  async function prepare(ids){
+    const byArtifact=new Map()
+    await yieldControl()
+    for(let first=0;first<ids.length;first+=2048){
+      if(disposed)return
+      for(let i=first;i<Math.min(first+2048,ids.length);i++)add(byArtifact,ids,i)
+      await yieldControl()
+    }
+    if(disposed)return
+    finish(ids,byArtifact);pending.delete(ids);pendingCount--;onReady?.(pendingCount)
+  }
+  function resolve(owner,artifact,window){
+    if(disposed)return []
     const ids=owner.sourceAnchors||[]
     if(!window||!artifact||ids.length<=256)return ids.map(id=>lookup(id))
     let index=indexes.get(ids)
     if(!index){
-      const byArtifact=new Map()
-      for(let ordinal=0;ordinal<ids.length;ordinal++){
-        const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
-        if(!anchor?.valid||!span)continue
-        if(!byArtifact.has(anchor.artifact))byArtifact.set(anchor.artifact,[])
-        byArtifact.get(anchor.artifact).push({anchor,ordinal,start:span.startLine,end:span.endLine})
+      if(onReady){
+        if(!pending.has(ids)&&!failed.has(ids)){
+          pending.add(ids);pendingCount++;onStart?.(pendingCount)
+          void prepare(ids).catch(error=>{
+            if(disposed)return
+            pending.delete(ids);failed.add(ids);pendingCount--;hasError=true;onError?.(error,pendingCount)
+          })
+        }
+        return []
       }
-      index=new Map([...byArtifact].map(([id,rows])=>[id,createIntervalWindow(rows)]))
-      indexes.set(ids,index)
+      const byArtifact=new Map()
+      for(let ordinal=0;ordinal<ids.length;ordinal++)add(byArtifact,ids,ordinal)
+      index=finish(ids,byArtifact)
     }
     const intervals=index.get(artifact)
     return intervals?(function*(){
       for(const row of intervals.iterate(window.first,window.last))yield row.anchor
     })():[]
   }
+  resolve.dispose=()=>{disposed=true}
+  resolve.state=()=>({pending:pendingCount,error:hasError})
+  return resolve
 }
 
 // Direct links are the normal comparison view. Index by owner once so a
