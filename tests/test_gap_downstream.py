@@ -12,8 +12,8 @@ import model_loader
 GAP = dict(sourceAnchorRefs=['A1'])
 
 
-def model(records, reviews=None):
-    return SimpleNamespace(records=records, reviews=reviews or {})
+def model(records, reviews=None, valid=None):
+    return SimpleNamespace(records=records, reviews=reviews or {}, valid_traces=valid)
 
 
 def req(rid, anchors):
@@ -46,6 +46,17 @@ class Downstream(unittest.TestCase):
         only_rejected = gap_workbench.downstream(model(records, {'IMPL1': dict(decision='rejected'), 'IMPL2': dict(decision='rejected')}), GAP)
         self.assertEqual(only_rejected['rtl']['status'], 'no_link')                    # a rejected link is not coverage
         self.assertEqual(out['verification']['status'], 'candidate_only')              # approving RTL says nothing about verification
+
+    def test_an_approved_review_on_an_invalid_trace_is_not_approved_and_rtl_ignores_pattern_links(self):
+        records = {'R': req('R', ['A1']), 'VP': dict(kind='VerificationPattern', requirements=['R']),
+                   'IMPL': trace('R', 'implemented_by'), 'IMPL_BAD': trace('R', 'implemented_by'),
+                   'PAT_IMPL': trace('VP', 'implemented_by')}
+        reviews = {'IMPL': dict(decision='approved'), 'IMPL_BAD': dict(decision='approved'), 'PAT_IMPL': dict(decision='approved')}
+        out = gap_workbench.downstream(model(records, reviews, valid={'IMPL', 'PAT_IMPL'}), GAP)
+        self.assertEqual((out['rtl']['approvedLinks'], out['rtl']['candidateLinks']), (['IMPL'], []))   # IMPL_BAD invalid: dropped
+        self.assertNotIn('PAT_IMPL', out['rtl']['approvedLinks'])                      # implemented_by is read from requirements only
+        none_valid = gap_workbench.downstream(model(records, reviews, valid=set()), GAP)
+        self.assertEqual(none_valid['rtl']['status'], 'no_link')
 
     def test_unrelated_anchors_and_missing_data_do_not_leak_in(self):
         out = gap_workbench.downstream(model({'R': req('R', ['A9'])}), GAP)

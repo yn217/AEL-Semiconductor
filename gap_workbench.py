@@ -185,10 +185,13 @@ def downstream(model, gap):
     patterns = sorted(rid for rid, r in records.items()
                       if r.get('kind') == 'VerificationPattern' and owned & set(r.get('requirements') or ()))
     sources = owned | set(patterns)
+    valid = getattr(model, 'valid_traces', None)
 
     def standing(relation, origins):
+        # Like the Core (model_loader coverage), only traces that passed validation count; an approved review on a
+        # trace that is no longer valid (deprecated endpoint, unresolved anchor, ...) is stale, not approved.
         links = [rid for rid, r in records.items() if r.get('kind') == 'Trace' and r.get('relation') == relation
-                 and (r.get('from') or {}).get('id') in origins]
+                 and (r.get('from') or {}).get('id') in origins and (valid is None or rid in valid)]
         decisions = {rid: (reviews.get(rid) or {}).get('decision') for rid in links}
         live = [rid for rid in links if decisions[rid] != 'rejected']
         approved = [rid for rid in live if decisions[rid] == 'approved']
