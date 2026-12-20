@@ -54,6 +54,37 @@ def main():
             page.wait_for_timeout(200)
             assert page.evaluate("window.caretLookups") == 1
             assert not any("/selection-page?" in u for u in requests[before:])
+            # Independent same-line anchors, including a supplementary Unicode
+            # character and both halves of each glyph.
+            result = page.evaluate("""async () => {
+              const {pointerSourceRange}=await import('/pointer-source-range.mjs')
+              const {buildSpanIndexes,columnHighlights}=await import('/span-index.js')
+              const row=document.createElement('div')
+              Object.assign(row.style,{position:'fixed',left:'30px',top:'30px',zIndex:99999,
+                font:'24px monospace',whiteSpace:'pre',background:'white',color:'black'})
+              const number=document.createElement('span');number.textContent='1 '
+              const text=document.createElement('span');text.textContent='ab😀cd'
+              row.append(number,text);document.body.append(row)
+              try{
+                const records=[[1,3],[3,4],[4,6]].map(([startColumn,endColumn],i)=>({
+                  id:'A'+i,kind:'Anchor',valid:true,artifact:'RTL',
+                  snapshot:{span:{startLine:1,endLine:1,startColumn,endColumn}}}))
+                const index=buildSpanIndexes(records).get('RTL')
+                const hits=[]
+                for(const [a,b] of [[0,1],[1,2],[2,4],[4,5],[5,6]]){
+                  const range=document.createRange()
+                  range.setStart(text.firstChild,a);range.setEnd(text.firstChild,b)
+                  const box=range.getBoundingClientRect()
+                  for(const fraction of [.2,.8]){
+                    const p=pointerSourceRange(row,box.left+box.width*fraction,box.top+box.height/2)
+                    hits.push(p?columnHighlights(index,1,p.column,p.endColumn).map(a=>a.id):[])
+                  }
+                }
+                return hits
+              }finally{row.remove()}
+            }""")
+            assert result == [["A0"], ["A0"], ["A0"], ["A0"], ["A1"], ["A1"],
+                              ["A2"], ["A2"], ["A2"], ["A2"]], result
         finally:
             browser.close()
 

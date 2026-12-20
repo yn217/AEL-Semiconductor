@@ -2,6 +2,7 @@ import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader} from './source-window.mjs'
+import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow} from './span-index.js'
@@ -3780,17 +3781,7 @@ document.onclick=async e=>{
     // Pointer clicks on RTL resolve the character under the pointer. Keyboard
     // activation and clicks on the line number retain the whole-line lookup.
     if(e.detail>0&&hit.closest('#rtl')&&!e.target.closest('.num')){
-      const caret=document.caretRangeFromPoint?.(e.clientX,e.clientY)
-      if(caret&&hit.contains(caret.startContainer)&&!hit.firstChild.contains(caret.startContainer)){
-        const prefix=document.createRange()
-        prefix.setStartAfter(hit.firstChild)
-        prefix.setEnd(caret.startContainer,caret.startOffset)
-        let column=sourceColumnLength(prefix.toString())+1
-        const rect=caret.getBoundingClientRect()
-        if(rect.height&&e.clientX<rect.left&&column>1)column--
-        const length=sourceColumnLength(hit.textContent.slice(hit.firstChild.textContent.length))
-        if(column<=length)hitRange={column,endColumn:column+1}
-      }
+      hitRange=pointerSourceRange(hit,e.clientX,e.clientY)
     }
     if(hitRange){
       hitAnchorPage=null
