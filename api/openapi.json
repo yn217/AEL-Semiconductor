@@ -1883,7 +1883,53 @@
         },
         "responses": {
           "200": {
-            "description": "Draft ID and new snapshot."
+            "description": "Draft ID and new snapshot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "recordId",
+                        "newSnapshotId"
+                      ],
+                      "properties": {
+                        "recordId": {
+                          "type": "string"
+                        },
+                        "newSnapshotId": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array"
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Snapshot or source changed."
@@ -4992,7 +5038,93 @@
         },
         "responses": {
           "200": {
-            "description": "The request plus up to 40 citations and a provenance note"
+            "description": "The request plus up to 40 citations and a provenance note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "requirementId",
+                    "targetRefs",
+                    "question",
+                    "citations",
+                    "provenance"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "requirementId": {
+                      "type": "string"
+                    },
+                    "targetRefs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "question": {
+                      "type": "string"
+                    },
+                    "citations": {
+                      "type": "array",
+                      "maxItems": 40,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "anchorId",
+                          "artifactId",
+                          "span",
+                          "quote"
+                        ],
+                        "properties": {
+                          "anchorId": {
+                            "type": "string"
+                          },
+                          "artifactId": {
+                            "type": "string"
+                          },
+                          "span": {
+                            "type": "object",
+                            "required": [
+                              "startLine",
+                              "startColumn",
+                              "endLine",
+                              "endColumn"
+                            ],
+                            "properties": {
+                              "startLine": {
+                                "type": "integer"
+                              },
+                              "startColumn": {
+                                "type": "integer"
+                              },
+                              "endLine": {
+                                "type": "integer"
+                              },
+                              "endColumn": {
+                                "type": "integer"
+                              }
+                            }
+                          },
+                          "quote": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "provenance": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
@@ -5086,7 +5218,140 @@
         },
         "responses": {
           "200": {
-            "description": "The validated answer with status candidate_review and an inputDigest"
+            "description": "The validated answer with status candidate_review and an inputDigest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "requirementId",
+                    "targetRefs",
+                    "targetId",
+                    "inputDigest",
+                    "modelId",
+                    "verdict",
+                    "summary",
+                    "findings",
+                    "limitations",
+                    "status"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "requirementId": {
+                      "type": "string"
+                    },
+                    "targetRefs": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "targetId": {
+                      "type": "string"
+                    },
+                    "inputDigest": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "modelId": {
+                      "type": "string"
+                    },
+                    "verdict": {
+                      "enum": [
+                        "supported",
+                        "contradicted",
+                        "insufficient"
+                      ]
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "anchorId",
+                          "quote",
+                          "category",
+                          "severity",
+                          "issue",
+                          "impact",
+                          "artifactId",
+                          "span"
+                        ],
+                        "properties": {
+                          "anchorId": {
+                            "type": "string"
+                          },
+                          "quote": {
+                            "type": "string"
+                          },
+                          "category": {
+                            "type": "string"
+                          },
+                          "severity": {
+                            "enum": [
+                              "low",
+                              "medium",
+                              "high"
+                            ]
+                          },
+                          "issue": {
+                            "type": "string"
+                          },
+                          "impact": {
+                            "type": "string"
+                          },
+                          "artifactId": {
+                            "type": "string"
+                          },
+                          "span": {
+                            "type": "object",
+                            "required": [
+                              "startLine",
+                              "startColumn",
+                              "endLine",
+                              "endColumn"
+                            ],
+                            "properties": {
+                              "startLine": {
+                                "type": "integer"
+                              },
+                              "startColumn": {
+                                "type": "integer"
+                              },
+                              "endLine": {
+                                "type": "integer"
+                              },
+                              "endColumn": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "limitations": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "status": {
+                      "const": "candidate_review"
+                    }
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
