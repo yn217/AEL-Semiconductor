@@ -35,6 +35,10 @@ def parse(argv):
     index = commands.add_parser("index")
     index.add_argument("--full", action="store_true")
     index.add_argument("--dry-run", action="store_true")
+    evaluate = commands.add_parser("eval-condition", help="evaluate a conservative condition; value/unknown/unsupported/error/limit stay distinct (reads no project: --project and --profile are ignored)")
+    evaluate.add_argument("condition")
+    evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
+                          help="true/false, an integer or a sized literal like 8'b01xx0011 (x/z are four-state)")
     check = commands.add_parser("check")
     check.add_argument("--strict", action="store_true")
     check.add_argument("--rule", action="append")
@@ -223,6 +227,18 @@ def execute(args):
     if args.command == "init":
         from project_init import initialize
         return initialize(args), 0
+    if args.command == "eval-condition":
+        import expr_eval
+        bindings = {}
+        for item in args.bind:
+            name, separator, literal = item.partition("=")
+            if not separator or not name.strip():
+                raise ValueError("--bind expects NAME=LITERAL")
+            if name.strip() in bindings:
+                raise ValueError(f"duplicate binding: {name.strip()}")
+            bindings[name.strip()] = expr_eval.binding_from_text(literal.strip())
+        result = expr_eval.evaluate_condition(args.condition, bindings)
+        return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
     project = project_dir(args.project)
     if args.command == "serve":
         import serve
@@ -304,7 +320,11 @@ def main(argv=None):
         for key, value in result.items():
             if key == "diagnostics":
                 for d in value:
-                    print(f"{d['severity']} {d['ruleId']} {d['entityId']}: {d['message']}")
+                    if "severity" in d:
+                        print(f"{d['severity']} {d['ruleId']} {d['entityId']}: {d['message']}")
+                    else:           # evaluator diagnostics: {code, message?, ...}
+                        print(f"{d.get('code', 'DIAGNOSTIC')}: " + json.dumps({k: v for k, v in d.items() if k != 'code'},
+                                                                                ensure_ascii=False, sort_keys=True))
             else:
                 print(key, json.dumps(value, ensure_ascii=False, indent=2))
     return code

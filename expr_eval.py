@@ -5,6 +5,8 @@ Four-state data (X/Z in a value), an unobserved reference, an unsupported constr
 a typing/width error and a resource limit are reported as different statuses.
 Nothing is inferred from RTL, and M2 predicate text is never executed.
 """
+import re
+
 from spec_expression import parse_condition
 
 MAX_DEPTH = 128
@@ -153,6 +155,31 @@ def evaluate(tree, bindings=None):
     if value is None:
         return dict(status='unknown', diagnostics=diagnostics)
     return dict(status='value', value=value, diagnostics=diagnostics)
+
+
+def binding_from_text(text):
+    """Parse one --bind value for the CLI: true/false, a decimal integer or a sized literal such as 8'b01xx_0011.
+    Anything else is a ValueError, never a silently guessed value."""
+    if text in ('true', 'false'):
+        return _bool(text == 'true')
+    digits = {'b': '01xXzZ?', 'o': '0-7xXzZ?', 'd': '0-9', 'h': '0-9a-fA-F_xXzZ?'}
+    try:
+        match = re.fullmatch(r"([0-9]+)(?:'([sS]?)([bBoOdDhH])([0-9a-fA-F_xXzZ?]+))?", text)
+        if not match:
+            raise ValueError(f'unsupported binding literal: {text!r}')
+        if match.group(3):
+            base = match.group(3).lower()
+            if int(match.group(1)) < 1:
+                raise ValueError(f'a binding needs a width of at least 1 bit: {text!r}')
+            body = match.group(4).replace('_', '')
+            allowed = digits[base].replace('0-7', '01234567').replace('0-9', '0123456789') + ('_' if base == 'h' else '')
+            if not body or any(c not in allowed + '_' for c in body):
+                raise ValueError(f'invalid digits for base {base} in binding literal: {text!r}')
+        return _literal(text)
+    except _Stop as stop:
+        raise ValueError(f'{stop.code}: {stop.message}') from None
+    except (ValueError, IndexError) as exc:
+        raise ValueError(str(exc)) from None
 
 
 def evaluate_condition(text, bindings=None):
