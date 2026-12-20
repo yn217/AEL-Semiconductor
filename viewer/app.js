@@ -28,6 +28,7 @@ import {setupUvm} from './uvm.js'
 import {setupSva} from './sva.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
+import {comparePresets,comparisonPreset} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
@@ -2785,6 +2786,7 @@ aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
 const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
+  $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current)
   if(threePane&&rightKind!=='rtl')setThreePane(false,false)
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
@@ -3929,6 +3931,19 @@ $('left-pattern').onclick=()=>{
     follow=true;selectedPattern=null;selectedCheckpoint=null
     if(!artifactTabs.current&&rightKind!=='evidence'){rightKind='sva';assertions=true}
   }
+  render()
+}
+$('compare-preset').onchange=e=>{
+  const preset=comparePresets[e.target.value]
+  if(!preset)return
+  // Switching a preset resumes the selected requirement's linked sources.
+  // Manual file tabs remain open and can be selected again.
+  specTabs.follow();specTabs.invalidate()
+  artifactTabs.follow();artifactTabs.invalidate()
+  leftPattern=preset.leftPattern;rightKind=preset.rightKind
+  raw=true;follow=true;assertions=rightKind==='sva';pinned=null
+  cancelNavigation()
+  preserveSpecScroll=false;preserveRightScroll=false
   render()
 }
 $('source').onclick=()=>{leftPattern=false;specTabs.follow();specTabs.invalidate();raw=!raw;render()}
