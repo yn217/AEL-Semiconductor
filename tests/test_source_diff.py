@@ -106,6 +106,9 @@ class SourceDiffTest(unittest.TestCase):
             path = Path(folder) / "source.sv"
             path.write_bytes(b"module fifo; endmodule\n")
             source = open_source(path)
+            changed_path = Path(folder) / "changed.sv"
+            changed_path.write_bytes(b"module changed; endmodule\n")
+            changed = open_source(changed_path)
             popen = subprocess.Popen
             def slow_diff(*args, **kwargs):
                 return popen([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
@@ -113,8 +116,20 @@ class SourceDiffTest(unittest.TestCase):
             with patch.object(source_diff, "DIFF_TIMEOUT", 0.2), \
                  patch.object(source_diff.subprocess, "Popen", side_effect=slow_diff):
                 with self.assertRaisesRegex(ValueError, "timed out"):
-                    source_diff.alignment(folder, source, source)
+                    source_diff.alignment(folder, source, changed)
             self.assertLess(time.monotonic() - start, 10)
+
+    def test_identical_content_skips_git(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first, second = Path(folder) / "first.sv", Path(folder) / "second.sv"
+            content = b"module fifo;\nendmodule\n"
+            first.write_bytes(content)
+            second.write_bytes(content)
+            before, after = open_source(first), open_source(second)
+            with patch.object(source_diff.subprocess, "Popen", side_effect=AssertionError("unexpected Git")):
+                segments, total = source_diff._compute_alignment(folder, before, after)
+            self.assertEqual(total, 2)
+            self.assertEqual(segments, [(0, 2, 1, 2, 1, 2, "equal")])
 
     def test_alignment_survives_insertion_across_pages(self):
         with tempfile.TemporaryDirectory() as folder:

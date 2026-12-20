@@ -169,6 +169,16 @@ def alignment(project, before, after):
 
 def _compute_alignment(project, before, after):
     old_count, new_count = physical_lines(before), physical_lines(after)
+    # Indexed hashes cover the complete raw bytes. Avoid starting Git and
+    # streaming a potentially huge unchanged file through its diff engine.
+    if before.hash == after.hash:
+        with before.path.open("rb") as stream:
+            before.check(stream)
+        with after.path.open("rb") as stream:
+            after.check(stream)
+        if old_count != new_count:
+            raise ValueError("Identical source hashes have inconsistent line counts")
+        return ([(0, old_count, 1, old_count, 1, new_count, "equal")] if old_count else []), old_count
     command = ["git", "-C", str(project), "diff", "--no-index", "--no-ext-diff",
                "--no-textconv", "--no-color", "--text", "--unified=0",
                "--", str(before.path), str(after.path)]
