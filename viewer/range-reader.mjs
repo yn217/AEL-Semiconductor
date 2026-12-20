@@ -73,6 +73,17 @@ export async function readRangePreview(read,file,span,page,signal) {
           if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
         }
       }
+      // A single very long first line can exceed the byte limit even for a
+      // one-line prefix. Recover a bounded column excerpt for navigation.
+      for(let length=16384;length>=1;length=Math.floor(length/2)){
+        signal?.throwIfAborted()
+        const prefix={startLine:span.startLine,startColumn:span.startColumn,
+          endLine:span.startLine,endColumn:span.startColumn+length}
+        try{return {text:await read(file,prefix,page),truncated:true}}
+        catch(prefixError){
+          if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
+        }
+      }
     }
     return {text:null,truncated:true}
   }

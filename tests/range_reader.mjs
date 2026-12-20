@@ -30,6 +30,12 @@ assert.deepEqual(preview,{text:'prefix',truncated:true})
 assert.equal(long.endLine,250)
 const unavailable=await readRangePreview(async()=>{throw Object.assign(Error('oversized'),{status:400})},file,long,192)
 assert.deepEqual(unavailable,{text:null,truncated:true})
+const longFirstLine=await readRangePreview(async(_file,span)=>{
+  if(span.endLine!==span.startLine)throw Object.assign(Error('too large'),{status:400})
+  return 'x'.repeat(span.endColumn-span.startColumn)
+},file,long,192)
+assert.equal(longFirstLine.truncated,true)
+assert.equal(longFirstLine.text.length,16384)
 const wide={startLine:4,startColumn:9,endLine:4,endColumn:100000}
 const wideReads=[]
 const widePreview=await readRangePreview(async(_file,span)=>{

@@ -271,14 +271,18 @@ columnDialog.innerHTML='<header><strong>原文の列表示</strong><button data-
   '<form><label>開始列 <input type="number" min="1" required value="1"></label><button>移動</button></form>'+
   '<p role="status"></p><pre></pre><nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
 document.body.append(columnDialog)
-const linkedColumnPanel=document.createElement('aside')
-linkedColumnPanel.className='linked-column-panel'
-linkedColumnPanel.hidden=true
-$('rtl').before(linkedColumnPanel)
-async function showLinkedColumn(file,line,span,signal,isCurrent){
+const linkedColumnPanels=new Map(['spec','rtl'].map(id=>{
+  const panel=document.createElement('aside')
+  panel.className='linked-column-panel'
+  panel.setAttribute('aria-label','関連する原文の列')
+  panel.hidden=true
+  $(id).before(panel)
+  return [id,panel]
+}))
+async function showLinkedColumn(panel,file,line,span,signal,isCurrent){
   const start=Math.max(1,span.startColumn-24)
-  linkedColumnPanel.hidden=false
-  linkedColumnPanel.textContent='関連列を読み込み中…'
+  panel.hidden=false
+  panel.textContent='関連列を読み込み中…'
   try{
     const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(line),column:String(start)})
     const response=await fetch('/api/v1/source-columns?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -290,9 +294,9 @@ async function showLinkedColumn(file,line,span,signal,isCurrent){
     label.textContent=file.path+' · L'+line+' · 列 '+start+' からの抜粋'
     mark.textContent=selected
     pre.append(document.createTextNode(before),mark,document.createTextNode(after))
-    linkedColumnPanel.replaceChildren(label,pre)
+    panel.replaceChildren(label,pre)
   }catch(error){
-    if(!signal.aborted&&isCurrent())linkedColumnPanel.textContent='関連列を取得できませんでした。列表示から確認してください。'
+    if(!signal.aborted&&isCurrent())panel.textContent='関連列を取得できませんでした。列表示から確認してください。'
   }
 }
 let columnRequest=null, columnFile=null, columnLine=1, columnStart=1, columnNext=null, columnSelection=null
@@ -1666,7 +1670,7 @@ function rememberDetachedWindow(id,prior,pane){
 }
 async function load(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
   const page=currentSourcePage()
-  if(id==='rtl')linkedColumnPanel.hidden=true
+  if(linkedColumnPanels.has(id))linkedColumnPanels.get(id).hidden=true
   const started=renderMetrics?performance.now():0
   const metricSelection=renderMetrics?current?.id:null
   const metricHydrated=renderMetrics&&(!snapshot.windowed||loaded.has(metricSelection))
@@ -2074,9 +2078,9 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const linkedAnchor=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===target?lastJump:
     active[0]?.artifact===art&&active[0].snapshot?.span?.startLine===target?active[0]:null
   const linkedSpan=linkedAnchor?.snapshot?.span
-  if(id==='rtl'&&!windowMove&&!archiveFile&&rightKind==='rtl'&&requested&&linkedSpan?.startLine===target&&
+  if(linkedColumnPanels.has(id)&&!windowMove&&!archiveFile&&requested&&linkedSpan?.startLine===target&&
       truncated?.has(target)&&linkedSpan.startColumn>sourceColumnLength(rows[target-first]||'')){
-    showLinkedColumn(file,target,linkedSpan,controller.signal,()=>sourceLoadTickets.get(id)===loadTicket)
+    showLinkedColumn(linkedColumnPanels.get(id),file,target,linkedSpan,controller.signal,()=>sourceLoadTickets.get(id)===loadTicket)
   }
   notifyRendered(first,hasHighlights)
   if(id==='spec'||id==='rtl')requestAnimationFrame(()=>{
@@ -2988,7 +2992,7 @@ function render(jump){
   const codeFile=jumpRTL?jump.artifact:explicitRTL?.anchor.artifact||autoAnchor?.artifact||mounted.get('rtl')?.art||defaultFile('rtl')
   $('right-kind').value=rightKind
   $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
-  if(rightKind!=='rtl')linkedColumnPanel.hidden=true
+  if(rightKind!=='rtl')linkedColumnPanels.get('rtl').hidden=true
   $('rtl').classList.toggle('code',rightKind!=='spec')
   $('right-kind').classList.toggle('on',rightKind!=='rtl')
   $('verification').classList.toggle('code',rightKind==='sva')
