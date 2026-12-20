@@ -19,7 +19,6 @@ UNSCHEMATIZED = {
     'GET /api/browse/{snapshot}/verification-ranges/{requirement}',
     'GET /api/v1/sdc/{snapshotId}/{artifactId}',
     'GET /api/v1/sva/{snapshotId}/{artifactId}',
-    'GET /api/v1/tasks/rtl/plans/{taskId}',
     'GET /api/v1/uvm/{snapshotId}/{artifactId}',
     'GET /api/v1/waveform/{snapshotId}/{artifactId}',
     'POST /api/v1/spec-import',
