@@ -1,5 +1,5 @@
 import {request as fetch} from './connection.mjs'
-import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
+import {valueAt,signalEvents} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 
@@ -35,9 +35,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, timer=null, current=null, wave=null, offset=0, search='', cursor=null
+  let seekGeneration=0, pendingCursor=null
   function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
   for(const file of artifacts){const option=node('option',file.path);option.value=file.id;select.append(option)}
-  function stopPolling(){generation++;clearTimeout(timer);timer=null}
+  function stopPolling(){generation++;seekGeneration++;clearTimeout(timer);timer=null}
   function url(params){return '/api/v1/waveform/'+snapshot.snapshotId+'/'+select.value+'?'+new URLSearchParams(params)}
   async function request(params,kind){
     if(!select.value)return
@@ -77,12 +78,13 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           (Number(current.skipped)?' · 非対応値 '+current.skipped:'')
       }else{
         wave=data;draw()
+        if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
       }
     }catch(error){if(ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
   }
   function loadWave(){
-    stopPolling();wave=null;cursor=null
+    stopPolling();wave=null;cursor=null;pendingCursor=null
     $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     const chips=$('chosen');chips.replaceChildren()
@@ -194,15 +196,28 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       link.onclick=()=>searchRtl(name);links.append(link)
     }
   }
-  function changeAt(direction){
-    if(!wave)return null
-    const start=BigInt(wave.start),end=BigInt(wave.end)
-    const tick=cursor??(direction>0?start-1n:end+1n)
-    return adjacentChange(wave.signals,tick,direction,start,end)
-  }
   function updateCursorControls(){
-    $('prev-change').disabled=changeAt(-1)===null
-    $('next-change').disabled=changeAt(1)===null
+    $('prev-change').disabled=!wave||cursor===0n
+    $('next-change').disabled=!wave||cursor===BigInt(current.end)
+  }
+  async function moveToChange(direction){
+    if(!wave)return
+    const ticket=++seekGeneration
+    const base=cursor??(direction>0?BigInt(wave.start)-1n:BigInt(wave.end)+1n)
+    try{
+      const response=await fetch(url({signals:[...chosen.keys()].join(','),seekTick:String(base),
+        direction:direction>0?'next':'previous'}),{headers})
+      if(!response.ok)throw Error('波形の変化点を取得できません。')
+      const data=await response.json()
+      if(ticket!==seekGeneration||!panel.open||!wave)return
+      if(data.state!=='ready')throw Error('波形索引を利用できません。')
+      if(data.tick===null){$('cursor').textContent='該当方向に記録された変化はありません。';return}
+      const tick=BigInt(data.tick), start=BigInt(wave.start), end=BigInt(wave.end)
+      if(tick>=start&&tick<=end&&!wave.truncated){setCursor(tick);return}
+      const last=BigInt(current.end), span=end-start||1n
+      applyWindow([tick,tick+span>last?last:tick+span])
+      pendingCursor=tick
+    }catch(error){if(ticket===seekGeneration)$('cursor').textContent=error.message}
   }
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
@@ -254,7 +269,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     setCursor(BigInt(text))
   }
   for(const [name,direction] of [['prev-change',-1],['next-change',1]]){
-    $(name).onclick=()=>{const tick=changeAt(direction);if(tick!==null)setCursor(tick)}
+    $(name).onclick=()=>moveToChange(direction)
   }
   for(const [name,direction] of [['earlier',-1],['later',1]])$(name).onclick=()=>{
     try{applyWindow(moveWindow(BigInt($('start').value),BigInt($('end').value),BigInt(current.end),direction))}catch{}

@@ -50,3 +50,7 @@ clock edgeとsample/postの対応は証跡の情報範囲に限定。VCD時刻�
 - WAVE-D04: 区間先頭の直前値を取得。
 - WAVE-D05: 同tickからregionを推定しない。
 - WAVE-D06: 非同期clockの同cycle誤同期なし。
+
+### 9.6 実装済みの変化点移動
+登録 VCD の選択信号について、前後の変化点を SQLite の信号別時刻索引から検索する。表示区間や取得上限を越えても検索できる。dump の停止・再開も変化点として扱う。同一 tick 内の順序はこの移動操作では区別しない。
+既存の波形 GET に signals、seekTick、direction（next / previous）を指定する。seekTick は排他的な基準時刻で、先頭の直前には -1、最大 tick の直後には最大値 + 1 を指定できる。応答の tick は十進文字列、該当なしの場合は null。区間取得用の引数との混在は拒否する。

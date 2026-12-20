@@ -3195,17 +3195,28 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"search", "offset", "signals", "start", "end", "retry"}:
+                if len(params) != len(pairs) or set(params) - {"search", "offset", "signals", "start", "end", "retry", "seekTick", "direction"}:
                     raise ValueError()
                 def integer(value):
                     if not re.fullmatch(r"[0-9]{1,19}", value):
                         raise ValueError()
                     return int(value)
                 signals = [integer(v) for v in params["signals"].split(",")] if params.get("signals") else []
+                seeking = "seekTick" in params or "direction" in params
+                if seeking:
+                    if (set(params) != {"signals", "seekTick", "direction"} or not signals
+                            or params["direction"] not in ("next", "previous")):
+                        raise ValueError()
+                    tick = -1 if params["seekTick"] == "-1" else integer(params["seekTick"])
+                    if tick > waveform.MAX_TIME + 1:
+                        raise ValueError()
                 status, path = waveform.jobs.start(source, source_index.cache_dir(model.root),
                                                    retry=params.get("retry") == "1")
                 if status != "ready":
                     return self.send(encode(dict(state=status)), 202 if status in ("running", "busy") else 200)
+                if seeking:
+                    found = waveform.adjacent(path, signals, tick, 1 if params["direction"] == "next" else -1)
+                    return self.send(encode(dict(state="ready", tick=str(found) if found is not None else None)))
                 result = waveform.query(path, search=params.get("search", ""),
                     offset=integer(params.get("offset", "0")), signals=signals,
                     start=integer(params.get("start", "0")), end=integer(params.get("end", "0")))

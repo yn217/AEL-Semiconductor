@@ -159,6 +159,37 @@ def build(source, destination, cancel=None):
         Path(tmp).unlink(missing_ok=True)
 
 
+def adjacent(path, signals, tick, direction):
+    """Seek the nearest recorded transition using the per-code indexes."""
+    if (not 1 <= len(signals) <= 32 or len(set(signals)) != len(signals)
+            or any(type(s) is not int or not 1 <= s <= MAX_SIGNALS for s in signals)
+            or type(tick) is not int or not -1 <= tick <= MAX_TIME + 1 or direction not in (-1, 1)):
+        raise ValueError("Invalid waveform seek")
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        codes = set()
+        for sid in signals:
+            row = db.execute("SELECT code FROM signals WHERE id=?", (sid,)).fetchone()
+            if row is None:
+                raise ValueError("Unknown signal")
+            codes.add(row[0])
+        # SQLite integers cannot represent the two sentinel cursors.
+        if direction > 0 and tick >= MAX_TIME or direction < 0 and tick <= 0:
+            return None
+        bound = min(MAX_TIME, max(-1, tick)) if direction > 0 else min(MAX_TIME, tick - 1)
+        op, order = (">", "ASC") if direction > 0 else ("<=", "DESC")
+        candidates = []
+        for code in codes:
+            row = db.execute(f"SELECT t FROM changes WHERE code=? AND t{op}? ORDER BY t {order} LIMIT 1",
+                             (code, bound)).fetchone()
+            if row:
+                candidates.append(row[0])
+        row = db.execute(f"SELECT t FROM epochs WHERE epoch>0 AND t{op}? ORDER BY t {order} LIMIT 1",
+                         (bound,)).fetchone()
+        if row:
+            candidates.append(row[0])
+        return (min(candidates) if direction > 0 else max(candidates)) if candidates else None
+
+
 def query(path, *, search="", offset=0, signals=(), start=0, end=0):
     if (not 0 <= offset <= MAX_SIGNALS or len(search) > 256 or len(signals) > 32
             or len(set(signals)) != len(signals) or any(not 1 <= s <= MAX_SIGNALS for s in signals)

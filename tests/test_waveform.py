@@ -126,6 +126,8 @@ class WaveformTests(unittest.TestCase):
                 self.assertEqual(len(result["signals"]), 3)
                 window = get("?" + urlencode(dict(signals="1,2", start=4, end=10)))
                 self.assertEqual(window["signals"][0]["changes"], [["5", "1"], ["10", "0"]])
+                self.assertEqual(get("?" + urlencode(dict(signals="1,2", seekTick=5, direction="next")))["tick"], "10")
+                self.assertEqual(get("?" + urlencode(dict(signals="1,2", seekTick=5, direction="previous")))["tick"], "0")
             finally:
                 server.shutdown()
                 server.server_close()
@@ -148,6 +150,37 @@ class WaveformTests(unittest.TestCase):
             self.assertEqual(window["signals"][1]["changes"], window["signals"][2]["changes"])
             self.assertFalse(window["truncated"])
             self.assertEqual(waveform.query(db, search="%")["signals"], [])
+
+    def test_indexed_seek_across_dense_lanes_and_gaps(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'run.vcd'
+            path.write_text(VCD + "#12\n$dumpoff\nx!\n$end\n#20\n$dumpon\n1!\n$end\n#25\n", encoding='ascii')
+            db = root / 'wave.sqlite'
+            waveform.build(open_source(path), db)
+            self.assertEqual(waveform.adjacent(db, [2, 3], 0, 1), 5)
+            self.assertEqual(waveform.adjacent(db, [2], 10, 1), 12)
+            self.assertEqual(waveform.adjacent(db, [2], 20, -1), 12)
+            self.assertEqual(waveform.adjacent(db, [1], -1, 1), 0)
+            self.assertEqual(waveform.adjacent(db, [1], waveform.MAX_TIME + 1, -1), 20)
+            self.assertIsNone(waveform.adjacent(db, [1], 0, -1))
+            with self.assertRaises(ValueError):
+                waveform.adjacent(db, [999], 0, 1)
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.executemany('INSERT INTO changes VALUES(?,?,?,?)',
+                                 (('!', t, str(t % 2), 0) for t in range(100, 100100)))
+            connect = sqlite3.connect
+            def bounded_connect(*args, **kwargs):
+                conn = connect(*args, **kwargs)
+                count = [0]
+                def progress():
+                    count[0] += 1
+                    return count[0] > 100
+                conn.set_progress_handler(progress, 100)
+                return conn
+            with patch.object(waveform.sqlite3, 'connect', side_effect=bounded_connect):
+                self.assertEqual(waveform.adjacent(db, [1], 99999, 1), 100000)
+                self.assertEqual(waveform.adjacent(db, [1], 99999, -1), 99998)
 
     def test_cancel_does_not_publish(self):
         with TemporaryDirectory() as tmp:

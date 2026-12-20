@@ -1235,7 +1235,7 @@
     "/api/v1/waveform/{snapshotId}/{artifactId}": {
       "get": {
         "operationId": "getWaveformArtifact",
-        "description": "Queries a registered VCD waveform index for signal catalog or time-windowed value transitions, or returns 202 while indexing is running.",
+        "description": "Queries a registered VCD waveform index for signal catalog, time-windowed transitions, or the nearest recorded change in either direction. Returns 202 while indexing is running.",
         "parameters": [
           {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
           {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
@@ -1244,6 +1244,8 @@
           {"name": "signals", "in": "query", "required": false, "schema": {"type": "string"}},
           {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,19}$"}},
           {"name": "end", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,19}$"}},
+          {"name": "seekTick", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^(-1|[0-9]{1,19})$"}},
+          {"name": "direction", "in": "query", "required": false, "schema": {"type": "string", "enum": ["next", "previous"]}},
           {"name": "retry", "in": "query", "required": false, "schema": {"type": "string", "enum": ["0", "1"]}}
         ],
         "responses": {
@@ -1253,6 +1255,15 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "type": "object",
+                      "required": ["state", "tick"],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {"const": "ready"},
+                        "tick": {"type": ["string", "null"], "pattern": "^[0-9]{1,19}$"}
+                      }
+                    },
                     {
                       "type": "object",
                       "required": [
