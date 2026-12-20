@@ -41,6 +41,14 @@ class TraceDockTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.index.trace_dock_page("MISSING")
 
+    def test_inspector_metadata_preserves_target_and_provenance(self):
+        item = self.index.trace_dock_page("REQ", 0)["items"][0]
+        self.assertEqual(item["artifact"]["path"], "rtl.sv")
+        self.assertEqual(item["trace"]["relation"], "implemented_by")
+        self.assertEqual(item["trace"]["from"]["id"], "CHILD")
+        self.assertEqual(item["trace"]["to"]["id"], "ART")
+        self.assertEqual(item["ref"]["role"], "guard")
+
     def test_back_navigation_reuses_page_without_rewinding_cursor(self):
         first = self.index.trace_dock_page('REQ', 0, 'all')
         self.index.trace_dock_page('REQ', 100, 'all')

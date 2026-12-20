@@ -1093,8 +1093,11 @@ class BrowseIndex:
             anchor = self.anchors.get(ref["anchorId"])
             compact = ({k: anchor[k] for k in ("id", "kind", "valid", "artifact", "snapshot")}
                        if anchor else None)
-            items.append(dict(anchor=compact, ref=ref, owner=owner, trace={
-                k: trace.get(k) for k in ("id", "reviewState", "rationale")}))
+            artifact = self.records.get(anchor.get("artifact")) if anchor else None
+            items.append(dict(anchor=compact, ref=ref, owner=owner,
+                artifact={k: artifact.get(k) for k in ("id", "path", "revision")} if artifact else None,
+                trace={k: trace.get(k) for k in
+                       ("id", "reviewState", "rationale", "relation", "origin", "revision", "scope", "from", "to")}))
         return dict(items=items, total=total, offset=start)
 
     def _iter_reason_refs(self, rid, anchor):

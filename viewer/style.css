@@ -99,6 +99,9 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px
 #trace-dock button[aria-pressed="true"]{border-color:var(--a);color:var(--a)}
 #trace-dock .trace-inspector{border-left:1px solid var(--line);padding:5px 10px}
 #trace-dock .trace-inspector p{margin:3px 0;overflow-wrap:anywhere}
+#trace-dock [data-trace-detail]>strong{display:block}
+#trace-dock [data-trace-detail]>button{display:block;max-width:100%;white-space:normal;text-align:left;margin:3px 0}
+#trace-dock [data-trace-detail] summary{cursor:pointer;color:var(--dim)}
 #trace-dock .trace-inspector article{padding:5px 0;border-top:1px solid var(--line)}
 #trace-dock .trace-pages{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;
   border-top:1px solid var(--line);padding:2px}

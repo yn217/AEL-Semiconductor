@@ -57,8 +57,20 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
   function inspect(item,index){
     cancelSources()
     selected=index
-    detail.replaceChildren(node('strong',item.trace.id+' · '+(label[item.trace.reviewState]||item.trace.reviewState)),
-      node('p',item.owner+' · '+item.ref.role),node('p',item.trace.rationale||'理由は未登録です。'))
+    detail.replaceChildren(node('strong',item.trace.id+' · '+(label[item.trace.reviewState]||item.trace.reviewState)))
+    const span=item.anchor?.snapshot?.span
+    const target=node('button','対応範囲 · '+(item.artifact?.path||item.anchor?.artifact||'未登録')+
+      (span?' · L'+span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn:''))
+    target.disabled=!item.anchor?.valid||!span
+    target.onclick=()=>jump(item.anchor,{id:item.owner})
+    detail.append(target,node('p',item.trace.rationale||'理由は未登録です。'))
+    const metadata=node('details','')
+    metadata.append(node('summary','関連付けの情報'),
+      node('p',(item.trace.from?.id||item.owner)+' → '+(item.trace.to?.id||'未登録')+
+        ' · '+(item.trace.relation||'関係種別未登録')+' · '+item.ref.role),
+      node('p','rev '+(item.trace.revision??'未記録')+' · '+(item.trace.origin||'起点未記録')+
+        ' · '+(item.trace.scope?.join(', ')||'適用範囲未記録')))
+    detail.append(metadata)
     const button=node('button','関連付けをレビュー')
     button.onclick=()=>review(item.trace.id);detail.append(button)
     const sources=node('section',''), heading=node('strong','要求の仕様範囲')
