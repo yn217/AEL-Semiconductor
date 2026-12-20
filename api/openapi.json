@@ -7712,6 +7712,131 @@
         "description": "Poll snapshot-bound pattern task progress and validated draft candidates."
       }
     },
+    "/api/v1/tasks/patterns/jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "cancelPatternTaskJob",
+        "description": "Requests cooperative cancellation. Assignments already started finish and are kept; assignments not started are skipped. A canceled job reports finishedAssignmentCount/remainingAssignmentCount and is never a completed result.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "snapshotId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snapshotId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cancellation requested or job already terminal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PatternTaskJob"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Job unavailable for this snapshot, or the snapshot changed (job becomes stale)"
+          },
+          "422": {
+            "description": "Malformed request body"
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/patterns/jobs/{jobId}/resume": {
+      "post": {
+        "operationId": "resumePatternTaskJob",
+        "description": "Runs only the assignments that are not finished (failed ones are retried), for a canceled job whose snapshot is still current. A completed, failed or stale job is not resumed; finished assignments are not called again and candidate ids are not duplicated.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "snapshotId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snapshotId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job resumed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/PatternTaskJob"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Job unavailable for this snapshot, or the snapshot changed (job becomes stale)"
+          },
+          "422": {
+            "description": "Job is not canceled, or a provider adapter is not registered"
+          },
+          "429": {
+            "description": "Concurrent task capacity is full"
+          }
+        }
+      }
+    },
     "/api/v1/tasks/patterns/save": {
       "post": {
         "operationId": "savePatternCandidateDraft",
