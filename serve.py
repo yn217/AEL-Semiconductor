@@ -3250,7 +3250,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"],
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
                 total=len(items), offset=offset, items=items[offset:offset+50],
-                configDigest=result.get("configDigest"), configParts=result.get("configParts"),
+                configDigest=result.get("configDigest"), configParts=result.get("configParts"), fileDigests=result.get("fileDigests"),
                 errorCount=result.get("errorCount", 0),
                 unresolved=result.get("unresolved", [])[:100],
                 unselected=result.get("unselected", [])[:100],

@@ -257,6 +257,39 @@ def invalidated_by(stored, data):
     return changed or ["parser"]      # digest differs but no listed part does: the parser version changed
 
 
+def file_digests(data):
+    """sha256 of every source and include text by id, stored with a result so a later change can be traced to instances."""
+    import hashlib
+    return {row["id"]: hashlib.sha256(row["text"].encode("utf-8")).hexdigest() for row in list(data["sources"]) + list(data["includes"])}
+
+
+def impact(stored, data):
+    """Which stored instances a configuration change can have invalidated (REM-032, ELAB-D02 dependency chain).
+    - tops/defines/parameters/includeDirs/parser changed, or no stored digests: every instance (scope 'all').
+    - an included file changed: the include->definition link is not recorded, so every instance (scope 'all', via include).
+    - only source files changed: the instances whose definition file changed, plus everything under them (scope 'instances').
+      This is a LOWER BOUND (`lowerBound` true): a package, macro, typedef or shared-unit file that other definitions depend
+      on is not traced. A changed file that is no instance's definition file (package-only, added, removed) cannot be
+      narrowed, so it gives scope 'all'. An item without a recorded definition file counts as affected."""
+    changed = invalidated_by(stored, data)
+    if not changed:
+        return dict(scope="none", changedParts=[], changedFiles=[], affectedPaths=[], unaffectedPaths=[])
+    items = [row for row in (stored.get("items") or []) if isinstance(row, dict) and isinstance(row.get("path"), str)]
+    everything = dict(scope="all", changedParts=changed, changedFiles=[], affectedPaths=[row["path"] for row in items],
+                      unaffectedPaths=[])
+    old, now = stored.get("fileDigests"), file_digests(data)
+    if changed != ["sources"] or not isinstance(old, dict):
+        return everything
+    files = sorted(key for key in set(old) | set(now) if old.get(key) != now.get(key))
+    if any(file not in {row.get("artifactId") for row in items} for file in files):
+        return dict(everything, changedFiles=files)
+    direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in files}
+    affected = [row["path"] for row in items
+                if any(row["path"] == root or row["path"].startswith(root + ".") for root in direct)]
+    return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files, affectedPaths=affected,
+                unaffectedPaths=[row["path"] for row in items if row["path"] not in set(affected)])
+
+
 def run(model):
     data = payload(model)
     process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker"],
@@ -266,6 +299,7 @@ def run(model):
     result = json.loads(process.stdout)
     result["configDigest"] = config_digest(data)
     result["configParts"] = config_parts(data)
+    result["fileDigests"] = file_digests(data)
     return result
 
 

@@ -214,6 +214,11 @@ class BrowseHTTPTest(unittest.TestCase):
             second = json.loads(response.read())
         self.assertEqual(second['configDigest'], first['configDigest'])
         self.assertEqual(second['configParts'], first['configParts'])  # the cached result keeps its parts
+        self.assertEqual(second['fileDigests'], first['fileDigests'])
+        self.assertTrue(first['fileDigests'])                                   # one sha256 per source/include id
+        for key, digest in first['fileDigests'].items():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            self.assertTrue(key)
 
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
