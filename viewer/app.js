@@ -2410,7 +2410,7 @@ function pattern(p){
     }).join('')+'</article>'
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
-let threePane=false, priorCompare=false
+let threePane=false, priorCompare=false, priorRightKind='rtl'
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
@@ -4002,14 +4002,21 @@ const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#works
   $('split-orientation'))
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'))
 const threeButton=$('three-pane')
-function setThreePane(enabled,redraw=true){
+function setThreePane(enabled,redraw=true,restoreKind=false){
   if(enabled===threePane)return
   threePane=enabled
   if(enabled){
     priorCompare=comparePatterns
+    priorRightKind=rightKind
     if(rightKind!=='rtl')selectRightKind('rtl')
     comparePatterns=true
-  }else comparePatterns=priorCompare
+  }else{
+    comparePatterns=priorCompare
+    if(restoreKind&&rightKind==='rtl'&&priorRightKind!=='rtl'){
+      artifactTabs.follow();artifactTabs.invalidate()
+      rightKind=priorRightKind;assertions=rightKind==='sva';cancelNavigation()
+    }
+  }
   compareKey=''
   $('workspace').classList.toggle('three-pane',enabled)
   threeButton.setAttribute('aria-pressed',String(enabled))
@@ -4020,9 +4027,9 @@ function setThreePane(enabled,redraw=true){
 function updateThreePaneAvailability(){
   const available=threePaneAvailable(window.innerWidth,window.innerHeight)
   threeButton.disabled=!available
-  if(!available&&threePane)setThreePane(false)
+  if(!available&&threePane)setThreePane(false,true,true)
 }
-threeButton.onclick=()=>setThreePane(!threePane)
+threeButton.onclick=()=>setThreePane(!threePane,true,true)
 $('split-orientation').addEventListener('click',()=>setThreePane(false),true)
 compareToggle.addEventListener('click',event=>{
   if(threePane){event.preventDefault();event.stopImmediatePropagation();setThreePane(false)}

@@ -12,6 +12,12 @@ IMPORT = re.compile(r"""(?:^|[\s;])(?:import|export)\b[^'"\n;]*?\bfrom\s*['"](\.
 
 
 class ViewerStaticImports(unittest.TestCase):
+    def test_all_bundled_viewer_modules_are_served(self):
+        missing = [path.name for path in (ROOT / 'viewer').iterdir()
+                   if path.is_file() and path.suffix in ('.js', '.mjs', '.css')
+                   and '/' + path.name not in serve.STATIC]
+        self.assertEqual(sorted(missing), [])
+
     def test_every_relative_import_of_a_served_module_is_served(self):
         missing = []
         for path in sorted((ROOT / 'viewer').glob('*')):
