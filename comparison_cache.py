@@ -1,6 +1,7 @@
 """Bounded single-flight cache for expensive, immutable comparison results."""
 from collections import OrderedDict
 from array import array
+from bisect import bisect_right
 from concurrent.futures import Future
 import json
 from sys import getsizeof
@@ -38,7 +39,22 @@ class PagedResults:
 
     def __getitem__(self, key):
         if isinstance(key, slice):
-            return [self[i] for i in range(*key.indices(len(self)))]
+            first, stop, step = key.indices(len(self))
+            if step != 1:
+                return [self[i] for i in range(first, stop, step)]
+            rows = []
+            while first < stop:
+                # Read adjacent rows together, keeping temporary buffers bounded.
+                end = min(stop, max(first + 1, bisect_right(
+                    self._offsets, self._offsets[first] + 4 * 1024 * 1024) - 1))
+                base = self._offsets[first]
+                with self._lock:
+                    self._file.seek(base)
+                    data = self._file.read(self._offsets[end] - base)
+                rows.extend(json.loads(data[self._offsets[i] - base:self._offsets[i + 1] - base])
+                            for i in range(first, end))
+                first = end
+            return rows
         if key < 0:
             key += len(self)
         if not 0 <= key < len(self):

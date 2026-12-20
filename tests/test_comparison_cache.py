@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 from threading import Event, Lock
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comparison_cache import ComparisonCache
@@ -71,6 +72,16 @@ class ComparisonCacheTest(unittest.TestCase):
         self.assertEqual(second[-1], rows[-1])
         with self.assertRaises(IndexError):
             second[100]
+
+    def test_contiguous_pages_use_one_read_and_preserve_slice_order(self):
+        from comparison_cache import PagedResults
+        rows = [{"id": i, "text": "信号"} for i in range(250)]
+        pages = PagedResults(rows, 1024 * 1024)
+        pages._file = Mock(wraps=pages._file)
+        self.assertEqual(pages[100:200], rows[100:200])
+        self.assertEqual(pages._file.read.call_count, 1)
+        self.assertEqual(pages[8:2:-2], rows[8:2:-2])
+        self.assertEqual(pages[200:100], [])
 
 
 if __name__ == "__main__":
