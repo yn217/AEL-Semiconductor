@@ -22,7 +22,7 @@ class ServeLaunchTests(unittest.TestCase):
         server.server_port = 12345
         context = MagicMock()
         context.__enter__.return_value = server
-        with patch.object(serve, "ThreadingHTTPServer", return_value=context), \
+        with patch.object(serve, "WorkbenchHTTPServer", return_value=context), \
              patch.object(serve, "State") as state, patch.object(serve.threading, "Thread") as thread:
             state.return_value.index_state = "idle"
             serve.run(Path("fixture"), port=0, open_browser=True)
