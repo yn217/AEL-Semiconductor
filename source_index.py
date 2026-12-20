@@ -239,6 +239,8 @@ class Source:
         self._column_offsets = OrderedDict()
         self._byte_offset_cache = OrderedDict()
         self._search_pages = OrderedDict()
+        self._empty_searches = OrderedDict()
+        self._empty_scans = OrderedDict()
         self._fence_states = LexStateCache(None)
         self._markdown_block_states = LexStateCache((None, False))
         self._sv_states = LexStateCache({"block": False, "string": False})
@@ -838,6 +840,18 @@ class Source:
             raise ValueError("Invalid search arguments")
         if cancel is not None and cancel.is_set():
             raise IndexCancelled("source search canceled")
+        if not 1 <= len(term) <= 128 or "\n" in term or "\r" in term or not 1 <= line <= self.lines or column < 1:
+            raise ValueError("Invalid search arguments")
+        with self._cache_lock:
+            known_empty = (line, column) == (1, 1) and term in self._empty_searches
+            if known_empty:
+                self._empty_searches.move_to_end(term)
+        if known_empty:
+            with self.path.open("rb") as stream:
+                self.check(stream)
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled("source search canceled")
+            return dict(items=[], next=None)
         key = term, line, column
         while True:
             if cancel is not None and cancel.is_set():
@@ -870,8 +884,10 @@ class Source:
             items, next_position, checkpoint = entry
             if checkpoint is not None:
                 self._remember_column(self._column_offsets, *checkpoint)
-            return {"items": [dict(item) for item in items],
+            page = {"items": [dict(item) for item in items],
                     "next": dict(next_position) if next_position else None}
+            self._record_empty_search_page(term, line, column, page)
+            return page
         try:
             page = self._search_page(term, line, column, cancel)
             if cancel is not None and cancel.is_set():
@@ -893,7 +909,32 @@ class Source:
                 self._search_pages.popitem(last=False)
             self._search_builds.pop(key, None)
             future.set_result(None)
+        self._record_empty_search_page(term, line, column, page)
         return page
+
+    def _record_empty_search_page(self, term, line, column, page):
+        """Remember absence only after a continuous scan from the first line."""
+        with self._cache_lock:
+            position = (line, column)
+            if position == (1, 1):
+                self._empty_scans[term] = position
+            if self._empty_scans.get(term) != position:
+                return
+            if page["items"]:
+                self._empty_scans.pop(term, None)
+                return
+            following = page["next"]
+            if following:
+                self._empty_scans[term] = (following["line"], following["column"])
+                self._empty_scans.move_to_end(term)
+                if len(self._empty_scans) > 64:
+                    self._empty_scans.popitem(last=False)
+            else:
+                self._empty_scans.pop(term, None)
+                self._empty_searches[term] = True
+                self._empty_searches.move_to_end(term)
+                if len(self._empty_searches) > 128:
+                    self._empty_searches.popitem(last=False)
 
     def _search_page(self, term, line=1, column=1, cancel=None):
         """Case-sensitive literal search with bounded work and a resumable cursor."""
