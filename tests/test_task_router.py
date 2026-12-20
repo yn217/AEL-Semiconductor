@@ -7,6 +7,7 @@ from hashlib import sha256
 from types import SimpleNamespace
 import sys
 import tempfile
+import threading
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +33,27 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_planning_cancellation_interrupts_large_slice_loop(self):
+        from source_index import IndexCancelled
+        class CancelDuringPlanning:
+            calls = 0
+            def is_set(self):
+                self.calls += 1
+                return self.calls >= 3
+        refs = [part(f"SPEC-{i:08d}", 1, offset=i) for i in range(4096)]
+        request = task("extract_requirement", refs)
+        provider = ProviderSpec("ASTRA", "Fixture", frozenset({"extract_requirement"}), 1_000_000,
+                                frozenset({"internal"}), is_local=True)
+        with self.assertRaises(IndexCancelled):
+            request.prepare_digest(CancelDuringPlanning())
+        self.assertNotIn("digest", request.__dict__)
+        request.prepare_digest()
+        with self.assertRaises(IndexCancelled):
+            TaskRouter().plan(request, [provider], cancel_event=CancelDuringPlanning())
+        event = threading.Event(); event.set()
+        with self.assertRaises(IndexCancelled):
+            TaskRouter().plan(request, [provider], cancel_event=event)
+
     def test_range_identity_hash_does_not_accept_changed_content(self):
         ref = part("RTL-1", 100)
         changed = replace(ref, digest="b" * 64)

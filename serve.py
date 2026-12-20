@@ -1198,7 +1198,7 @@ class State:
             model, artifact_ids, task_id, requirements, sensitivity=sensitivity,
             external_allowed=external_allowed, max_slice_bytes=max_slice_bytes, cancel_event=cancel_event)
         plan = task_router.TaskRouter().plan(
-            task, self.routing_providers(), external_send_enabled=self.external_send_enabled)
+            task, self.routing_providers(), external_send_enabled=self.external_send_enabled, cancel_event=cancel_event)
         def ref_data(ref):
             return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                     "startByte": ref.start_byte, "endByte": ref.end_byte,
@@ -1322,7 +1322,7 @@ class State:
         task, context = task_router.prepare_requirement_task(model, artifact_id, task_id,
             sensitivity=sensitivity, external_allowed=external_allowed, max_slice_bytes=max_slice_bytes, cancel_event=cancel_event)
         plan = task_router.TaskRouter().plan(task, self.routing_providers(),
-            external_send_enabled=self.external_send_enabled)
+            external_send_enabled=self.external_send_enabled, cancel_event=cancel_event)
         def ref_data(ref):
             return {"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
                     "endByte": ref.end_byte, "startLine": ref.start_line, "endLine": ref.end_line,

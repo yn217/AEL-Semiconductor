@@ -511,6 +511,9 @@ class TaskRequest:
 
     @cached_property
     def digest(self):
+        return self._compute_digest()
+
+    def _compute_digest(self, cancel_event=None):
         # Stream the canonical JSON so large plans do not duplicate every range
         # in a second list and a single large serialized buffer.
         fields = {"taskId": self.task_id, "kind": self.kind, "projectId": self.project_id,
@@ -522,7 +525,9 @@ class TaskRequest:
         encode = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
         if self.heavy_ranges is not None:
             scope = sha256()
-            for ref in self.slices:
+            for index, ref in enumerate(self.slices):
+                if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("task digest canceled")
                 key = ref.artifact_id, ref.range_id
                 if key in self.heavy_ranges:
                     scope.update(encode(key) + b"\n")
@@ -537,12 +542,19 @@ class TaskRequest:
                 continue
             digest.update(b"[")
             for position, s in enumerate(self.slices):
+                if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("task digest canceled")
                 if position:
                     digest.update(b",")
                 digest.update(_slice_identity_bytes(s))
             digest.update(b"]")
         digest.update(b"}")
         return digest.hexdigest()
+
+    def prepare_digest(self, cancel_event=None):
+        if cancel_event is not None and "digest" not in self.__dict__:
+            self.__dict__["digest"] = self._compute_digest(cancel_event)
+        return self.digest
 
     @cached_property
     def slice_set(self):
@@ -702,9 +714,11 @@ class TaskRouter:
         self.envelope_reserve = envelope_reserve
 
     @staticmethod
-    def _assignment(provider, slices, preamble, preamble_digest):
+    def _assignment(provider, slices, preamble, preamble_digest, cancel_event=None):
         digest = sha256(b'{"preambleDigest":"' + preamble_digest.encode("ascii") + b'","ranges":[')
         for index, s in enumerate(slices):
+            if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("task planning canceled")
             if index:
                 digest.update(b",")
             digest.update(_slice_identity_bytes(s))
@@ -713,7 +727,12 @@ class TaskRouter:
                           len(preamble) + sum(s.size_bytes for s in slices),
                           digest.hexdigest(), preamble_digest, provider.is_local)
 
-    def plan(self, task: TaskRequest, providers: Iterable[ProviderSpec], *, external_send_enabled=False):
+    def plan(self, task: TaskRequest, providers: Iterable[ProviderSpec], *, external_send_enabled=False, cancel_event=None):
+        def check_cancelled():
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("task planning canceled")
+        check_cancelled()
+        task.prepare_digest(cancel_event)
         providers = tuple(p for p in providers if p.enabled and task.kind in p.capabilities
                           and task.sensitivity in p.allowed_sensitivity
                           and (p.is_local or (external_send_enabled and task.external_allowed)))
@@ -730,7 +749,9 @@ class TaskRouter:
         # context. Their aggregate size does not require a large-context model.
         rtl_sizes = {}
         if task.kind == "propose_rtl_links":
-            for ref in task.slices:
+            for index, ref in enumerate(task.slices):
+                if index % 1024 == 0:
+                    check_cancelled()
                 rtl_sizes[ref.artifact_id] = rtl_sizes.get(ref.artifact_id, 0) + ref.size_bytes
         is_large_context = ((task.kind not in {"propose_pattern", "propose_rtl_links"}
                              and task.context_bytes > self.large_context_threshold)
@@ -761,15 +782,17 @@ class TaskRouter:
 
         def close_rtl_batch(provider):
             items, _, first = rtl_pending.pop(provider)
-            rtl_batches.append((first, self._assignment(provider, items, task.preamble, task.preamble_digest)))
+            rtl_batches.append((first, self._assignment(provider, items, task.preamble, task.preamble_digest, cancel_event)))
 
         def close_batch():
             nonlocal pending, current_bytes, current_provider
             if pending:
-                chosen.append(self._assignment(current_provider, pending, task.preamble, task.preamble_digest))
+                chosen.append(self._assignment(current_provider, pending, task.preamble, task.preamble_digest, cancel_event))
             pending, current_bytes, current_provider = [], 0, None
 
         for position, item in enumerate(task.slices):
+            if position % 1024 == 0:
+                check_cancelled()
             item_bytes = item.planning_bytes
             large_file = (task.kind == "propose_rtl_links" and
                           rtl_sizes[item.artifact_id] + len(task.preamble) > self.large_context_threshold
@@ -814,6 +837,7 @@ class TaskRouter:
         for provider in tuple(rtl_pending):
             close_rtl_batch(provider)
         chosen.extend(assignment for _, assignment in sorted(rtl_batches, key=lambda item: item[0]))
+        check_cancelled()
 
         if unprocessed and (is_large_context or large_unprocessed):
             status = "incomplete_search"
