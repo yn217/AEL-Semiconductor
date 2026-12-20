@@ -1377,8 +1377,12 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                         result[key] = src
                     continue
             missing[key] = path, stamp
+        from collections import Counter
+        alias_counts = Counter(aliases.values())
+        completed = len(result) + sum(alias_counts[key] for key in result)
+        reported = completed
         if progress:
-            progress("sources", len(result), len(paths))
+            progress("sources", completed, len(paths))
         worker_count = max(1, min(workers, 8))
         # A failed worker must stop other large scans before the executor
         # joins them. Keep this internal signal separate from caller cancellation.
@@ -1420,12 +1424,17 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                             pending[future] = key
                     if not pending:
                         break
-                    done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                    # Wake periodically even if a slow filesystem has not
+                    # returned a chunk, so cancellation stops new submissions.
+                    done, _ = wait(pending, timeout=.05, return_when=FIRST_COMPLETED)
                     for task in done:
                         check_cancelled()
-                        result[pending.pop(task)] = task.result()
-                    if progress:
-                        progress("sources", len(result), len(paths))
+                        key = pending.pop(task)
+                        result[key] = task.result()
+                        completed += 1 + alias_counts[key]
+                    if progress and (completed - reported >= 128 or completed == len(paths) and completed != reported):
+                        progress("sources", completed, len(paths))
+                        reported = completed
             except BaseException:
                 stop_workers.set()
                 for task in pending:

@@ -14,6 +14,21 @@ import source_index
 
 
 class PublicationTest(unittest.TestCase):
+    def test_source_progress_counts_aliases_and_is_batched(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.sv"
+            source.write_text("module test; endmodule\n", encoding="utf8")
+            paths = {f"ART-{i}": source for i in range(1000)}
+            events = []
+            result = source_index.index_files(paths, root, cache=root, full=True,
+                progress=lambda *event: events.append(event))
+            self.assertEqual(len(result), 1000)
+            self.assertIs(result["ART-0"], result["ART-999"])
+            self.assertEqual(events[-1], ("sources", 1000, 1000))
+            self.assertLess(len(events), 20)
+            self.assertEqual([e[1] for e in events], sorted(e[1] for e in events))
+
     def test_source_progress_and_cancellation(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
