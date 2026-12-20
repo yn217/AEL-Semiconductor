@@ -619,18 +619,65 @@
         "operationId": "getSvContext",
         "description": "Returns the display lexer state immediately before the specified SystemVerilog source line. Requires the current session.",
         "parameters": [
-          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
-          {"name": "hash", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
-          {"name": "first", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[0-9]{1,12}$"}}
+          {
+            "name": "artifact",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hash",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "first",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}$"
+            }
+          }
         ],
         "responses": {
           "200": {
             "description": "Lexical context before the requested line",
-            "content": {"application/json": {"schema": {"type": "object"}}}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "block",
+                    "string"
+                  ],
+                  "properties": {
+                    "block": {
+                      "type": "boolean"
+                    },
+                    "string": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           },
-          "400": {"description": "Invalid source context or line"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "Snapshot changed"}
+          "400": {
+            "description": "Invalid source context or line"
+          },
+          "403": {
+            "description": "Session or origin rejected"
+          },
+          "409": {
+            "description": "Snapshot changed"
+          }
         }
       }
     },
@@ -1320,45 +1367,50 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "properties": {
-                    "name": {
-                      "type": "string"
+                  "anyOf": [
+                    {
+                      "type": "null",
+                      "description": "No definition at that position"
                     },
-                    "span": {
+                    {
                       "type": "object",
                       "required": [
-                        "startLine",
-                        "startColumn",
-                        "endLine",
-                        "endColumn"
+                        "name",
+                        "span"
                       ],
                       "properties": {
-                        "startLine": {
-                          "type": "integer",
-                          "minimum": 1
+                        "name": {
+                          "type": "string"
                         },
-                        "startColumn": {
-                          "type": "integer",
-                          "minimum": 1
-                        },
-                        "endLine": {
-                          "type": "integer",
-                          "minimum": 1
-                        },
-                        "endColumn": {
-                          "type": "integer",
-                          "minimum": 1
+                        "span": {
+                          "type": "object",
+                          "required": [
+                            "startLine",
+                            "startColumn",
+                            "endLine",
+                            "endColumn"
+                          ],
+                          "properties": {
+                            "startLine": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "startColumn": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "endLine": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "endColumn": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
                         }
                       }
                     }
-                  },
-                  "required": [
-                    "name",
-                    "span"
                   ]
                 }
               }
@@ -1457,7 +1509,47 @@
         ],
         "responses": {
           "200": {
-            "description": "Matches and next cursor, or null at end."
+            "description": "Matches and next cursor, or null at end.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "line",
+                          "column",
+                          "preview"
+                        ],
+                        "properties": {
+                          "line": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "column": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "preview": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "description": "Cursor for the next page, else null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Source changed or search canceled."
@@ -1504,7 +1596,34 @@
         ],
         "responses": {
           "200": {
-            "description": "Fence marker and length, or null."
+            "description": "Fence marker and length, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "null",
+                      "description": "Not inside a fenced code block"
+                    },
+                    {
+                      "type": "array",
+                      "description": "[fence character, fence length] of the open fence",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "prefixItems": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 3
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
           },
           "409": {
             "description": "Source changed."
@@ -1569,7 +1688,29 @@
         ],
         "responses": {
           "200": {
-            "description": "Rows and truncated line numbers."
+            "description": "Rows and truncated line numbers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "rows",
+                    "truncated"
+                  ],
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "truncated": {
+                      "type": "array"
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Source changed."
@@ -1622,7 +1763,26 @@
         ],
         "responses": {
           "200": {
-            "description": "Text and next column, or null at end."
+            "description": "Text and next column, or null at end.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "text",
+                    "next"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "next": {
+                      "description": "Next column when the line continues, else null"
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Source changed."
