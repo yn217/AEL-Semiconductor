@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 from array import array
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left, bisect_right, insort
 from collections import OrderedDict
 from functools import lru_cache
 from operator import itemgetter
@@ -48,6 +48,28 @@ def advance_fence(state, marker, tail):
     if char == state[0] and count >= state[1] and not tail.strip():
         return None
     return state
+
+
+class LexStateCache(dict):
+    """Sparse lexer checkpoints, ordered for logarithmic predecessor lookup.
+
+    The owning source holds its cache lock while reading or writing this cache.
+    """
+    def __init__(self, initial):
+        super().__init__({1: initial})
+        self.positions = [1]
+
+    def __setitem__(self, line, state):
+        if line not in self:
+            if line > self.positions[-1]:
+                self.positions.append(line)
+            else:
+                insort(self.positions, line)
+        super().__setitem__(line, state)
+
+    def checkpoint(self, first):
+        line = self.positions[bisect_right(self.positions, first) - 1]
+        return line, self[line]
 
 
 class Changed(Exception):
@@ -204,8 +226,8 @@ class Source:
         self._column_offsets = OrderedDict()
         self._byte_offset_cache = OrderedDict()
         self._search_pages = OrderedDict()
-        self._fence_states = {1: None}
-        self._sv_states = {1: {"block": False, "string": False}}
+        self._fence_states = LexStateCache(None)
+        self._sv_states = LexStateCache({"block": False, "string": False})
 
     def __init__(self, path, stamp, cancel_event=None):
         self.path, self.stamp = path, stamp
@@ -480,8 +502,7 @@ class Source:
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
         with self._cache_lock:
-            checkpoint = max(n for n in self._sv_states if n <= first)
-            state = self._sv_states[checkpoint]
+            checkpoint, state = self._sv_states.checkpoint(first)
         with self.path.open("rb") as stream:
             self.check(stream)
             self._seek_line(stream, checkpoint)
@@ -532,8 +553,7 @@ class Source:
             raise ValueError("Invalid Markdown line")
         states = self._fence_states
         with self._cache_lock:
-            checkpoint = max(n for n in states if n <= first)
-            state = states[checkpoint]
+            checkpoint, state = states.checkpoint(first)
         with self.path.open("rb") as stream:
             self.check(stream)
             self._seek_line(stream, checkpoint)

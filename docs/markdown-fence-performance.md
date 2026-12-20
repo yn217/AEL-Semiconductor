@@ -5,3 +5,5 @@
 `python tests/markdown_fence_scale.py` は100万行の合成文書で、索引作成を除いた初回フェンス判定を3回比較します。Windows / Python 3.10 の測定値は行走査 1158.40、1084.96、1249.00 ms、ブロック走査 202.95、191.54、155.85 ms でした。OSキャッシュを含む局所計測です。ブラウザ描画時間は測定していません。
 
 `python -m unittest discover -s tests -p test_markdown_fence_blocks.py` で CRLF、ランダムなフェンス、長行の結果を独立した行走査と照合します。
+
+Markdown と SystemVerilog の状態チェックポイントは行番号順に保持し、直前の位置を二分探索します。`python tests/lex_checkpoint_scale.py` は約1億行相当の390,625チェックポイントを使います。Windows / Python 3.10 の30回の中央値は全件走査 42.97 ms、二分探索 0.007 ms でした。索引構築とファイル読み出しは計測対象外です。

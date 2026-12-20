@@ -11,6 +11,20 @@ import source_index
 
 
 class FenceBlockTests(unittest.TestCase):
+    def test_checkpoint_lookup_handles_out_of_order_writes_without_scanning(self):
+        class NoIteration(source_index.LexStateCache):
+            def __iter__(self):
+                raise AssertionError('checkpoint lookup must not scan the cache')
+
+        cache = NoIteration(None)
+        for line in (769, 257, 1025, 513):
+            cache[line] = line
+        cache[257] = 'updated'
+        self.assertEqual(cache.checkpoint(1), (1, None))
+        self.assertEqual(cache.checkpoint(512), (257, 'updated'))
+        self.assertEqual(cache.checkpoint(1026), (1025, 1025))
+        self.assertEqual(cache.positions, [1, 257, 513, 769, 1025])
+
     def test_random_windows_match_independent_line_scan(self):
         rng = random.Random(41)
         choices = [b'plain text', b'```sv', b'````', b'~~~', b'  ```', b'    ```',

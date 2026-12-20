@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_index import open_source
+from source_index import LexStateCache, open_source
 
 
 def run(lines=1_000_000, repeats=3):
@@ -41,7 +41,7 @@ def run(lines=1_000_000, repeats=3):
         timings = {'lineScanMs': [], 'blockScanMs': []}
         for i in range(repeats):
             for name in (list(timings) if i % 2 == 0 else list(reversed(timings))):
-                source._fence_states = {1: None}
+                source._fence_states = LexStateCache(None)
                 start = perf_counter()
                 result = line_scan() if name == 'lineScanMs' else source.markdown_fence(lines)
                 timings[name].append(round((perf_counter() - start) * 1000, 2))
