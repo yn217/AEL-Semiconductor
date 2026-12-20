@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import bounded_solver
-from bounded_solver import solve
+from bounded_solver import solve, reach
 from expr_eval import evaluate_condition
 
 X = dict(type='Int', min=0, max=7)
@@ -100,6 +100,83 @@ class BoundedSolverTests(unittest.TestCase):
         a, b = solve(task('gap', ['x < 3', 'x > 3'])), solve(task('gap', ['x < 3', 'x > 3']))
         self.assertEqual(a['inputDigest'], b['inputDigest'])
         self.assertNotEqual(a['inputDigest'], solve(task('gap', ['x < 3', 'x > 4']))['inputDigest'])
+
+
+def edges_text(edges):
+    return ' || '.join(f'(n == {a} && next_n == {b})' for a, b in edges) or '(n == 0 && n == 1)'
+
+
+def chain(bound, target='n == 3', init='n == 0', edges=((0, 1), (1, 2), (2, 3)), **extra):
+    return dict(id='R', states={'n': dict(type='Int', min=0, max=5)}, initial=[init],
+                transition=[edges_text(edges)], target=target, bound=bound, **extra)
+
+
+class BoundedReachabilityTests(unittest.TestCase):
+    def test_sol_d05_unreached_at_k2_reached_at_k3_with_a_checkable_path(self):
+        two, three = reach(chain(2)), reach(chain(3))
+        self.assertEqual((two['status'], two['scope']), ('unsat', 'bounded'))
+        self.assertEqual((three['status'], three['length']), ('sat', 3))
+        self.assertEqual([w['n'] for w in three['witness']], [0, 1, 2, 3])
+        # The witness is re-checked against the stated model, not just returned.
+        edges = {(0, 1), (1, 2), (2, 3)}
+        pairs = list(zip(three['witness'], three['witness'][1:]))
+        self.assertTrue(all((a['n'], b['n']) in edges for a, b in pairs))
+        self.assertEqual(reach(chain(5))['length'], 3)  # a path shorter than k is not missed
+
+    def test_sol_d06_initial_state_that_is_the_target_is_reached_at_k0(self):
+        got = reach(chain(0, target='n == 0'))
+        self.assertEqual((got['status'], got['length'], got['witness']), ('sat', 0, [dict(n=0)]))
+        self.assertEqual(reach(chain(0))['status'], 'unsat')  # k=0 and target not initial
+
+    def test_results_match_a_breadth_first_oracle_on_small_graphs(self):
+        import random
+        rng = random.Random(7)
+        for _ in range(40):
+            edges = {(rng.randrange(5), rng.randrange(5)) for _ in range(rng.randrange(0, 8))}
+            target = rng.randrange(5)
+            dist = {0: 0}
+            frontier = [0]
+            while frontier:
+                nxt = []
+                for a in frontier:
+                    for x, y in edges:
+                        if x == a and y not in dist:
+                            dist[y] = dist[a] + 1
+                            nxt.append(y)
+                frontier = nxt
+            for k in range(0, 6):
+                got = reach(chain(k, target=f'n == {target}', edges=sorted(edges)))
+                expected = target in dist and dist[target] <= k
+                self.assertEqual(got['status'], 'sat' if expected else 'unsat', (sorted(edges), target, k))
+                if expected:
+                    self.assertEqual(got['length'], dist[target])
+
+    def test_inputs_choose_the_transition_and_undecided_models_are_unknown(self):
+        model = dict(id='R', states={'n': dict(type='Int', min=0, max=2)}, inputs={'go': dict(type='Bool')},
+                     initial=['n == 0'], transition=['go && n == 0 && next_n == 2'], target='n == 2', bound=1)
+        self.assertEqual(reach(model)['status'], 'sat')
+        model['transition'] = ['!go && n == 0 && next_n == 2 && go']
+        self.assertEqual(reach(model)['status'], 'unsat')
+        arithmetic = chain(3)
+        arithmetic['transition'] = ['next_n == n + 1']  # arithmetic is outside the evaluator: undecided, not unreachable
+        got = reach(arithmetic)
+        self.assertEqual(got['status'], 'unknown')
+        self.assertIn('UNDECIDED', [d['code'] for d in got['diagnostics']])
+
+    def test_budget_assumptions_and_invalid_models(self):
+        big = chain(3)
+        big['states'] = {'n': dict(type='Int', min=0, max=10**6)}
+        self.assertEqual(reach(dict(big, maxAssignments=100))['status'], 'timeout')
+        blocked = chain(3, assumptions=[dict(id='A', expr='next_n != 2', reviewState='approved')])
+        self.assertEqual(reach(blocked)['status'], 'unsat')
+        ignored = chain(3, assumptions=[dict(id='A', expr='next_n != 2', reviewState='candidate')])
+        self.assertEqual(reach(ignored)['status'], 'sat')
+        self.assertIn('ASSUMPTION_UNAPPROVED', [d['code'] for d in reach(ignored)['diagnostics']])
+        for bad in (dict(bound=-1), dict(bound=65), dict(bound=True), dict(states={})):
+            with self.assertRaises(ValueError):
+                reach(dict(chain(3), **bad))
+        with self.assertRaises(ValueError):
+            reach(dict(chain(3), inputs={'n': dict(type='Bool')}))  # names must not collide
 
 
 if __name__ == '__main__':
