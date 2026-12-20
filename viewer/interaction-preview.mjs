@@ -14,6 +14,37 @@ export function interactionExport(cases,kind,gapsOnly,truncated=false){
   if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています',''].map(formatDecisionCsvCell).join(','))
   return lines.join('\r\n')+'\r\n'
 }
+
+// Stream immutable, filtered pages without retaining the complete result.
+export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,signal,progress=()=>{}){
+  const check=()=>{if(signal.aborted)throw Error('出力を中止しました。')}
+  let cursor=0,total=null,count=0
+  check()
+  await write(kind==='json'?' {"gapsOnly":'+JSON.stringify(gapsOnly)+',"verified":false,"truncated":false,"cases":[':
+    interactionExport([], 'csv', gapsOnly))
+  while(true){
+    check()
+    const page=await fetchPage(cursor,100,gapsOnly)
+    check()
+    if(!Number.isSafeInteger(page.total)||page.total<cursor||total!==null&&page.total!==total||
+      !Array.isArray(page.cases)||page.cases.length!==Math.min(100,page.total-cursor))throw Error('出力ページが無効です。')
+    total=page.total
+    const end=cursor+page.cases.length
+    if(page.next!==(end<total?end:null))throw Error('出力ページの位置が無効です。')
+    let chunk=''
+    for(const item of page.cases){
+      if(kind==='json')chunk+=(count?',':'')+JSON.stringify({id:item.id,title:item.title,specificationGaps:item.gaps||[]})
+      else chunk+=[item.id,item.title,(item.gaps||[]).join(' ')].map(formatDecisionCsvCell).join(',')+'\r\n'
+      count++
+    }
+    if(chunk)await write(chunk)
+    check();cursor=end;progress({count,total})
+    if(page.next===null)break
+  }
+  if(kind==='json')await write('],"count":'+count+'}\n')
+  check()
+  return {count,total}
+}
 // Each value belongs to a specific edge and phase. Empty cells stay empty.
 export function timelineGrid(interaction){
   const steps=[...interaction.steps].sort((a,b)=>a.edge-b.edge)
@@ -94,6 +125,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
     <label>時間関係 <select data-kind></select></label>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
+    <button data-export-cancel hidden>出力を中止</button>
     <label><input type="checkbox" data-draft-view> 保存候補を表示</label><p role="status"></p>
     <nav><button data-up>行の前へ</button><button data-down>行の次へ</button>
       <button data-left>列の前へ</button><button data-right>列の次へ</button></nav>
@@ -105,7 +137,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
   const status=dialog.querySelector('[role=status]'), size=12
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
-  let draftRevision=null
+  let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
   editor.className='interaction-preview'
   editor.setAttribute('aria-label','動作組合せ候補の編集')
@@ -369,26 +401,69 @@ export function setupInteractionPreview(button,{request,snapshot}){
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
   async function exportAll(type){
-    const signal=begin(), all=[]
+    exportController?.abort()
+    const active=exportController=new AbortController(), signal=active.signal
+    const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null
+    let expectedDigest=digest, writable=null
+    el('export-csv').disabled=el('export-json').disabled=true
+    el('export-cancel').hidden=false
     status.textContent='出力を準備中…'
     try{
+      const fetchPage=async(start,size)=>{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size),
+          ...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{})})
+        const response=await request('/api/v1/interaction-preview?'+query,{signal,
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('出力ページを取得できません。')
+        const data=await response.json()
+        if(signal.aborted||data.snapshotId!==snapshot.snapshotId||expectedDigest&&data.previewDigest!==expectedDigest)
+          throw Error('候補の版が変わりました。開き直してください。')
+        expectedDigest=data.previewDigest
+        return data
+      }
+      if(typeof window.showSaveFilePicker==='function'){
+        const mime=type==='json'?'application/json':'text/csv'
+        const handle=await window.showSaveFilePicker({suggestedName:'interaction-cases.'+type,
+          types:[{description:type.toUpperCase(),accept:{[mime]:['.'+type]}}]})
+        if(signal.aborted)return
+        writable=await handle.createWritable()
+        const result=await streamInteractionExport(fetchPage,chunk=>writable.write(chunk),type,gaps,signal,
+          ({count,total})=>{status.textContent='出力中 · '+count+' / '+total+' 件'})
+        if(signal.aborted)throw Error('出力を中止しました。')
+        await writable.close();writable=null
+        status.textContent=result.count+' 件を出力しました。'
+        return
+      }
+      const all=[]
       let start=0, truncated=false
       for(let page=0;page<20&&start!==null;page++){
-        const data=await get({start:String(start),size:'100',...(gapsOnly?{gaps:'1'}:{})},signal)
+        const data=await fetchPage(start,100)
+        if(signal.aborted||!Array.isArray(data.cases)||data.cases.length>100||
+          data.next!==null&&data.next<=start)throw Error('出力ページの位置が無効です。')
         all.push(...data.cases);start=data.next
         if(start===null)break
         if(page===19){truncated=true;status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
       }
-      const text=interactionExport(all,type,gapsOnly,truncated)
+      if(signal.aborted)return
+      const text=interactionExport(all,type,gaps,truncated)
       const url=URL.createObjectURL(new Blob([text],{type:type==='json'?'application/json':'text/csv;charset=utf-8'}))
       const a=document.createElement('a');a.href=url;a.download='interaction-cases.'+type;a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
       if(!status.textContent.includes('不完全'))status.textContent=all.length+' 件を出力しました。'
-    }catch(error){fail(error,signal)}
+    }catch(error){
+      if(writable){try{await writable.abort()}catch{}}
+      if(!signal.aborted&&error.name!=='AbortError')status.textContent=error.message
+      else if(signal.aborted)status.textContent='出力を中止しました。'
+    }finally{
+      if(exportController===active){
+        el('export-csv').disabled=el('export-json').disabled=false;el('export-cancel').hidden=true
+      }
+    }
   }
   el('gaps').onchange=e=>{gapsOnly=e.target.checked;matrix()}
   el('export-csv').onclick=()=>exportAll('csv')
   el('export-json').onclick=()=>exportAll('json')
+  el('export-cancel').onclick=()=>exportController?.abort()
   function jump(artifact,span,relatedIds=[]){
     dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true}}))
@@ -693,7 +768,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
   el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}
   el('right').onclick=()=>{col+=size;selectedPair=null;matrix()}
   el('close').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort()})
+  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort();exportController?.abort()})
   el('draft-view').onchange=async()=>{
     if(el('draft-view').checked){
       try{
