@@ -90,6 +90,8 @@ Windows / Edge、1920×1080、10,000 要求・50,000 Trace・100 万 RTL 行の�
 
 起動は[別の30回測定](../evidence/browser/scale-startup-current.json)で p50 633.1 ms、p95 1,400 ms、最大 1,507.8 ms。公開済み索引、同一ブラウザコンテキスト内の新規ページを使用し、両ペインの準備完了マークまでを計測した。初回索引構築時間は含まない。比較操作の測定は準備完了後に開始する。
 
+[準備完了後の再測定](../evidence/browser/scale-approved-ready-current.json)では、両ペイン再選択 p95 は 84.3 ms、初回選択 p95 は 138.1 ms、初回の最大は 525.4 ms。選択対象は承認を付けた先頭 32 要求内の 30 件。
+
 ```sh
 python -B tests/generate_scale_project.py .sael-cache/scale-repro --bundle-size 500
 python -B tests/add_scale_reviews.py .sael-cache/scale-repro --count 32
