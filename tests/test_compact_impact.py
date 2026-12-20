@@ -105,6 +105,13 @@ class CompactImpactTest(unittest.TestCase):
         self.assertEqual(len(index.impact_ranges("REQ-ROOT", "ART-ONE", 192, 310)), 2)
         self.assertEqual(index.impact_ranges("REQ-ROOT", "ART-OTHER", 1, 10), [])
         self.assertEqual(len(index.impact_ranges("REQ-ROOT", "ART-ONE", 300, 300, columns=5)), 1)
+        from browse import pack_display_spans_binary
+        for first, last, options in ((3, 5, {}), (192, 310, {}), (300, 300, {"columns": 5}),
+                                     (300, 300, {"column_first": 5, "column_last": 10})):
+            full = index.impact_ranges("REQ-ROOT", "ART-ONE", first, last, **options)
+            packed = index.impact_ranges("REQ-ROOT", "ART-ONE", first, last, binary=True, **options)
+            self.assertEqual(packed, pack_display_spans_binary(full))
+        self.assertEqual(index.impact_ranges("REQ-ROOT", "ART-OTHER", 1, 10, binary=True), b"")
         with self.assertRaises(ValueError):
             index.impact_ranges("REQ-ROOT", "ART-ONE", 1, 193)
 

@@ -59,6 +59,16 @@ def pack_display_spans_binary(anchors):
     return result.tobytes()
 
 
+def pack_paint_ranges_binary(ranges):
+    """Encode internal paint tuples without constructing anchor dictionaries."""
+    result = array("d")
+    for item in ranges:
+        result.extend(item[:4])
+    if sys.byteorder != "little":
+        result.byteswap()
+    return result.tobytes()
+
+
 class BrowseIndex:
     def __init__(self, rows, *, cancel_event=None):
         self.wire_cache = WireCache()
@@ -1248,7 +1258,8 @@ class BrowseIndex:
                     snapshot={"span": dict(startLine=sl, startColumn=sc, endLine=el, endColumn=ec)})
 
     def impact_ranges(self, rid, artifact, first, last, columns=None, column_first=None, column_last=None,
-                      verification=False, artifact_kind=None, approved_only=False, proposed_only=False):
+                      verification=False, artifact_kind=None, approved_only=False, proposed_only=False,
+                      binary=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if not 1 <= first <= last or last - first >= 192:
@@ -1287,7 +1298,7 @@ class BrowseIndex:
         self.prepare_ranges(impact, artifact)
         index = impact["rangeIndexes"].get(artifact)
         if not index:
-            return []
+            return b"" if binary else []
         if columns is None and column_first is None:
             ends, ranges = index["ends"], index["ranges"]
         else:
@@ -1317,7 +1328,7 @@ class BrowseIndex:
                 result.extend(index["single"][begin:stop])
             if multi_count and len(result) > multi_count:
                 result.sort(key=lambda item: item[:4])
-        return [self._paint_record(item) for item in result]
+        return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]
 
     def impact_has_anchor(self, rid, anchor):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":

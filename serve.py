@@ -3474,10 +3474,10 @@ class Handler(BaseHTTPRequestHandler):
                             int(params["columnFirst"]) if "columnFirst" in params else None,
                             int(params["columnLast"]) if "columnLast" in params else None,
                             verification=action == "verification-ranges", artifact_kind=params.get("kind"),
-                            approved_only=params.get("approved") == "1", proposed_only=params.get("proposed") == "1")
+                            approved_only=params.get("approved") == "1", proposed_only=params.get("proposed") == "1",
+                            binary=fmt == "f64le")
                         if fmt == "f64le":
-                            from browse import pack_display_spans_binary
-                            return pack_display_spans_binary(ranges)
+                            return ranges
                         if fmt == "span4":
                             from browse import pack_display_spans
                             ranges = pack_display_spans(ranges)
