@@ -1187,6 +1187,10 @@ def module_reference_at(source, line, column, units=None):
 
 def definition_in_profile(model, artifact, line, column):
     """Resolve a module instance only when its profile has one definition."""
+    from sv_macros import definition as macro_definition
+    is_macro, macro = macro_definition(model, artifact, line, column)
+    if is_macro:
+        return macro
     source = model.sources[artifact]
     try:
         units = model.sv_navigation_units(artifact)

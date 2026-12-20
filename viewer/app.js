@@ -3535,17 +3535,18 @@ async function requestDefinition(view,line,column){
     const result=await response.json()
     if(controller.signal.aborted||mounted.get('rtl')!==view)return true
     if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
+    const label=result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義'
     if(result.artifactId&&result.artifactId!==view.art){
       artifactTabs.openFile(result.artifactId,result.span.startLine,result.span)
       if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane('right')
-      $('notice').textContent=result.name+' の定義 · '+result.artifactId
+      $('notice').textContent=label+' · '+result.artifactId
       return true
     }
     clearSearchHighlight()
     searchHighlight={artifact:view.art,span:result.span}
     mounted.delete('rtl')
     await load('rtl',view.art,view.inputActive,result.span.startLine)
-    $('notice').textContent=result.name+' の定義'
+    $('notice').textContent=label
   }catch(error){if(!controller.signal.aborted)$('notice').textContent=error.message}
   return true
 }

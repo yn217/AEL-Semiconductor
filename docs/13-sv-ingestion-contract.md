@@ -83,6 +83,8 @@ SV-AT-06: SVAの前件/後件とサンプリング時点を区別。
 
 SV構文索引は、構文ノード走査・位置変換・索引構築の途中でキャンセルを確認する。ネイティブパーサーの構文木生成中は中断できない。キャンセルされた索引は公開せず、再要求で構築する。対象試験は `tests/test_sv_build_cancel.py`。
 
+RTL の「定義へ」はバッククォート付き呼出から、プロファイルの orderedSources 内にある一意の無条件 `define` 原文候補へ移動できる。条件付き定義、再定義、`undef`、プロファイルの defines、順序不明では解決しない。対象は1ファイル32 MiB、合計64 MiB・256ファイルまで。include の追跡と展開結果の意味解析は行わないため、画面には候補と表示する。`python -B -m unittest discover -s tests -p test_sv_macros.py` で位置と曖昧性を確認できる。
+
 コメント、文字列、エスケープ識別子内のバッククォートはプリプロセッサ命令として扱わない。実際の未対応マクロ・include は引き続き解析を拒否する。対応する単独ディレクティブを空白化する際は原文のバイト位置を保持する。`tests/test_sv_adapter.py` の `test_literal_backticks_do_not_disable_source_anchors` で全体解析と単位解析を確認する。
 
 全体SV索引はsnapshot内で同一Artifactの構築を共有する。保持は最大16 Artifact・合計20万ノードのLRUとし、退避後は必要時に再構築する。レビューとRTL作業計画も同じ取得経路を使用する。
