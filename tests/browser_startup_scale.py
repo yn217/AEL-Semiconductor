@@ -1,5 +1,6 @@
 """Measure navigation to hydrated comparison on a running local scale server."""
 import argparse
+from contextlib import nullcontext
 import json
 import platform
 from pathlib import Path
@@ -10,7 +11,7 @@ from urllib.request import urlopen
 from workbench_scale import summarize
 
 
-def measure(url, samples, channel):
+def measure(url, samples, channel, playwright_instance=None):
     from playwright.sync_api import sync_playwright
     parsed = urlsplit(url)
     if parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "localhost"):
@@ -30,7 +31,7 @@ def measure(url, samples, channel):
         sleep(1)
     del data
     values, failures = [], []
-    with sync_playwright() as playwright:
+    with (nullcontext(playwright_instance) if playwright_instance else sync_playwright()) as playwright:
         browser = playwright.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
         try:
             context = browser.new_context(viewport={"width": 1920, "height": 1080}, device_scale_factor=1)

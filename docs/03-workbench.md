@@ -88,10 +88,13 @@ Windows / Edge、1920×1080、10,000 要求・50,000 Trace・100 万 RTL 行の�
 
 [生データ](../evidence/browser/scale-approved-warm-current.json)には環境、snapshot、各試行を記録した。再現には新規の出力先で以下を実行する。
 
+起動は[別の30回測定](../evidence/browser/scale-startup-current.json)で p50 633.1 ms、p95 1,400 ms、最大 1,507.8 ms。公開済み索引、同一ブラウザコンテキスト内の新規ページを使用し、両ペインの準備完了マークまでを計測した。初回索引構築時間は含まない。比較操作の測定は準備完了後に開始する。
+
 ```sh
 python -B tests/generate_scale_project.py .sael-cache/scale-repro --bundle-size 500
 python -B tests/add_scale_reviews.py .sael-cache/scale-repro --count 32
 python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-follow --warm-selection --channel msedge --samples 30
+python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-follow --channel msedge --samples 2 --startup-samples 30
 ```
 ## 関連付け一覧と Inspector
 

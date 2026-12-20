@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import platform
 import subprocess
+from time import monotonic
 import sys
 from threading import Thread
 
@@ -13,12 +14,15 @@ from workbench_scale import summarize
 import serve
 
 
-def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False):
+def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False,
+        startup_samples=0):
     from playwright.sync_api import sync_playwright
     if samples < 1:
         raise ValueError("samples must be positive")
     if warm_selection and samples < 2:
         raise ValueError("Warm selection requires at least two distinct requirements")
+    if startup_samples < 0:
+        raise ValueError("startup_samples must be nonnegative")
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
         thread = None
         if url:
@@ -43,6 +47,10 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
         try:
+            startup = None
+            if startup_samples:
+                from browser_startup_scale import measure
+                startup = measure(base, startup_samples, channel, pw)
             browser = pw.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
             try:
                 page = browser.new_page(viewport={"width": 1920, "height": 1080})
@@ -58,6 +66,16 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 page.goto(base + '/?metrics=1', wait_until="domcontentloaded")
                 page.locator("#spec .raw").first.wait_for(timeout=120000)
                 page.locator("#rtl .row").first.wait_for(timeout=120000)
+                # A visible preview can precede the hydrated two-pane startup.
+                # Measure selection after the same readiness condition as B01.
+                deadline = monotonic() + 120
+                while True:
+                    ready_ms = page.evaluate("performance.getEntriesByName('sael-interactive-ready','mark')[0]?.startTime ?? null")
+                    if ready_ms is not None:
+                        break
+                    if monotonic() >= deadline:
+                        raise TimeoutError("Hydrated comparison did not become ready")
+                    page.wait_for_timeout(50)
                 # Generated scale links are proposals. Automatic follow only
                 # navigates approved links, so exercise an explicit link click.
                 cdp = page.context.new_cdp_session(page)
@@ -206,6 +224,8 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                     capture_output=True, text=True, check=False)
                 return {"snapshotId": revision, "browser": browser.version, "channel": channel,
                         "implementationBaseCommit": revision_info.stdout.strip() if revision_info.returncode == 0 else None,
+                        "interactiveReadyMs": ready_ms,
+                        "startupBenchmark": startup,
                         "os": platform.platform(), "viewport": [1920, 1080],
                         "selectionToSpecPaint": summarize(selection["spec"]),
                         ("selectionToApprovedRTLPaint" if auto_follow else "explicitCandidateToRTLPaint"): summarize(selection["rtl" if auto_follow else "candidate"]),
@@ -236,13 +256,17 @@ if __name__ == "__main__":
     parser.add_argument("--allow-bundles", action="store_true", help="Read synthetic benchmark bundles")
     parser.add_argument("--auto-follow", action="store_true", help="Measure approved automatic RTL follow")
     parser.add_argument("--warm-selection", action="store_true", help="Measure first pass and revisits for approved follow")
+    parser.add_argument("--startup-samples", type=int, default=0, help="Measure fresh-page startup on the indexed server")
     parser.add_argument("--url", help="Reuse an already indexed local benchmark server")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.warm_selection and not args.auto_follow:
         parser.error("--warm-selection requires --auto-follow")
-    result = json.dumps(run(args.project, args.samples, args.channel, args.allow_bundles, args.url,
-                            args.auto_follow, args.warm_selection), indent=2, ensure_ascii=False)
+    report = run(args.project, args.samples, args.channel, args.allow_bundles, args.url,
+                 args.auto_follow, args.warm_selection, args.startup_samples)
+    result = json.dumps(report, indent=2, ensure_ascii=False)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf8")
     print(result)
+    if report["startupBenchmark"] and report["startupBenchmark"]["failures"]:
+        raise SystemExit(1)
