@@ -36,7 +36,7 @@ import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,renderSourceMetadataFailure} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
@@ -2142,13 +2142,19 @@ function firstVisibleSourceIndex(pane,base,count,top){
 }
 for(const id of ['spec','rtl','verification']){
   const pane=$(id)
-  let frame=0, moving=false
-  pane.addEventListener('scroll',()=>{
+  let frame=0, moving=false, retry=0
+  function onScroll(){
     if(frame||moving)return
     frame=requestAnimationFrame(async()=>{
       frame=0
       const view=mounted.get(id), file=view?.file
-      if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length||requests.get(id)?.loading)return
+      if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length)return
+      if(requests.get(id)?.loading){
+        // A scroll during metadata loading must be reconsidered once the
+        // window is ready, even if the user has stopped scrolling.
+        if(!retry)retry=setTimeout(()=>{retry=0;onScroll()},80)
+        return
+      }
       const bottom=pane.scrollHeight-pane.clientHeight-pane.scrollTop
       // A folded unit can extend past this source window. Its skip control
       // opens the following line without mounting the hidden source rows.
@@ -2159,8 +2165,6 @@ for(const id of ['spec','rtl','verification']){
       const direction=bottom<48&&view.first+view.rows.length<=file.lines?1:
         pane.scrollTop<32&&view.first>1?-1:0
       if(!direction)return
-      const first=Math.max(1,Math.min(file.lines-page+1,view.first+direction*sourceStep))
-      if(first===view.first)return
       const top=pane.getBoundingClientRect().top+32
       const base=Number(pane.firstElementChild?.classList.contains('paging'))
       // Rows are vertically ordered, including wrapped Markdown rows.
@@ -2169,13 +2173,16 @@ for(const id of ['spec','rtl','verification']){
       const index=firstVisibleSourceIndex(pane,base,view.rows.length,top)
       if(index<0)return
       const anchor=view.first+index
+      const first=slidingSourceFirst(view.first,anchor,file.lines,page,direction)
+      if(first===view.first)return
       if(anchor<first||anchor>=first+page)return
       const offset=pane.children[base+index].getBoundingClientRect().top-pane.getBoundingClientRect().top
       moving=true
       try{await load(id,view.art,view.inputActive,anchor,false,{first,anchor,offset,x:pane.scrollLeft},view.archiveFile)}
       finally{moving=false}
     })
-  },{passive:true})
+  }
+  pane.addEventListener('scroll',onScroll,{passive:true})
 }
 // Refit source windows after viewport changes while keeping the first visible
 // source row at its previous pixel offset.

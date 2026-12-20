@@ -186,6 +186,15 @@ export function restoreSourceJump(params,snapshotId,lookup){
 
 export function sourceWindowStep(page){return Math.max(1,page-32)}
 
+// A fast scrollbar jump can leave the first visible row outside the usual
+// overlap. Keep that row in the next window so its pixel offset can be kept.
+export function slidingSourceFirst(first,anchor,lines,page,direction){
+  const last=Math.max(1,lines-page+1)
+  const wanted=first+direction*sourceWindowStep(page)
+  const aligned=direction>0?Math.min(wanted,anchor):Math.max(wanted,anchor-page+1)
+  return Math.max(1,Math.min(last,aligned))
+}
+
 // Source columns count Unicode code points, while String.length counts UTF-16 units.
 export function sourceColumnLength(text){
   if(!/[\uD800-\uDBFF]/.test(text))return text.length

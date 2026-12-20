@@ -36,23 +36,13 @@ def main():
                     print("Failed requests:", failed, "Page errors:", errors)
                     raise
                 field = pane.locator(".paging input")
-                # Scroll through the overlap so the next window retains a
-                # visible source anchor.
-                pane.hover()
-                for _ in range(12):
-                    page.mouse.wheel(0, 600)
-                    page.wait_for_timeout(150)
-                    if field.input_value() != "1":
-                        break
+                # Allow the initial linked jump to finish centering.
+                page.wait_for_timeout(500)
+                pane.evaluate("(el) => {el.scrollTop = el.scrollHeight}")
                 expect(field).not_to_have_value("1")
                 assert pane.locator(".row").count() <= 192
                 forward = int(pane.locator(".paging input").input_value())
-                pane.hover()
-                for _ in range(12):
-                    page.mouse.wheel(0, -600)
-                    page.wait_for_timeout(150)
-                    if field.input_value() != str(forward):
-                        break
+                pane.evaluate("(el) => {el.scrollTop = 0}")
                 expect(field).not_to_have_value(str(forward))
                 assert int(field.input_value()) < forward
                 assert not errors, errors
