@@ -161,11 +161,35 @@ def _store_chunked_plan(db, job_id, task, plan):
                        "sha256": digest.hexdigest()}, separators=(",", ":"))
 
 
+def _task_slice_position_lookup(task):
+    """Reuse the task's compact dense index for checkpoint serialization."""
+    groups = task._dense_slice_index
+    if groups is None:
+        positions = {item: index for index, item in enumerate(task.slices)}
+        return positions.__getitem__
+
+    def position_of(ref):
+        group = groups.get(ref.artifact_id)
+        prefix, separator, suffix = ref.range_id.rpartition("-")
+        if (group is None or not separator or prefix != group[0] or len(suffix) != 8
+                or not suffix.isascii() or not suffix.isdecimal()):
+            raise KeyError(ref)
+        number = int(suffix)
+        positions = group[1]
+        if number >= len(positions) or not positions[number]:
+            raise KeyError(ref)
+        index = positions[number] - 1
+        if task.slices[index] != ref:
+            raise KeyError(ref)
+        return index
+    return position_of
+
+
 def _iter_task_plan_json(task, plan):
     """Stream the compact v3 wire format without copying all ranges."""
     from itertools import islice
     dump = lambda value: json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    positions = {item: index for index, item in enumerate(task.slices)}
+    position_of = _task_slice_position_lookup(task)
 
     def array(values):
         yield "["
@@ -194,12 +218,12 @@ def _iter_task_plan_json(task, plan):
     def assignments():
         for item in plan.assignments:
             yield {"provider_id": item.provider_id, "model_id": item.model_id,
-                   "sliceIndices": [positions[ref] for ref in item.slices],
+                   "sliceIndices": [position_of(ref) for ref in item.slices],
                    "context_bytes": item.context_bytes, "input_digest": item.input_digest,
                    "preamble_digest": item.preamble_digest, "is_local": item.is_local}
     yield from array(assignments())
     yield ',"unprocessedIndices":'
-    yield from array(positions[item] for item in plan.unprocessed)
+    yield from array(position_of(item) for item in plan.unprocessed)
     yield ',"diagnostics":' + dump(list(plan.diagnostics)) + ',"task_digest":' + dump(plan.task_digest) + '}}'
 
 
@@ -371,7 +395,7 @@ def _pack_context_slice(item):
 
 
 def _serialize_task_plan(task, plan):
-    positions = {item: index for index, item in enumerate(task.slices)}
+    position_of = _task_slice_position_lookup(task)
     return {
         "formatVersion": 3,
         "task": {"task_id": task.task_id, "kind": task.kind, "project_id": task.project_id,
@@ -385,11 +409,11 @@ def _serialize_task_plan(task, plan):
             **({"heavyArtifacts": sorted(task.heavy_artifacts)} if task.heavy_artifacts else {})},
         "plan": {"task_id": plan.task_id, "snapshot_id": plan.snapshot_id,
             "status": plan.status, "assignments": [{"provider_id": item.provider_id,
-                "model_id": item.model_id, "sliceIndices": [positions[ref] for ref in item.slices],
+                "model_id": item.model_id, "sliceIndices": [position_of(ref) for ref in item.slices],
                 "context_bytes": item.context_bytes, "input_digest": item.input_digest,
                 "preamble_digest": item.preamble_digest, "is_local": item.is_local}
                 for item in plan.assignments],
-            "unprocessedIndices": [positions[item] for item in plan.unprocessed],
+            "unprocessedIndices": [position_of(item) for item in plan.unprocessed],
             "diagnostics": list(plan.diagnostics), "task_digest": plan.task_digest}}
 
 
