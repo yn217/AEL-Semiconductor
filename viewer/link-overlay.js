@@ -250,11 +250,11 @@ export function setupLinkOverlay(){
           acceptDest:anchor=>visible(right,anchor,b)})):[]
     }
     const grouped=Array.isArray(edges)?null:edges
-    const overflowed=grouped?grouped.overflow:edges.length>8
-    const groups=grouped?grouped.groups.map(g=>({
+    const overflowed=grouped?(grouped.overflow||grouped.groups.length>3):edges.length>3
+    const groups=grouped?grouped.groups.slice(0,3).map(g=>({
       sources:new Map(g.sources.map(a=>[a.id,a])),
       destinations:new Map(g.destinations.map(a=>[a.id,a]))
-    })):groupTraceEndpoints(edges.slice(0,8))
+    })):groupTraceEndpoints(edges.slice(0,3))
     for(const group of groups){
       const sources=[...group.sources.values()].map(anchor=>point(left,anchor,a,stacked||side?'right':'left')).filter(Boolean)
       const destinations=[...group.destinations.values()].map(anchor=>point(right,anchor,b,stacked||!side?'right':'left')).filter(Boolean)

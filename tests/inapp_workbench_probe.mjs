@@ -19,19 +19,22 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  await waitFor(()=>find('#jump option'),'initial workbench')
   const layoutFrame=document.createElement('iframe')
   layoutFrame.title='Wide comparison layout probe'
   layoutFrame.style.cssText='position:fixed;left:0;top:0;width:2560px;height:1440px;opacity:0;pointer-events:none;border:0'
   layoutFrame.src='/?layoutChild=1';document.body.append(layoutFrame)
   try{
-    try{
-      await waitFor(()=>layoutFrame.contentDocument?.readyState==='complete'&&layoutFrame.contentDocument.querySelector('#jump option')&&
-        layoutFrame.contentDocument.querySelector('#three-pane')?.disabled===false,'wide workspace')
-    }catch(error){
-      const child=layoutFrame.contentDocument
-      throw Error(error.message+' '+JSON.stringify({state:child?.readyState,width:layoutFrame.contentWindow?.innerWidth,
-        height:layoutFrame.contentWindow?.innerHeight,options:child?.querySelector('#jump')?.options.length,
-        disabled:child?.querySelector('#three-pane')?.disabled,notice:child?.querySelector('#notice')?.textContent}))
+    let ready=false
+    for(let attempt=0;attempt<3&&!ready;attempt++){
+      try{
+        await waitFor(()=>layoutFrame.contentDocument?.readyState==='complete'&&layoutFrame.contentDocument.querySelector('#jump option')&&
+          layoutFrame.contentDocument.querySelector('#three-pane')?.disabled===false,'wide workspace',6000)
+        ready=true
+      }catch(error){
+        if(attempt===2)throw error
+        layoutFrame.src='/?layoutChild=1&attempt='+(attempt+1)
+      }
     }
     const doc=layoutFrame.contentDocument, preset=doc.querySelector('#three-pane')
     preset.click()

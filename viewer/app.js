@@ -62,7 +62,7 @@ function queueRemoteEdges(){
     const controller=remoteEdgeRequest=new AbortController()
     remoteEdgeKey=key
     try{
-      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1'})
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
@@ -2987,7 +2987,8 @@ function render(jump){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,includeProposed:previewMode.candidateShown||explicitCandidate}
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+      includeProposed:previewMode.candidateShown||explicitCandidate}
     emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,id=>db.get(id),{...options,...visible}):null)
   }
 }

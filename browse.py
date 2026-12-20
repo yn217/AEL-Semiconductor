@@ -1258,7 +1258,7 @@ class BrowseIndex:
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
     def trace_edge_window(self, rid, artifact, first, last, state,
-                          source_artifact=None, source_first=None, source_last=None, grouped=False):
+                          source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
@@ -1335,12 +1335,16 @@ class BrowseIndex:
         edges = []
         groups, source_count, dest_count = {}, 0, 0
         for start, end, anchor, trace, owner in edge_index.overlap((first, 1), (last + 1, 1)):
+            if direct_only and owner != rid:
+                continue
             if grouped:
                 sources = sources_for(owner)
                 if not sources:
                     continue
                 group_key = (owner, trace)
                 if group_key not in groups:
+                    if direct_only and len(groups) >= 3:
+                        return dict(groups=list(groups.values()), overflow=True)
                     if dest_count >= 8 or source_count >= 8:
                         return dict(groups=list(groups.values()), overflow=True)
                     visible = sources[:8 - source_count]

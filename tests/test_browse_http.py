@@ -462,6 +462,9 @@ class BrowseHTTPTest(unittest.TestCase):
         index.trace_edge_cache.clear()
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved", "SPEC-FILE", 2, 2)
         self.assertEqual([(e["owner"], e["source"]["id"]) for e in edges], [("CHILD", "SPEC-1")])
+        self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved",
+                         "SPEC-FILE", 2, 2, grouped=True, direct_only=True),
+                         dict(groups=[], overflow=False))
         # Nine sources for one destination must preserve the overflow signal.
         index.parents = {}
         index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources]
@@ -483,6 +486,13 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertFalse(grouped["overflow"])
         self.assertEqual(len(grouped["groups"][0]["sources"]), 3)
         self.assertEqual(len(grouped["groups"][0]["destinations"]), 2)
+        index.impact_links["REQ"] = [dict(id=f"T-{n}", relation="implemented_by",
+            reviewState="proposed", anchors=[dict(anchorId=f"RTL-{n}")]) for n in range(4)]
+        index.trace_edge_cache.clear()
+        limited = index.trace_edge_window("REQ", "RTL-FILE", 1, 4, "proposed",
+                                          grouped=True, direct_only=True)
+        self.assertEqual(len(limited["groups"]), 3)
+        self.assertTrue(limited["overflow"])
 
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,

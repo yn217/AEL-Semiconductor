@@ -34,7 +34,7 @@ export function groupTraceEndpoints(edges){
 
 // Resolve each trace as endpoint sets, avoiding a source × destination product.
 export function traceEndpointGroups(impact,requirement,lookup,options={}){
-  const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
+  const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
   let sourceCount=0,destCount=0
   function inSubtree(id){
@@ -48,6 +48,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){
+      if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       const owner=node.id===requirement.id?requirement:lookup(node.id)
       if(!owner)continue
@@ -64,6 +65,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!sources.length)continue
       const key=owner.id+'|'+t.id
       if(!groups.has(key)){
+        if(directOnly&&groups.size>=3)return {groups:[...groups.values()],overflow:true}
         if(sourceCount>=8||destCount>=8)return {groups:[...groups.values()],overflow:true}
         const visible=sources.slice(0,8-sourceCount)
         groups.set(key,{owner:owner.id,trace:t.id,state:t.reviewState,sources:visible,destinations:[]})

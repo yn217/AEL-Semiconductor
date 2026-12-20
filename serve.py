@@ -2677,7 +2677,7 @@ class Handler(BaseHTTPRequestHandler):
             with source.path.open("rb") as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
                 if len(params) != len(pairs) or set(params) - {"search", "offset", "signals", "start", "end", "retry"}:
                     raise ValueError()
@@ -2830,7 +2830,8 @@ class Handler(BaseHTTPRequestHandler):
                 required = {"artifact", "first", "last", "state"}
                 source = {"sourceArtifact", "sourceFirst", "sourceLast"}
                 grouped = params.pop("grouped", "0")
-                if (grouped not in ("0", "1") or len(pairs) != len(set(k for k, _ in pairs))
+                direct = params.pop("direct", "0")
+                if (grouped not in ("0", "1") or direct not in ("0", "1") or len(pairs) != len(set(k for k, _ in pairs))
                         or set(params) not in (required, required | source)
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
                         or ("sourceArtifact" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["sourceArtifact"]))
@@ -2840,7 +2841,7 @@ class Handler(BaseHTTPRequestHandler):
                 edges = model.browse.trace_edge_window(key, params["artifact"], int(params["first"]),
                     int(params["last"]), params["state"], params.get("sourceArtifact"),
                     int(params["sourceFirst"]) if "sourceFirst" in params else None,
-                    int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1")
+                    int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1", direct == "1")
                 return self.send(encode(edges))
             except KeyError:
                 return self.error(404, "Unknown requirement")

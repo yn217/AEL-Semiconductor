@@ -81,6 +81,17 @@ assert.deepEqual(traceEdges(manyImpact,manyReq,id=>manyDb.get(id),{artifact:'RTL
   acceptSource:a=>a.id==='S29',acceptDest:a=>a.id==='D29'}).map(e=>[e.source.id,e.dest.id]),[['S29','D29']])
 const child={id:'CHILD',parent:'REQ',sourceAnchors:['S2']}, unrelated={id:'OTHER',parent:'OTHER'}
 const family=new Map([...db,['CHILD',child],['OTHER',unrelated]])
+const directLimited=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
+  anchor:a,refs:[{t:{id:'T'+i,reviewState:'approved'},node:manyReq}]
+}))},manyReq,id=>manyDb.get(id),{artifact:'RTL',directOnly:true})
+// Use a single source so the three-link limit, rather than the endpoint
+// limit, determines the result.
+const directThree=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
+  anchor:a,refs:[{t:{id:'T'+i,reviewState:'approved'},node:{id:'REQ',sourceAnchors:['S0']}}]
+}))},{id:'REQ',sourceAnchors:['S0']},id=>manyDb.get(id),{artifact:'RTL',directOnly:true})
+assert.equal(directThree.groups.length,3)
+assert.equal(directThree.overflow,true)
+assert.ok(directLimited.overflow)
 const childImpact={targets:[{anchor:destinations[1],refs:[
   {t:{id:'TC',reviewState:'approved'},node:{id:'CHILD'}},
   {t:{id:'TO',reviewState:'approved'},node:{id:'OTHER'}}]}]}
