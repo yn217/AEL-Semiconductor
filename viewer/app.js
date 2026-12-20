@@ -2834,7 +2834,11 @@ function render(jump){
   document.querySelector('[data-search-pane="spec"]').hidden=leftPattern
   $('source').hidden=leftPattern
   $('source-format').hidden=leftPattern||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
-  if($('spec-selection'))$('spec-selection').hidden=$('source-format').hidden
+  if($('spec-selection')){
+    const leftCode=!leftPattern&&!!specTabs.current&&specTabs.current.kind!=='spec'
+    $('spec-selection').hidden=$('source-format').hidden&&!leftCode
+    $('spec-selection').textContent=leftCode?'比較元の範囲の関連':'仕様範囲の関連'
+  }
   $('manual-requirement').hidden=leftPattern||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
   if(!specTabs.current||leftPattern)requests.get('spec')?.abort()
   if(leftPattern){
@@ -4130,7 +4134,7 @@ if(snapshot.session){
     const range=sel.getRangeAt(0)
     function point(node,offset){
       const element=node.nodeType===1?node:node.parentElement
-      const row=element?.closest('#rtl .row,#spec .raw')
+      const row=element?.closest('#rtl .row,#spec .raw,#spec .row')
       if(!row||row.firstChild.contains(node))return
       const prefix=document.createRange()
       const mapped=element.closest('[data-source-start]')
@@ -4152,7 +4156,7 @@ if(snapshot.session){
     if(start===end)return null
     const pane=left.row.parentElement.id, art=mounted.get(pane)?.art
     if(!art)return null
-    if(pane==='spec'){
+    if(pane==='spec'&&db.get(art)?.artifactKind==='spec'){
       const contains=(span)=>
         (Number(left.line)>span.startLine||Number(left.line)===span.startLine&&left.column>=span.startColumn)&&
         (Number(right.line)<span.endLine||Number(right.line)===span.endLine&&right.column<=span.endColumn)
@@ -4160,10 +4164,10 @@ if(snapshot.session){
         const anchor=db.get(id)
         return anchor?.valid&&anchor.artifact===art&&contains(anchor.snapshot.span)
       })
-      return {art,range:start+'-'+end,kind:'spec',linked,first:Number(left.line),column:left.column,
+      return {art,pane,range:start+'-'+end,kind:'spec',linked,first:Number(left.line),column:left.column,
         last:Number(right.line),endColumn:right.column}
     }
-    return {art,range:start+'-'+end,kind:'rtl',first:Number(left.line),column:left.column,
+    return {art,pane,range:start+'-'+end,kind:'rtl',first:Number(left.line),column:left.column,
       last:Number(right.line),endColumn:right.column}
   }
   // Explicit action keeps ordinary text selection and review drafts unchanged.
@@ -4194,7 +4198,7 @@ if(snapshot.session){
     event.preventDefault();event.stopPropagation()
     cellNode?.classList.remove('cell-selected')
     cellNode=cell;cell.classList.add('cell-selected')
-    selectedCell={kind:'spec',art:view.art,hash:view.hash,first:line,column,last:line,endColumn,
+    selectedCell={kind:'spec',pane:'spec',art:view.art,hash:view.hash,first:line,column,last:line,endColumn,
       range:line+':'+column+'–'+line+':'+endColumn}
   }
   $('spec').addEventListener('click',selectSpecCell,true)
@@ -4207,7 +4211,9 @@ if(snapshot.session){
       (cellNode?.isConnected&&selectedCell?.art===mounted.get('spec')?.art&&
         selectedCell?.hash===mounted.get('spec')?.hash?selectedCell:null)
     selectedRange=null
-    if(range?.kind!=='spec'){$('notice').textContent='仕様本文または表セルを選択してください。';return}
+    if(range?.pane!=='spec'||!['spec','rtl'].includes(range.kind)){
+      $('notice').textContent='左ペインの原文または表セルを選択してください。';return
+    }
     selectionDialog.showModal()
     showSelectionPage(range)
   }

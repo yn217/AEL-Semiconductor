@@ -55,6 +55,32 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  if(params.has('leftCodeSelectionProbe')){
+    const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
+    if(narrow)document.querySelector('#mobile-split').click()
+    const add=[...document.querySelectorAll('#spec-tabs button')].find(b=>b.textContent.includes('ファイル'))
+    if(!add)throw Error('Left file picker unavailable')
+    add.click()
+    const picker=document.querySelector('dialog[open][aria-label="左ペインのファイルを開く"]')
+    if(!picker)throw Error('Left file picker unavailable')
+    const file=()=>[...picker.querySelectorAll('[data-results] button')].find(b=>b.textContent.includes('sync_fifo.sv'))
+    await wait(file,'Left RTL file available');file().click()
+    const row=()=>document.querySelector('#spec .row[data-source-line="27"]')
+    await wait(row,'Left RTL source displayed')
+    const walker=document.createTreeWalker(row(),NodeFilter.SHOW_TEXT)
+    let node
+    while((node=walker.nextNode())&&(node.parentElement.closest('.num')||node.data.trim().length<4)){}
+    if(!node)throw Error('Left RTL source text unavailable')
+    const range=document.createRange();range.selectNodeContents(node)
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)
+    const action=document.querySelector('#spec-selection')
+    if(action.hidden||!action.textContent.includes('比較元'))throw Error('Left code selection action unavailable')
+    action.click()
+    const dialog=document.querySelector('dialog[open][aria-label="選択範囲の関連"]')
+    await wait(()=>dialog?.textContent.includes('ANC-RTL-RD-ACCEPT')||
+      dialog?.textContent.includes('ANC-RTL-RD-GUARD'),'Left RTL anchor resolved')
+    selection.removeAllRanges();dialog.querySelector('header button').click()
+  }
   if(params.has('edgeScrollProbe')){
     const jump=document.querySelector('#jump')
     jump.value='REQ-FIFO-003-A';jump.dispatchEvent(new Event('change'))
