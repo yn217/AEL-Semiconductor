@@ -63,6 +63,22 @@ try{
     await wait(()=>document.querySelector('.diagram-panel [data-info]')?.textContent.includes('rev '),'Diagram revision displayed')
     document.querySelector('.diagram-panel [data-close]').click()
   }
+  if(params.has('timingProbe')){
+    const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='Timing Chart')
+    if(!button)throw Error('Timing command unavailable')
+    button.click()
+    const panel=document.querySelector('.wave-panel[open][aria-label="Timing Chart 読み取り"]')
+    if(!panel)throw Error('Timing panel unavailable')
+    const input=panel.querySelector('[data-file]'), files=new DataTransfer()
+    files.items.add(new File([JSON.stringify({formatVersion:2,signals:[
+      {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1}]}
+    ]})],'probe.tcd',{type:'application/json'}))
+    input.files=files.files;input.dispatchEvent(new Event('change'))
+    await wait(()=>panel.querySelector('[data-list] button'),'Timing signal loaded')
+    panel.querySelector('[data-list] button').click()
+    await wait(()=>panel.querySelector('[data-chosen] button'),'Timing signal selected')
+    panel.querySelector('[data-close]').click()
+  }
   if(params.has('rtlRangeProbe')){
     document.querySelector('#ai-open').click()
     const section=()=>[...document.querySelectorAll('#task-dialog details')]

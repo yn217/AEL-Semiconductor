@@ -36,6 +36,12 @@ Signal: signalId, displayName, hierarchicalPath?, width, domainId, valueEncoding
 Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイクル区間はclock domainと結合し、波形時刻と仕様サイクルを根拠なしに同一視しない。4-state、バス、未知/未観測、圧縮範囲を表示。waveform実測のファイルhash/run IDを保持。
 選択API: revealRange(signalIds, interval), selectRange, getSelection, getCapabilities。100信号×500cycleを初期契約fixture候補、長時間の実波形は窓単位で取得。VCD/FST/商用波形への対応は別アダプター検証とする。
 
+## Timing Chart のローカル読み取り
+
+Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルはブラウザ内で読み取り、保存や外部送信は行わない。形式は [Timing Chart Editor の DATA_FORMAT](https://github.com/yn217/Semiconductor-Timing-Chart-Editor/blob/main/timing-chart-v2/docs/DATA_FORMAT.md) を参照した。binary/bus/state の変化点を表示し、未対応信号は件数を表示する。時計生成、シナリオ、時間軸の折畳みは未対応。入力上限4 MiB、表示32信号、可視変化点5,000件。
+
+信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復、版固定の対応付けは未実装。確認には `node tests/timing_chart.mjs` を使用する。
+
 ## VCD の読み取り専用ビュー
 
 VCD をプロファイル対象の Artifact として登録し、Workbench の「波形 VCD」から開く。原本は変更しない。初回はバックグラウンドで SQLite 索引を作成し、内容ハッシュごとに再利用する。索引は停止できる。信号名検索は100件単位、選択は最大32信号、区間内の変化は最大5,000件。上限時は区間を狭める。

@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict'
+import {parseTimingChart,timingWindow} from '../viewer/timing-chart.mjs'
+
+const chart=parseTimingChart(JSON.stringify({formatVersion:2,signals:[
+  {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1},{start:7,value:0}]},
+  {id:'clk',type:'clock',generator:{period:2}},
+  {id:'state',type:'state',values:[{start:2,value:'IDLE'}]}
+]}))
+assert.equal(chart.end,8)
+assert.deepEqual(chart.unsupported,['clk'])
+const window=timingWindow(chart.signals[0],3,8)
+assert.equal(window.initial,'0')
+assert.deepEqual(window.changes,[['4','1'],['7','0']])
+assert.equal(timingWindow(chart.signals[0],0,8,2).validBefore,'7')
+assert.equal(timingWindow(chart.signals[1],0,1).initial,null)
+assert.throws(()=>parseTimingChart('{"formatVersion":3,"signals":[]}'))
+assert.throws(()=>parseTimingChart(JSON.stringify({formatVersion:2,signals:[
+  {id:'x',type:'binary',values:[{start:1,value:0},{start:1,value:1}]}
+]})))
+assert.throws(()=>timingWindow(chart.signals[0],5,3))
+console.log('Timing chart projection: PASS')

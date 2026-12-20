@@ -21,6 +21,7 @@ import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElement
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
+import {setupTimingChart} from './timing-view.js'
 import {setupDiagram} from './diagram.js'
 import {setupEda} from './eda.js'
 import {setupUvm} from './uvm.js'
@@ -3994,6 +3995,7 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
     else $('status').textContent='要求を選択してください。'
   }
+  setupTimingChart({searchRtl:term=>sourceSearch.open('rtl',term)})
   setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
       statement:current.statement,anchor:spec(current)[0]||null}:null})
