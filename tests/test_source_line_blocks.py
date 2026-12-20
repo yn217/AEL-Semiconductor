@@ -1,6 +1,8 @@
 import random
+import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -35,7 +37,21 @@ class SourceLineBlockTests(unittest.TestCase):
             path.write_bytes(b'x' * (LIMIT + 10) + b'\n' + b'row\n' * 300)
             source = Source(path, version(path.stat()))
             self.assertEqual(source.read(100, 1), ['row'])
-            self.assertNotIn((path, source.stamp, 0), source_index._line_blocks)
+            self.assertNotIn((path, source.stamp, source.hash, 0), source_index._line_blocks)
+
+    def test_verified_rebuild_does_not_reuse_same_stamp_content(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'same.sv'
+            path.write_bytes(b'old\n' * 300)
+            original = Source(path, version(path.stat()))
+            self.assertEqual(original.read(50, 1), ['old'])
+            stat = path.stat()
+            path.write_bytes(b'new\n' * 300)
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            self.assertEqual(version(path.stat()), original.stamp)
+            rebuilt = source_index._verified_source(path, original.stamp, original, threading.Event())
+            self.assertNotEqual(rebuilt.hash, original.hash)
+            self.assertEqual(rebuilt.read(50, 1), ['new'])
 
 
 if __name__ == '__main__':

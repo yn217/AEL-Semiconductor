@@ -424,7 +424,7 @@ class Source:
         if not 1 <= first <= self.lines or not 1 <= size <= PAGE:
             raise ValueError("Invalid line window")
         block, row = divmod(first - 1, STRIDE)
-        key = self.path, self.stamp, block
+        key = self.path, self.stamp, self.hash, block
         with _line_block_lock:
             cached = _line_blocks.get(key)
             if cached is not None:
@@ -484,7 +484,7 @@ class Source:
         The caller checks the source version before and after reading.
         """
         global _line_block_bytes
-        key = self.path, self.stamp, block
+        key = self.path, self.stamp, self.hash, block
         with _line_block_lock:
             cached = _line_blocks.get(key)
             if cached is not None:
