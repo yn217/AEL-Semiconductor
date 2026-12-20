@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createHighlightJobs} from '../viewer/highlight-jobs.mjs'
+import {createHighlightJobs,buildHighlightCooperatively} from '../viewer/highlight-jobs.mjs'
 import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/span-index.js'
 
 // The transferred representation must paint the same union as the object index.
@@ -45,3 +45,19 @@ jobs.close()
 await closed
 assert.ok(workers.every(worker=>worker.terminated))
 console.log('highlight worker reuse and cancellation OK')
+// Unsorted overlapping spans cross chunk boundaries in the fallback.
+const dense=Float64Array.from(Array.from({length:12000},(_,i)=>{
+  const line=(i*7919)%5000+1
+  return [line,1,line,3]
+}).flat())
+let turns=0
+const fallbackIndex=await buildHighlightCooperatively('A',null,{spans:dense},new AbortController().signal,async()=>{turns++})
+assert.deepEqual(fallbackIndex,buildPackedHighlight('A',dense))
+assert.ok(turns>3)
+const unavailable=createHighlightJobs(()=>{throw Error('Worker unavailable')})
+const fallbackJob=unavailable.run('rtl','A',null,'owner',{spans:dense})
+assert.deepEqual(await fallbackJob,fallbackIndex)
+const cancelledFallback=unavailable.run('rtl','A',null,'owner',{spans:dense})
+const rejected=assert.rejects(cancelledFallback,{name:'AbortError'})
+unavailable.cancel('rtl')
+await rejected
