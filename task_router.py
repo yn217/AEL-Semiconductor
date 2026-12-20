@@ -632,6 +632,11 @@ class ContextSliceSet:
     complete: bool
     strategy: str = "fixed_byte_window"
 
+    @cached_property
+    def coordinate_digest(self):
+        """Fingerprint immutable byte ranges once per cached partition."""
+        return _range_coordinate_digest(self.slices)
+
     def __iter__(self):
         return iter(self.slices)
 
@@ -1003,21 +1008,25 @@ def rtl_search_words(requirements):
 _RTL_IDENTIFIER = re.compile(rb"[A-Za-z_$][A-Za-z0-9_$]*")
 
 
-def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
+def _range_coordinate_digest(slices):
+    import struct
+    digest = sha256()
+    for item in sorted(slices, key=lambda r: r.start_byte):
+        digest.update(struct.pack(">QQ", item.start_byte, item.end_byte))
+    return digest.digest()
+
+
+def large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, coordinate_digest=None):
     """Find lexical matches in bounded blocks, retaining one hint per window."""
     import sqlite3
-    import struct
     from contextlib import closing
     if not words or not slices:
         return ()
     if cancel_event is not None and cancel_event.is_set():
         raise source_index.IndexCancelled("RTL search canceled")
-    refs = sorted(slices, key=lambda r: r.start_byte)
-    starts = [r.start_byte for r in refs]
-    key_hash = sha256(b"rtl-lex-v2\0" + source.hash.encode())
+    key_hash = sha256(b"rtl-lex-v3\0" + source.hash.encode())
     key_hash.update(json.dumps(sorted(words), separators=(",", ":")).encode())
-    for ref_item in refs:
-        key_hash.update(struct.pack(">QQ", ref_item.start_byte, ref_item.end_byte))
+    key_hash.update(coordinate_digest if coordinate_digest is not None else _range_coordinate_digest(slices))
     key = key_hash.hexdigest()
     database = None
     if root is not None:
@@ -1039,6 +1048,8 @@ def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
                         return result
         except (OSError, ValueError, TypeError, sqlite3.Error):
             database = None
+    refs = sorted(slices, key=lambda r: r.start_byte)
+    starts = [r.start_byte for r in refs]
     wanted = {word.encode("ascii"): word for word in words}
     if len(wanted) <= 4096:
         alternatives = b"|".join(re.escape(word) for word in sorted(wanted, key=lambda w: (-len(w), w)))
@@ -1542,7 +1553,8 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             priority_hints[selected_id] = hints
         if source.stamp[2] > stream_threshold:
             lexical = large_rtl_search_hints(getattr(model, "root", None), source,
-                                            context.slices, search_words, cancel_event)
+                                            context.slices, search_words, cancel_event,
+                                            coordinate_digest=context.coordinate_digest)
             module_hints = list(priority_hints.get(selected_id, ()))
             if not module_hints:
                 module_hints = [(name, start, end)

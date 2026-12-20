@@ -179,6 +179,26 @@ class LargeRtlRoutingTest(unittest.TestCase):
                 with self.assertRaises(task_router.source_index.IndexCancelled):
                     task_router.large_rtl_search_hints(root, source, refs, {"ready"}, canceled)
 
+    def test_partition_coordinate_digest_reused_for_warm_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "sample.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a" * 64),)
+            context = task_router.ContextSliceSet(refs, source.stamp[2], source.stamp[2], True)
+            with patch.object(task_router.source_index, "cache_dir", return_value=root):
+                digest = context.coordinate_digest
+                expected = task_router.large_rtl_search_hints(root, source, refs, {"ready"})
+                with patch.object(task_router, "_range_coordinate_digest", side_effect=AssertionError):
+                    self.assertEqual(context.coordinate_digest, digest)
+                    actual = task_router.large_rtl_search_hints(
+                        root, source, refs, {"ready"}, coordinate_digest=context.coordinate_digest)
+                self.assertEqual([list(item) for item in expected], actual)
+                changed = task_router.ContextSliceSet(
+                    (ContextSlice("ART-RTL", "R-ONE", 0, 5, "a" * 64),), 5, 5, True)
+                self.assertNotEqual(digest, changed.coordinate_digest)
+
     def test_cached_and_fresh_plan_have_same_priority(self):
         import model_loader
         with tempfile.TemporaryDirectory() as tmp:
