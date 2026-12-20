@@ -1,5 +1,14 @@
 # M2 手動カタログ・適用性判定契約 v0.28（レビュー候補）
 既存record.schema.jsonの10 kindは変更しない。v0.26の追加6 kindに4 kindを追加し、候補側は計10 kind。OpenAPI候補と派生DDLを同期。M2は手動登録、M3のelaboration/solverによる自動導出とは別。旧候補InteractionCaseにresourceBindingsを必須追加する非互換変更（未正式化の候補のみ）。旧案を無断移行しない。
+## Python Core の検証候補
+
+`combination_catalog.py` は明示入力された Domain、Resource、Observable、Operation の候補を
+候補schemaと固定snapshot/profileに照らして検査する。重複観測位置、未解決参照、
+クロックの不整合を依存先へ伝播する。型と範囲を確認した構造化InteractionCaseのみ同一性キーを計算する。
+未解決のreset参照は後続契約が必要なため診断として残す。
+手動プレビューからの自動推定、正本登録、承認は行わない。
+`python -m unittest discover -s tests -p test_combination_catalog.py` で候補の固定ベクタと異常系を検査する。
+
 ## 1. DomainDefinition
 componentRef/instancePath、clock location、edge、clockKind、resetRefs、根拠。IDはprofile内の局所edge基準。同じclock名・周波数でも別domainを同一とみなさない。resetRefsは40の後続ResetDomain正本が未対応のM2では空または明示参照候補とし、非空の未解決は診断。clock locationは既存Componentと手動Observableを照合。同期関係の自動推測禁止。
 ## 2. ResourceDefinition
