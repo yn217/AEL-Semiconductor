@@ -106,6 +106,7 @@ class CsrModel(unittest.TestCase):
         self.assertIn("OUT_OF_RANGE", c(8, [f("A", 0, 8)]))                                 # msb == width is not
         self.assertIn("RESET_UNKNOWN", c(8, [dict(name="A", lsb=0, msb=3, access="RW", reset=None)]))
         self.assertNotIn("UNSPECIFIED_BITS", c(8, [f("A", 0, 7)]))
+        self.assertIn("ALIAS_TARGET_MISSING", c(8, [f("B", 0, 3, aliasOf=[1])]))             # unhashable target: finding, no crash
         self.assertEqual(c(1024, [f("A", 0, 1023)]), [])
         self.assertEqual(c(1025, []), ["BAD_WIDTH"])
         self.assertEqual(c(True, []), ["BAD_WIDTH"])

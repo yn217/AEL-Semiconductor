@@ -54,7 +54,7 @@ def check_register(width, fields):
         seen.append(dict(field))
     for field in fields:
         target = field.get("aliasOf")
-        if target is not None and target not in names:
+        if target is not None and (not isinstance(target, str) or target not in names):
             findings.append(dict(code="ALIAS_TARGET_MISSING", **_field_label(field), aliasOf=target))
     covered = set()
     for field in fields:
