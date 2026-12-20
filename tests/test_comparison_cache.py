@@ -58,6 +58,20 @@ class ComparisonCacheTest(unittest.TestCase):
         self.assertEqual(cache.get("large", lambda: "rebuilt"), "rebuilt")
         self.assertLessEqual(cache._bytes, cache._max_bytes)
 
+    def test_large_comparison_pages_reuse_temporary_storage(self):
+        from comparison_cache import PagedResults
+        cache = ComparisonCache(max_bytes=8192)
+        rows = [{"id": str(i), "text": "信号" * 100} for i in range(100)]
+        first, scope = cache.get_paged("rtl", lambda: (rows, "file"), with_scope=True)
+        self.assertIsInstance(first, PagedResults)
+        self.assertEqual(scope, "file")
+        second, _ = cache.get_paged("rtl", lambda: self.fail("recomputed"), with_scope=True)
+        self.assertIs(first, second)
+        self.assertEqual(second[90:100], rows[90:100])
+        self.assertEqual(second[-1], rows[-1])
+        with self.assertRaises(IndexError):
+            second[100]
+
 
 if __name__ == "__main__":
     unittest.main()

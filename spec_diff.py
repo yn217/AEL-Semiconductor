@@ -95,7 +95,7 @@ def compare(model, project, artifact, revision, start=0):
         if not before and not after:
             raise ValueError("No explicit REQ-ID headings found")
         return compare_sections(before, after)
-    changes = _cache.get(key, compute)
+    changes = _cache.get_paged(key, compute)
     return dict(commit=commit, artifactId=artifact, contentHash=source.hash, total=len(changes),
                 start=start, next=start + 100 if start + 100 < len(changes) else None,
                 changes=changes[start:start + 100], scope="explicit REQ-ID heading paragraphs")

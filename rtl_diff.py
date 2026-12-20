@@ -100,7 +100,7 @@ def compare(model, project, artifact, revision, start=0):
             raise ValueError("Complete syntax indexes are required: " +
                              "; ".join(before.diagnostics + after.diagnostics or ["partial index"]))
         return compare_nodes(before, after), "file"
-    changes, scope = _cache.get(key, compute)
+    changes, scope = _cache.get_paged(key, compute, with_scope=True)
     return dict(commit=commit, artifactId=artifact, contentHash=model.sources[artifact].hash,
                 total=len(changes), start=start, next=start + 100 if start + 100 < len(changes) else None,
                 changes=changes[start:start + 100], scope=scope, analysis="syntax candidates; no elaboration")

@@ -1,10 +1,52 @@
 """Bounded single-flight cache for expensive, immutable comparison results."""
 from collections import OrderedDict
+from array import array
 from concurrent.futures import Future
+import json
 from sys import getsizeof
+from tempfile import TemporaryFile
 from threading import BoundedSemaphore, Lock
 
 _comparison_workers = BoundedSemaphore(2)
+
+
+class PagedResults:
+    """Read-only indexed temporary storage for large JSON comparison results."""
+    def __init__(self, rows, disk_limit):
+        self._file = TemporaryFile(mode="w+b")
+        self._lock = Lock()
+        self._offsets = array("Q", [0])
+        try:
+            for row in rows:
+                data = json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf8")
+                if self._offsets[-1] + len(data) > disk_limit:
+                    raise ValueError("Comparison exceeds temporary storage budget")
+                self._file.write(data)
+                self._offsets.append(self._offsets[-1] + len(data))
+            self._file.flush()
+        except BaseException:
+            self._file.close()
+            raise
+
+    def __len__(self):
+        return len(self._offsets) - 1
+
+    def __del__(self):
+        stream = getattr(self, "_file", None)
+        if stream is not None:
+            stream.close()
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return [self[i] for i in range(*key.indices(len(self)))]
+        if key < 0:
+            key += len(self)
+        if not 0 <= key < len(self):
+            raise IndexError(key)
+        with self._lock:
+            self._file.seek(self._offsets[key])
+            data = self._file.read(self._offsets[key + 1] - self._offsets[key])
+        return json.loads(data)
 
 
 def result_size(value, limit):
@@ -19,7 +61,9 @@ def result_size(value, limit):
         size += getsizeof(item)
         if size > limit:
             return
-        if isinstance(item, dict):
+        if isinstance(item, PagedResults):
+            size += getsizeof(item._offsets)
+        elif isinstance(item, dict):
             for key, child in item.items():
                 visit(key)
                 if size > limit:
@@ -49,6 +93,21 @@ class ComparisonCache:
         self._lock = Lock()
         # RTL and specification comparisons share the memory budget.
         self._workers = _comparison_workers
+
+    def get_paged(self, key, compute, *, with_scope=False):
+        """Spool oversized results while preserving the comparison's page interface."""
+        def build():
+            value = compute()
+            if result_size(value, self._max_bytes) <= self._max_bytes:
+                return value
+            rows = value[0] if with_scope else value
+            try:
+                paged = PagedResults(rows, 256 * 1024 * 1024)
+            except (OSError, ValueError):
+                # Storage unavailable or full: preserve the result without caching it.
+                return value
+            return (paged, value[1]) if with_scope else paged
+        return self.get(key, build)
 
     def get(self, key, compute):
         with self._lock:
