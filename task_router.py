@@ -803,7 +803,8 @@ class TaskRouter:
             if not is_large_context and not large_file and alternatives:
                 alternative_candidates = [p for p in alternatives if budgets[p] >= item_bytes]
                 if alternative_candidates:
-                    candidates = alternative_candidates
+                    candidates = sorted(alternative_candidates, key=lambda p: (p.in_flight, -p.priority,
+                                                                              p.provider_id, p.model_id))
             if not candidates:
                 if task.kind != "propose_rtl_links":
                     close_batch()

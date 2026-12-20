@@ -11,6 +11,7 @@ from itertools import chain, islice
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
+from dataclasses import replace
 import re
 import secrets
 import sys
@@ -609,6 +610,8 @@ class State:
         # Remote HTTP adapters are stateless and can use the bounded worker pool.
         self.local_adapter_locks = {spec.provider_id: threading.Lock()
                                     for spec in self.task_providers if spec.is_local}
+        self.provider_load_lock = threading.Lock()
+        self.provider_load = {}
         self.external_send_enabled = bool(getattr(server, "external_send_enabled", False))
         self.task_lock = threading.RLock()
         self.task_slots = threading.BoundedSemaphore(2)
@@ -640,9 +643,36 @@ class State:
     def routing_providers(self):
         # Preserve offline planning when no adapters are installed. If execution
         # is available, never allocate work to an unregistered adapter.
-        if not self.task_adapters:
-            return self.task_providers
-        return tuple(spec for spec in self.task_providers if spec.provider_id in self.task_adapters)
+        with self.provider_load_lock:
+            load = dict(self.provider_load)
+        return tuple(replace(spec, in_flight=load.get(spec.provider_id, 0)) for spec in self.task_providers
+                     if not self.task_adapters or spec.provider_id in self.task_adapters)
+
+    @contextmanager
+    def provider_execution(self, provider_id, cancelled=lambda: False):
+        """Count queued and running work; serialize non-thread-safe local adapters."""
+        local_lock = self.local_adapter_locks.get(provider_id)
+        acquired = False
+        with self.provider_load_lock:
+            self.provider_load[provider_id] = self.provider_load.get(provider_id, 0) + 1
+        try:
+            if local_lock is not None:
+                while not cancelled():
+                    if local_lock.acquire(timeout=0.1):
+                        acquired = True
+                        break
+                if not acquired:
+                    raise source_index.IndexCancelled("provider wait canceled")
+            if cancelled():
+                raise source_index.IndexCancelled("provider execution canceled")
+            yield
+        finally:
+            if acquired:
+                local_lock.release()
+            with self.provider_load_lock:
+                self.provider_load[provider_id] -= 1
+                if not self.provider_load[provider_id]:
+                    del self.provider_load[provider_id]
 
     def global_source_catalog(self, model):
         with self.global_catalog_lock:
@@ -1507,7 +1537,7 @@ class State:
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with source_range_reader(model.sources) as read_range, self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                with source_range_reader(model.sources) as read_range, self.provider_execution(assignment.provider_id):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_change_impact_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -1621,7 +1651,7 @@ class State:
                 try:
                     adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
                     with source_range_reader({ref.artifact_id: context for ref in assignment.slices}) as read_range, \
-                            self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                            self.provider_execution(assignment.provider_id):
                         self._require_current_task_snapshot(task.snapshot_id)
                         result = task_router.execute_checkpoint_link_assignment(model, task, plan, assignment,
                             read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -1714,7 +1744,7 @@ class State:
                         raise Changed("review context changed")
                     return payload
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                with self.provider_execution(assignment.provider_id):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_conflict_review_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -1819,7 +1849,7 @@ class State:
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with source_range_reader(model.sources) as read_range, self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                with source_range_reader(model.sources) as read_range, self.provider_execution(assignment.provider_id):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_requirement_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -2029,7 +2059,7 @@ class State:
                         raise Changed("task context digest changed")
                     return payload
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                with self.provider_execution(assignment.provider_id):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_pattern_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -2240,7 +2270,7 @@ class State:
         def execute_one(index, assignment):
             with source_range_reader(model.sources) as read_range:
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with self.local_adapter_locks.get(assignment.provider_id, nullcontext()):
+                with self.provider_execution(assignment.provider_id, cancelled):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_assignment(
                         model, task, plan, assignment, read_range, adapter,

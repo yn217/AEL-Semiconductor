@@ -33,6 +33,15 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_ordinary_work_prefers_available_secondary_provider(self):
+        router = TaskRouter(envelope_reserve=0)
+        busy = ProviderSpec("MODEL-B", "B", frozenset({"propose_pattern"}), 10000,
+                            frozenset({"internal"}), priority=100, in_flight=2)
+        free = ProviderSpec("MODEL-C", "C", busy.capabilities, 10000, busy.allowed_sensitivity)
+        plan = router.plan(task("propose_pattern", [part("R-1", 100)]), [busy, free],
+                           external_send_enabled=True)
+        self.assertEqual(plan.assignments[0].provider_id, "MODEL-C")
+
     def test_planning_cancellation_interrupts_large_slice_loop(self):
         from source_index import IndexCancelled
         class CancelDuringPlanning:
