@@ -184,7 +184,7 @@ $('index-preview-open').onclick=async()=>{
   }catch(error){$('notice').textContent=error.message}
 }
 const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\"','&quot;')
-const worker=new Worker('/graph.js',{type:'module'})
+let worker
 let initialIndexJob=null
 function indexProgressText(progress){
   if(!progress)return ''
@@ -203,7 +203,7 @@ const snapshot=await new Promise(resolve=>{
     },30000)
   }
   armIdleTimer()
-  worker.addEventListener('message',e=>{
+  const onMessage=e=>{
     if(e.data.indexing){
       armIdleTimer()
       $('index-preview-open').hidden=false
@@ -224,10 +224,36 @@ const snapshot=await new Promise(resolve=>{
       return
     }
     clearTimeout(idleTimer)
+    // Later worker failures cannot safely replay in-flight UI requests.
+    worker.onerror=()=>{
+      $('notice').textContent='索引との接続が失われました。ビューを再読み込みしてください。'
+      $('fresh').hidden=false
+      $('fresh').textContent='ビューを再読み込み'
+      $('fresh').onclick=()=>location.reload()
+    }
     resolve(e.data)
-  })
-  worker.onerror=()=>{clearTimeout(idleTimer);resolve({error:'worker',message:'索引の取得に失敗しました。再読み込みしてください。'})}
-  worker.postMessage('build')
+  }
+  let attempts=0
+  const failed=()=>{
+    worker?.terminate()
+    if(attempts<3){
+      armIdleTimer()
+      setTimeout(start,attempts*120)
+      return
+    }
+    clearTimeout(idleTimer)
+    resolve({error:'worker',message:'索引の取得に失敗しました。再読み込みしてください。'})
+  }
+  function start(){
+    attempts++
+    try{
+      worker=new Worker('/graph.js',{type:'module'})
+      worker.addEventListener('message',onMessage)
+      worker.onerror=failed
+      worker.postMessage('build')
+    }catch{failed()}
+  }
+  start()
 })
 if(snapshot.error){
   // Source preview remains usable after a failed or canceled initial index.

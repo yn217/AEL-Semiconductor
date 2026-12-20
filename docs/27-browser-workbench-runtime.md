@@ -36,6 +36,8 @@ URLはproject ID、snapshot、profile、view、entity、anchor等の非機密識
 RTL/仕様の原文は可視範囲や対象ファイル単位で取得し、大規模プロジェクトの全文を初期ロードしない。大型表/ツリーは仮想化。キャッシュはsnapshot別に分離し、ソース本文や証跡をlocalStorage/IndexedDB等に永続保存しないことを既定とする。外部リソースの自動取得は禁止。
 API応答の遅延時は既存画面を維持し状態を明示。サーバー停止時は接続切断表示と再接続操作を提供。旧データを現行と表示せず、保存操作を無効化。
 
+初期カタログ Worker の起動失敗時は、読取専用の索引取得を最大3回試行する。全試行失敗時は再読み込み操作を表示する。初期化後の Worker 障害では進行中の要求を自動再送せず、再読み込みを案内する。
+
 ## 6. セキュリティ
 loopbackのみbind、Host/Origin検査、セッション認証、CSRF対策、CSP、CORS既定拒否。初回セッション確立はURLに長寿命トークンを入れない設計を採用し、same-originのHttpOnly/SameSite cookieまたは同等の保護された方式を技術検証する。現行OpenAPIのX-SAEL-Session header契約を変更する場合はAPI定義とテストを同期する。
 localhostであるだけで信頼しない。外部ページからAPIへの書込、DNS rebinding、任意ファイル読み出し、悪意あるMarkdown/SVG/HTML、ログ内の制御文字を対策。秘密情報は外部に送信しない。共有サーバー、LAN公開、認証済みチームアクセスは後続で個別設計。MVPで 0.0.0.0 公開を既定にしない。
