@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import re
 import os
 from tempfile import TemporaryDirectory
 import sys
@@ -180,6 +181,42 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(sorted(e['id'] for e in pair['expectations']), sorted(pair['expectationRefs']))
         self.assertEqual({e['value'] for e in pair['expectations']}, {'1', '2'})
         self.assertIsNone(pair['priorityBasis'])
+
+    def test_full_simultaneous_and_ordered_cases_match_the_independent_oracle(self):
+        """OPC-FIFO-01 (same edge) and -02 (read then write) against docs/22 and specs/fifo.md, not the fixture."""
+        spec = (self.model.root / 'specs/fifo.md').read_text(encoding='utf8')
+        oracle = (ROOT / 'docs/22-fixture-test-oracles.md').read_text(encoding='utf8')
+        depth = int(re.search(r'DEPTH=(\d+)', spec)[1])
+        row = re.search(r'\|VP-FIFO-003-03\|[^|]*\|[^|]*\|([^|]*)\|', oracle)[1]
+        # Oracle: full + simultaneous read/write accepts only the read and leaves DEPTH-1 entries.
+        self.assertIn('readのみ受付', row)
+        self.assertIn('occupancy=DEPTH-1', row)
+        same = interaction_page(self.model, case_id='OPC-FIFO-01')['case']
+        got = {(e['phase'], e['observable']): e['value'] for e in same['expectations']}
+        self.assertEqual(got[('sample', 'wr_accept')], '0')
+        self.assertEqual(got[('sample', 'rd_accept')], '1')
+        self.assertEqual(got[('post', 'occupancy')], str(depth - 1))
+        self.assertEqual(len(same['steps']), 1)  # simultaneous: one edge, both requests
+        self.assertEqual({o['stepRef'] for o in same['occurrences']}, {'S0'})
+        ordered = interaction_page(self.model, case_id='OPC-FIFO-02')['case']
+        by_step = {}
+        for e in ordered['expectations']:
+            by_step.setdefault(e['stepRef'], {})[(e['phase'], e['observable'])] = e['value']
+        # Read first (8 -> 7), then the write is accepted (7 -> 8): the order is what differs.
+        self.assertEqual(by_step['S0'][('post', 'occupancy')], str(depth - 1))
+        self.assertEqual(by_step['S1'][('sample', 'wr_accept')], '1')
+        self.assertEqual(by_step['S1'][('post', 'occupancy')], str(depth))
+        edges = {s['id']: s['edge'] for s in ordered['steps']}
+        self.assertLess(edges['S0'], edges['S1'])
+        self.assertEqual({o['id']: o['stepRef'] for o in ordered['occurrences']}, {'R': 'S0', 'W': 'S1'})
+        pairs = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=12)
+        counts = {(c['left'], c['right']): c['count'] for c in pairs['cells']}
+        before = interaction_page(self.model, pair=('before', 'READ', 'WRITE'), size=100)
+        self.assertIn('OPC-FIFO-02', {c['id'] for c in before['cases']})
+        self.assertIn('OPC-FIFO-01', {c['id'] for c in interaction_page(
+            self.model, pair=('same_edge', 'READ', 'WRITE'), size=100)['cases']})
+        self.assertNotIn('OPC-FIFO-01', {c['id'] for c in before['cases']})
+        self.assertTrue(counts[('READ', 'WRITE')])
 
 
 if __name__ == '__main__':
