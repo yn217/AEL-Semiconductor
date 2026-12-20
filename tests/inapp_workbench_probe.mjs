@@ -638,6 +638,11 @@ try{
     find('#ai-dock-toggle').click()
     const resume=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='対象を固定中')
     resume?.click()
+    const question=ai.querySelector('textarea')
+    question.value='Check the condition';question.dispatchEvent(new Event('input'))
+    ;[...ai.querySelectorAll('button')].find(b=>b.textContent==='質問の保存内容を確認').click()
+    await waitFor(()=>ai.querySelector('pre')?.textContent.includes('citations'),'question source preview')
+    check(ai.querySelector('pre').textContent.includes(hint.id),'Question preview includes registered source')
     const answer={snapshotId:context.snapshotId,profileId:context.profileId,requirementId,targetRefs:[],
       modelLabel:'probe',verdict:'insufficient',summary:'Manual probe answer',limitations:[],
       findings:[{anchorId:hint.id,quote,category:'probe',severity:'low',issue:'test',impact:'test'}]}

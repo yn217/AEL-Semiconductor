@@ -71,14 +71,28 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       if(drafts.size>20)drafts.delete(drafts.keys().next().value)
     }
     question.append(input);content.append(question)
-    const exportQuestion=button('質問を JSON に保存',()=>{
+    const exportQuestion=button('質問の保存内容を確認',async()=>{
       const data={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:scope.split('/').at(-1),
-        targetRefs:[...new Set(rows.flatMap(r=>r.targetRefs||[r.targetId]))],inputDigests:rows.map(r=>r.inputDigest),
-        question:input.value,createdAt:new Date().toISOString()}
+        targetRefs:[...new Set(rows.flatMap(r=>r.targetRefs||[]))],question:input.value}
+      exportQuestion.disabled=true
+      try{
+        const response=await fetch('/api/v1/ai-question-preview',{method:'POST',headers:{'Content-Type':'application/json',
+          'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify(data)})
+        if(!response.ok)throw Error('対象または版を検査できませんでした。')
+        const bundle=await response.json()
+        if(!content.isConnected||scope!==currentKey())return
+        const preview=node('details','');preview.open=true
+        preview.append(node('summary','保存する質問と原文'),node('pre',JSON.stringify(bundle,null,2)),
+          button('確認して JSON に保存',()=>saveBundle(bundle)))
+        content.append(preview)
+      }catch(error){content.append(node('p',error.message))}
+      finally{exportQuestion.disabled=!input.value.trim()}
+    })
+    function saveBundle(data){
       const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
       const link=document.createElement('a');link.href=url;link.download='sael-question.json';link.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
-    })
+    }
     exportQuestion.disabled=!input.value.trim()
     input.addEventListener('input',()=>{exportQuestion.disabled=!input.value.trim()})
     content.append(exportQuestion)

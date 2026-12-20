@@ -2,7 +2,7 @@
 ## 現行実装
 独立反証レビューの結果から「比較画面に表示」で AI 判断候補を開ける。下・右配置、最大化、対象固定、根拠ジャンプ、質問下書きのローカル JSON 保存に対応する。右配置は画面幅に余裕がある場合に利用できる。結果と下書きはページセッション内に保持する。
 
-回答JSONの手動取込に対応する。対象要求を固定し、版・プロファイル・関連トレース・原文引用をローカルCoreで検査する。検査後に利用者が明示的に判断候補へ追加する。モデル名は自己申告として表示し、結果はページセッション内に保持する。質問JSONの対象IDを使い、回答には `snapshotId`、`profileId`、`requirementId`、`targetRefs`、`modelLabel`、`verdict`、`summary`、`findings`、`limitations` を指定する。各findingは `anchorId`、原文と一致する `quote`、`category`、`severity`、`issue`、`impact` を持つ。
+質問JSONは対象の登録済み原文アンカーを含む。保存内容を画面で確認してからローカルに保存する。外部送信は利用者が別途判断する。回答JSONの手動取込に対応する。対象要求を固定し、版・プロファイル・関連トレース・原文引用をローカルCoreで検査する。検査後に利用者が明示的に判断候補へ追加する。モデル名は自己申告として表示し、結果はページセッション内に保持する。質問JSONの対象IDを使い、回答には `snapshotId`、`profileId`、`requirementId`、`targetRefs`、`modelLabel`、`verdict`、`summary`、`findings`、`limitations` を指定する。各findingは `anchorId`、原文と一致する `quote`、`category`、`severity`、`issue`、`impact` を持つ。
 
  Markdown・クリップボード取込、追加質問の外部実行、複数モデルの盲検比較と永続履歴は未実装。表示候補はレビュー承認や検証 PASS を作成しない。
 ## 1. 目的

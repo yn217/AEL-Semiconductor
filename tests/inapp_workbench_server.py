@@ -37,7 +37,7 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
-        if self.path == "/api/v1/ai-answer-preview":
+        if self.path in ("/api/v1/ai-answer-preview", "/api/v1/ai-question-preview"):
             return super().do_POST()  # Validation only, no writes or provider calls.
         if self.path == "/__probe/restart" and self.server.restart_sandbox:
             if self.authorize(write=True):

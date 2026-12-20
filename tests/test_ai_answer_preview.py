@@ -6,7 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
-from ai_answer_preview import preview_answer
+from ai_answer_preview import preview_answer, question_bundle
 
 
 class AnswerPreviewTests(unittest.TestCase):
@@ -29,6 +29,16 @@ class AnswerPreviewTests(unittest.TestCase):
         self.assertEqual(result['status'], 'candidate_review')
         self.assertEqual(result['findings'][0]['span'], self.model.anchor_spans[self.anchor])
         self.assertIn('自己申告', result['modelId'])
+
+    def test_question_exports_only_registered_scope(self):
+        request = {k: self.answer[k] for k in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')}
+        request['question'] = 'Check the condition'
+        bundle = question_bundle(self.model, request)
+        self.assertIn(self.anchor, [c['anchorId'] for c in bundle['citations']])
+        self.assertEqual(next(c['quote'] for c in bundle['citations'] if c['anchorId'] == self.anchor),
+                         self.answer['findings'][0]['quote'])
+        with self.assertRaises(ValueError):
+            question_bundle(self.model, dict(request, targetRefs=['TR-UNKNOWN']))
 
     def test_rejects_stale_forged_and_out_of_scope(self):
         for change in ('snapshot', 'profile', 'quote', 'trace', 'anchor'):

@@ -7,6 +7,42 @@ import json
 import reviews
 
 
+def question_bundle(model, request):
+    """Build a bounded local export from registered source anchors only."""
+    if not isinstance(request, dict) or set(request) != {'snapshotId', 'profileId', 'requirementId', 'targetRefs', 'question'}:
+        raise ValueError('Invalid question fields')
+    if request['snapshotId'] != model.snapshot_id or request['profileId'] != model.profile:
+        raise ValueError('Question snapshot or profile differs')
+    if (not isinstance(request['requirementId'], str) or not isinstance(request['question'], str)
+            or not 0 < len(request['question'].strip()) <= 4000
+            or not isinstance(request['targetRefs'], list) or len(request['targetRefs']) > 20
+            or not all(isinstance(x, str) and len(x) <= 128 for x in request['targetRefs'])):
+        raise ValueError('Invalid question scope')
+    req = model.records.get(request['requirementId'])
+    if not req or req['kind'] != 'Requirement' or model.profile not in req['applicability']['profiles']:
+        raise ValueError('Unknown requirement')
+    anchors = set(req.get('sourceAnchors', []))
+    for ref in request['targetRefs']:
+        trace = model.records.get(ref)
+        if (not trace or trace['kind'] != 'Trace' or trace['from']['id'] != req['id']
+                or trace['relation'] != 'implemented_by' or model.profile not in trace['scope']
+                or ref not in model.valid_traces or reviews.describe(model, trace)['reviewState'] not in ('approved', 'proposed')):
+            raise ValueError('Trace is outside the selected requirement')
+        anchors.update(a['anchorId'] for a in trace['anchors'])
+    citations = []
+    for anchor_id in sorted(anchors):
+        if anchor_id not in model.resolved:
+            continue
+        if len(citations) >= 40:
+            raise ValueError('Too many source anchors')
+        anchor = model.records[anchor_id]
+        span = model.anchor_spans[anchor_id]
+        source = model.sources[anchor['artifact']]
+        quote = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
+        citations.append(dict(anchorId=anchor_id, artifactId=anchor['artifact'], span=span, quote=quote))
+    return dict(request, citations=citations, provenance='local source anchors; review before sharing')
+
+
 def preview_answer(model, answer):
     fields = {'snapshotId', 'profileId', 'requirementId', 'targetRefs', 'modelLabel',
               'verdict', 'summary', 'findings', 'limitations'}
@@ -25,7 +61,7 @@ def preview_answer(model, answer):
             or not all(text(x, 1000) for x in answer['limitations'])):
         raise ValueError('Invalid answer content')
     req = model.records.get(answer['requirementId'])
-    if not req or req['kind'] != 'Requirement':
+    if not req or req['kind'] != 'Requirement' or model.profile not in req['applicability']['profiles']:
         raise ValueError('Unknown requirement')
     allowed = set(req.get('sourceAnchors', []))
     for ref in answer['targetRefs']:
