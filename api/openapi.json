@@ -2687,7 +2687,14 @@
         },
         "responses": {
           "200": {
-            "description": "Rendered review text"
+            "description": "Rendered review text",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["text", "snapshotId"], "properties": {"text": {"type": "string", "minLength": 1}, "snapshotId": {"type": "string"}}}}}}}
+          },
+          "400": {
+            "description": "Body is not {snapshotId, requirements (1..100 strings), kind json|csv|markdown|html, optional runId}"
+          },
+          "403": {
+            "description": "Session, origin or X-SAEL-Confirm rejected"
           },
           "409": {
             "description": "Snapshot is no longer retained"
