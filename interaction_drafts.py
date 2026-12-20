@@ -61,6 +61,20 @@ def validate(model, table, original):
                 if (not isinstance(step.get('stimuli'), dict)
                         or any(not isinstance(k, str) or not isinstance(v, str) for k, v in step['stimuli'].items())):
                     raise ValueError('Invalid step stimulus')
+            bindings = case.get('resourceBindings', [])
+            if not isinstance(bindings, list):
+                raise ValueError('Invalid resource bindings')
+            labels = set()
+            for binding in bindings:
+                label, resource, coordinates = binding['label'], binding['resourceRef'], binding['coordinates']
+                if (not isinstance(label, str) or not re.fullmatch(r'[A-Z][A-Z0-9_-]*', label)
+                        or label in labels or not isinstance(resource, str) or not resource
+                        or not isinstance(coordinates, dict)):
+                    raise ValueError('Invalid resource binding')
+                labels.add(label)
+            if any(o.get('resourceLabel') is not None and o['resourceLabel'] not in labels
+                   for o in case['occurrences']):
+                raise ValueError('Unknown resource label')
             for expectation in case['expectations']:
                 if (not isinstance(expectation.get('observable'), str)
                         or not isinstance(expectation.get('value'), (str, type(None)))):

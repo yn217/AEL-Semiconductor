@@ -1,4 +1,5 @@
 import {formatDecisionCsvCell} from './decision-preview.mjs'
+import {createInteractionEditor} from './interaction-editor.mjs'
 export function expectationValueLabel(value){
   if(value===null||value===undefined)return '(値なし)'
   if(typeof value==='string'&&!value.trim())return '(空文字)'
@@ -110,11 +111,12 @@ export function setupInteractionPreview(button,{request,snapshot}){
   editor.setAttribute('aria-label','動作組合せ候補の編集')
   editor.innerHTML='<header><strong>動作組合せ候補を編集</strong><button data-close>閉じる</button></header>'+
     '<p>ステップ・動作・時間関係・期待の候補です。元の仕様は変更しません。</p>'+
-    '<label>ケース JSON<textarea data-case rows="20" style="width:100%;font-family:monospace"></textarea></label>'+
+    '<section data-case-form></section><label hidden>ケース JSON<textarea data-case rows="20" style="width:100%;font-family:monospace"></textarea></label>'+
     '<label>変更理由 <input data-reason maxlength="2000"></label>'+
     '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><p role="status"></p>'
   document.body.append(editor)
   const editField=editor.querySelector('[data-case]'), editStatus=editor.querySelector('[role=status]')
+  const candidateEditor=createInteractionEditor(editor.querySelector('[data-case-form]'),editField)
   const editSave=editor.querySelector('[data-save]'), editRebase=editor.querySelector('[data-rebase]')
   let editContext=null, editId=null, rebasing=false
   editor.querySelector('[data-close]').onclick=()=>editor.close()
@@ -129,7 +131,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       editContext=await response.json()
       const candidate=editContext.table.cases.find(c=>c.id===id)
       if(!candidate)throw Error('このケースは保存候補にありません。')
-      editField.value=JSON.stringify(candidate,null,2)
+      candidateEditor.load(candidate,editContext.table.operations)
       editStatus.textContent=editContext.stale?'元の版が変わっています。':'候補版 '+editContext.revision
       editSave.disabled=!!editContext.stale;editRebase.hidden=!editContext.stale
     }catch(error){editStatus.textContent=error.message}
@@ -144,7 +146,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
     if(!editContext)return
     editSave.disabled=true
     try{
-      const candidate=JSON.parse(editField.value), reason=editor.querySelector('[data-reason]').value
+      const candidate=candidateEditor.read(), reason=editor.querySelector('[data-reason]').value
       if(candidate.id!==editId||!reason.trim())throw Error('ケースIDを保持し、変更理由を入力してください。')
       const table=structuredClone(editContext.table), index=table.cases.findIndex(c=>c.id===editId)
       if(index<0)throw Error('ケースがありません。')
