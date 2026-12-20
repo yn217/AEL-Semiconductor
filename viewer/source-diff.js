@@ -215,7 +215,7 @@ export function setupSourceDiff(snapshot,worker){
       if(current!==ticket)return
       first=data.start;next=data.next;pinned=data.baselineSnapshotId
       const rows=document.createDocumentFragment()
-      const reasons={source_anchor:'原文のアンカー',requirement_source:'仕様の根拠',
+      const reasons={source_anchor:'原文のアンカー',source_context:'範囲の登録文言は一致・周辺の影響は要確認',requirement_source:'仕様の根拠',
         child_requirement:'子要求',trace_anchor:'関連範囲',outgoing_trace:'関連付け',
         trace_owner:'関連元',trace_target:'関連先',verification_pattern:'検証パタン',
         obligation_pattern:'検証義務のパタン',verification_obligation:'検証義務',
@@ -223,8 +223,15 @@ export function setupSourceDiff(snapshot,worker){
       for(const item of data.items){
         const detail=item.reason?item.root+' → '+item.via+' → '+item.id+' · '+(reasons[item.reason]||item.reason):
           '変更元 · '+(item.beforeDigest||'なし').slice(0,12)+' → '+(item.afterDigest||'なし').slice(0,12)
+        const anchorStates={unchanged:'登録文言一致',changed:'登録文言変更',unresolved:'範囲未解決',
+          unknown:'文言比較不能',added:'範囲追加',removed:'範囲削除'}
+        const cp=item.checkpointReview
+        const checks=cp?' · 再確認候補 '+cp.total+' CP: '+cp.items.map(c=>
+          c.id+' ('+({pattern:'パタン範囲',linked:'義務リンク',unmapped:'対応未確定'}[c.scope])+')'+
+          (c.evidenceCount?' 旧新版の関連証跡 '+c.evidenceCount+'件 '+c.evidenceRunIds.join(', '):' 関連証跡なし')).join(' / ')+
+          (cp.total>cp.items.length?' / 以降省略':''):''
         rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),
-          cell(item.via,detail,'equal'))
+          cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+checks,'equal'))
       }
       el('columns').innerHTML='<strong>対象 / 変更</strong><strong>影響の根拠</strong>'
       el('rows').replaceChildren(rows);el('rows').scrollTop=0

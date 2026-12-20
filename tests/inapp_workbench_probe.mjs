@@ -387,6 +387,8 @@ try{
     await waitFor(()=>find('#source-diff-dialog [data-status]')?.textContent.includes('影響候補は'),
       'Impact snapshot report')
     check(!!find('#source-diff-dialog [data-rows] .diff-cell'),'Impact report rows')
+    check(find('#source-diff-dialog [data-rows]').textContent.includes('再確認候補'),
+      'Impact report identifies checkpoint review candidates')
   }else{
     await waitFor(()=>find('#source-diff-dialog [data-status]')?.textContent.includes('直前 snapshot がありません'),
       'Impact without baseline')

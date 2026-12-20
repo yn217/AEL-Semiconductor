@@ -61,6 +61,46 @@ class DeterministicImpactTest(unittest.TestCase):
         self.assertEqual(len(page["items"]), 2)
         self.assertEqual(page["total"], len(rows))
 
+    def test_anchor_text_and_surrounding_context_are_distinguished(self):
+        records = copy.deepcopy(self.records)
+        for key in ("A", "B"):
+            records[key]["locator"] = dict(type="range", textHash="original-" + key)
+        baseline = snapshot(records, {"RTL": "old", "SPEC": "same"}, "old")
+        updated = copy.deepcopy(records)
+        updated["B"]["locator"]["textHash"] = "changed-B"
+        current = snapshot(updated, {"RTL": "new", "SPEC": "same"}, "new")
+        current.resolved.remove("B")
+        rows = {r["id"]: r for r in change_impact.compare(baseline, current)}
+        self.assertEqual(rows["A"]["anchorTextState"], "unchanged")
+        self.assertEqual(rows["A"]["reason"], "source_context")
+        self.assertEqual(rows["B"]["anchorTextState"], "unresolved")
+        current.resolved.add("B")
+        rows = {r["id"]: r for r in change_impact.compare(baseline, current)}
+        self.assertEqual(rows["B"]["anchorTextState"], "changed")
+        self.assertIn("T", rows)  # Context still requires review.
+
+    def test_checkpoint_scope_uses_obligation_and_run_links(self):
+        records = copy.deepcopy(self.records)
+        records.update({
+            "O1": dict(kind="VerificationObligation", requirementId="R"),
+            "O2": dict(kind="VerificationObligation", requirementId="OTHER"),
+        })
+        records["P"]["requirements"] = ["R", "OTHER"]
+        records["P"]["expected"] = [
+            dict(id="CP1", obligationRefs=["O1"]), dict(id="CP2", obligationRefs=["O2"]),
+            dict(id="CP3", obligationRefs=[])]
+        records["E"]["results"] = [dict(patternId="P", checkpointId="CP1")]
+        baseline = snapshot(records, {"RTL": "old", "SPEC": "same"}, "old")
+        updated = copy.deepcopy(records)
+        updated["R"]["title"] = "changed requirement"
+        current = snapshot(updated, {"RTL": "old", "SPEC": "same"}, "new")
+        rows = {r["id"]: r for r in change_impact.compare(baseline, current)}
+        review = rows["P"]["checkpointReview"]
+        self.assertEqual([(c["id"], c["scope"]) for c in review["items"]],
+                         [("CP1", "linked"), ("CP3", "unmapped")])
+        self.assertEqual(review["items"][0]["evidenceRunIds"], ["E"])
+        self.assertIn("E", rows)
+
     def test_profile_and_invalid_comparison(self):
         records = copy.deepcopy(self.records)
         records["OTHER"]["applicability"] = {"profiles": ["other"]}
