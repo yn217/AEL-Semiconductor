@@ -65,15 +65,77 @@
         "operationId": "getEdaDiagnostics",
         "description": "Returns paginated EDA diagnostics for the specified snapshot.",
         "parameters": [
-          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
-          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,7}$"}},
-          {"name": "category", "in": "query", "required": false, "schema": {"type": "string"}}
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,7}$"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "Paginated EDA diagnostics", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "400": {"description": "Invalid diagnostic page"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "Reload the snapshot"}
+          "200": {
+            "description": "Paginated EDA diagnostics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total",
+                    "nextOffset"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "nextOffset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid diagnostic page"
+          },
+          "403": {
+            "description": "Session or origin rejected"
+          },
+          "409": {
+            "description": "Reload the snapshot"
+          }
         }
       }
     },
@@ -101,15 +163,73 @@
         "operationId": "getEdaReport",
         "description": "Returns paginated EDA report entries for the specified snapshot, optionally filtered by requirement ID.",
         "parameters": [
-          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
-          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
-          {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,7}$"}}
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,7}$"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "Paginated EDA report", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "400": {"description": "Invalid EDA page"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "Reload the snapshot"}
+          "200": {
+            "description": "Paginated EDA report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "nextOffset"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "nextOffset": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid EDA page"
+          },
+          "403": {
+            "description": "Session or origin rejected"
+          },
+          "409": {
+            "description": "Reload the snapshot"
+          }
         }
       }
     },
@@ -118,16 +238,182 @@
         "operationId": "getDiagramArtifact",
         "description": "Returns a registered SVG diagram with mapped element IDs, or links between an element and requirement IDs. `element` and `requirement` are mutually exclusive; supplying both returns 400.",
         "parameters": [
-          {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
-          {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
-          {"name": "element", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,255}$"}},
-          {"name": "requirement", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,255}$"}}
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "artifactId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "element",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,255}$"
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,255}$"
+            }
+          }
         ],
         "responses": {
-          "200": {"description": "SVG diagram or element/requirement link lookup", "content": {"application/json": {"schema": {"type": "object"}}}},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Registered SVG diagram not found"},
-          "422": {"description": "Unsupported or invalid SVG diagram"}
+          "200": {
+            "description": "SVG diagram or element/requirement link lookup",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "description": "Full diagram",
+                      "required": [
+                        "svg",
+                        "mapped",
+                        "missingElementIds",
+                        "stale",
+                        "revision",
+                        "hash",
+                        "viewId"
+                      ],
+                      "properties": {
+                        "svg": {
+                          "type": "string"
+                        },
+                        "mapped": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "missingElementIds": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "viewId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "null when the diagram record has no diagramView"
+                        },
+                        "revision": {
+                          "type": "integer"
+                        },
+                        "hash": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "element/requirement link lookup",
+                      "required": [
+                        "stale",
+                        "items"
+                      ],
+                      "properties": {
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "elementId",
+                              "anchors",
+                              "unresolvedAnchorIds",
+                              "requirementIds"
+                            ],
+                            "properties": {
+                              "elementId": {
+                                "type": "string"
+                              },
+                              "anchors": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "id",
+                                    "artifactId",
+                                    "span"
+                                  ]
+                                }
+                              },
+                              "unresolvedAnchorIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "requirementIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "requirement lookup: element IDs linked to the requirement",
+                      "required": [
+                        "stale",
+                        "items"
+                      ],
+                      "properties": {
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Session or origin rejected"
+          },
+          "404": {
+            "description": "Registered SVG diagram not found"
+          },
+          "422": {
+            "description": "Unsupported or invalid SVG diagram"
+          }
         }
       }
     },
