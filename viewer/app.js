@@ -4133,7 +4133,7 @@ if(snapshot.session){
     if(!reviewController){
       const {setupReview}=await import('./review.js')
       reviewController=setupReview(snapshot,()=>current,db,()=>{
-        const saved=selection
+        const saved=selection||capture()
         selection=null
         return saved
       },async (id,signal)=>{
@@ -4363,7 +4363,7 @@ if(snapshot.session){
   manual.hidden=false
   manual.onpointerdown=()=>{manualSelection=capture()}
   manual.onclick=async()=>{
-    const selection=manualSelection
+    const selection=manualSelection||capture()
     manualSelection=null
     if(selection?.kind!=='spec'){
       $('notice').textContent='仕様本文の範囲を選択してください。'
@@ -4379,6 +4379,7 @@ if(snapshot.session){
   }
   open.onpointerdown=()=>{selection=capture()}
   open.onclick=async()=>{
+    selection=selection||capture()
     open.disabled=true
     try{
       await ensureReview()

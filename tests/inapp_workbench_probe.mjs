@@ -418,7 +418,21 @@ try{
     opener.remove()
   }else if(new URLSearchParams(location.search).has('reviewDockProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial workbench')
-    await click('#review-open')
+    {
+      const row=[...document.querySelectorAll('#rtl .row')].find(r=>r.textContent.includes('assign'))
+      check(!!row,'Keyboard review has an RTL source row')
+      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+      let text
+      while((text=walker.nextNode())&&!text.data.includes('assign')){}
+      check(!!text,'Keyboard review has source text')
+      const range=document.createRange(), start=text.data.indexOf('assign')
+      range.setStart(text,start);range.setEnd(text,start+6)
+      const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)
+      find('#review-open').click() // Keyboard activation has no pointerdown.
+      await waitFor(()=>!!find('#review-spans')?.value,'keyboard review capture')
+      check(find('#review-source-context').textContent.includes('RTL原文'),
+        'Keyboard activation retains the selected RTL range')
+    }
     await waitFor(()=>find('#review-dialog')?.open,'review drawer')
     const drawer=find('#review-dialog'), workspace=find('#workspace'), handle=find('#review-resize')
     check(workspace.getBoundingClientRect().bottom<=drawer.getBoundingClientRect().top+1,
