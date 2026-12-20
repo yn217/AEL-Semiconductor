@@ -2924,7 +2924,18 @@
         ],
         "responses": {
           "200": {
-            "description": "Mapped line numbers."
+            "description": "Mapped line numbers.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid window."
@@ -3504,7 +3515,107 @@
         ],
         "responses": {
           "200": {
-            "description": "Verification spans, optionally restricted to approved traces."
+            "description": "Verification spans, optionally restricted to approved traces.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "valid",
+                          "artifact",
+                          "snapshot"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "Anchor"
+                          },
+                          "valid": {
+                            "const": true
+                          },
+                          "artifact": {
+                            "type": "string"
+                          },
+                          "snapshot": {
+                            "type": "object",
+                            "required": [
+                              "span"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "startColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "format",
+                        "spans"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "format": {
+                          "const": "span4"
+                        },
+                        "spans": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "format=f64le: little-endian float64, four values (startLine,startColumn,endLine,endColumn) per span; length is a multiple of 32 bytes"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid window or filter."
@@ -3588,7 +3699,107 @@
         ],
         "responses": {
           "200": {
-            "description": "Array of merged anchor spans."
+            "description": "Array of merged anchor spans.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "kind",
+                          "valid",
+                          "artifact",
+                          "snapshot"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "const": "Anchor"
+                          },
+                          "valid": {
+                            "const": true
+                          },
+                          "artifact": {
+                            "type": "string"
+                          },
+                          "snapshot": {
+                            "type": "object",
+                            "required": [
+                              "span"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "startColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "endColumn": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "format",
+                        "spans"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "format": {
+                          "const": "span4"
+                        },
+                        "spans": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "format=f64le: little-endian float64, four values (startLine,startColumn,endLine,endColumn) per span; length is a multiple of 32 bytes"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid source window."
