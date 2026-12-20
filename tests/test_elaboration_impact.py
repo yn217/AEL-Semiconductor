@@ -63,7 +63,7 @@ class Impact(unittest.TestCase):
         without_files = dict(stored(DATA), fileDigests=None)
         self.assertEqual(elaboration.impact(without_files, new)['scope'], 'all')
         unknown_file = [dict(path='top', artifactId='F1'), dict(path='top.q', artifactId=None)]
-        self.assertEqual(elaboration.impact(stored(DATA, unknown_file), new)['affectedPaths'], ['top.q'])
+        self.assertEqual(elaboration.impact(stored(DATA, unknown_file), new)['affectedPaths'], ['top', 'top.q'])   # F2 defines no instance: 'all'
         self.assertEqual(elaboration.impact({}, DATA)['scope'], 'all')                # no digest at all
         self.assertEqual(elaboration.impact(dict(stored(DATA), items=None), new)['affectedPaths'], [])
 
@@ -71,7 +71,43 @@ class Impact(unittest.TestCase):
         new = deepcopy(DATA)
         new['sources'].append(dict(id='F4', path='new.sv', text='module n; endmodule'))
         result = elaboration.impact(stored(DATA), new)
-        self.assertEqual(result['changedFiles'], ['F4'])
+        self.assertEqual((result['changedFiles'], result['scope']), (['F4'], 'all'))     # no instance is defined there: cannot narrow
+        self.assertEqual(result['affectedPaths'], [row['path'] for row in ITEMS])
+
+    def test_a_changed_file_that_defines_no_instance_is_never_reported_as_affecting_nothing(self):
+        # Real finding: a package file edited while only modules that import it are instances; nothing traces the import.
+        data = deepcopy(DATA)
+        data['sources'].append(dict(id='F9', path='pkg.sv', text='package pp; localparam W=3; endpackage'))
+        new = deepcopy(data)
+        new['sources'][3]['text'] = 'package pp; localparam W=9; endpackage'
+        result = elaboration.impact(stored(data), new)
+        self.assertEqual((result['scope'], result['changedFiles']), ('all', ['F9']))
+        self.assertEqual(result['affectedPaths'], [row['path'] for row in ITEMS])
+
+    def test_narrowed_result_is_labelled_a_lower_bound(self):
+        new = deepcopy(DATA)
+        new['sources'][2]['text'] = 'module mid; wire w; endmodule'
+        self.assertTrue(elaboration.impact(stored(DATA), new)['lowerBound'])
+
+    def test_real_elaboration_artifact_ids_match_source_ids(self):
+        from types import SimpleNamespace
+        from tempfile import TemporaryDirectory
+        from test_elaboration import _model
+        text = {'rtl/top.sv': 'module top; leaf a(); endmodule\n', 'rtl/leaf.sv': 'module leaf; endmodule\n'}
+        profile = dict(orderedSources=list(text), includeDirs=[], topModules=['top'], defines={}, parameterOverrides={})
+        with TemporaryDirectory() as tmp:
+            data = elaboration.payload(_model(Path(tmp), text, profile))
+            result = elaboration.compile_profile(data)
+            self.assertEqual(result['status'], 'elaborated', result.get('diagnostics'))
+            ids = {row['id'] for row in data['sources']}
+            self.assertTrue({row['artifactId'] for row in result['items']} <= ids)
+            stored_result = dict(result, configDigest=elaboration.config_digest(data), configParts=elaboration.config_parts(data),
+                                 fileDigests=elaboration.file_digests(data))
+            edited = deepcopy(data)
+            leaf = next(row for row in edited['sources'] if row['path'].endswith('leaf.sv'))
+            leaf['text'] = 'module leaf; wire w; endmodule\n'
+            out = elaboration.impact(stored_result, edited)
+            self.assertEqual((out['scope'], out['affectedPaths'], out['unaffectedPaths']), ('instances', ['top.a'], ['top']))
 
 
 if __name__ == '__main__':

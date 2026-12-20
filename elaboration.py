@@ -268,7 +268,9 @@ def impact(stored, data):
     - tops/defines/parameters/includeDirs/parser changed, or no stored digests: every instance (scope 'all').
     - an included file changed: the include->definition link is not recorded, so every instance (scope 'all', via include).
     - only source files changed: the instances whose definition file changed, plus everything under them (scope 'instances').
-    Nothing is guessed as unaffected: an item without a recorded definition file counts as affected."""
+      This is a LOWER BOUND (`lowerBound` true): a package, macro, typedef or shared-unit file that other definitions depend
+      on is not traced. A changed file that is no instance's definition file (package-only, added, removed) cannot be
+      narrowed, so it gives scope 'all'. An item without a recorded definition file counts as affected."""
     changed = invalidated_by(stored, data)
     if not changed:
         return dict(scope="none", changedParts=[], changedFiles=[], affectedPaths=[], unaffectedPaths=[])
@@ -279,10 +281,12 @@ def impact(stored, data):
     if changed != ["sources"] or not isinstance(old, dict):
         return everything
     files = sorted(key for key in set(old) | set(now) if old.get(key) != now.get(key))
+    if any(file not in {row.get("artifactId") for row in items} for file in files):
+        return dict(everything, changedFiles=files)
     direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in files}
     affected = [row["path"] for row in items
                 if any(row["path"] == root or row["path"].startswith(root + ".") for root in direct)]
-    return dict(scope="instances", changedParts=changed, changedFiles=files, affectedPaths=affected,
+    return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files, affectedPaths=affected,
                 unaffectedPaths=[row["path"] for row in items if row["path"] not in set(affected)])
 
 
