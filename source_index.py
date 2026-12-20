@@ -17,6 +17,37 @@ PAGE = 192
 LIMIT = 2**20
 OFFSET_CACHE_LIMIT = 8192
 INVALID_COLUMN = (1 << 64) - 1
+FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
+
+
+def fence_markers(raw):
+    """Find line-leading fences without matching every line of ordinary prose."""
+    if b'```' not in raw and b'~~~' not in raw:
+        return
+    for match in FENCE_MARKER.finditer(raw):
+        start = match.start()
+        prefix = start
+        while prefix > 0 and start - prefix < 4 and raw[prefix - 1] == 32:
+            prefix -= 1
+        if start - prefix > 3 or (prefix and raw[prefix - 1] != 10):
+            continue
+        end = min(len(raw), prefix + 64 * 1024)
+        marker_end = min(match.end(), end)
+        for separator in (b"\n", b"\r"):
+            boundary = raw.find(separator, marker_end, end)
+            if boundary >= 0:
+                end = boundary
+        tail = raw[marker_end:end]
+        yield raw[start:marker_end], tail
+
+
+def advance_fence(state, marker, tail):
+    char, count = chr(marker[0]), len(marker)
+    if state is None:
+        return [char, count]
+    if char == state[0] and count >= state[1] and not tail.strip():
+        return None
+    return state
 
 
 class Changed(Exception):
@@ -506,21 +537,32 @@ class Source:
         with self.path.open("rb") as stream:
             self.check(stream)
             self._seek_line(stream, checkpoint)
-            for line in range(checkpoint, first):
+            line = checkpoint
+            while line < first:
+                block = (line - 1) // STRIDE
+                if ((line - 1) % STRIDE == 0 and line + STRIDE <= first
+                        and block + 1 < len(self.offsets)):
+                    size = self.offsets[block + 1] - self.offsets[block]
+                    if size <= LIMIT:
+                        # Scan only possible fence lines in a bounded block.
+                        # Ordinary prose can skip 256 Python readline calls.
+                        raw = stream.read(size)
+                        for marker, tail in fence_markers(raw):
+                            state = advance_fence(state, marker, tail)
+                        line += STRIDE
+                        with self._cache_lock:
+                            states[line] = state
+                        continue
                 prefix = stream.readline(64 * 1024)
                 match = re.match(rb"^ {0,3}(`{3,}|~{3,})([^\r\n]*)", prefix)
                 if match:
-                    marker, tail = match.groups()
-                    char, count = chr(marker[0]), len(marker)
-                    if state is None:
-                        state = [char, count]
-                    elif char == state[0] and count >= state[1] and not tail.strip():
-                        state = None
+                    state = advance_fence(state, *match.groups())
                 if prefix and not prefix.endswith(b"\n"):
                     self._skip_line_tail(stream, line)
                 if line % STRIDE == 0:
                     with self._cache_lock:
                         states[line + 1] = state
+                line += 1
             self.check(stream)
         return state
 

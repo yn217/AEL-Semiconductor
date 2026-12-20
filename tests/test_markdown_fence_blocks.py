@@ -1,0 +1,56 @@
+import random
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import source_index
+
+
+class FenceBlockTests(unittest.TestCase):
+    def test_random_windows_match_independent_line_scan(self):
+        rng = random.Random(41)
+        choices = [b'plain text', b'```sv', b'````', b'~~~', b'  ```', b'    ```',
+                   b'~~~ note', b'```` trailing', '日本語'.encode()]
+        lines = [rng.choice(choices) for _ in range(2200)]
+        expected, state = [None], None
+        for line in lines:
+            match = re.match(rb'^ {0,3}(`{3,}|~{3,})([^\r\n]*)', line)
+            if match:
+                marker, tail = match.groups()
+                if state is None:
+                    state = [chr(marker[0]), len(marker)]
+                elif chr(marker[0]) == state[0] and len(marker) >= state[1] and not tail.strip():
+                    state = None
+            expected.append(state)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.md'
+            path.write_bytes(b'\r\n'.join(lines) + b'\r\n')
+            source = source_index.open_source(path)
+            matcher = Mock(wraps=source_index.fence_markers)
+            with patch.object(source_index, 'fence_markers', matcher):
+                for first in [2200, 257, 513, *rng.sample(range(1, 2201), 80)]:
+                    self.assertEqual(source.markdown_fence(first), expected[first - 1], first)
+            self.assertGreater(matcher.call_count, 0)
+
+    def test_long_block_falls_back_without_losing_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.md'
+            path.write_bytes(b'x' * (source_index.LIMIT + 1) + b'\n```sv\n' + b'body\n' * 300)
+            source = source_index.open_source(path)
+            self.assertEqual(source.markdown_fence(300), ['`', 3])
+
+    def test_block_matches_line_prefix_limit_and_cr(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.md'
+            path.write_bytes(b'```sv\n' + b'x\n' * 254 + b'```\rignored\n' + b'x\n' * 256)
+            source = source_index.open_source(path)
+            self.assertIsNone(source.markdown_fence(257))
+            self.assertIsNone(source.markdown_fence(513))
+
+
+if __name__ == '__main__':
+    unittest.main()
