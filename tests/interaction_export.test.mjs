@@ -18,3 +18,9 @@ test('a case without gaps data is exported with an empty list, not as defined-by
   const data=JSON.parse(interactionExport([{id:'C',title:'t'}],'json',false))
   assert.deepEqual(data.cases[0].specificationGaps,[])
 })
+test('truncation is recorded inside both file formats',()=>{
+  assert.equal(JSON.parse(interactionExport(cases,'json',false,true)).truncated,true)
+  assert.equal(JSON.parse(interactionExport(cases,'json',false)).truncated,false)
+  assert.match(interactionExport(cases,'csv',false,true),/\(truncated\)/)
+  assert.doesNotMatch(interactionExport(cases,'csv',false),/truncated/)
+})

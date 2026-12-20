@@ -1,10 +1,11 @@
 import {formatDecisionCsvCell} from './decision-preview.mjs'
-export function interactionExport(cases,kind,gapsOnly){
+export function interactionExport(cases,kind,gapsOnly,truncated=false){
   // Spec-side gap state only. Execution/verification state is a separate axis and is not exported here.
   const rows=cases.map(c=>({id:c.id,title:c.title,specificationGaps:c.gaps||[]}))
-  if(kind==='json')return JSON.stringify({gapsOnly,verified:false,cases:rows},null,2)+'\n'
+  if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,count:rows.length,cases:rows},null,2)+'\n'
   const lines=[['case_id','title','specification_gaps'].map(formatDecisionCsvCell).join(',')]
   for(const r of rows)lines.push([r.id,r.title,r.specificationGaps.join(' ')].map(formatDecisionCsvCell).join(','))
+  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています',''].map(formatDecisionCsvCell).join(','))
   return lines.join('\r\n')+'\r\n'
 }
 // Each value belongs to a specific edge and phase. Empty cells stay empty.
@@ -159,14 +160,14 @@ export function setupInteractionPreview(button,{request,snapshot}){
     const signal=begin(), all=[]
     status.textContent='出力を準備中…'
     try{
-      let start=0
+      let start=0, truncated=false
       for(let page=0;page<20&&start!==null;page++){
         const data=await get({start:String(start),size:'100',...(gapsOnly?{gaps:'1'}:{})},signal)
         all.push(...data.cases);start=data.next
         if(start===null)break
-        if(page===19){status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
+        if(page===19){truncated=true;status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
       }
-      const text=interactionExport(all,type,gapsOnly)
+      const text=interactionExport(all,type,gapsOnly,truncated)
       const url=URL.createObjectURL(new Blob([text],{type:type==='json'?'application/json':'text/csv;charset=utf-8'}))
       const a=document.createElement('a');a.href=url;a.download='interaction-cases.'+type;a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
