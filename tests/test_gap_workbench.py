@@ -1,0 +1,57 @@
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gap_workbench
+from gap_review import GapConflict
+
+
+class GapWorkbenchTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='P',
+            resolved={'A'}, records={'A': {'kind': 'Anchor', 'artifact': 'SPEC'}},
+            anchor_spans={'A': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
+        self.gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'],
+            expectationRefs=['E'], sourceAnchorRefs=['A'], snapshotId='S', profileId='P')
+        p = patch.object(gap_workbench, 'gap_candidates', side_effect=lambda _: [self.gap])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def body(self, view):
+        return dict(id='GA-'+'A'*32, gapId=self.gap['id'], expectedRevision=view['state']['revision'],
+            expectedDigest=view['state']['digest'], previousActionId=view['state']['head'],
+            snapshotId='S', profileId='P', action='confirm', reason='Inspected source',
+            relatedRefs=[], actorId='reviewer', limitedScopeAcknowledged=True, confirmedByUser=True)
+
+    def test_review_and_replay_are_local_and_counted(self):
+        view = gap_workbench.view(self.model, self.gap['id'])
+        self.assertFalse((self.model.root / '.sael-workbench').exists())
+        body = self.body(view)
+        with self.assertRaises(ValueError):
+            gap_workbench.submit(self.model, dict(body, confirmedByUser=False))
+        result = gap_workbench.submit(self.model, body)
+        self.assertTrue(result['applied'])
+        self.assertEqual(gap_workbench.submit(self.model, body), result)
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 1)
+        with self.assertRaises(GapConflict):
+            gap_workbench.submit(self.model, dict(body, id='GA-'+'B'*32))
+
+    def test_changed_basis_requires_explicit_reassessment(self):
+        view = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(view))
+        self.gap['snapshotId'] = 'S2'
+        self.model.snapshot_id = 'S2'
+        stale = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual(stale['state']['review'], 'stale')
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 0)
+        body = dict(self.body(stale), id='GA-'+'B'*32, snapshotId='S2', action='reassess',
+                    expectedCurrentDigest=stale['currentDigest'])
+        result = gap_workbench.submit(self.model, body)
+        self.assertEqual((result['state']['revision'], result['state']['review']), (2, 'candidate'))
+        self.assertEqual(gap_workbench.submit(self.model, body), result)

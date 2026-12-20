@@ -63,13 +63,23 @@ class GapJournal:
             raise KeyError(gap_id)
         return _state(row[0])
 
-    def advance_version(self, candidate, *, expected_revision, expected_digest, expected_head):
+    def advance_version(self, candidate, *, expected_revision, expected_digest, expected_head, review_event=None):
         """Start a new Core-derived candidate chain, retaining the previous head."""
         if (candidate.review, candidate.disposition, candidate.head, candidate.history) != (
                 'candidate', 'open', None, ()):
             raise ValueError('New candidate required')
         with closing(self._connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
+            if review_event is not None:
+                db.execute('''CREATE TABLE IF NOT EXISTS gap_reassessment (
+                    action_id TEXT PRIMARY KEY, gap_id TEXT NOT NULL, payload TEXT NOT NULL)''')
+                prior = db.execute('SELECT payload FROM gap_reassessment WHERE action_id=?',
+                                   (review_event['id'],)).fetchone()
+                if prior:
+                    if prior[0] != _encode(review_event):
+                        raise GapConflict('Reassessment ID reused')
+                    row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (candidate.gap_id,)).fetchone()
+                    return _state(row[0])
             row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (candidate.gap_id,)).fetchone()
             if not row:
                 raise KeyError(candidate.gap_id)
@@ -80,6 +90,9 @@ class GapJournal:
                 raise ValueError('A newer semantic version of the same profile is required')
             db.execute('INSERT INTO gap_version VALUES (?,?,?)', (old.gap_id, old.revision, row[0]))
             db.execute('UPDATE gap_state SET state=? WHERE gap_id=?', (_encode(asdict(candidate)), candidate.gap_id))
+            if review_event is not None:
+                db.execute('INSERT INTO gap_reassessment VALUES (?,?,?)',
+                           (review_event['id'], candidate.gap_id, _encode(review_event)))
         return candidate
 
     def read_version(self, gap_id, revision):

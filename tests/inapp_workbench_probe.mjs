@@ -720,40 +720,6 @@ try{
   check(!!find('#verification .row'),'SVA source rendered')
   await click('#pattern-back')
   check(find('#right-kind').value==='pattern','Return to pattern')
-  if(new URLSearchParams(location.search).get('reviewProbe')==='1'){
-    await click('#review-open')
-    const target=await (async()=>{
-      await waitFor(()=>find('#review-target option[value="TR-RTL-003-A"]'),'review target')
-      return find('#review-target')
-    })()
-    target.value='TR-RTL-003-A'
-    target.dispatchEvent(new Event('change',{bubbles:true}))
-    await waitFor(()=>find('#review-preview')?.textContent.includes('wr_accept'),'review preview')
-    const reason=find('#review-reason'), confirm=find('#review-confirm')
-    reason.value='隔離fixtureでの版競合検証'
-    reason.dispatchEvent(new Event('input',{bubbles:true}))
-    confirm.checked=true
-    confirm.dispatchEvent(new Event('change',{bubbles:true}))
-    const originalFetch=window.fetch.bind(window), statuses=[]
-    window.fetch=async(input,init)=>{
-      if(input!=='/api/v1/reviews'||init?.method!=='POST')return originalFetch(input,init)
-      // Two clients submit the same snapshot. Return the second, stale
-      // response to the real review UI to exercise its conflict handling.
-      const first=await originalFetch(input,init)
-      statuses.push(first.status)
-      if(!first.ok)return first
-      const stale=await originalFetch(input,init)
-      statuses.push(stale.status)
-      return stale
-    }
-    try{
-      await click('#review-approve')
-      await waitFor(()=>find('#review-status')?.textContent.includes('409'),'review conflict')
-      check(statuses[0]===200&&statuses[1]===409,'Stale review rejected')
-      check(find('#review-approve').disabled,'Conflict prevents overwrite')
-      check(find('#review-status').textContent.includes('版競合'),'Conflict shown in review UI')
-    }finally{window.fetch=originalFetch}
-  }
   const rightKind=find('#right-kind')
   rightKind.value='rtl'
   rightKind.dispatchEvent(new Event('change',{bubbles:true}))
@@ -901,6 +867,40 @@ try{
     check(form.textContent.includes('原文は未変更'),'Gap draft saved without source edit')
   }
   find(interaction+' [data-close]').click()
+  if(new URLSearchParams(location.search).get('reviewProbe')==='1'){
+    await click('#review-open')
+    const target=await (async()=>{
+      await waitFor(()=>find('#review-target option[value="TR-RTL-003-A"]'),'review target')
+      return find('#review-target')
+    })()
+    target.value='TR-RTL-003-A'
+    target.dispatchEvent(new Event('change',{bubbles:true}))
+    await waitFor(()=>find('#review-preview')?.textContent.includes('wr_accept'),'review preview')
+    const reason=find('#review-reason'), confirm=find('#review-confirm')
+    reason.value='隔離fixtureでの版競合検証'
+    reason.dispatchEvent(new Event('input',{bubbles:true}))
+    confirm.checked=true
+    confirm.dispatchEvent(new Event('change',{bubbles:true}))
+    const originalFetch=window.fetch.bind(window), statuses=[]
+    window.fetch=async(input,init)=>{
+      if(input!=='/api/v1/reviews'||init?.method!=='POST')return originalFetch(input,init)
+      // Two clients submit the same snapshot. Return the second, stale
+      // response to the real review UI to exercise its conflict handling.
+      const first=await originalFetch(input,init)
+      statuses.push(first.status)
+      if(!first.ok)return first
+      const stale=await originalFetch(input,init)
+      statuses.push(stale.status)
+      return stale
+    }
+    try{
+      await click('#review-approve')
+      await waitFor(()=>find('#review-status')?.textContent.includes('409'),'review conflict')
+      check(statuses[0]===200&&statuses[1]===409,'Stale review rejected')
+      check(find('#review-approve').disabled,'Conflict prevents overwrite')
+      check(find('#review-status').textContent.includes('版競合'),'Conflict shown in review UI')
+    }finally{window.fetch=originalFetch}
+  }
   await waitFor(()=>!find('#related-stepper').hidden,'related range controls')
   const rangeNext=find('[data-related-step="1"]')
   check(!rangeNext.disabled&&!!find('[data-related-step="-1"]'),'Related range buttons available')

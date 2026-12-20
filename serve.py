@@ -3404,17 +3404,31 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from interaction_preview import gap_candidates
-                    records = gap_candidates(model, params.get("group"))
+                    all_records = gap_candidates(model)
+                    records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
+                    import gap_workbench
+                    review_counts = gap_workbench.review_counts(model, all_records)
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 start, size = int(params["start"]), int(params["size"])
                 counts = {}
-                for item in gap_candidates(model):
+                for item in all_records:
                     counts[item["group"]] = counts.get(item["group"], 0) + 1
                 return self.send(encode(dict(
                     snapshotId=model.snapshot_id, total=len(records), counts=counts,
                     next=start + size if start + size < len(records) else None,
-                    gaps=records[start:start + size], confirmed=0, resolved=0)))
+                    gaps=records[start:start + size], **review_counts)))
+            if url.path == "/api/v1/gap-review":
+                if set(params) != {"snapshot", "gap"} or not re.fullmatch(r"GAP-[A-F0-9]{16}", params.get("gap", "")):
+                    return self.error(400, "Invalid gap review context")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot unavailable")
+                import gap_workbench
+                try:
+                    return self.send(encode(gap_workbench.view(model, params["gap"])))
+                except (KeyError, ValueError, OSError, sqlite3.Error):
+                    return self.error(409, "Gap review unavailable")
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
                 if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"})
@@ -3744,7 +3758,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/gap-drafts", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -3773,6 +3787,21 @@ class Handler(BaseHTTPRequestHandler):
                     if model is None or body.get("snapshotId") != model.snapshot_id:
                         return self.error(409, "Answer snapshot is no longer current.")
                     result = (question_bundle if self.path.endswith("question-preview") else preview_answer)(model, body)
+                return self.send(encode(result))
+            if self.path == "/api/v1/gap-review":
+                import gap_workbench
+                from gap_review import GapConflict
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = gap_workbench.submit(model, body)
+                    except GapConflict as exc:
+                        return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-drafts":
                 import gap_drafts

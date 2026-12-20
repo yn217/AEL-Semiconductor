@@ -205,6 +205,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
         for(const g of data.gaps){
           const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
           if(!first)li.firstChild.disabled=true
+          li.append(action('手動レビュー',()=>reviewGap(g.id)))
           list.append(li)
         }
         if(!data.gaps.length)list.append(node('li','この区分の候補はありません。'))
@@ -214,6 +215,76 @@ export function setupInteractionPreview(button,{request,snapshot}){
       }
       if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
     }catch(error){fail(error,signal)}
+  }
+  async function reviewGap(id){
+    const signal=begin(), panel=el('detail')
+    panel.replaceChildren(node('p','レビュー情報を取得中…'))
+    try{
+      const q=new URLSearchParams({snapshot:snapshot.snapshotId,gap:id})
+      const res=await request('/api/v1/gap-review?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!res.ok)throw Error('レビュー情報を取得できません。')
+      const data=await res.json()
+      if(signal.aborted)return
+      const {gap,state}=data
+      const form=node('form',''), reason=document.createElement('textarea'), actor=document.createElement('input')
+      const decision=document.createElement('select'), ref=document.createElement('select')
+      const stale=state.review==='stale'
+      for(const [value,label] of stale?[['reassess','現行版で候補を再評価']]:
+          [['confirm','不足を確認'],['reject','反証により却下'],['request_input','追加情報を依頼']]){
+        const o=node('option',label);o.value=value;decision.append(o)
+      }
+      const none=node('option','根拠を選択');none.value='';ref.append(none)
+      for(const key of [...gap.sourceAnchorRefs,...gap.caseRefs]){
+        const o=node('option',key);o.value=key;ref.append(o)
+      }
+      const limited=document.createElement('input');limited.type='checkbox'
+      const consent=document.createElement('input');consent.type='checkbox';consent.required=true
+      const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
+      const status=node('p',state.review+' · '+state.disposition+' · r'+state.revision)
+      panel.replaceChildren(node('strong',id+' · '+gap.code),status)
+      for(const e of gap.expectations||[]){
+        const row=node('p',e.id+' · '+e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value))
+        panel.append(row)
+      }
+      for(const key of gap.sourceAnchorRefs){
+        const anchor=data.anchors[key]
+        panel.append(anchor?action(key+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
+          node('span',key+' · 根拠未解決'))
+      }
+      if(stale)panel.append(node('p','根拠版が変わりました。旧履歴を保持して現行版の候補を作成します。'))
+      if(!stale&&state.review!=='candidate'){panel.append(node('p','確認済みのレビューです。'));return}
+      actor.required=true;actor.maxLength=100;reason.required=true;reason.maxLength=2000
+      const submit=node('button','レビューを記録');submit.type='submit'
+      form.append(label('担当者名',actor),label('判断',decision),label('関連根拠',ref),label('理由',reason),
+        label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
+      let pending=null
+      form.onsubmit=async event=>{
+        event.preventDefault()
+        if(submit.disabled)return
+        const fields={gapId:id,expectedRevision:state.revision,expectedDigest:state.digest,
+          previousActionId:state.head,snapshotId:data.snapshotId,profileId:data.profileId,
+          action:decision.value,reason:reason.value,actorId:actor.value,
+          relatedRefs:ref.value?[ref.value]:[],limitedScopeAcknowledged:limited.checked,confirmedByUser:consent.checked,
+          ...(stale?{expectedCurrentDigest:data.currentDigest}:{})}
+        const signature=JSON.stringify(fields)
+        if(!pending||pending.signature!==signature)pending={signature,id:'GA-'+crypto.randomUUID().replaceAll('-','').toUpperCase()}
+        submit.disabled=true
+        try{
+          const response=await request('/api/v1/gap-review',{method:'POST',signal,
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({...fields,id:pending.id})})
+          if(response.status===409){status.textContent='版競合です。候補を開き直してください。';return}
+          if(!response.ok)throw Error('記録できません。根拠と限定範囲の確認を確認してください。')
+          const result=await response.json()
+          if(!result.applied){status.textContent='限定範囲の確認が必要です。';return}
+          if(stale){reviewGap(id);return}
+          status.textContent=result.state.review+' · '+result.state.disposition+' · 記録済み'
+          form.remove()
+        }catch(error){if(!signal.aborted)status.textContent=error.message}
+        finally{submit.disabled=false}
+      }
+      panel.append(form)
+    }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
   async function exportAll(type){
     const signal=begin(), all=[]

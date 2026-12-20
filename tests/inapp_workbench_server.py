@@ -26,7 +26,9 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+        if path == "/__gap_probe.mjs":
+            return self.send((ROOT / "tests/inapp_gap_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__restart_probe.mjs":
             return self.send((ROOT / "tests/inapp_restart_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/api/status" and self.server.simulated_restart:
@@ -49,7 +51,7 @@ class ProbeHandler(serve.Handler):
                 self.server.simulated_restart = True
                 self.send(b'{"simulated":true}')
             return
-        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts"):
+        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts", "/api/v1/gap-review"):
             return super().do_POST()
         if self.server.evidence_sandbox and self.path == "/api/v1/source-pin":
             return super().do_POST()
@@ -89,6 +91,8 @@ def main():
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
     parser.add_argument("--review-sandbox", action="store_true",
                         help="Permit review writes only in a temporary fixture copy")
+    parser.add_argument("--gap-sandbox", action="store_true",
+                        help="Add a missing expectation to the isolated review fixture")
     parser.add_argument("--impact-sandbox", action="store_true",
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
@@ -113,7 +117,12 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox else fixture)
+        if args.gap_sandbox:
+            preview = server.project / "analysis/interaction-preview.json"
+            data = json.loads(preview.read_text(encoding="utf8"))
+            data["cases"][0]["expectations"][0]["value"] = None
+            preview.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
         if args.source_diff_sandbox:
             import subprocess
             source = server.project / "rtl/sync_fifo.sv"
@@ -208,7 +217,7 @@ def main():
             artifact.write_text(json.dumps(record, indent=2) + '\n', encoding='utf8')
         server.profile = None
         server.report = args.report
-        server.review_sandbox = args.review_sandbox
+        server.review_sandbox = args.review_sandbox or args.gap_sandbox
         server.evidence_sandbox = args.evidence_sandbox
         server.restart_sandbox = args.restart_sandbox
         server.simulated_restart = False

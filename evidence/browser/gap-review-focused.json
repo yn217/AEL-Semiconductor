@@ -1,0 +1,33 @@
+{
+  "checks": [
+    {
+      "check": "Interaction tool available",
+      "passed": true
+    },
+    {
+      "check": "Gap group available",
+      "passed": true
+    },
+    {
+      "check": "Gap review available",
+      "passed": true
+    },
+    {
+      "check": "Manual review form",
+      "passed": true
+    },
+    {
+      "check": "Review recorded",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "a9b8a6d3a8c5b97341d3d108da0d14d09247b47152bad024796243f1d949883c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T05:12:04.538675+00:00"
+}
