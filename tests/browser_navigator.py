@@ -1,15 +1,22 @@
 """Exercise lazy navigator construction and search in the workbench."""
 from browser_compare_scroll import local_server, sync_playwright
+from pathlib import Path
+import sys
+from unittest.mock import patch
 
 
 def main():
-    with local_server() as url, sync_playwright() as playwright:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import serve
+    # Exercise the compact catalog that large projects use.
+    with patch.object(serve, "EAGER_LIMIT", 0), local_server() as url, sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel="msedge", headless=True)
         try:
             page = browser.new_page(viewport={"width": 1440, "height": 900})
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
+            assert page.evaluate("async () => (await (await fetch('/api/snapshot')).json()).windowed")
             page.locator("#spec .raw").first.wait_for()
             page.locator("#navigator-toggle").click()
             panel = page.locator("#work-navigator")

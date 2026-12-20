@@ -34,6 +34,10 @@ self.onmessage=async()=>{
     snapshot=await response.json()
     // Navigation is optional. Build its hierarchy when the navigator is first
     // opened so the comparison pane can become interactive sooner.
+    // Windowed snapshots release records after hydration. Retain only the
+    // compact navigation records needed by the lazy catalog builder.
+    const navigationKinds=new Set(['Requirement','Component','Artifact','VerificationPattern'])
+    const navigationRows=snapshot.records.filter(record=>navigationKinds.has(record.kind))
     let navigation=null
     let navigationTicket=-1
     const grouped=new Map()
@@ -96,7 +100,7 @@ self.onmessage=async()=>{
         const {ticket,...query}=event.data
         navigationTicket=ticket
         try{
-          navigation??=buildNavigatorCatalog(snapshot.records)
+          navigation??=buildNavigatorCatalog(navigationRows)
           const catalog=await navigation
           if(navigationTicket!==ticket)return
           const page=await navigatorPage(catalog,query,()=>navigationTicket===ticket)
