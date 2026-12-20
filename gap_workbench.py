@@ -167,6 +167,43 @@ def evaluate_basis(model, gap):
     return GapEvaluation(model).evaluate(gap)
 
 
+def downstream(model, gap):
+    """RTL and verification standing of what a gap's source anchors feed (GREV-AT-06, GREV-D05, GREV-D06).
+
+    Independent of the gap's own state: a gap that is `resolved` (or `accepted_risk`) says nothing about whether the RTL
+    was changed, a verification pattern exists, or anything ran. Nothing here is ever `pass`: no execution evidence is read.
+    Statuses: `no_link` (nothing registered), `candidate_only` (links exist but none approved), `approved` (an approved link
+    exists; a rejected link never counts). `executed` is always `not_assessed` here."""
+    anchors = set(gap.get('sourceAnchorRefs') or ())
+    records = getattr(model, 'records', None) or {}
+    reviews = getattr(model, 'reviews', None) or {}
+    requirements = sorted(rid for rid, r in records.items()
+                          if r.get('kind') == 'Requirement' and anchors & set(r.get('sourceAnchors') or ()))
+    owned = set(requirements)
+    obligations = sorted(rid for rid, r in records.items()
+                         if r.get('kind') == 'VerificationObligation' and r.get('requirementId') in owned)
+    patterns = sorted(rid for rid, r in records.items()
+                      if r.get('kind') == 'VerificationPattern' and owned & set(r.get('requirements') or ()))
+    sources = owned | set(patterns)
+    valid = getattr(model, 'valid_traces', None)
+
+    def standing(relation, origins):
+        # Like the Core (model_loader coverage), only traces that passed validation count; an approved review on a
+        # trace that is no longer valid (deprecated endpoint, unresolved anchor, ...) is stale, not approved.
+        links = [rid for rid, r in records.items() if r.get('kind') == 'Trace' and r.get('relation') == relation
+                 and (r.get('from') or {}).get('id') in origins and (valid is None or rid in valid)]
+        decisions = {rid: (reviews.get(rid) or {}).get('decision') for rid in links}
+        live = [rid for rid in links if decisions[rid] != 'rejected']
+        approved = [rid for rid in live if decisions[rid] == 'approved']
+        return dict(status='approved' if approved else 'candidate_only' if live else 'no_link',
+                    approvedLinks=sorted(approved), candidateLinks=sorted(set(live) - set(approved)),
+                    rejectedLinks=sorted(set(links) - set(live)))
+    return dict(requirements=requirements, obligations=obligations, patterns=patterns,
+                rtl=standing('implemented_by', owned), verification=standing('verified_by', sources),
+                executed='not_assessed',
+                note='A resolved or risk-accepted gap does not mean RTL changed, verification exists, or anything passed.')
+
+
 def view(model, gap_id):
     journal = _journal(model.root)
     try:
@@ -191,7 +228,7 @@ def view(model, gap_id):
                    for key in gap['sourceAnchorRefs'] if key in model.resolved and key in model.anchor_spans}
         return dict(gap=dict(gap, archived=True), state=asdict(stored), currentDigest=stored.digest,
                     actions=actions, snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors,
-                    recheck=dict(digest=digest, diagnosticPresent=present))
+                    recheck=dict(digest=digest, diagnosticPresent=present), downstream=downstream(model, gap))
     try:
         stored = journal.read(gap_id) if journal.path.exists() else candidate
     except KeyError:
@@ -205,7 +242,8 @@ def view(model, gap_id):
     actions = available_actions(state)
     drafts = gap_drafts.review_choices(model, gap) if 'draft_ready' in actions else []
     return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=actions,
-                snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts)
+                snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts,
+                downstream=downstream(model, gap))
 
 
 def submit(model, body):
