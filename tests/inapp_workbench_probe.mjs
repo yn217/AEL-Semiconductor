@@ -569,6 +569,16 @@ try{
     check(!find('#artifact-tabs').textContent.includes('旧版保存を再試行'),'Isolated source pin succeeds')
   }
   holder.remove()
+  const related=find('#links button[data-id]')
+  if(related){
+    const selected=find('#jump').value
+    const targetLine=related.textContent.match(/L(\d+)/)?.[1]
+    related.dispatchEvent(new FocusEvent('focusin',{bubbles:true}))
+    check(find('#jump').value===selected,'Related link prefetch leaves selection unchanged')
+    related.click()
+    await waitFor(()=>targetLine&&find('#rtl [data-source-line="'+targetLine+'"] mark'),'focused related link')
+    check(!!find('#rtl [data-source-line="'+targetLine+'"] mark'),'Focused related link opens highlighted RTL')
+  }
 
   }
   }

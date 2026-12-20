@@ -822,6 +822,16 @@ function implementation(r){
   return value
 }
 const rtl=r=>implementation(r).active
+// Fetch only the window the user is approaching. The click still resolves
+// the current link and controls navigation and highlighting.
+function warmRelatedRtl(anchor){
+  const file=anchor?.valid&&db.get(anchor.artifact)
+  if(!file||file.artifactKind!=='rtl'||!Number.isInteger(file.lines))return
+  const first=sourceWindowFirst(line(anchor),file.lines,page)
+  sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+  svContextCache.warm(file,first)
+  warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
+}
 function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
@@ -1393,19 +1403,6 @@ function choose(r){
       warmFenceContext(file,first)
     }
     load('spec',preview.artifact,[preview],line(preview))
-  }
-  // Warm an approved direct RTL window in parallel. The hydrated impact
-  // remains authoritative, including inherited links and review state.
-  const rtlHint=r.rtlPrefetch
-  if(snapshot.windowed&&!loaded.has(r.id)&&follow&&!pinned&&rightKind==='rtl'&&
-    !artifactTabs.current&&rtlHint){
-    const file=db.get(rtlHint.artifact)
-    if(file?.artifactKind==='rtl'){
-      const first=sourceWindowFirst(line(rtlHint),file.lines,page)
-      sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
-      svContextCache.warm(file,first)
-      warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
-    }
   }
   scheduleRender()
 }
@@ -3298,6 +3295,10 @@ document.onclick=async e=>{
   if(id==='prevReq')return choose(reqs[start-1])
   if(id==='nextReq')return choose(reqs[start+windowSize])
   let item=db.get(id)||known.get(id)
+  if(!item&&e.target.closest('#links button[data-id]')){
+    const anchor=linksImpact?.targets.find(target=>target.anchor?.id===id)?.anchor
+    if(anchor?.valid){item=anchor;db.set(id,anchor)}
+  }
   const observedCheckpoint=e.target.closest('[data-observed-checkpoint]')
   if(observedCheckpoint){
     selectedPattern=observedCheckpoint.closest('.pattern-card')?.dataset.id||selectedPattern
@@ -3867,6 +3868,12 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
       if(record?.kind==='Requirement')choose(record)
     }catch(error){$('status').textContent=error.message}
   }})
+for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e=>{
+  const button=e.target.closest('button[data-id]')
+  if(!button||!$('links').contains(button))return
+  const target=linksImpact?.targets.find(item=>item.anchor?.id===button.dataset.id)
+  if(target)warmRelatedRtl(target.anchor)
+})
 document.addEventListener('click',event=>{
   const artifact=event.target.closest('[data-artifact-open]')
   if(artifact){

@@ -278,23 +278,6 @@ class BrowseIndex:
                     item["sourcePreview"] = {name: anchor[name] for name in
                                              ("id", "valid", "artifact", "snapshot")}
                     break
-            # A direct, approved RTL location can be prefetched while the
-            # relationship window is hydrated. It remains a hint for I/O;
-            # the full impact calculation determines the displayed link.
-            best_rtl = None
-            for trace in self.impact_links.get(key, ()):
-                if trace["relation"] != "implemented_by" or trace["reviewState"] != "approved":
-                    continue
-                for ref in trace["anchors"]:
-                    anchor = self.anchors.get(ref["anchorId"])
-                    artifact = self.records.get(anchor["artifact"], {}) if anchor else {}
-                    if not anchor or not anchor["valid"] or artifact.get("artifactKind") != "rtl":
-                        continue
-                    span = anchor["snapshot"]["span"]
-                    rank = (artifact.get("path", ""), span["startLine"], span["startColumn"], anchor["id"])
-                    if best_rtl is None or rank < best_rtl:
-                        best_rtl = rank
-                        item["rtlPrefetch"] = {name: anchor[name] for name in ("id", "artifact", "snapshot")}
             self.catalog.append(item)
         checkpoint()
 
