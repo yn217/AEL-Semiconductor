@@ -16,7 +16,7 @@ import serve
 
 
 @contextmanager
-def fixture_server(deferred=False):
+def fixture_server(deferred=False, long_anchor=False):
     with TemporaryDirectory() as temp:
         project = shutil.copytree(ROOT / 'examples/sync_fifo', Path(temp) / 'fixture',
                                   ignore=shutil.ignore_patterns('.sael-cache'))
@@ -28,6 +28,17 @@ def fixture_server(deferred=False):
         path.write_text(json.dumps(pattern, ensure_ascii=False), encoding='utf8')
         anchor_dir = project / '.sael/anchors'
         template = json.loads((anchor_dir / 'ANC-SVA-A-FULL-REJECT.json').read_text(encoding='utf8'))
+        if long_anchor:
+            from source_index import Source, version
+            from hashlib import sha256
+            anchor_path = anchor_dir / 'ANC-SVA-A-FULL-REJECT.json'
+            anchor = json.loads(anchor_path.read_text(encoding='utf8'))
+            source_path = project / 'verif/fifo_sva.sv'
+            source = Source(source_path, version(source_path.stat()))
+            span = dict(startLine=17, startColumn=3, endLine=45, endColumn=10)
+            anchor['snapshot']['span'] = span
+            anchor['locator']['textHash'] = sha256(source.range_text(17, 3, 45, 10).encode()).hexdigest()
+            anchor_path.write_text(json.dumps(anchor), encoding='utf8')
         trace_path = project / '.sael/traces/TR-CP-003-03-CP-01.json'
         trace = json.loads(trace_path.read_text(encoding='utf8'))
         for i in range(45):

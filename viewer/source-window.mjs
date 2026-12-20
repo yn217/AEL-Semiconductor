@@ -1,4 +1,12 @@
 // Row bottoms are monotonic even when Markdown rows wrap.
+// Bound each preview while keeping every line of a multi-line anchor reachable.
+export function anchorPreviewWindow(span,page=0,lines=12){
+  const first=Math.max(1,span.startLine-3)
+  const count=Math.max(1,Math.ceil((span.endLine-first+1)/lines))
+  const index=Math.max(0,Math.min(count-1,page))
+  return {first:first+index*lines,index,count}
+}
+
 export function renderSourceMetadataFailure(pane, rows, first, retryAction) {
   const status=document.createElement('small'), preview=document.createElement('pre')
   const retry=document.createElement('button')

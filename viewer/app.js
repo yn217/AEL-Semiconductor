@@ -21,7 +21,7 @@ import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
-import {reconcileSourceRows} from './source-window.mjs'
+import {reconcileSourceRows,anchorPreviewWindow} from './source-window.mjs'
 import {comparePresets,comparisonPreset} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
@@ -2697,12 +2697,21 @@ function renderEvidencePane(list,owner){
     pane.append(nav)
   }
 }
-async function loadCompareSva(container,anchor){
+async function loadCompareSva(container,anchor,nav,page=0){
   comparePreviewRequest?.abort()
   const controller=comparePreviewRequest=new AbortController()
   const file=db.get(anchor.artifact)
   if(!file){container.textContent='SVA原文を取得できません。';return}
-  const line=anchor.snapshot.span.startLine, first=Math.max(1,line-3)
+  const window=anchorPreviewWindow(anchor.snapshot.span,page), first=window.first
+  nav.replaceChildren();nav.hidden=window.count<=1
+  for(const [label,index] of [['前へ',window.index-1],['次へ',window.index+1]]){
+    const button=document.createElement('button')
+    button.textContent=label;button.disabled=index<0||index>=window.count
+    button.onclick=()=>loadCompareSva(container,anchor,nav,index)
+    nav.append(button)
+  }
+  const position=document.createElement('small')
+  position.textContent='L'+first+' · '+(window.index+1)+' / '+window.count;nav.append(position)
   container.setAttribute('aria-busy','true')
   container.textContent='SVA原文を取得中…'
   try{
@@ -2893,7 +2902,8 @@ function renderComparePatterns(r,allPatterns){
     label.textContent=deferred?'対応SVA · 観測リンク '+total+' 件から表示':'対応SVA · '+total+' 範囲'
     preview.append(label)
     if(items.length){
-      const picker=document.createElement('select'), code=document.createElement('div')
+      const picker=document.createElement('select'), code=document.createElement('div'), nav=document.createElement('nav')
+      nav.className='pattern-section-pages'
       const selectionKey=selected.id+'/'+selectedCheckpoint+'/'+start
       picker.setAttribute('aria-label','対応SVAの範囲')
       for(const [i,{anchor:a,approved}] of items.entries()){
@@ -2911,10 +2921,10 @@ function renderComparePatterns(r,allPatterns){
         const anchor=items[Number(picker.value)].anchor
         compareSvaSelections.delete(selectionKey);compareSvaSelections.set(selectionKey,anchor.id)
         while(compareSvaSelections.size>256)compareSvaSelections.delete(compareSvaSelections.keys().next().value)
-        loadCompareSva(code,anchor)
+        loadCompareSva(code,anchor,nav)
       }
-      preview.append(picker,code)
-      loadCompareSva(code,items[Math.max(0,index)].anchor)
+      preview.append(picker,code,nav)
+      loadCompareSva(code,items[Math.max(0,index)].anchor,nav)
     }else{
       const empty=document.createElement('p')
       empty.textContent=deferred&&total&&!fieldPageCache.has(svaPageKey)?

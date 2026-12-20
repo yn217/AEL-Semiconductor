@@ -8,6 +8,11 @@ import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,l
 }
 import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/span-index.js'
 import {visibleSourcePosition} from '../viewer/source-window.mjs'
+import {anchorPreviewWindow} from '../viewer/source-window.mjs'
+
+assert.deepEqual(anchorPreviewWindow({startLine:1,endLine:1}),{first:1,index:0,count:1})
+assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},2),{first:31,index:2,count:3})
+assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},99),{first:31,index:2,count:3})
 
 // A sticky paging header obscures the first row. Hidden panes must retain
 // their saved position instead of recording zero-sized geometry.
