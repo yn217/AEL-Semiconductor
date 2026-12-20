@@ -21,9 +21,10 @@
     }
   ],
   "paths": {
-    "/api/v1/interaction-draft":{"get":{"summary":"Read local interaction draft","parameters":[{"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"404":{"description":"Preview unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"409":{"description":"Snapshot unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}},"post":{"summary":"Save local interaction draft","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["snapshotId","baseDigest","revision","table","reason"],"properties":{"snapshotId":{"type":"string"},"baseDigest":{"type":"string"},"revision":{"type":"integer","minimum":0},"table":{"type":"object"},"reason":{"type":"string","minLength":1,"maxLength":2000},"rebase":{"type":"boolean"}},"additionalProperties":false}}}},"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"409":{"description":"Revision conflict","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"422":{"description":"Invalid candidate","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}},
+    "/api/v1/interaction-draft":{"get":{"operationId":"getInteractionDraft","summary":"Read local interaction draft","parameters":[{"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"404":{"description":"Preview unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"409":{"description":"Snapshot unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}},"post":{"operationId":"saveInteractionDraft","summary":"Save local interaction draft","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["snapshotId","baseDigest","revision","table","reason"],"properties":{"snapshotId":{"type":"string"},"baseDigest":{"type":"string"},"revision":{"type":"integer","minimum":0},"table":{"type":"object"},"reason":{"type":"string","minLength":1,"maxLength":2000},"rebase":{"type":"boolean"}},"additionalProperties":false}}}},"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"409":{"description":"Revision conflict","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"422":{"description":"Invalid candidate","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}},
       "/api/v1/decision-draft": {
         "get": {
+          "operationId":"getDecisionDraft",
           "summary": "Read local decision draft",
           "parameters": [
             {
@@ -135,6 +136,7 @@
           }
         },
         "post": {
+          "operationId":"saveDecisionDraft",
           "summary": "Save an unapproved local decision draft",
           "requestBody": {
             "required": true,
@@ -12974,6 +12976,2320 @@
           },
           "422": {
             "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/plan-assessment": {
+      "post": {
+        "operationId": "submitPlanAssessment",
+        "description": "Record a draft applicability assessment, or a second person's review of it, for one requirement/acceptance/viewpoint. The response is the bare assessment (no data envelope). A different reviewer than the drafter is required; a stale revision is a 409. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "requirementId",
+                      "acceptanceId",
+                      "viewpoint",
+                      "revision",
+                      "action",
+                      "reason",
+                      "actor",
+                      "decision",
+                      "sourceAnchorRefs"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "requirementId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "acceptanceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "viewpoint": {
+                        "enum": [
+                          "FUNC",
+                          "BND",
+                          "CONC",
+                          "RES",
+                          "BP",
+                          "SEQ",
+                          "FSM",
+                          "RST",
+                          "ARB",
+                          "ERR",
+                          "CFG",
+                          "CDC",
+                          "RDC",
+                          "CLK",
+                          "PWR",
+                          "PERF",
+                          "END"
+                        ]
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "actor": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "action": {
+                        "const": "draft"
+                      },
+                      "decision": {
+                        "enum": [
+                          "applicable",
+                          "NA",
+                          "undecided"
+                        ]
+                      },
+                      "sourceAnchorRefs": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "requirementId",
+                      "acceptanceId",
+                      "viewpoint",
+                      "revision",
+                      "action",
+                      "reason",
+                      "actor",
+                      "decision"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "requirementId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "acceptanceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "viewpoint": {
+                        "enum": [
+                          "FUNC",
+                          "BND",
+                          "CONC",
+                          "RES",
+                          "BP",
+                          "SEQ",
+                          "FSM",
+                          "RST",
+                          "ARB",
+                          "ERR",
+                          "CFG",
+                          "CDC",
+                          "RDC",
+                          "CLK",
+                          "PWR",
+                          "PERF",
+                          "END"
+                        ]
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "actor": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "action": {
+                        "const": "review"
+                      },
+                      "decision": {
+                        "enum": [
+                          "approved",
+                          "rejected"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "decision",
+                    "actor",
+                    "reason",
+                    "sourceAnchorRefs",
+                    "revision",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "draft",
+                        "approved",
+                        "rejected"
+                      ]
+                    },
+                    "decision": {
+                      "enum": [
+                        "applicable",
+                        "NA",
+                        "undecided"
+                      ]
+                    },
+                    "actor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "sourceAnchorRefs": {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "reviewer": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "reviewReason": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/integer-partition-preview": {
+      "post": {
+        "operationId": "previewIntegerPartition",
+        "description": "Deterministic integer interval partitions for one axis from comparison constants and boundaries. Preview only: nothing is stored and coverage of intervals does not imply a correct specification. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshotId",
+                  "requirementId",
+                  "acceptanceId",
+                  "viewpoint",
+                  "sourceAnchorRefs",
+                  "axis",
+                  "lower",
+                  "upper",
+                  "comparisons",
+                  "boundaries"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "snapshotId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "requirementId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "acceptanceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "viewpoint": {
+                    "enum": [
+                      "FUNC",
+                      "BND",
+                      "CONC",
+                      "RES",
+                      "BP",
+                      "SEQ",
+                      "FSM",
+                      "RST",
+                      "ARB",
+                      "ERR",
+                      "CFG",
+                      "CDC",
+                      "RDC",
+                      "CLK",
+                      "PWR",
+                      "PERF",
+                      "END"
+                    ]
+                  },
+                  "sourceAnchorRefs": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "axis": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,99}$"
+                  },
+                  "lower": {
+                    "type": "string",
+                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                  },
+                  "upper": {
+                    "type": "string",
+                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                  },
+                  "comparisons": {
+                    "type": "array",
+                    "maxItems": 256,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "operator",
+                        "constant"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "operator": {
+                          "enum": [
+                            "<",
+                            "<=",
+                            ">",
+                            ">=",
+                            "==",
+                            "!="
+                          ]
+                        },
+                        "constant": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                        }
+                      }
+                    }
+                  },
+                  "boundaries": {
+                    "type": "array",
+                    "maxItems": 256,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "version",
+                        "scopeDigest",
+                        "axis",
+                        "lower",
+                        "upper",
+                        "partitions",
+                        "domainSize",
+                        "status",
+                        "intervalCoverage"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "version": {
+                          "const": "integer-cuts-1"
+                        },
+                        "scopeDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "axis": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "lower": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                        },
+                        "upper": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                        },
+                        "partitions": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "lower",
+                              "upper",
+                              "representatives"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "lower": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                              },
+                              "upper": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                              },
+                              "representatives": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 2,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "domainSize": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "status": {
+                          "const": "draft"
+                        },
+                        "intervalCoverage": {
+                          "const": "complete_for_declared_integer_domain"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/partition-drafts": {
+      "post": {
+        "operationId": "savePartitionDraft",
+        "description": "Store an immutable local draft of a previewed partition; the scopeDigest must equal the recomputed preview digest. Saving an existing digest returns the stored record. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "proposal",
+                  "scopeDigest",
+                  "actor",
+                  "reason"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "proposal": {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "requirementId",
+                      "acceptanceId",
+                      "viewpoint",
+                      "sourceAnchorRefs",
+                      "axis",
+                      "lower",
+                      "upper",
+                      "comparisons",
+                      "boundaries"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "requirementId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "acceptanceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "viewpoint": {
+                        "enum": [
+                          "FUNC",
+                          "BND",
+                          "CONC",
+                          "RES",
+                          "BP",
+                          "SEQ",
+                          "FSM",
+                          "RST",
+                          "ARB",
+                          "ERR",
+                          "CFG",
+                          "CDC",
+                          "RDC",
+                          "CLK",
+                          "PWR",
+                          "PERF",
+                          "END"
+                        ]
+                      },
+                      "sourceAnchorRefs": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "axis": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,99}$"
+                      },
+                      "lower": {
+                        "type": "string",
+                        "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                      },
+                      "upper": {
+                        "type": "string",
+                        "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                      },
+                      "comparisons": {
+                        "type": "array",
+                        "maxItems": 256,
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "operator",
+                            "constant"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "operator": {
+                              "enum": [
+                                "<",
+                                "<=",
+                                ">",
+                                ">=",
+                                "==",
+                                "!="
+                              ]
+                            },
+                            "constant": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            }
+                          }
+                        }
+                      },
+                      "boundaries": {
+                        "type": "array",
+                        "maxItems": 256,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                        }
+                      }
+                    }
+                  },
+                  "scopeDigest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "actor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "proposal",
+                        "result",
+                        "actor",
+                        "reason",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "draft",
+                            "approved",
+                            "rejected"
+                          ]
+                        },
+                        "proposal": {
+                          "type": "object",
+                          "required": [
+                            "snapshotId",
+                            "requirementId",
+                            "acceptanceId",
+                            "viewpoint",
+                            "sourceAnchorRefs",
+                            "axis",
+                            "lower",
+                            "upper",
+                            "comparisons",
+                            "boundaries"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "snapshotId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "requirementId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "acceptanceId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "viewpoint": {
+                              "enum": [
+                                "FUNC",
+                                "BND",
+                                "CONC",
+                                "RES",
+                                "BP",
+                                "SEQ",
+                                "FSM",
+                                "RST",
+                                "ARB",
+                                "ERR",
+                                "CFG",
+                                "CDC",
+                                "RDC",
+                                "CLK",
+                                "PWR",
+                                "PERF",
+                                "END"
+                              ]
+                            },
+                            "sourceAnchorRefs": {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "axis": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,99}$"
+                            },
+                            "lower": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "upper": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "comparisons": {
+                              "type": "array",
+                              "maxItems": 256,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "operator",
+                                  "constant"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "operator": {
+                                    "enum": [
+                                      "<",
+                                      "<=",
+                                      ">",
+                                      ">=",
+                                      "==",
+                                      "!="
+                                    ]
+                                  },
+                                  "constant": {
+                                    "type": "string",
+                                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                  }
+                                }
+                              }
+                            },
+                            "boundaries": {
+                              "type": "array",
+                              "maxItems": 256,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                              }
+                            }
+                          }
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "version",
+                            "scopeDigest",
+                            "axis",
+                            "lower",
+                            "upper",
+                            "partitions",
+                            "domainSize",
+                            "status",
+                            "intervalCoverage"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "version": {
+                              "const": "integer-cuts-1"
+                            },
+                            "scopeDigest": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "axis": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "lower": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "upper": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "partitions": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "lower",
+                                  "upper",
+                                  "representatives"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "lower": {
+                                    "type": "string",
+                                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                  },
+                                  "upper": {
+                                    "type": "string",
+                                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                  },
+                                  "representatives": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 2,
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "domainSize": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]{0,255})$"
+                            },
+                            "status": {
+                              "const": "draft"
+                            },
+                            "intervalCoverage": {
+                              "const": "complete_for_declared_integer_domain"
+                            }
+                          }
+                        },
+                        "actor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "review": {
+                          "type": "object",
+                          "required": [
+                            "decision",
+                            "actor",
+                            "reason",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "decision": {
+                              "enum": [
+                                "approved",
+                                "rejected"
+                              ]
+                            },
+                            "actor": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "reason": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/partition-review": {
+      "post": {
+        "operationId": "reviewPartitionDraft",
+        "description": "Approve or reject a stored partition draft by a different actor than the drafter. A reviewed draft cannot be reviewed again. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshotId",
+                  "requirementId",
+                  "acceptanceId",
+                  "viewpoint",
+                  "scopeDigest",
+                  "decision",
+                  "actor",
+                  "reason"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "snapshotId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "requirementId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "acceptanceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "viewpoint": {
+                    "enum": [
+                      "FUNC",
+                      "BND",
+                      "CONC",
+                      "RES",
+                      "BP",
+                      "SEQ",
+                      "FSM",
+                      "RST",
+                      "ARB",
+                      "ERR",
+                      "CFG",
+                      "CDC",
+                      "RDC",
+                      "CLK",
+                      "PWR",
+                      "PERF",
+                      "END"
+                    ]
+                  },
+                  "scopeDigest": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "decision": {
+                    "enum": [
+                      "approved",
+                      "rejected"
+                    ]
+                  },
+                  "actor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "proposal",
+                        "result",
+                        "actor",
+                        "reason",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "draft",
+                            "approved",
+                            "rejected"
+                          ]
+                        },
+                        "proposal": {
+                          "type": "object",
+                          "required": [
+                            "snapshotId",
+                            "requirementId",
+                            "acceptanceId",
+                            "viewpoint",
+                            "sourceAnchorRefs",
+                            "axis",
+                            "lower",
+                            "upper",
+                            "comparisons",
+                            "boundaries"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "snapshotId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "requirementId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "acceptanceId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "viewpoint": {
+                              "enum": [
+                                "FUNC",
+                                "BND",
+                                "CONC",
+                                "RES",
+                                "BP",
+                                "SEQ",
+                                "FSM",
+                                "RST",
+                                "ARB",
+                                "ERR",
+                                "CFG",
+                                "CDC",
+                                "RDC",
+                                "CLK",
+                                "PWR",
+                                "PERF",
+                                "END"
+                              ]
+                            },
+                            "sourceAnchorRefs": {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "axis": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,99}$"
+                            },
+                            "lower": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "upper": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "comparisons": {
+                              "type": "array",
+                              "maxItems": 256,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "operator",
+                                  "constant"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "operator": {
+                                    "enum": [
+                                      "<",
+                                      "<=",
+                                      ">",
+                                      ">=",
+                                      "==",
+                                      "!="
+                                    ]
+                                  },
+                                  "constant": {
+                                    "type": "string",
+                                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                  }
+                                }
+                              }
+                            },
+                            "boundaries": {
+                              "type": "array",
+                              "maxItems": 256,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                              }
+                            }
+                          }
+                        },
+                        "result": {
+                          "type": "object",
+                          "required": [
+                            "version",
+                            "scopeDigest",
+                            "axis",
+                            "lower",
+                            "upper",
+                            "partitions",
+                            "domainSize",
+                            "status",
+                            "intervalCoverage"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "version": {
+                              "const": "integer-cuts-1"
+                            },
+                            "scopeDigest": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            },
+                            "axis": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "lower": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "upper": {
+                              "type": "string",
+                              "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                            },
+                            "partitions": {
+                              "type": "array",
+                              "minItems": 1,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "lower",
+                                  "upper",
+                                  "representatives"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
+                                  "lower": {
+                                    "type": "string",
+                                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                  },
+                                  "upper": {
+                                    "type": "string",
+                                    "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                  },
+                                  "representatives": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "maxItems": 2,
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "domainSize": {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]{0,255})$"
+                            },
+                            "status": {
+                              "const": "draft"
+                            },
+                            "intervalCoverage": {
+                              "const": "complete_for_declared_integer_domain"
+                            }
+                          }
+                        },
+                        "actor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "review": {
+                          "type": "object",
+                          "required": [
+                            "decision",
+                            "actor",
+                            "reason",
+                            "createdAt"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "decision": {
+                              "enum": [
+                                "approved",
+                                "rejected"
+                              ]
+                            },
+                            "actor": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 100
+                            },
+                            "reason": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 2000
+                            },
+                            "createdAt": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/partition-explore": {
+      "post": {
+        "operationId": "explorePartitionProduct",
+        "description": "Page through the Cartesian product of approved partitions chosen by scopeDigests (1..32, one per axis). Numbers are decimal strings; enumeration does not imply coverage. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshotId",
+                  "requirementId",
+                  "acceptanceId",
+                  "viewpoint",
+                  "scopeDigests",
+                  "start",
+                  "limit"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "snapshotId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "requirementId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "acceptanceId": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "viewpoint": {
+                    "enum": [
+                      "FUNC",
+                      "BND",
+                      "CONC",
+                      "RES",
+                      "BP",
+                      "SEQ",
+                      "FSM",
+                      "RST",
+                      "ARB",
+                      "ERR",
+                      "CFG",
+                      "CDC",
+                      "RDC",
+                      "CLK",
+                      "PWR",
+                      "PERF",
+                      "END"
+                    ]
+                  },
+                  "scopeDigests": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  },
+                  "start": {
+                    "type": "string",
+                    "pattern": "^(0|[1-9][0-9]{0,255})$"
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "scopeDigest",
+                        "total",
+                        "start",
+                        "next",
+                        "rows",
+                        "status"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "scopeDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "total": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "start": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "next": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "pattern": "^(0|[1-9][0-9]{0,255})$"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "rows": {
+                          "type": "array",
+                          "maxItems": 100,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "ordinal",
+                              "selections"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "ordinal": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]{0,255})$"
+                              },
+                              "selections": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "axis",
+                                    "id",
+                                    "lower",
+                                    "upper",
+                                    "representatives"
+                                  ],
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "lower": {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                    },
+                                    "upper": {
+                                      "type": "string",
+                                      "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                    },
+                                    "representatives": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "maxItems": 2,
+                                      "items": {
+                                        "type": "string",
+                                        "pattern": "^-?(0|[1-9][0-9]{0,255})$"
+                                      }
+                                    },
+                                    "axis": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "status": {
+                          "const": "enumerated_intervals_only"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/partition-frontier": {
+      "post": {
+        "operationId": "updatePartitionFrontier",
+        "description": "Open or advance a resumable enumeration frontier with a monotone budget. advance requires the current expectedNext cursor. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "requirementId",
+                      "acceptanceId",
+                      "viewpoint",
+                      "scopeDigests",
+                      "action",
+                      "budget"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "requirementId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "acceptanceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "viewpoint": {
+                        "enum": [
+                          "FUNC",
+                          "BND",
+                          "CONC",
+                          "RES",
+                          "BP",
+                          "SEQ",
+                          "FSM",
+                          "RST",
+                          "ARB",
+                          "ERR",
+                          "CFG",
+                          "CDC",
+                          "RDC",
+                          "CLK",
+                          "PWR",
+                          "PERF",
+                          "END"
+                        ]
+                      },
+                      "scopeDigests": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "action": {
+                        "const": "open"
+                      },
+                      "budget": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,255})$"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "requirementId",
+                      "acceptanceId",
+                      "viewpoint",
+                      "scopeDigests",
+                      "action",
+                      "expectedNext",
+                      "limit",
+                      "budget"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "requirementId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "acceptanceId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "viewpoint": {
+                        "enum": [
+                          "FUNC",
+                          "BND",
+                          "CONC",
+                          "RES",
+                          "BP",
+                          "SEQ",
+                          "FSM",
+                          "RST",
+                          "ARB",
+                          "ERR",
+                          "CFG",
+                          "CDC",
+                          "RDC",
+                          "CLK",
+                          "PWR",
+                          "PERF",
+                          "END"
+                        ]
+                      },
+                      "scopeDigests": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "action": {
+                        "const": "advance"
+                      },
+                      "expectedNext": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,255})$"
+                      },
+                      "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100
+                      },
+                      "budget": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,255})$"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "scopeDigest",
+                        "total",
+                        "next",
+                        "budget",
+                        "state",
+                        "counts",
+                        "enumerationComplete",
+                        "evaluationComplete",
+                        "reviewComplete"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "scopeDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "total": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "next": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "budget": {
+                          "type": "string",
+                          "pattern": "^(0|[1-9][0-9]{0,255})$"
+                        },
+                        "state": {
+                          "enum": [
+                            "enumerated",
+                            "budget_stopped",
+                            "partial"
+                          ]
+                        },
+                        "counts": {
+                          "type": "object",
+                          "required": [
+                            "queued",
+                            "proposed",
+                            "approved",
+                            "rejected",
+                            "needs_input"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "queued": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "proposed": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "approved": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "rejected": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "needs_input": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "enumerationComplete": {
+                          "type": "boolean"
+                        },
+                        "evaluationComplete": {
+                          "type": "boolean"
+                        },
+                        "reviewComplete": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/partition-target-assessment": {
+      "post": {
+        "operationId": "assessPartitionTarget",
+        "description": "Propose an expected behavior, mark needs_input, or review (different actor) one registered frontier target. Requires the local session, same origin and X-SAEL-Confirm: yes.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "scopeDigest",
+                      "ordinal",
+                      "revision",
+                      "action",
+                      "actor",
+                      "reason",
+                      "expected",
+                      "sourceAnchorRefs"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scopeDigest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "ordinal": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,255})$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "actor": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "action": {
+                        "const": "propose"
+                      },
+                      "expected": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 4000
+                      },
+                      "sourceAnchorRefs": {
+                        "type": "array",
+                        "minItems": 1,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "scopeDigest",
+                      "ordinal",
+                      "revision",
+                      "action",
+                      "actor",
+                      "reason"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scopeDigest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "ordinal": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,255})$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "actor": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "action": {
+                        "const": "needs_input"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "scopeDigest",
+                      "ordinal",
+                      "revision",
+                      "action",
+                      "actor",
+                      "reason",
+                      "decision"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "scopeDigest": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "ordinal": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9][0-9]{0,255})$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "actor": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2000
+                      },
+                      "action": {
+                        "const": "review"
+                      },
+                      "decision": {
+                        "enum": [
+                          "approved",
+                          "rejected"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "state",
+                        "actor",
+                        "reason",
+                        "revision",
+                        "targetKey",
+                        "createdAt"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "proposed",
+                            "needs_input",
+                            "approved",
+                            "rejected"
+                          ]
+                        },
+                        "expected": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "sourceAnchorRefs": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        },
+                        "actor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "targetKey": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "createdAt": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "reviewer": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "reviewReason": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
             "content": {
               "application/json": {
                 "schema": {
