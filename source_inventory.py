@@ -9,6 +9,7 @@ written. Candidate contract: the unit kinds and fields follow the docs, which ar
 """
 import hashlib
 import re
+from interval_index import IntervalIndex
 
 import source_completeness
 
@@ -152,10 +153,20 @@ def mark(inventory, anchors):
 
     extracted = one anchor contains the whole unit; partial = anchors touch it but none contains it (the rest of the
     unit is still unprocessed, so it stays open); unprocessed = no anchor touches it."""
+    spans = sorted((((s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"]), ref, s)
+                    for ref, s in anchors), key=lambda row: (row[0], row[1], row[2]))
+    index = IntervalIndex(spans)
     rows = []
     for unit in inventory:
-        covering = sorted({ref for ref, span in anchors if _covers(span, unit)})
-        touching = sorted({ref for ref, span in anchors if _touches(span, unit)})
+        first = unit["startLine"], unit["startColumn"]
+        stop = unit["endLine"], unit["endColumn"]
+        # Empty table cells have a point span. Preserve containment at either
+        # boundary while the predicates below retain exact exclusive semantics.
+        query_first = (first[0], first[1] - 1) if first == stop else first
+        query_stop = (stop[0], stop[1] + 1) if first == stop else stop
+        touching_spans = list(index.overlap(query_first, query_stop))
+        covering = sorted({ref for _, _, ref, span in touching_spans if _covers(span, unit)})
+        touching = sorted({ref for _, _, ref, span in touching_spans if _touches(span, unit)})
         rows.append(dict(unit, anchorRefs=covering or touching,
                          disposition="extracted" if covering else "partial" if touching else "unprocessed"))
     return rows

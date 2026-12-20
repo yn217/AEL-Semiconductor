@@ -1,6 +1,7 @@
 """Read-only OpenAPI v1 view. Build once per published snapshot."""
 from bisect import bisect_right
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
+from concurrent.futures import Future
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -77,6 +78,10 @@ class View:
             if r["kind"] == "Requirement":
                 self.matrix.append(self._row(r))
         self.lock = threading.Lock()
+        self.inventory_lock = threading.Lock()
+        self.inventory_cache = OrderedDict()
+        self.inventory_builds = {}
+        self.inventory_slots = threading.BoundedSemaphore(2)
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.execute("CREATE VIRTUAL TABLE hits USING fts5(id,kind UNINDEXED,title,body, tokenize='trigram')")
         with self.db:
@@ -147,6 +152,66 @@ class View:
         require(self.records.get(rid, {}).get("kind") == "Artifact", 404, "Unknown artifact")
         require(rid in self.model.sources, 422, "Unresolved source")
         return self.model.sources[rid]
+
+    def _source_inventory(self, artifact, source):
+        """Build once per immutable snapshot, with bounded concurrent builds."""
+        import source_inventory
+        require(source.lines <= INVENTORY_MAX_LINES, 422, "Specification exceeds the inventory line limit")
+        require(source.stamp[2] <= 128 * 1024**2, 422, "Specification exceeds the inventory byte limit")
+        # Cached results cannot hide a source replaced after snapshot publication.
+        with source.path.open("rb") as stream:
+            source.check(stream)
+        with self.inventory_lock:
+            if artifact in self.inventory_cache:
+                self.inventory_cache.move_to_end(artifact)
+                return self.inventory_cache[artifact]
+            future = self.inventory_builds.get(artifact)
+            owner = future is None
+            if owner:
+                future = self.inventory_builds[artifact] = Future()
+        if not owner:
+            return future.result()
+        try:
+            with self.inventory_slots:
+                lines, first = [], 1
+                while first <= source.lines:
+                    size = min(PAGE, source.lines - first + 1)
+                    while True:
+                        try:
+                            chunk = source.read(first, size)
+                            break
+                        except ValueError:
+                            if size == 1:
+                                raise RequestError(422, "Specification line exceeds the inventory window")
+                            size = max(1, size // 2)
+                    lines.extend(chunk)
+                    first += len(chunk)
+                spans = []
+                for record in self.records.values():
+                    if record.get("kind") != "Requirement":
+                        continue
+                    for aid in record.get("sourceAnchors", []):
+                        anchor = self.records.get(aid)
+                        span = ((anchor or {}).get("snapshot") or {}).get("span")
+                        if (anchor and anchor.get("artifact") == artifact and anchor.get("valid") is not False
+                                and isinstance(span, dict) and all(type(span.get(k)) is int for k in
+                                    ("startLine", "startColumn", "endLine", "endColumn"))):
+                            spans.append((aid, span))
+                built = source_inventory.build(artifact, lines, spans)
+                with source.path.open("rb") as stream:
+                    source.check(stream)
+        except BaseException as exc:
+            with self.inventory_lock:
+                self.inventory_builds.pop(artifact, None)
+                future.set_exception(exc)
+            raise
+        with self.inventory_lock:
+            self.inventory_cache[artifact] = built
+            while len(self.inventory_cache) > 2:
+                self.inventory_cache.popitem(last=False)
+            self.inventory_builds.pop(artifact, None)
+            future.set_result(built)
+        return built
 
     def _trace(self, p):
         direction = p.get("direction", "both")
@@ -294,28 +359,15 @@ class View:
             data = page(self._search(p, offset, limit), skip=0)
         elif route == "source-inventory":
             # Candidate contract (docs/verification-obligation-discovery-contract.md section 2); read-only.
-            import source_inventory
             artifact = p.get("artifact")
             require(artifact, 400, "artifact is required")
             source = self._source(artifact)
             require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
-            require(source.lines <= INVENTORY_MAX_LINES, 422, "Specification exceeds the inventory line limit")
-            spans = []
-            for record in self.records.values():
-                if record.get("kind") != "Requirement":
-                    continue
-                for anchor_id in record.get("sourceAnchors", []):
-                    anchor = self.records.get(anchor_id)
-                    span = ((anchor or {}).get("snapshot") or {}).get("span")
-                    if (anchor and anchor.get("artifact") == artifact and anchor.get("valid") is not False
-                            and isinstance(span, dict) and all(type(span.get(k)) is int for k in
-                                ("startLine", "startColumn", "endLine", "endColumn"))):
-                        spans.append((anchor_id, span))
-            built = source_inventory.build(artifact, source.read(1, source.lines), spans)
+            built = self._source_inventory(artifact, source)
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
-            units = built.pop("units")
-            data = dict(built, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
+            units = built["units"]
+            data = dict({k: v for k, v in built.items() if k != "units"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         unavailableArtifacts=unavailable, units=page(units))
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))

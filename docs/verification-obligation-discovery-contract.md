@@ -48,3 +48,6 @@ tests/contracts/verification-discovery-cases.jsonの32件は設計契約。正�
 
 ## v0.32 条件分割・高次探索
 [詳細契約](condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。
+## SourceUnit 棚卸しの実行時制限
+
+`source-inventory` は仕様を分割読み込みし、アンカーの区間索引で包含・重複を判定する。同一snapshotの結果を最大2成果物まで再利用し、取得時に原文の版を再検査する。メモリ内の棚卸しは20万行・128 MiBまでとする。単一行が読込窓を超える場合は422を返す。制限を超える資料は未処理として扱う。検査は `test_inventory_scale.py` を使用する。
