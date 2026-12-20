@@ -71,12 +71,17 @@ class CancelRouteResponses(unittest.TestCase):
 
     def test_matrix_cancel_matches_the_documented_200_and_409(self):
         path = '/api/v1/matrix/cancel'
-        status, body = self.post(path, {'snapshotId': self.model.snapshot_id, 'searchId': 'b' * 32})
-        if status == 200:
-            validator(path, 200).validate(body)
-            self.assertIs(body['data']['canceled'], True)
-        else:
-            self.assertEqual(status, 409, body)
+        model = self.state.versions[0]
+        self.assertIsNone(model.browse, 'without a browse index the documented 409 applies')
+        self.assertEqual(self.post(path, {'snapshotId': model.snapshot_id, 'searchId': 'b' * 32})[0], 409)
+        cancelled = []
+        browse = SimpleNamespace(matrix_searches=SimpleNamespace(cancel=cancelled.append))
+        with patch.object(model, 'browse', browse):
+            status, body = self.post(path, {'snapshotId': model.snapshot_id, 'searchId': 'b' * 32})
+        self.assertEqual(cancelled, ['b' * 32])
+        self.assertEqual(status, 200, body)
+        validator(path, 200).validate(body)
+        self.assertIs(body['data']['canceled'], True)
         status, _ = self.post(path, {'snapshotId': '0' * 64, 'searchId': 'b' * 32})
         self.assertEqual(status, 409)
 
@@ -84,6 +89,20 @@ class CancelRouteResponses(unittest.TestCase):
         status, body = self.post('/api/v1/index/cancel', {'jobId': 'INDEXJOB-' + 'A' * 32})
         self.assertEqual(status, 409, body)
         self.assertIn('409', API['paths']['/api/v1/index/cancel']['post']['responses'])
+
+    def test_index_cancel_of_a_running_job_matches_the_documented_202(self):
+        import threading
+        path = '/api/v1/index/cancel'
+        job_id = 'INDEXJOB-' + 'C' * 32
+        flag = threading.Event()
+        jobs = {job_id: {'state': 'running', 'message': ''}}
+        with patch.object(self.state, 'busy', True), patch.object(self.state, 'index_cancel', flag), \
+                patch.object(self.state, 'index_job_id', job_id), patch.object(self.state, 'index_jobs', jobs):
+            status, body = self.post(path, {'jobId': job_id})
+        self.assertEqual(status, 202, body)
+        validator(path, 202).validate(body)
+        self.assertEqual(body['data'], {'jobId': job_id, 'state': 'cancelling'})
+        self.assertTrue(flag.is_set())
 
     def test_waveform_cancel_unknown_vcd_is_the_documented_404(self):
         status, body = self.post('/api/v1/waveform/cancel',

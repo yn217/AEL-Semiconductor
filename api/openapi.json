@@ -2784,7 +2784,13 @@
             "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["canceled"], "properties": {"canceled": {"const": true}}}}}}}
           },
           "409": {
-            "description": "Snapshot is no longer retained"
+            "description": "Snapshot is no longer retained, or it has no browse index"
+          },
+          "400": {
+            "description": "Body is not exactly {snapshotId, searchId} with a 32-hex searchId"
+          },
+          "403": {
+            "description": "Session, origin or X-SAEL-Confirm rejected"
           }
         }
       }
@@ -3091,6 +3097,12 @@
           },
           "409": {
             "description": "Index job is no longer active"
+          },
+          "403": {
+            "description": "Session, origin or X-SAEL-Confirm rejected"
+          },
+          "422": {
+            "description": "Body is not exactly {jobId: string}"
           }
         }
       }
