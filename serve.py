@@ -3342,7 +3342,7 @@ class Handler(BaseHTTPRequestHandler):
             if not model or not model.browse:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=10)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=11)
                 params = dict(pairs)
                 required = {"artifact", "first", "last", "state"}
                 source = {"sourceArtifact", "sourceFirst", "sourceLast"}

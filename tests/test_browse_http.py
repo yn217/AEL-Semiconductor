@@ -541,6 +541,13 @@ class BrowseHTTPTest(unittest.TestCase):
             self.assertEqual(error.exception.code, 400)
         source_query = dict(query, sourceArtifact="ART-SPEC", sourceFirst=1, sourceLast=100)
         self.assertTrue(self.get(path + urlencode(source_query)))
+        # Both horizontal panes can exclude clipped endpoints in the same
+        # request. This is eleven distinct query fields.
+        source_id, dest_id = edges[0]["source"]["id"], edges[0]["dest"]["id"]
+        clipped = self.get(path + urlencode(dict(source_query, grouped=1, direct=1,
+                                                excludeSource=source_id, excludeDest=dest_id)))
+        self.assertTrue(all(source["id"] != source_id for group in clipped["groups"] for source in group["sources"]))
+        self.assertTrue(all(dest["id"] != dest_id for group in clipped["groups"] for dest in group["destinations"]))
         self.assertEqual(self.get(path + urlencode(dict(source_query, sourceFirst=1000, sourceLast=1001))), [])
         with self.assertRaises(HTTPError) as invalid:
             self.get(path + urlencode(dict(query, sourceArtifact="ART-SPEC")))
