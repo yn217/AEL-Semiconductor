@@ -15,6 +15,25 @@ POSTING_BITS = 256
 BITMAP_MIN_POSTINGS = 1024
 
 
+def candidate_acceptance_page(acceptance, signal, offset=0, limit=8):
+    """Page only the acceptance conditions referring to this write target."""
+    from spec_expression import parse_expected
+    if type(offset) is not int or not 0 <= offset <= 1_000_000 or type(limit) is not int or not 1 <= limit <= 8:
+        raise ValueError("Invalid acceptance page")
+    selected, matched = [], 0
+    for ac in acceptance:
+        if signal not in ac.get("observables", ()):
+            expected = parse_expected(ac["expected"])
+            if expected["kind"] != "observed_equality" or expected["target"]["text"] != signal:
+                continue
+        if matched >= offset:
+            if len(selected) == limit:
+                return selected, offset + limit
+            selected.append(ac)
+        matched += 1
+    return selected, None
+
+
 def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8):
     """Cover explicit signal roles with bounded syntax candidates per acceptance.
 

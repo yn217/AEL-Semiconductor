@@ -94,7 +94,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     for(const exception of description.exceptions)row('例外は未確認 · '+exception.text)
     })
   }
-  const appendBooleanDetails=(checks,details)=>{
+  const appendBooleanDetails=(checks,details,includeNote=true)=>{
     for(const check of checks){
       const p=document.createElement('p')
       const label={consistent_two_state:'仮定下で一致',counterexample_two_state:'反例あり',unknown:'未判定'}[check.status]
@@ -110,32 +110,46 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         details.append(line)
       }
     }
-    const note=document.createElement('p')
-    note.textContent='同名信号を独立した1ビット入力と仮定。型、時系列、階層は未確認です。四値では条件が真の組合せを照合します。'
-    details.append(note)
+    if(includeNote){
+      const note=document.createElement('p')
+      note.textContent='同名信号を独立した1ビット入力と仮定。型、時系列、階層は未確認です。四値では条件が真の組合せを照合します。'
+      details.append(note)
+    }
   }
   const booleanDetails=checks=>lazyDetails('二値条件の照合',details=>appendBooleanDetails(checks,details))
   function deferredBooleanDetails(candidate,group,requirement,module,signal){
     const details=document.createElement('details'), summary=document.createElement('summary')
     summary.textContent='二値条件の照合';details.append(summary)
     let loaded=false, pending=false
-    details.addEventListener('toggle',async()=>{
-      if(!details.open||loaded||pending||signal.aborted)return
+    async function load(offset=0){
+      if(pending||signal.aborted)return
       pending=true
       const status=document.createElement('p');status.textContent='照合中…';details.append(status)
       try{
         const query=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:candidate.artifact,
           module,requirement,checkSignal:group.signal,
-          checkStart:String(candidate.byteStart),checkEnd:String(candidate.byteEnd)})
+          checkStart:String(candidate.byteStart),checkEnd:String(candidate.byteEnd),checkOffset:String(offset)})
         const response=await fetch('/api/v1/rtl-candidates?'+query,{signal,
           headers:{'X-SAEL-Session':dialog.dataset.session||''}})
         if(!response.ok)throw Error('照合を取得できません。版と候補を確認してください。')
         const data=await response.json()
         if(signal.aborted)return
-        status.remove();appendBooleanDetails(data.checks,details);loaded=true
-      }catch(error){if(!signal.aborted)status.textContent=error.message+' 閉じて再度開くと再試行します。'}
+        status.remove();appendBooleanDetails(data.checks,details,offset===0);loaded=true
+        if(data.nextOffset!==null){
+          const more=document.createElement('button');more.type='button';more.textContent='次の受入条件を照合'
+          more.onclick=()=>{more.remove();load(data.nextOffset)}
+          details.append(more)
+        }
+      }catch(error){
+        if(!signal.aborted){
+          status.textContent=error.message+' '
+          const retry=document.createElement('button');retry.type='button';retry.textContent='再試行'
+          retry.onclick=()=>{status.remove();load(offset)};status.append(retry)
+        }
+      }
       finally{pending=false}
-    })
+    }
+    details.addEventListener('toggle',()=>{if(details.open&&!loaded&&!pending)load()})
     return details
   }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null

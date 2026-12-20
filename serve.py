@@ -3923,15 +3923,17 @@ class Handler(BaseHTTPRequestHandler):
                 condition = trace | {"condition"}
                 deferred = trace | {"deferChecks"}
                 candidate_check = trace | {"checkSignal", "checkStart", "checkEnd"}
-                if (set(params) not in (direct, trace, condition, deferred, candidate_check)
+                check_page = candidate_check | {"checkOffset"}
+                if (set(params) not in (direct, trace, condition, deferred, candidate_check, check_page)
                         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", params[k])
                                for k in (("module", "symbol") if set(params) == direct else
-                                         ("module", "checkSignal") if set(params) == candidate_check else ("module",)))
+                                         ("module", "checkSignal") if set(params) in (candidate_check, check_page) else ("module",)))
                         or set(params) == direct and params["mode"] not in ("write", "read", "control", "upstream", "downstream")
-                        or set(params) in (trace, condition, deferred, candidate_check) and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["requirement"])
+                        or set(params) in (trace, condition, deferred, candidate_check, check_page) and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["requirement"])
                         or set(params) == deferred and params["deferChecks"] != "1"
-                        or set(params) == candidate_check and any(not re.fullmatch(r"[0-9]{1,18}", params[k])
+                        or set(params) in (candidate_check, check_page) and any(not re.fullmatch(r"[0-9]{1,18}", params[k])
                                                                   for k in ("checkStart", "checkEnd"))
+                        or set(params) == check_page and not re.fullmatch(r"[0-9]{1,7}", params["checkOffset"])
                         or set(params) == condition and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", params["condition"])):
                     return self.error(400, "Invalid RTL candidate query")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -3942,21 +3944,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.search_slots.acquire(blocking=False):
                     return self.error(429, "RTL search is busy")
                 try:
-                    from rtl_candidate_search import RtlCandidateIndex, acceptance_bundles
+                    from rtl_candidate_search import RtlCandidateIndex, acceptance_bundles, candidate_acceptance_page
                     module = params["module"]
                     index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
                         RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile, module))
                     if set(params) == direct and params["mode"] in ("upstream", "downstream"):
                         return self.send(encode(index.trace(params["symbol"], params["mode"], module,
                             snapshot_id=model.snapshot_id, profile_id=model.profile)))
-                    if set(params) in (trace, condition, deferred, candidate_check):
+                    if set(params) in (trace, condition, deferred, candidate_check, check_page):
                         requirement = model.records.get(params["requirement"])
                         if (not requirement or requirement["kind"] != "Requirement"
                                 or model.profile not in requirement["applicability"]["profiles"]):
                             return self.error(409, "Requirement unavailable in profile")
                         acceptance = requirement.get("acceptance", [])
                         from spec_expression import describe_acceptance, acceptance_references
-                        if set(params) == candidate_check:
+                        if set(params) in (candidate_check, check_page):
                             signal = params["checkSignal"]
                             candidate = index.write_candidate(signal, module, int(params["checkStart"]), int(params["checkEnd"]))
                             if candidate is None:
@@ -3967,18 +3969,17 @@ class Handler(BaseHTTPRequestHandler):
                                 span["endLine"], span["endColumn"], 4096)
                             quote = assignment_source(quote, candidate["assignmentForm"])
                             widths = index.widths_for(candidate["symbol"])
+                            offset = int(params.get("checkOffset", "0"))
+                            if offset > 1_000_000:
+                                return self.error(400, "Invalid acceptance offset")
+                            selected, next_offset = candidate_acceptance_page(acceptance, signal, offset)
                             checks = []
-                            for ac in acceptance:
-                                refs = acceptance_references([ac], [describe_acceptance(ac)])
-                                if not set(refs.get(signal, {}).get("roles", ())).intersection({"observable", "expected"}):
-                                    continue
-                                if len(checks) >= 8:
-                                    return self.error(409, "Candidate exceeds acceptance check budget")
+                            for ac in selected:
                                 result = check_assignment(ac["condition"], ac["expected"], quote, signal_widths=widths)
                                 result["fourState"] = check_four_state(ac["condition"], ac["expected"], quote,
                                                                        signal_widths=widths)
                                 checks.append(dict(acceptanceId=ac["id"], **result))
-                            return self.send(encode(dict(snapshotId=model.snapshot_id, checks=checks)))
+                            return self.send(encode(dict(snapshotId=model.snapshot_id, checks=checks, nextOffset=next_offset)))
                         if set(params) == condition:
                             ac = next((a for a in acceptance if a["id"] == params["condition"]), None)
                             if ac is None:

@@ -58,6 +58,25 @@ class RtlCandidateResponses(unittest.TestCase):
         except HTTPError as error:
             return error.code, json.loads(error.read())
 
+    def test_deferred_candidate_checks_are_index_bound_and_paged(self):
+        status, page = self.get(f"{BASE}&requirement=REQ-FIFO-002&deferChecks=1")
+        self.assertEqual(status, 200, page)
+        self.assertTrue(page["checksDeferred"])
+        group = next(g for g in page["groups"] if g["mode"] == "write" and g["signal"] == "rd_accept")
+        candidate = group["candidates"][0]
+        self.assertNotIn("checks", candidate)
+        query = (f"{BASE}&requirement=REQ-FIFO-002&checkSignal=rd_accept"
+                 f"&checkStart={candidate['byteStart']}&checkEnd={candidate['byteEnd']}")
+        status, checks = self.get(query + "&checkOffset=0")
+        self.assertEqual(status, 200, checks)
+        self.assertTrue(checks["checks"])
+        self.assertIsNone(checks["nextOffset"])
+        status, checks = self.get(query + "&checkOffset=1")
+        self.assertEqual((status, checks["checks"], checks["nextOffset"]), (200, [], None))
+        status, _ = self.get(query.replace(f"checkStart={candidate['byteStart']}",
+                                          f"checkStart={candidate['byteStart'] + 1}"))
+        self.assertEqual(status, 409)
+
     def test_all_five_modes_and_the_requirement_trace_match_the_schema(self):
         check, kinds = schema(), set()
         for query in (f"{BASE}&symbol=wr_en&mode={mode}" for mode in ("write", "read", "control", "upstream", "downstream")) \

@@ -4,10 +4,24 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rtl_candidate_ranking import rank, score
-from rtl_candidate_search import acceptance_bundles
+from rtl_candidate_search import acceptance_bundles, candidate_acceptance_page
 
 
 class RankingTest(unittest.TestCase):
+    def test_candidate_acceptance_pages_preserve_order_and_filter(self):
+        acceptance = [dict(id=f"AC-{i}", condition="enable", expected="q=1" if i % 2 == 0 else "other=0",
+                           observables=["q"] if i % 2 == 0 else ["other"], timing="sample[n]")
+                      for i in range(35)]
+        first, cursor = candidate_acceptance_page(acceptance, "q")
+        self.assertEqual(([a["id"] for a in first], cursor), ([f"AC-{i}" for i in range(0, 16, 2)], 8))
+        second, cursor = candidate_acceptance_page(acceptance, "q", cursor)
+        self.assertEqual((len(second), cursor), (8, 16))
+        last, cursor = candidate_acceptance_page(acceptance, "q", cursor)
+        self.assertEqual(([a["id"] for a in last], cursor), (["AC-32", "AC-34"], None))
+        self.assertEqual(candidate_acceptance_page(acceptance, "missing"), ([], None))
+        with self.assertRaises(ValueError):
+            candidate_acceptance_page(acceptance, "q", -1)
+
     def test_acceptance_bundle_keeps_missing_roles_and_scope(self):
         refs = {
             "AC1": {"empty": dict(roles=["condition"]),
