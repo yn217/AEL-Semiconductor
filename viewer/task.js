@@ -32,6 +32,17 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     if(!catalogJob)catalogJob=buildTaskCatalogs(snapshot.records,snapshot.profileId).then(result=>{
       catalogs=result
       for(const [picker,key] of [[patternPicker,'pattern'],[tracePicker,'trace']]){
+        if(key==='trace'&&snapshot.windowed){
+          tracePicker.setRemote(async (query,start,signal)=>{
+            const params=new URLSearchParams({q:query.trim().slice(0,128),state:'all',relation:'implemented_by',start:String(start),size:'50'})
+            const response=await fetch('/api/browse/'+snapshot.snapshotId+'/review-traces?'+params,{signal})
+            if(!response.ok)throw Error('レビューリンクを取得できません。')
+            const page=await response.json()
+            return {rows:page.items.map(item=>({id:item.id,label:item.id+' · '+item.from.id+' → '+item.to.id})),
+              next:start+page.items.length<page.total?start+page.items.length:null}
+          },{initial:true})
+          continue
+        }
         const {rows,byId}=catalogs[key]
         picker.set(rows,{initial:true,lookup:byId})
       }
@@ -612,6 +623,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     taskKind=el('kind').value
     if(taskKind!=='extract_requirement'&&taskKind!=='review_conflict'&&taskKind!=='propose_checkpoint_links'&&taskKind!=='review_change_impact'&&(!requirement?.id||requirement.kind!=='Requirement')){message('要求を選択してください。');return}
     if(taskKind==='propose_checkpoint_links'&&(!patternPicker.value()||!artifactPicker.value())){message('VerificationPatternと検証ファイルを選択してください。');return}
+    if(taskKind==='review_conflict'&&!tracePicker.value()){message('レビュー対象のRTLリンクを選択してください。');return}
     reset();el('plan').disabled=true;el('kind').disabled=true;artifactPicker.disable(true)
     message(taskKind==='propose_pattern'?'要求・検証義務の文脈を準備しています…':taskKind==='propose_checkpoint_links'?'checkpointとbounded検証ソースを準備しています…':taskKind==='review_change_impact'?'直近snapshot差分と関連traceを準備しています…':taskKind==='extract_requirement'?'仕様をbounded sliceに分割しています…':taskKind==='review_conflict'?'自己評価を除いた仕様とRTL根拠を準備しています…':'AST/module範囲を準備しています…')
     try{

@@ -398,6 +398,12 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertGreater(page["total"], 0)
         self.assertLessEqual(len(page["items"]), 2)
         self.assertTrue(all(row["reviewState"] == "proposed" for row in page["items"]))
+        implemented = self.get(base + "?state=all&relation=implemented_by&size=100")
+        self.assertGreater(implemented["total"], 0)
+        self.assertTrue(all(row["relation"] == "implemented_by" for row in implemented["items"]))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "?relation=invalid")
+        self.assertEqual(invalid.exception.code, 400)
         with self.assertRaises(HTTPError) as invalid:
             self.get(base + "?state=invalid")
         self.assertEqual(invalid.exception.code, 400)

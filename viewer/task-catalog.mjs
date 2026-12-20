@@ -51,6 +51,7 @@ export function taskPicker(select){
   controls.append(search,prev,next,count,selected)
   select.closest('label').after(controls)
   let items=[], byId=new Map(), chosen=new Set(), page=[], cursor=0, following=null, history=[], ticket=0
+  let remote=null, chooseFirst=false, controller=null
   function showSelected(){
     selected.replaceChildren()
     if(!select.multiple){count.textContent=chosen.size?'選択中 · '+(byId.get([...chosen][0])?.label||''):'';return}
@@ -64,8 +65,23 @@ export function taskPicker(select){
   }
   async function load(){
     const current=++ticket
-    const result=await taskCatalogPage(items,search.value,cursor,50,()=>current===ticket)
+    controller?.abort()
+    let result
+    try{
+      if(remote){
+        controller=new AbortController()
+        result=await remote(search.value,cursor,controller.signal)
+      }else result=await taskCatalogPage(items,search.value,cursor,50,()=>current===ticket)
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError')count.textContent='一覧を取得できません。再検索してください。'
+      return
+    }
     if(!result||current!==ticket)return
+    if(remote){
+      byId=new Map([...chosen].filter(id=>byId.has(id)).map(id=>[id,byId.get(id)]))
+      for(const item of result.rows)byId.set(item.id,item)
+      if(chooseFirst){chosen=new Set(result.rows.length?[result.rows[0].id]:[]);chooseFirst=false}
+    }
     page=result.rows;following=result.next
     select.replaceChildren(...page.map(item=>{const option=new Option(item.label,item.id)
       option.selected=chosen.has(item.id);return option}))
@@ -84,8 +100,12 @@ export function taskPicker(select){
   next.onclick=()=>{if(following!==null){history.push(cursor);cursor=following;load()}}
   return {
     set(rows,{multiple=false,initial=false,lookup=null}={}){
-      items=rows;byId=lookup||new Map(rows.map(item=>[item.id,item]));select.multiple=multiple
+      remote=null;items=rows;byId=lookup||new Map(rows.map(item=>[item.id,item]));select.multiple=multiple
       chosen=new Set(initial&&rows.length?[rows[0].id]:[])
+      search.value='';cursor=0;history=[];load()
+    },
+    setRemote(loader,{initial=false}={}){
+      remote=loader;byId=new Map();chosen=new Set();chooseFirst=initial;select.multiple=false
       search.value='';cursor=0;history=[];load()
     },
     values(){return [...chosen]},

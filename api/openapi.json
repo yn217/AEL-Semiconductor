@@ -17599,6 +17599,16 @@
         "description": "Lists snapshot-pinned Trace candidates filtered by text and review state.",
         "parameters": [
           {
+            "name": "relation",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "implemented_by"
+              ]
+            }
+          },
+          {
             "name": "snapshot",
             "in": "path",
             "required": true,

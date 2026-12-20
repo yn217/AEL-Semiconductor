@@ -91,6 +91,8 @@ class BrowseIndex:
         self.traces_by_anchor = defaultdict(list)
         self.review_trace_ids = []
         self.review_ids_by_state = defaultdict(list)
+        self.implementation_review_ids = []
+        self.implementation_review_ids_by_state = defaultdict(list)
         self.review_search_text = None
         self.review_text_build = None
         self.review_search_cache = OrderedDict()
@@ -158,6 +160,8 @@ class BrowseIndex:
                     self.traces_by_anchor[anchor_id].append(key)
                 self.links[src].append(row)
                 if row["relation"] == "implemented_by":
+                    self.implementation_review_ids.append(key)
+                    self.implementation_review_ids_by_state[row["reviewState"]].append(key)
                     self.implementation_review_links[src].append(row)
                 if (row["relation"] in ("implemented_by", "allocated_to")
                         and row["reviewState"] not in ("rejected", "stale")):
@@ -225,6 +229,9 @@ class BrowseIndex:
             self.by_anchor[anchor] = direct, expandable
         self.ids = sorted(ids)
         self.review_trace_ids.sort()
+        self.implementation_review_ids.sort()
+        for trace_ids in self.implementation_review_ids_by_state.values():
+            trace_ids.sort()
         for trace_ids in self.review_ids_by_state.values():
             trace_ids.sort()
         for trace_ids in self.traces_by_anchor.values():
@@ -1707,10 +1714,15 @@ class BrowseIndex:
             future.set_result(result)
         return result
 
-    def _review_matches(self, needle, state):
-        if not needle:
+    def _review_matches(self, needle, state, relation=None):
+        def candidates():
+            if relation == "implemented_by":
+                return (self.implementation_review_ids if state == "all"
+                        else self.implementation_review_ids_by_state.get(state, ()))
             return self.review_trace_ids if state == "all" else self.review_ids_by_state.get(state, ())
-        key = (needle, state)
+        if not needle:
+            return candidates()
+        key = (needle, state, relation)
         with self.review_search_lock:
             cached = self.review_search_cache.get(key)
             if cached is not None:
@@ -1724,7 +1736,7 @@ class BrowseIndex:
             return future.result()
         try:
             texts = self._review_text_index()
-            ids = self.review_trace_ids if state == "all" else self.review_ids_by_state.get(state, ())
+            ids = candidates()
             result = tuple(key for key in ids if needle in texts[key])
         except BaseException as error:
             with self.review_search_lock:
@@ -1744,11 +1756,12 @@ class BrowseIndex:
             future.set_result(result)
         return result
 
-    def review_trace_page(self, query="", state="proposed", start=0, size=20):
+    def review_trace_page(self, query="", state="proposed", start=0, size=20, relation=None):
         if (len(query) > 128 or state not in ("proposed", "stale", "approved", "rejected", "all")
+                or relation not in (None, "implemented_by")
                 or not 0 <= start <= 10**9 or not 1 <= size <= 100):
             raise ValueError("Invalid review page")
-        ids = self._review_matches(query.casefold(), state)
+        ids = self._review_matches(query.casefold(), state, relation)
         matches = [{k: self.records[key].get(k) for k in
                     ("id", "from", "to", "relation", "reviewState", "owner", "rationale", "revision")}
                    for key in ids[start:start + size]]

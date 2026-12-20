@@ -3761,14 +3761,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(index.reverse(key)))
             if action == "review-traces" and key is None:
                 try:
-                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
                     params = dict(pairs)
-                    if len(params) != len(pairs) or set(params) - {"q", "state", "start", "size"}:
+                    if len(params) != len(pairs) or set(params) - {"q", "state", "start", "size", "relation"}:
                         raise ValueError()
                     values = [params.get("start", "0"), params.get("size", "20")]
                     if any(not value.isdecimal() or len(value) > 10 for value in values):
                         raise ValueError()
-                    page = index.review_trace_page(params.get("q", ""), params.get("state", "proposed"), *map(int, values))
+                    page = index.review_trace_page(params.get("q", ""), params.get("state", "proposed"),
+                                                   *map(int, values), relation=params.get("relation"))
                 except ValueError:
                     return self.error(400, "Invalid review trace page")
                 return self.send(encode(page))
