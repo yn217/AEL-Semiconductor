@@ -37,6 +37,22 @@ def make(count=160):
 
 
 class PatternJobResume(unittest.TestCase):
+    def test_cancel_immediately_after_enqueue_before_worker_start(self):
+        state, model, task, plan, ranges = make()
+        state.task_slots.release()
+        state.task_plans = {task.task_id: (model, task, plan, ranges)}
+        with patch.object(state, "_current_task_plan_locked", return_value=(model, task, plan, ranges)), \
+                patch.object(serve.threading, "Thread") as thread:
+            queued = state.execute_pattern_task({"taskId": task.task_id, "snapshotId": task.snapshot_id})
+            job_id = queued["jobId"]
+            state.cancel_pattern_job(job_id, task.snapshot_id)
+            launch = thread.call_args.kwargs
+        with patch.object(serve.task_router, "execute_pattern_assignment") as provider:
+            launch["target"](*launch["args"])
+            provider.assert_not_called()
+        self.assertEqual(state.task_jobs[job_id]["state"], "canceled")
+        self.assertIn("_pat", state.task_jobs[job_id])
+
     def test_canceled_is_published_after_worker_cleanup(self):
         state, model, task, plan, ranges = make()
         state.task_jobs["JOB"]["_cancelRequested"] = True

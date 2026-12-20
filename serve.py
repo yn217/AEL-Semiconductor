@@ -2067,7 +2067,8 @@ class State:
             job = {"jobId": job_id, "taskId": task_id, "snapshotId": snapshot_id,
                    "profileId": task.profile_id, "state": "queued", "completedUnits": 0,
                    "totalUnits": len(plan.assignments), "message": "キューに登録しました",
-                   "data": None, "diagnostics": [], "created": time.monotonic()}
+                   "data": None, "diagnostics": [], "created": time.monotonic(),
+                   "_pat": self._new_pattern_state(model, task, plan, context_ranges)}
             self.task_jobs[job_id] = job
             self.task_plans.pop(task_id, None)
             while len(self.task_jobs) > 32:
@@ -2077,8 +2078,7 @@ class State:
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)
-        worker = threading.Thread(target=self._run_pattern_task,
-                                  args=(job_id, model, task, plan, context_ranges), daemon=True)
+        worker = threading.Thread(target=self._run_pattern_task, args=(job_id,), daemon=True)
         try:
             worker.start()
         except RuntimeError:
@@ -2089,6 +2089,12 @@ class State:
         return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
                                           "state", "completedUnits", "totalUnits", "message")}
 
+    @staticmethod
+    def _new_pattern_state(model, task, plan, context_ranges):
+        return {"model": model, "task": task, "plan": plan, "context": context_ranges,
+                "candidates": [], "unresolved": {}, "searched": set(), "finished": set(),
+                "failed": set(), "truncated": False}
+
     def _run_pattern_task(self, job_id, model=None, task=None, plan=None, context_ranges=None):
         with self.task_lock:
             job = self.task_jobs.get(job_id)
@@ -2096,9 +2102,7 @@ class State:
                 self.task_slots.release()
                 return
             if model is not None:                      # first run: keep the inputs so a canceled job can resume
-                job["_pat"] = {"model": model, "task": task, "plan": plan, "context": context_ranges,
-                               "candidates": [], "unresolved": {}, "searched": set(), "finished": set(),
-                               "failed": set(), "truncated": False}
+                job["_pat"] = self._new_pattern_state(model, task, plan, context_ranges)
             state = job["_pat"]
             model, task, plan, context_ranges = state["model"], state["task"], state["plan"], state["context"]
             job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
