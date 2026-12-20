@@ -1,6 +1,7 @@
 from viewer_helpers import enable_follow
 """Opt-in browser regression for simultaneous specification, RTL and pattern views."""
 from pathlib import Path
+import os
 import sys
 from threading import Thread
 
@@ -17,7 +18,7 @@ def main():
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            browser = pw.chromium.launch(headless=True)
+            browser = pw.chromium.launch(channel="msedge", headless=True)
             try:
                 page = browser.new_page(viewport={"width": 1920, "height": 1080})
                 errors = []
@@ -25,6 +26,7 @@ def main():
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.locator("#jump").select_option("REQ-FIFO-003-A")
                 enable_follow(page)
+                page.locator('details:has(#compare-pattern-toggle) > summary').click()
                 page.locator("#compare-pattern-toggle").click()
                 panel = page.locator("#compare-patterns")
                 expect(panel).to_be_visible()
@@ -38,11 +40,20 @@ def main():
                 expect(checkpoint).to_be_focused()
                 expect(panel.locator(".compare-sva-code .row.selected").first).to_be_visible()
                 expect(page.locator("#rtl")).to_be_visible()
+                evidence = os.environ.get("SAEL_UI_EVIDENCE")
+                if evidence:
+                    output = Path(evidence)
+                    output.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(output / "spec-rtl-pattern-dark.png"))
+                    page.locator('details:has(#theme) > summary').click()
+                    page.locator("#theme").click()
+                    page.screenshot(path=str(output / "spec-rtl-pattern-light.png"))
                 panel.get_by_text("全パタンを開く").click()
                 expect(page.locator("#right-kind")).to_have_value("pattern")
                 expect(panel).to_be_hidden()
                 page.locator("#right-kind").select_option("rtl")
                 expect(panel).to_be_visible()
+                page.locator('details:has(#compare-pattern-toggle) > summary').click()
                 page.locator("#compare-pattern-toggle").click()
                 expect(panel).to_be_hidden()
                 assert not errors, errors
