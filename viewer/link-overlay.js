@@ -206,9 +206,9 @@ export function setupLinkOverlay(){
     let edges=traceState.edges
     if(traceState.resolve){
       const artifact=right.querySelector('[data-source-line]')?.dataset.sourceArtifact
-      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b,measure)
+      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b,measure,true)
       const sourceArtifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
-      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a,measure)
+      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a,measure,true)
       // Horizontal scrolling can reveal a different range on the same lines.
       const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,
         artifact,destinationWindow,right.scrollLeft,b.width])

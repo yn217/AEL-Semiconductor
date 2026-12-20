@@ -270,7 +270,7 @@ export function createSourceRowCache(){
   }
 }
 
-export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect()){
+export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect(),trackWrapped=false){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length
   while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1;else hi=mid}
@@ -278,7 +278,21 @@ export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClien
   hi=rows.length
   while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).top<bounds.bottom)lo=mid+1;else hi=mid}
   if(first>=lo)return null
-  return {first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
+  const window={first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
+  if(trackWrapped){
+    // A Markdown row may wrap across many visual lines. Its source line
+    // number stays fixed while an anchor inside it enters or leaves view.
+    const clips=[]
+    for(const index of new Set([first,lo-1])){
+      const row=rows[index]
+      if(!row.matches?.('.raw'))continue
+      const rect=measure(row)
+      const top=Math.max(0,bounds.top-rect.top),bottom=Math.max(0,rect.bottom-bounds.bottom)
+      if(top||bottom)clips.push([Number(row.dataset.sourceLine),top,bottom])
+    }
+    if(clips.length)window.clips=clips
+  }
+  return window
 }
 
 // Mounted source rows are ordered by line and vertical position. Seek the
