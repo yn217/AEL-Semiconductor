@@ -37,6 +37,11 @@ export function elaborationNotes(data){
 // A stored result is only current for the configuration it was made from. When the configuration digest of a new
 // result differs from the one the reviewer last saw, name the parts that changed instead of silently swapping results.
 const PART_LABEL={tops:'top',defines:'define',parameters:'parameter',includeDirs:'include ディレクトリ',sources:'ソース(filelist)',includes:'include ファイル'}
+// One remembered result per project and profile, so opening another project is not reported as a configuration change.
+export function elaborationStorageKey(hash){
+  const params=new URLSearchParams(String(hash||'').replace(/^#/,''))
+  return 'sael.elaboration.last.'+(params.get('project')||'-')+'.'+(params.get('profile')||'-')
+}
 export function invalidationNote(previous,data){
   if(!previous||typeof previous!=='object'||typeof previous.digest!=='string')return null
   if(typeof data.configDigest!=='string'||previous.digest===data.configDigest)return null
@@ -129,11 +134,11 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
       if(data.truncated)container.append(element('small','解析上限に達したため結果は部分的です。'))
       const notes=elaborationNotes(data)
       try{
-        const key='sael.elaboration.last', previous=JSON.parse(sessionStorage.getItem(key)||'null')
+        const key=elaborationStorageKey(location.hash), previous=JSON.parse(sessionStorage.getItem(key)||'null')
         const note=previous&&previous.snapshotId!==snapshotId?invalidationNote(previous,data):null
         if(note)container.append(element('p',note.text))
         if(typeof data.configDigest==='string')sessionStorage.setItem(key,JSON.stringify({snapshotId,digest:data.configDigest,parts:data.configParts||null}))
-      }catch{}
+      }catch(error){console.debug('elaboration notice unavailable',error)}
       if(notes.partial)container.append(element('p',notes.partialText))
       if(notes.unresolved.length){
         const list=element('details'), title=element('summary','未解決の参照 '+notes.unresolved.length+' 件')

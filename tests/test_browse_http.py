@@ -211,7 +211,9 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertIsInstance(first['unresolved'], list)
         self.assertEqual(first['errorCount'] >= len(first['unresolved']), True)
         with urlopen(request, timeout=60) as response:
-            self.assertEqual(json.loads(response.read())['configDigest'], first['configDigest'])
+            second = json.loads(response.read())
+        self.assertEqual(second['configDigest'], first['configDigest'])
+        self.assertEqual(second['configParts'], first['configParts'])  # the cached result keeps its parts
 
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
