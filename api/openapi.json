@@ -2032,8 +2032,9 @@
                     "items": {
                       "type": "array",
                       "items": {
-                        "type": "object"
-                      }
+                        "type": "string"
+                      },
+                      "description": "Anchor IDs covering the line"
                     },
                     "total": {
                       "type": "integer",

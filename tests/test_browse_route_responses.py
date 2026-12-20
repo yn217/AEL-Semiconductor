@@ -14,6 +14,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import browse
 import model_loader
 import serve
 
@@ -32,7 +33,11 @@ class BrowseRouteResponses(unittest.TestCase):
                                  task_providers=(), task_adapters={})
         # The browse index exists only for large projects; force it on for the small fixture.
         cls.eager_limit = serve.EAGER_LIMIT
+        cls.addClassCleanup(setattr, serve, 'EAGER_LIMIT', cls.eager_limit)
         serve.EAGER_LIMIT = 0
+        # anchor-page reads the per-artifact anchor index, which is built only in lazy-anchor (very large) mode.
+        cls.addClassCleanup(setattr, browse, 'LAZY_ANCHOR_LIMIT', browse.LAZY_ANCHOR_LIMIT)
+        browse.LAZY_ANCHOR_LIMIT = 0
         cls.state = serve.State(server)
         cls.model = cls.state.publish(model_loader.load(ROOT / 'examples/sync_fifo'))
 
@@ -103,8 +108,15 @@ class BrowseRouteResponses(unittest.TestCase):
         body = self.check('/api/browse/{snapshot}/verification/{requirement}', requirement=self.R)
         self.assertTrue(body['active'])
         self.assertTrue(all(item['kind'] == 'Anchor' for item in body['active']))
-        page = self.check('/api/browse/{snapshot}/anchor-page', query='?artifact=ART-RTL&line=26&start=0')
-        self.assertIn('total', page)
+        page = None
+        for line in range(1, 80):
+            candidate = self.check('/api/browse/{snapshot}/anchor-page', query=f'?artifact=ART-RTL&line={line}&start=0')
+            if candidate['total']:
+                page = candidate
+                break
+        self.assertIsNotNone(page, 'no ART-RTL line is covered by an anchor')
+        self.assertTrue(page['items'])
+        self.assertTrue(all(isinstance(item, str) and item.startswith('ANC-') for item in page['items']), page)
 
     def test_unknown_snapshot_is_409(self):
         status, _ = self.get('/api/browse/' + '0' * 64 + f'/impact/{self.R}')
