@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport} from '../viewer/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix} from '../viewer/decision-preview.mjs'
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')
@@ -69,3 +69,25 @@ await assert.rejects(()=>collectDecisionExport(async()=>({
 }),true,signal))
 const canceled=new AbortController();canceled.abort()
 await assert.rejects(()=>collectDecisionExport(()=>{throw Error('unexpected fetch')},true,canceled.signal))
+const aggregate=await collectDecisionMatrix(async cursor=>({
+  total:'3',rows:cursor===0n?[definedRow]:[gapRow,{...definedRow,id:'DC-3'}],
+  next:cursor===0n?'1':null,anchors:{source:'page-'+cursor}
+}),{rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal})
+assert.deepEqual(aggregate.colValues,['1','=bad'])
+assert.equal(aggregate.cells.get('1\x001').count,2)
+assert.equal(aggregate.cells.get('1\x00=bad').gapCount,1)
+assert.equal(aggregate.cells.get('1\x00=bad').anchors.source,'page-1')
+assert.equal(aggregate.complete,true)
+const bounded=await collectDecisionMatrix(async cursor=>({
+  total:'20000',rows:[],next:String(cursor+1000n)
+}),{rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal})
+assert.equal(bounded.complete,false)
+assert.equal(bounded.scanned,10000n)
+const resumed=await collectDecisionMatrix(async cursor=>({
+  total:'20000',rows:[],next:cursor+1000n===20000n?null:String(cursor+1000n)
+}),{rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal,start:10000n})
+assert.equal(resumed.start,10000n)
+assert.equal(resumed.scanned,20000n)
+assert.equal(resumed.complete,true)
+await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next:'0'}),
+  {rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal}))

@@ -586,6 +586,19 @@ try{
   find(decision+' [data-next]').click()
   await waitFor(()=>find(decision+' tbody tr')&&find(decision+' tbody').children.length===4,'decision next page')
   check(find(decision+' [data-prev]').disabled===false,'Decision preview pagination')
+  {
+    const matrix=find(decision+' [data-matrix-toggle]')
+    matrix.checked=true;matrix.dispatchEvent(new Event('change',{bubbles:true}))
+    await waitFor(()=>find(decision+' [role=status]')?.textContent.includes('集計範囲 0–24 / 24'),
+      'Decision matrix across pages')
+    const counts=[...document.querySelectorAll(decision+' tbody button')]
+      .reduce((sum,button)=>sum+Number.parseInt(button.textContent),0)
+    check(counts===24,'Decision matrix aggregates all filtered pages')
+    matrix.checked=false;matrix.dispatchEvent(new Event('change',{bubbles:true}))
+    await waitFor(()=>find(decision+' tbody')?.rows.length===20,'Decision matrix closed')
+    find(decision+' [data-next]').click()
+    await waitFor(()=>find(decision+' tbody')?.rows.length===4,'Decision second page restored')
+  }
   find(decision+' tbody button').click()
   const linked=Array.from(document.querySelectorAll(decision+' [data-detail] button'))
     .find(button=>button.textContent.includes(' · rtl · '))
