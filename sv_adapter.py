@@ -123,7 +123,7 @@ class Index:
         self.assignment_controls = []
         self.dependency_hints_truncated = False
 
-    def _build(self, tree, syntax, raw, base_offset=0, base_line=1, base_column=1):
+    def _build(self, tree, syntax, raw, base_offset=0, base_line=1, base_column=1, cancel=None):
         self._module_span_lookup = None
         pending = []
         kind_cache = {}
@@ -172,7 +172,16 @@ class Index:
         offsets, starts = array("Q"), array("Q")
         tokens = bytearray()
 
+        visited = 0
+        def check_cancel():
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled('SV analysis canceled')
+
         def collect(node):
+            nonlocal visited
+            visited += 1
+            if visited % 1024 == 0:
+                check_cancel()
             if isinstance(node, syntax.SyntaxNode):
                 kind = node.kind.name
                 if kind in KINDS:
@@ -188,13 +197,17 @@ class Index:
                 tokens.extend(len(raw_token).to_bytes(4, "big"))
                 tokens.extend(raw_token)
 
+        check_cancel()
         tree.root.visit(collect)
+        check_cancel()
         starts.append(len(tokens))
         encoded = memoryview(tokens)
         points = {}
         cursor = 0
         line, column = base_line, base_column
-        for position in sorted({edge for left, right, _, _ in pending for edge in (left, right)}):
+        for number, position in enumerate(sorted({edge for left, right, _, _ in pending for edge in (left, right)})):
+            if number % 1024 == 0:
+                check_cancel()
             segment = raw[cursor:position]
             newlines = segment.count(b"\n")
             if newlines:
@@ -204,7 +217,9 @@ class Index:
                 column += len(segment.decode("utf8"))
             points[position] = (line, column)
             cursor = position
-        for left, right, node, kind in sorted(pending, key=lambda p: (p[0], -p[1])):
+        for number, (left, right, node, kind) in enumerate(sorted(pending, key=lambda p: (p[0], -p[1]))):
+            if number % 256 == 0:
+                check_cancel()
             first, a = points[left]
             last, b = points[right]
             lo, hi = (starts[bisect_left(offsets, x)] for x in (left, right))
@@ -1101,7 +1116,7 @@ def _parse_unit(index, source, stream, syntax, start, end, line, column, cancel=
         if errors:
             index.diagnostics.extend(errors)
             return False
-        index._build(tree, syntax, raw, start, line, column)
+        index._build(tree, syntax, raw, start, line, column, cancel)
         if cancel is not None and cancel.is_set():
             raise IndexCancelled('SV analysis canceled')
         return True
@@ -1148,7 +1163,7 @@ def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None, ca
         index.parseLevel = "L1" if parsed == units and not index.diagnostics else "L1-partial"
 
 
-def parse(source):
+def parse(source, *, cancel=None):
     """Parse one indexed file; large files are partitioned at lexical unit boundaries."""
     index = Index(source)
     try:
@@ -1160,13 +1175,13 @@ def parse(source):
     index.version = pyslang.__version__
     if source.stamp[2] > MAX_BYTES:
         try:
-            _parse_large(index, source, syntax)
+            _parse_large(index, source, syntax, cancel=cancel)
         except (Changed, OSError, UnicodeError, ValueError) as exc:
             index.diagnostics.append(str(exc))
             if index.nodes:
                 index.parseLevel = "L1-partial"
         return index
-    with SV_PARSE_BUDGET.reserve(source.stamp[2]):
+    with SV_PARSE_BUDGET.reserve(source.stamp[2], cancel):
         with source.path.open("rb") as f:
             source.check(f)
             raw = f.read(MAX_BYTES + 1)
@@ -1180,7 +1195,7 @@ def parse(source):
             tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
             index.diagnostics.extend(str(d.code) for d in tree.diagnostics if d.isError())
             if not index.diagnostics:
-                index._build(tree, syntax, raw)
+                index._build(tree, syntax, raw, cancel=cancel)
         except (ValueError, RuntimeError, AttributeError, IndexError) as exc:
             index = Index(source)
             index.diagnostics.append(str(exc))

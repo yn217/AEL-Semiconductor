@@ -614,11 +614,16 @@ class Model:
             return None
         return obj
 
-    def sv_index(self, art):
+    def sv_index(self, art, cancel_event=None):
         from sv_adapter import parse
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled('SV analysis canceled')
         index = self.sv_indexes.get(art)
         if index is None:
-            index = self.sv_indexes[art] = parse(self.sources[art])
+            index = parse(self.sources[art], cancel=cancel_event)
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled('SV analysis canceled')
+            self.sv_indexes[art] = index
         return index
 
     def sv_units(self, art, cancel_event=None):
@@ -786,7 +791,7 @@ class Model:
                 ranges = None
                 if node_kind not in {'ParameterDeclaration', 'DataDeclaration', 'NetDeclaration',
                                      'PropertyDeclaration'}:
-                    return self.sv_index(art)
+                    return self.sv_index(art, cancel_event)
                 cache_name = '@matches:' + symbol
                 match_key = (art, cache_name)
                 if match_key in self.sv_anchor_indexes:
@@ -827,7 +832,7 @@ class Model:
                     index = parse_module(source, module, unit_ranges=ranges, cancel=cancel_event)
                     if candidate_ranges and (index.parseLevel != 'L1-selective' or index.diagnostics):
                         # A partial candidate set cannot establish uniqueness.
-                        full = self.sv_index(art)
+                        full = self.sv_index(art, cancel_event)
                         if full.parseLevel in {'L1', 'L1-selective'} and not full.diagnostics:
                             return full
                         index.parseLevel = 'L0'
@@ -843,7 +848,7 @@ class Model:
                 while len(self.sv_anchor_indexes) > 4:
                     self.sv_anchor_indexes.popitem(last=False)
                 return index
-        return self.sv_index(art)
+        return self.sv_index(art, cancel_event)
 
     def check_anchor(self, r):
         rid, art = r["id"], r["artifact"]
