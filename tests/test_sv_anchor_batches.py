@@ -75,7 +75,7 @@ class SvAnchorBatchTest(unittest.TestCase):
         from source_index import open_source
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "units.sv"
-            path.write_text("package p; parameter int WIDTH = 8; parameter int DEPTH = 4; endpackage\n"
+            path.write_text("package p; parameter int WIDTH = 8; parameter int DEPTH = 4; parameter int SIZE = 2; endpackage\n"
                             "module WIDTH; endmodule\n" + "module filler; endmodule\n" * 10,
                             encoding="utf8")
             source = open_source(path)
@@ -85,7 +85,7 @@ class SvAnchorBatchTest(unittest.TestCase):
                        for i, n in enumerate(nodes)
                        if n["locator"]["nodeKind"] == "ParameterDeclaration"
                        or (n["locator"]["nodeKind"] == "ModuleDeclaration" and n["locator"]["symbol"] == "WIDTH")]
-            self.assertEqual(len(anchors), 3)
+            self.assertEqual(len(anchors), 4)
             model = _bare_model()
             model.by_kind = {"Anchor": anchors}
             model.records = {"ART": dict(kind="Artifact"), **{a["id"]: a for a in anchors}}
@@ -96,10 +96,13 @@ class SvAnchorBatchTest(unittest.TestCase):
             model.anchor_spans = {}
             model.report = Mock()
             with patch("sv_adapter.SELECTIVE_INDEX_BYTES", 128), patch(
-                    "sv_adapter.candidate_named_units_batch", wraps=sv_adapter.candidate_named_units_batch) as scan:
+                    "sv_adapter.candidate_named_units_batch", wraps=sv_adapter.candidate_named_units_batch) as scan, patch(
+                    "sv_adapter.parse_module", wraps=sv_adapter.parse_module) as parse:
                 model.resolve_sv_batches()
             self.assertEqual(scan.call_count, 1)
-            self.assertEqual(len(model.resolved), 3)
+            # DEPTH and SIZE select the same package. WIDTH also occurs in a module.
+            self.assertEqual(parse.call_count, 3)
+            self.assertEqual(len(model.resolved), 4)
             model.report.assert_not_called()
 
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")

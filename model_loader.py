@@ -770,7 +770,7 @@ class Model:
                            for line, column, end, kind in entries[lo:min(hi, lo + 100)]],
                     overflow=hi - lo > 100)
 
-    def sv_anchor_index(self, art, anchor, cancel_event=None):
+    def sv_anchor_index(self, art, anchor, cancel_event=None, candidate_indexes=None):
         from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units,
                                 named_design_units, parse_module)
         source = self.sources[art]
@@ -816,6 +816,13 @@ class Model:
                     raise ValueError("SystemVerilog module is ambiguous: " + module)
                 key = (art, cache_name)
                 index = self.sv_anchor_indexes.get(key)
+                # Unqualified symbols can select the same compilation units.
+                # Their AST contents are identical for identical unit ranges.
+                shared_key = (art, tuple(ranges)) if candidate_ranges and candidate_indexes is not None else None
+                if index is None and shared_key is not None:
+                    index = candidate_indexes.get(shared_key)
+                    if index is not None:
+                        candidate_indexes.move_to_end(shared_key)
                 if index is None:
                     index = parse_module(source, module, unit_ranges=ranges, cancel=cancel_event)
                     if candidate_ranges and (index.parseLevel != 'L1-selective' or index.diagnostics):
@@ -825,11 +832,16 @@ class Model:
                             return full
                         index.parseLevel = 'L0'
                         return index
-                    self.sv_anchor_indexes[key] = index
-                    while len(self.sv_anchor_indexes) > 4:
-                        self.sv_anchor_indexes.popitem(last=False)
-                else:
+                if shared_key is not None:
+                    candidate_indexes[shared_key] = index
+                    candidate_indexes.move_to_end(shared_key)
+                    while len(candidate_indexes) > 4:
+                        candidate_indexes.popitem(last=False)
+                self.sv_anchor_indexes[key] = index
+                if key in self.sv_anchor_indexes:
                     self.sv_anchor_indexes.move_to_end(key)
+                while len(self.sv_anchor_indexes) > 4:
+                    self.sv_anchor_indexes.popitem(last=False)
                 return index
         return self.sv_index(art)
 
@@ -910,11 +922,12 @@ class Model:
             except ValueError:
                 # The per-group path retains the normal diagnostics.
                 continue
+        candidate_indexes = OrderedDict()
         for (art, _), anchors in groups.items():
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("project indexing canceled")
             try:
-                index = self.sv_anchor_index(art, anchors[0], cancel_event)
+                index = self.sv_anchor_index(art, anchors[0], cancel_event, candidate_indexes)
             except ValueError:
                 continue
             for start in range(0, len(anchors), 256):
