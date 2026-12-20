@@ -242,6 +242,10 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .md-h1{font-size:1.55em}.md-h2{font-size:1.32em}.md-h3{font-size:1.15em}
 .md-syntax{display:none}
 .md-math-preview{margin-inline-start:.5em;font-size:.8em;padding:1px 5px;vertical-align:baseline}
+.md-diagram-inline{display:block;margin:4px 0 8px 4em;white-space:normal}
+.md-diagram-inline summary{cursor:pointer;color:var(--a);font-size:.9em;width:fit-content}
+.md-diagram-inline [data-diagram-canvas]{max-width:760px;overflow:auto;background:var(--bar)}
+.md-diagram-inline svg{display:block}
 .math-dialog{max-width:min(90vw,720px);color:var(--text);background:var(--surface);border:1px solid var(--line)}
 .math-dialog math{font-size:1.5em;margin:1em 0}
 .math-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dim)}

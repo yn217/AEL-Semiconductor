@@ -10,6 +10,7 @@ import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
 import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
+import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
@@ -4495,7 +4496,9 @@ for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e
   const target=linksImpact?.targets.find(item=>item.anchor?.id===button.dataset.id)
   if(target)warmRelatedRtl(target.anchor)
 })
+setupDiagramPreviews(fetch,()=>snapshot)
 document.addEventListener('click',event=>{
+  if(event.target.closest('[data-diagram-preview]')){event.stopPropagation();return}
   const block=event.target.closest('[data-math-block]')
   if(block){
     event.stopPropagation()

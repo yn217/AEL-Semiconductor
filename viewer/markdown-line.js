@@ -235,7 +235,9 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
   const diagram=image&&resolveDiagram?.(image[2])
   if(diagram&&/^[A-Z][A-Z0-9_-]*$/.test(diagram))return {
     className:'md-diagram',html:piece(0,length)+' <button type="button" class="md-diagram-open" data-diagram-open="'+
-      diagram+'">図を開く · '+escape(image[1]||diagram)+'</button>'}
+      diagram+'">図を開く · '+escape(image[1]||diagram)+'</button>'+
+      '<details class="md-diagram-inline" data-diagram-preview="'+diagram+'"><summary>図のプレビュー</summary>'+
+      '<div role="img" aria-label="'+escape(image[1]||diagram)+'" data-diagram-canvas></div></details>'}
   const heading=/^(#{1,6})\s+/.exec(text)
   if(heading){
     const n=heading[0].length
