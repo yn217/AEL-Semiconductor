@@ -125,7 +125,8 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     errors = [d for d in diagnostics if d.isError()]
     if errors:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
-                    items=[], truncated=False)
+                    items=[], truncated=False, unresolved=_unresolved(slang, manager, errors, file_ids),
+                    errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
     rows, port_count = [], 0
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
@@ -163,13 +164,57 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 items=rows, truncated=bool(pending), warnings=len(diagnostics))
 
 
+_UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",
+               "UnknownClass": "class", "UnknownMember": "member", "UndeclaredIdentifier": "identifier",
+               "UnknownSystemName": "system_name"}
+
+
+def _unresolved(slang, manager, errors, file_ids=None):
+    """Structured list of unresolved references; other errors stay in the text and errorCount."""
+    rows = []
+    for diagnostic in errors[:200]:
+        match = re.fullmatch(r"DiagCode\((\w+)\)", str(diagnostic.code))
+        kind = _UNRESOLVED.get(match[1]) if match else None
+        if kind is None:
+            continue
+        message = slang.DiagnosticEngine.reportAll(manager, [diagnostic])
+        name = re.search(r"'([^']+)'", message.splitlines()[0] if message else "")
+        filename = str(manager.getFileName(diagnostic.location))
+        # Staged include builds report temp paths; expose only the registered source ID.
+        file = (file_ids or {}).get(_key(filename), None if file_ids else filename)
+        rows.append(dict(code=match[1], kind=kind, name=name[1] if name else None, file=file,
+                         line=manager.getLineNumber(diagnostic.location)))
+    return rows
+
+
+def config_digest(data):
+    """Digest of everything that selects the elaborated design: tops, defines, parameters,
+    include dirs and the ordered/included source contents. A change to any of them changes it."""
+    import hashlib
+    try:
+        from importlib.metadata import version
+        parser = version("pyslang")
+    except Exception:
+        parser = None
+    canonical = dict(
+        tops=list(data["tops"]), defines=dict(sorted(data["defines"].items())),
+        parameters=dict(sorted(data["parameters"].items())), includeDirs=list(data["includeDirs"]),
+        sources=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["sources"]],
+        includes=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["includes"]],
+        parser=parser)
+    raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def run(model):
     data = payload(model)
     process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker"],
         input=json.dumps(data), capture_output=True, text=True, encoding="utf-8", timeout=20)
     if process.returncode:
         raise ValueError("Elaboration worker failed")
-    return json.loads(process.stdout)
+    result = json.loads(process.stdout)
+    result["configDigest"] = config_digest(data)
+    return result
 
 
 def main():

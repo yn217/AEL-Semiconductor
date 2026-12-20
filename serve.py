@@ -2757,7 +2757,9 @@ class Handler(BaseHTTPRequestHandler):
             items = result["items"]
             return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"],
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
-                total=len(items), offset=offset, items=items[offset:offset+50])))
+                total=len(items), offset=offset, items=items[offset:offset+50],
+                configDigest=result.get("configDigest"), errorCount=result.get("errorCount", 0),
+                unresolved=result.get("unresolved", [])[:100])))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right
