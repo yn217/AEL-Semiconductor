@@ -157,6 +157,53 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
         raise
 
 
+def mark_stale(conn, run_id, current_input_digest, now):
+    """The input version changed: the run and every item that is not already stale become stale, atomically.
+
+    Nothing is deleted (past results stay readable as stale). A running item loses its lease and its open
+    attempt is closed as `stale`, so a late commit from that worker is refused. An unchanged digest is a no-op.
+    """
+    _utc(now, 'now')
+    if not isinstance(current_input_digest, str) or not current_input_digest:
+        raise QueueError('input digest required')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT input_digest, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['input_digest'] == current_input_digest or run['state'] == 'stale':   # nothing new to invalidate
+            conn.execute('COMMIT')
+            return 0
+        conn.execute("UPDATE exploration_attempt SET ended_at=?, result='stale' WHERE run_id=? AND ended_at IS NULL", (now, run_id))
+        cursor = conn.execute("UPDATE exploration_item SET status='stale', lease_token=NULL, lease_until=NULL, revision=revision+1 "
+                              "WHERE run_id=? AND status<>'stale'", (run_id,))
+        conn.execute("UPDATE exploration_run SET state='stale', run_revision=run_revision+1, updated_at=? WHERE run_id=?", (now, run_id))
+        conn.execute('COMMIT')
+        return cursor.rowcount
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def retry(conn, run_id, target_key, now):
+    """Explicit retry of a blocked / failed / canceled item. Stale items cannot be retried: their input changed."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        if run is None or row is None:
+            raise QueueError('Unknown run or target')
+        if run['state'] in ('stale', 'canceled') or row['status'] not in ('blocked', 'failed', 'canceled'):
+            raise QueueError('Only a blocked, failed or canceled item of a live run can be retried')
+        conn.execute("UPDATE exploration_item SET status='queued', revision=revision+1, output_json=NULL, "
+                     "evaluation_status='not_evaluated' WHERE run_id=? AND target_key=?", (run_id, target_key))
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
 def progress(conn, run_id):
     run = conn.execute('SELECT total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
     if run is None:
