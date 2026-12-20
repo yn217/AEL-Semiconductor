@@ -2303,6 +2303,10 @@ def prepare_change_impact_task(baseline, current, task_id, *, artifact_ids=None,
     changed_records = []
     for rid in sorted(set(baseline.records) | set(current.records)):
         before, after = baseline.records.get(rid), current.records.get(rid)
+        # Incremental Core loads reuse validated immutable records. Their
+        # identity proves equality without serializing each unchanged record.
+        if before is after:
+            continue
         before_digest = model_loader.digest(before) if before else None
         after_digest = model_loader.digest(after) if after else None
         if before_digest != after_digest:
@@ -2415,9 +2419,12 @@ def prepare_change_impact_task(baseline, current, task_id, *, artifact_ids=None,
     overhead["evidenceArtifacts"] = evidence_artifacts
     overhead["changedSourceBytes"] = [current.sources[item].stamp[2] for item in evidence_artifacts
                                        if item in current.sources]
-    overhead["sourceCoverage"] = {item: {"coveredBytes": sum(r.size_bytes for r in refs if r.artifact_id == item),
+    covered = {}
+    for ref in refs:
+        covered[ref.artifact_id] = covered.get(ref.artifact_id, 0) + ref.size_bytes
+    overhead["sourceCoverage"] = {item: {"coveredBytes": covered.get(item, 0),
         "sourceBytes": current.sources[item].stamp[2],
-        "complete": (sum(r.size_bytes for r in refs if r.artifact_id == item) >= current.sources[item].stamp[2]
+        "complete": (covered.get(item, 0) >= current.sources[item].stamp[2]
                      and current.sources[item].stamp[2] <= 64 * 1024)}
         for item in evidence_artifacts if item in current.sources}
     preamble = json.dumps(overhead, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")

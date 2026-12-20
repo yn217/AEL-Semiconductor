@@ -2,6 +2,7 @@
 import json, shutil, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 import model_loader, serve
 from task_router import ProviderSpec
@@ -27,6 +28,24 @@ class ImpactProvider:
                 'recommendedChecks':['Rerun the directed full/empty regression.']}], 'unresolved':[]}
 
 class ChangeImpactTests(unittest.TestCase):
+    def test_incremental_review_reuses_unchanged_record_identity(self):
+        import task_router
+        with tempfile.TemporaryDirectory() as tmp:
+            project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture')
+            baseline=model_loader.load(project, verify=True)
+            rtl=project/'rtl/sync_fifo.sv'
+            with rtl.open('ab') as stream: stream.write(b'\n// impact revision\n')
+            current=model_loader.load(project, previous=baseline, verify=True)
+            shared={id(record) for key,record in baseline.records.items()
+                    if current.records.get(key) is record}
+            self.assertTrue(shared)
+            with patch.object(model_loader, 'digest', wraps=model_loader.digest) as digest:
+                task, _=task_router.prepare_change_impact_task(baseline,current,'TASK-INCREMENTAL')
+            self.assertFalse(any(id(call.args[0]) in shared for call in digest.call_args_list))
+            coverage=json.loads(task.preamble)['sourceCoverage']
+            self.assertEqual(coverage['ART-RTL']['sourceBytes'],rtl.stat().st_size)
+            self.assertGreater(coverage['ART-RTL']['coveredBytes'],0)
+
     def test_snapshot_change_reports_advisory_impact_without_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))
