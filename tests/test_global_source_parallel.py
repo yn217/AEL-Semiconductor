@@ -48,7 +48,7 @@ class GlobalSourceParallelTest(unittest.TestCase):
                 calls.append((line, column))
                 if cancel.is_set():
                     raise IndexCancelled()
-                return dict(items=[], next=dict(line=5, column=2) if line == 4 else None)
+                return dict(items=[], next=dict(line=line + 1, column=2))
 
         catalog = [dict(id="a"), dict(id="b")]
         sources = dict(a=Source(), b=Source())
@@ -58,8 +58,22 @@ class GlobalSourceParallelTest(unittest.TestCase):
             global_source_page(catalog, sources, "x", cancel=canceled)
         self.assertFalse(calls)
         page = global_source_page(catalog, sources, "x", line=4, column=3)
-        self.assertEqual(page["next"], dict(index=0, position=dict(line=5, column=2)))
+        self.assertEqual(page["next"], dict(index=0, position=dict(line=12, column=2)))
         self.assertIn((4, 3), calls)
+
+    def test_hit_after_empty_windows_and_resume(self):
+        class Source:
+            def search_page(self, term, line, column, cancel):
+                if line == 11:
+                    return dict(items=[dict(line=11, column=1)], next=None)
+                return dict(items=[], next=dict(line=line + 1, column=1))
+
+        catalog = [dict(id="a")]
+        sources = dict(a=Source())
+        first = global_source_page(catalog, sources, "x")
+        self.assertEqual(first["next"]["position"]["line"], 9)
+        second = global_source_page(catalog, sources, "x", index=0, **first["next"]["position"])
+        self.assertEqual(second["items"][0]["line"], 11)
 
 
 if __name__ == "__main__":

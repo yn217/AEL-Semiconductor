@@ -833,7 +833,7 @@ class Source:
 
 
 def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
-    """Search up to 32 entries with bounded look-ahead and stable catalog order."""
+    """Search bounded source windows with look-ahead and stable catalog order."""
     from concurrent.futures import ThreadPoolExecutor
     if (not isinstance(term, str) or not 1 <= len(term) <= 128 or "\n" in term or "\r" in term
             or not 0 <= index <= len(catalog) or min(line, column) < 1):
@@ -848,6 +848,7 @@ def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel
     with ThreadPoolExecutor(max_workers=4) as pool:
         try:
             end = min(index + 32, len(catalog))
+            windows = 0
             while index < end:
                 if token.is_set():
                     raise IndexCancelled("source search canceled")
@@ -863,6 +864,18 @@ def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel
                         raise IndexCancelled("source search canceled")
                     file = catalog[index]
                     page = task.result()
+                    windows += 1
+                    file_windows = 1
+                    # Empty windows in a large file need no browser round trip.
+                    # Bound both per-file and request work, and retain the exact
+                    # source cursor when the budget is exhausted.
+                    while (not page["items"] and page["next"] and file_windows < 8
+                           and windows < 32):
+                        if token.is_set():
+                            raise IndexCancelled("source search canceled")
+                        page = sources[file["id"]].search_page(term, **page["next"], cancel=token)
+                        windows += 1
+                        file_windows += 1
                     if token.is_set():
                         raise IndexCancelled("source search canceled")
                     if page["next"]:
@@ -875,6 +888,10 @@ def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel
                                     next=cursor, index=index, total=len(catalog))
                     index += 1
                     line, column = 1, 1
+                    if windows >= 32:
+                        cursor = (dict(index=index, position=dict(line=1, column=1))
+                                  if index < len(catalog) else None)
+                        return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
         finally:
             stop.set()
     if cancel is not None and cancel.is_set():
