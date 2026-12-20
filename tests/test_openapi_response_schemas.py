@@ -21,7 +21,6 @@ UNSCHEMATIZED = {
     'GET /api/v1/sva/{snapshotId}/{artifactId}',
     'GET /api/v1/uvm/{snapshotId}/{artifactId}',
     'GET /api/v1/waveform/{snapshotId}/{artifactId}',
-    'POST /api/v1/spec-import',
 }
 
 
