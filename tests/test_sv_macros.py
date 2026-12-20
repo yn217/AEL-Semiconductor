@@ -3,6 +3,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_index
@@ -74,6 +75,24 @@ class MacroNavigationTest(unittest.TestCase):
             self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), (True, None))
             model.profiles['default']['includeDirs'] = []
             self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2)[1]['artifactId'], 'ART-1')
+
+    def test_profile_summaries_are_reused_beyond_scan_cache_size(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), ['`W\n`W\n', '`define W 8\n'] + ['// source\n'] * 10)
+            model.profiles['default']['orderedSources'] = ['1.sv', '0.sv'] + [f'{i}.sv' for i in range(2, 12)]
+            first = sv_macros.definition(model, 'ART-0', 1, 2)
+            self.assertEqual(first[1]['artifactId'], 'ART-1')
+            with patch.object(sv_macros, 'scan', wraps=sv_macros.scan) as scan:
+                self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), first)
+                self.assertEqual(scan.call_count, 1)
+
+    def test_cached_summary_rejects_changed_source(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), ['`define W 8\n', '`W\n'])
+            self.assertIsNotNone(sv_macros.definition(model, 'ART-1', 1, 2)[1])
+            (Path(folder) / '0.sv').write_text('`define W 16\n', encoding='utf8')
+            with self.assertRaises(source_index.Changed):
+                sv_macros.definition(model, 'ART-1', 1, 2)
 
 
 if __name__ == '__main__':

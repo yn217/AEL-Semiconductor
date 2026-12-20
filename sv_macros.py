@@ -2,12 +2,14 @@
 from functools import lru_cache
 import re
 import posixpath
+from threading import RLock
 
 NAME = rb'[A-Za-z_][A-Za-z0-9_$]*'
 TOKENS = re.compile(rb'//[^\r\n]*|/\*|"|\\[^\s]+|`(?:' + NAME + rb')?')
 MAX_BYTES = 32 * 1024**2
 MAX_PROFILE_BYTES = 64 * 1024**2
 MAX_OCCURRENCES = 100_000
+_summary_lock = RLock()
 
 
 @lru_cache(maxsize=8)
@@ -139,6 +141,28 @@ def definition(model, artifact, line, column):
         dirs = [d.replace(chr(92), '/') for d in profile.get('includeDirs', [])]
         matches, calls_seen = [], []
         expansions = total = sequence = 0
+        with _summary_lock:
+            summaries = getattr(model, '_macro_summaries', None)
+            if summaries is None:
+                summaries = {}
+                model._macro_summaries = summaries
+
+        def summary(aid):
+            src = model.sources[aid]
+            # A cached summary is usable only for the indexed source version.
+            with src.path.open('rb') as stream:
+                src.check(stream)
+            with _summary_lock:
+                cached = summaries.get(aid)
+            if cached is not None:
+                return cached
+            definitions, _, invalid, includes = scan(src)
+            cached = definitions, invalid, includes
+            with _summary_lock:
+                if len(summaries) >= 256 or sum(model.sources[k].stamp[2] for k in summaries) + src.stamp[2] > MAX_PROFILE_BYTES:
+                    summaries.clear()
+                summaries[aid] = cached
+            return cached
 
         def visit(aid, ancestors):
             nonlocal expansions, total, sequence
@@ -148,7 +172,7 @@ def definition(model, artifact, line, column):
             total += model.sources[aid].stamp[2]
             if expansions > 256 or total > MAX_PROFILE_BYTES:
                 raise ValueError('Macro profile exceeds navigation budget')
-            definitions, _, invalid, includes = scan(model.sources[aid])
+            definitions, invalid, includes = summary(aid)
             if name in invalid:
                 raise ValueError('Conditional or undefined macro')
             events = [(ln, col, 'define', None) for ln, col in definitions.get(name, [])]
