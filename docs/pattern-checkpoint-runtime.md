@@ -17,3 +17,8 @@ SAEL索引キャッシュで、プロジェクト原文は変更しない。
 候補の保存には従来どおり人の確認と現行snapshotの照合が必要。
 対象試験は `tests/test_pattern_checkpoint.py` と
 `tests/test_pattern_job_http.py`。
+
+`python -B tests/test_pattern_job_process.py` は合成義務120件を追加した FIFO を使い、
+ローカルの偽 provider で部分進捗を保存した後、サーバープロセスを終了する。
+同じキャッシュで別プロセスを起動し、中断状態、完了数、明示再開、
+完了済み割当の再実行防止を HTTP 経由で確認する。実 provider の試験は含まない。
