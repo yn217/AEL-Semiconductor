@@ -723,6 +723,11 @@ def _unit_module_name(stream, start, end, *, all_kinds=False):
         prefix = b""
         kinds = set(_UNITS) if all_kinds else {"module", "macromodule"}
         token = re.compile(rb"[A-Za-z_][A-Za-z0-9_$]*")
+        def unresolved():
+            if words and words[0] in kinds:
+                raise ValueError("Design unit name unresolved: header exceeds budget or is unsupported")
+            return None
+        words = []
         while remaining:
             chunk = stream.read(min(256, remaining))
             if not chunk:
@@ -748,7 +753,7 @@ def _unit_module_name(stream, start, end, *, all_kinds=False):
                     if not match:
                         if pos == len(prefix) - 1 and prefix[pos] == 47 and remaining:
                             break
-                        return None
+                        return unresolved()
                     if match.end() == len(prefix) and len(prefix) < end - start:
                         break
                     word = match.group().decode("ascii")
@@ -760,9 +765,10 @@ def _unit_module_name(stream, start, end, *, all_kinds=False):
                         return word
                     if len(words) == 3:
                         return word
-        return None
+        return unresolved()
     finally:
         stream.seek(position)
+
 
 def module_names(source):
     """Scan unit boundaries and return module names without building ASTs."""

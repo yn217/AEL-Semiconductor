@@ -353,6 +353,9 @@ class LargeRtlRoutingTest(unittest.TestCase):
         astra = ProviderSpec("ASTRA", "astra", caps, 850000, sensitivity)
         other = ProviderSpec("MODEL-B", "other", caps, 524288, sensitivity)
         state = SimpleNamespace(task_providers=(astra, other), task_adapters={"MODEL-B": object()})
+        from threading import Lock
+        state.provider_load_lock = Lock()
+        state.provider_load = {}
         router = TaskRouter()
         def task(size):
             return TaskRequest("TASK-ONE", "propose_rtl_links", "IP-ONE", "snap", "default",
