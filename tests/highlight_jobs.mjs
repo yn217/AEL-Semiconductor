@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createHighlightJobs,buildHighlightCooperatively} from '../viewer/highlight-jobs.mjs'
+import {createHighlightJobs,buildHighlightCooperatively,packHighlightCooperatively} from '../viewer/highlight-jobs.mjs'
 import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/span-index.js'
 
 // The transferred representation must paint the same union as the object index.
@@ -50,6 +50,24 @@ const dense=Float64Array.from(Array.from({length:12000},(_,i)=>{
   const line=(i*7919)%5000+1
   return [line,1,line,3]
 }).flat())
+let packTurns=0
+const packedCopy=await packHighlightCooperatively(null,{spans:dense},new AbortController().signal,
+  async()=>{packTurns++})
+assert.deepEqual(packedCopy,dense)
+assert.notEqual(packedCopy.buffer,dense.buffer)
+assert.equal(packTurns,2)
+const packingAbort=new AbortController()
+await assert.rejects(packHighlightCooperatively(null,{spans:dense},packingAbort.signal,
+  async()=>packingAbort.abort()),{name:'AbortError'})
+const packingWorkers=[]
+const packingJobs=createHighlightJobs(()=>{const w=new WorkerStub();packingWorkers.push(w);return w})
+const superseded=packingJobs.run('spec','A',null,'old',{spans:dense})
+const supersededCheck=assert.rejects(superseded,{name:'AbortError'})
+packingJobs.cancel('spec')
+await supersededCheck
+await new Promise(resolve=>setTimeout(resolve,10))
+assert.equal(packingWorkers[0].sent,undefined)
+assert.equal(packingWorkers[0].terminated,true)
 let turns=0
 const fallbackIndex=await buildHighlightCooperatively('A',null,{spans:dense},new AbortController().signal,async()=>{turns++})
 assert.deepEqual(fallbackIndex,buildPackedHighlight('A',dense))

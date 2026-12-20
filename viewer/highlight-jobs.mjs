@@ -1,5 +1,27 @@
 import {buildPackedHighlight} from './span-index.js'
 
+// Copy coordinates in bounded slices before transferring them to a worker.
+// Large selections must remain cancellable even while preparing the message.
+export async function packHighlightCooperatively(ranges,packed,signal,
+  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  const count=packed?packed.spans.length/4:ranges.length
+  if(!Number.isInteger(count))throw Error('Invalid coordinates')
+  const coordinates=new Float64Array(count*4)
+  for(let first=0;first<count;first+=4096){
+    signal.throwIfAborted()
+    const end=Math.min(count,first+4096)
+    if(packed)coordinates.set(packed.spans.subarray?packed.spans.subarray(first*4,end*4):
+      packed.spans.slice(first*4,end*4),first*4)
+    else for(let i=first;i<end;i++){
+      const s=ranges[i].snapshot.span
+      coordinates.set([s.startLine,s.startColumn,s.endLine,s.endColumn],i*4)
+    }
+    if(end<count)await yieldControl()
+  }
+  signal.throwIfAborted()
+  return coordinates
+}
+
 // Cooperative fallback for browsers where a Worker cannot be created.
 export async function buildHighlightCooperatively(artifact,ranges,packed,signal,
   yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
@@ -73,36 +95,42 @@ export function createHighlightJobs(makeWorker) {
       idle.delete(pane)
       const id=++ticket
       const finish=(reuse)=>{
-        if(active.get(pane)?.ticket!==id)return false
+        if(active.get(pane)?.ticket!==id||active.get(pane)?.worker!==worker)return false
         active.delete(pane)
+        controller.abort()
         worker.onmessage=worker.onerror=null
         if(reuse)idle.set(pane,worker)
         else worker.terminate()
         return true
       }
-      active.set(pane,{worker,reject,ticket:id,owner,artifact})
+      const controller=new AbortController()
+      active.set(pane,{worker,controller,reject,ticket:id,owner,artifact})
       worker.onmessage=({data})=>{
         if(data.ticket!==id||!finish(!data.error))return
         if(data.error)fallback(id)
         else resolve(data.index)
       }
       worker.onerror=()=>{if(finish(false))fallback(id)}
-      try {
-        if(packed) {
-          // Retain the input until completion so a failed worker can be retried.
-          const coordinates=Float64Array.from(packed.spans)
-          worker.postMessage({ticket:id,artifact,packed:coordinates},[coordinates.buffer])
-        } else {
-          // Transfer coordinates instead of cloning a tree of span objects.
-          const coordinates=new Float64Array(ranges.length*4)
-          for(let i=0;i<ranges.length;i++){
-            const s=ranges[i].snapshot.span, p=i*4
-            coordinates[p]=s.startLine;coordinates[p+1]=s.startColumn
-            coordinates[p+2]=s.endLine;coordinates[p+3]=s.endColumn
-          }
-          worker.postMessage({ticket:id,artifact,packed:coordinates},[coordinates.buffer])
+      function send(coordinates){
+        if(active.get(pane)?.ticket!==id)return
+        try{worker.postMessage({ticket:id,artifact,packed:coordinates},[coordinates.buffer])}
+        catch{if(finish(false))fallback(id)}
+      }
+      const count=packed?packed.spans.length/4:ranges.length
+      if(count>4096){
+        packHighlightCooperatively(ranges,packed,controller.signal).then(send,error=>{
+          if(finish(false))reject(error)
+        })
+      }else try{
+        if(!Number.isInteger(count))throw Error('Invalid coordinates')
+        const coordinates=new Float64Array(count*4)
+        if(packed)coordinates.set(packed.spans)
+        else for(let i=0;i<count;i++){
+          const s=ranges[i].snapshot.span
+          coordinates.set([s.startLine,s.startColumn,s.endLine,s.endColumn],i*4)
         }
-      } catch(error) {if(finish(false))fallback(id)}
+        send(coordinates)
+      }catch{if(finish(false))fallback(id)}
     })
   }
   function close() {
