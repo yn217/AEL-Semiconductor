@@ -1,0 +1,118 @@
+"""#66 / PRD-015, AT-020: external sending of RTL/spec is off by default, needs two explicit keys, and nothing leaves the
+machine in the default path. Real CLI parser, real HTTP, real fixture; a socket guard records any non-loopback connect."""
+import json
+import socket
+import sys
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from types import SimpleNamespace
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import model_loader
+import serve
+from task_router import ProviderSpec
+
+REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
+
+
+class Spy:
+    """A remote adapter that records any attempt to hand it source text."""
+    provider_id, model_id, is_local = "REMOTE-MODEL", "Remote", False
+
+    def __init__(self):
+        self.calls = 0
+
+    def generate(self, task, assignment):
+        self.calls += 1
+        raise AssertionError("source text must not reach a remote provider")
+
+
+def loopback(host):
+    return str(host) in ("127.0.0.1", "::1", "localhost", "0.0.0.0", "") or str(host).startswith("127.")
+
+
+class ExternalSend(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base = model_loader.load(ROOT / "examples" / "sync_fifo")
+
+    def serve_with(self, **flags):
+        self.spy = Spy()
+        server = SimpleNamespace(project=ROOT / "examples" / "sync_fifo", profile=None, server_port=8765,
+                                 task_providers=(REMOTE,), task_adapters={"REMOTE-MODEL": self.spy}, **flags)
+        self.state = serve.State(server)
+        self.model = self.state.publish(self.base)
+        outer = self
+
+        class Handler(serve.Handler):
+            def log_message(self, *_args):
+                pass
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.project, self.httpd.state = self.state.project, self.state
+        thread = Thread(target=self.httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        self.url = f"http://127.0.0.1:{self.httpd.server_port}"
+        self.attempts = []
+        real = socket.socket.connect
+
+        def guarded(sock, address, *a, **k):
+            if isinstance(address, tuple) and not loopback(address[0]):
+                outer.attempts.append(address)
+                raise OSError("blocked by the test: non-loopback connect")
+            return real(sock, address, *a, **k)
+        socket.socket.connect = guarded
+        self.addCleanup(setattr, socket.socket, "connect", real)
+
+    def plan(self, **body):
+        data = json.dumps(dict(snapshotId=self.model.snapshot_id, artifactId="ART-RTL", requirementIds=["REQ-FIFO-003-A"], **body)).encode()
+        request = Request(self.url + "/api/v1/tasks/rtl/plan", data=data, method="POST", headers={
+            "Content-Type": "application/json", "Origin": self.url, "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"})
+        with urlopen(request, timeout=20) as response:
+            return json.loads(response.read())["data"]
+
+    def test_the_serve_command_defaults_to_no_external_send(self):
+        import sael
+        captured = []
+        real = serve.run
+        serve.run = lambda *args, **kwargs: captured.append(kwargs)
+        try:
+            sael.main(["--project", str(ROOT / "examples" / "sync_fifo"), "serve", "--no-open"])
+            sael.main(["--project", str(ROOT / "examples" / "sync_fifo"), "serve", "--no-open", "--allow-external-send"])
+        finally:
+            serve.run = real
+        self.assertEqual([kw["external_send_enabled"] for kw in captured], [False, True])   # only the explicit flag turns it on
+
+    def test_default_server_refuses_a_remote_provider_even_when_the_task_allows_it(self):
+        self.serve_with()                                                                  # external_send_enabled not set
+        self.assertFalse(self.state.external_send_enabled)
+        plan = self.plan(externalAllowed=True)
+        self.assertEqual((plan["status"], plan["assignments"]), ("needs_input", []))
+        self.assertFalse(plan["externalSendEnabled"])
+        self.assertEqual((self.spy.calls, self.attempts), (0, []))
+        self.assertNotIn("module sync_fifo", json.dumps(plan))                             # no source text in the plan either
+
+    def test_enabling_the_server_flag_alone_is_not_enough_the_task_must_allow_it_too(self):
+        self.serve_with(external_send_enabled=True)
+        plan = self.plan()                                                                 # externalAllowed defaults to False
+        self.assertEqual((plan["status"], plan["assignments"]), ("needs_input", []))
+        self.assertTrue(plan["externalSendEnabled"])
+        self.assertEqual(self.spy.calls, 0)
+
+    def test_only_both_explicit_keys_route_to_the_remote_provider_and_planning_still_sends_nothing(self):
+        self.serve_with(external_send_enabled=True)
+        plan = self.plan(externalAllowed=True)
+        self.assertEqual(plan["status"], "queued")
+        self.assertEqual(plan["assignments"][0]["providerId"], "REMOTE-MODEL")
+        self.assertTrue(plan["externalSendEnabled"])
+        self.assertEqual((self.spy.calls, self.attempts), (0, []))                         # a plan is not a send
+
+
+if __name__ == "__main__":
+    unittest.main()
