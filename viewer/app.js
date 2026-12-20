@@ -14,7 +14,7 @@ import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
@@ -2381,8 +2381,10 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const n=i+first
     const mapped=mappedLines?mappedLines.has(n):hasAnchorAt(index,n)
     const matched=[]
+    let columns=null
     if(selectedIndex){
-      for(const anchor of visibleHighlights(selectedIndex,n,Math.min(sourceColumnLength(text),4096)))matched.push(anchor.snapshot.span)
+      columns=sourceColumns(text)
+      for(const anchor of visibleHighlights(selectedIndex,n,Math.min(columns.length,4096)))matched.push(anchor.snapshot.span)
     }else for(const anchor of active){
       const span=anchor?.snapshot?.span
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
@@ -2394,13 +2396,13 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
       (indent?' style="--code-indent:'+indent+'ch"':'')+
       (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
-    const beyond=truncated?.has(n)?matched.find(s=>s.startLine===n&&s.startColumn>sourceColumnLength(text)):null
+    const beyond=truncated?.has(n)?matched.find(s=>s.startLine===n&&s.startColumn>(columns?.length??sourceColumnLength(text))):null
     const jumpColumn=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===n?
       lastJump.snapshot.span.startColumn:0
     const more=truncated?.has(n)?'<button class="column-more" data-column-art="'+art+'" data-column-line="'+n+
       '" data-column-start="'+(jumpColumn>4096?jumpColumn:beyond?.startColumn||1)+'">列を開く…</button>':''
     if(markdown&&formattedMarkdown&&!truncated?.has(n)){
-      const length=sourceColumnLength(text)
+      const length=columns?.length??sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
       const inFence=!!fenced?.has(n), inTable=!!tables?.has(n), commentEnd=fenced?.comments?.get(n)??null
       const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,commentEnd,text]):null
@@ -2415,8 +2417,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
     if(!matched.length)return prefix+(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
-    const offsets=sourceColumnOffsets(text)
-    const length=offsets?offsets.length-1:text.length
+    columns??=sourceColumns(text)
+    const length=columns.length
     const intervals=matched.map(s=>[Math.max(0,s.startLine===n?s.startColumn-1:0),
       Math.min(length,s.endLine===n?s.endColumn-1:length)])
     const events=new Map()
@@ -2430,7 +2432,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const content=cuts.slice(1).map((end,j)=>{
       const start=cuts[j]
       covering+=events.get(start)||0
-      const from=offsets?offsets[start]:start, to=offsets?offsets[end]:end
+      const from=columns.offsetAt(start), to=columns.offsetAt(end)
       const rendered=markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
       return covering>0?'<mark>'+rendered+'</mark>':rendered
     }).join('')

@@ -240,6 +240,33 @@ export function sourceColumnOffsets(text){
   return offsets
 }
 
+// Sparse code-point checkpoints avoid allocating one JS number per character
+// for long Unicode source lines. DOM slices still use exact UTF-16 offsets.
+export function sourceColumns(text){
+  if(!/[\uD800-\uDBFF]/.test(text))return {length:text.length,offsetAt:n=>Math.max(0,Math.min(text.length,n))}
+  const stride=256, checkpoints=[0]
+  let length=0, offset=0
+  for(const character of text){
+    offset+=character.length
+    if(++length%stride===0)checkpoints.push(offset)
+  }
+  let previousColumn=0, previousOffset=0
+  function offsetAt(column){
+    column=Math.max(0,Math.min(length,column))
+    const block=Math.floor(column/stride)
+    let pos=checkpoints[block], at=block*stride
+    if(previousColumn>=at&&previousColumn<=column){at=previousColumn;pos=previousOffset}
+    let remaining=column-at
+    while(remaining--){
+      const code=text.codePointAt(pos)
+      pos+=code>0xffff?2:1
+    }
+    previousColumn=column;previousOffset=pos
+    return pos
+  }
+  return {length,offsetAt}
+}
+
 // A bounded inline excerpt keeps a linked column visible in the comparison
 // pane even when the source line exceeds the normal preview limit.
 export function linkedColumnExcerpt(text,start,span,line,limit=512){

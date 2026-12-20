@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
+import {sourceColumns} from '../viewer/source-window.mjs'
 
 // Identical immutable paint indexes need no per-row queries.
 {
@@ -86,6 +87,13 @@ const offsets=sourceColumnOffsets('甲😀乙')
 assert.deepEqual(offsets,[0,1,3,4])
 assert.equal('甲😀乙'.slice(offsets[1],offsets[2]),'😀')
 assert.deepEqual(sourceColumnOffsets('\ud800x'),[0,1,2])
+for(const text of ['', '甲乙abc', '甲😀乙', '😀甲x\ud800z'.repeat(600)]){
+  const expected=sourceColumnOffsets(text)||Array.from({length:text.length+1},(_,i)=>i)
+  const columns=sourceColumns(text)
+  assert.equal(columns.length,expected.length-1)
+  for(let i=0;i<expected.length;i++)assert.equal(columns.offsetAt(i),expected[i])
+  for(let i=expected.length-1;i>=0;i-=17)assert.equal(columns.offsetAt(i),expected[i])
+}
 const span={startLine:9,startColumn:5002,endLine:9,endColumn:5004}
 assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9),['甲','😀乙','丙'])
 assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9,2),['甲','😀',''])
