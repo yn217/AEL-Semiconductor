@@ -179,6 +179,8 @@ def _iter_task_plan_json(task, plan):
         yield ',"heavyIndices":'
         yield from array(i for i, ref in enumerate(task.slices)
                          if (ref.artifact_id, ref.range_id) in task.heavy_ranges)
+    if task.heavy_artifacts:
+        yield ',"heavyArtifacts":' + dump(sorted(task.heavy_artifacts))
     yield '},"plan":'
     yield dump({"task_id": plan.task_id, "snapshot_id": plan.snapshot_id, "status": plan.status})[:-1] + ',"assignments":'
     def assignments():
@@ -338,7 +340,8 @@ def _serialize_task_plan(task, plan):
             "preamble": base64.b64encode(task.preamble).decode("ascii"),
             **({"heavyIndices": [i for i, ref in enumerate(task.slices)
                 if (ref.artifact_id, ref.range_id) in task.heavy_ranges]}
-               if task.heavy_ranges is not None else {})},
+               if task.heavy_ranges is not None else {}),
+            **({"heavyArtifacts": sorted(task.heavy_artifacts)} if task.heavy_artifacts else {})},
         "plan": {"task_id": plan.task_id, "snapshot_id": plan.snapshot_id,
             "status": plan.status, "assignments": [{"provider_id": item.provider_id,
                 "model_id": item.model_id, "sliceIndices": [positions[ref] for ref in item.slices],
@@ -391,11 +394,15 @@ def _deserialize_task_plan(value):
                 or len(set(heavy)) != len(heavy)):
             raise ValueError("invalid checkpoint routing indices")
         heavy = frozenset((slices[i].artifact_id, slices[i].range_id) for i in heavy)
+    artifacts = task_value.get("heavyArtifacts", [])
+    if (not isinstance(artifacts, list) or any(not isinstance(a, str) for a in artifacts)
+            or len(set(artifacts)) != len(artifacts) or artifacts and version < 3):
+        raise ValueError("invalid checkpoint routing artifacts")
     task = task_router.TaskRequest(task_value["task_id"], task_value["kind"],
         task_value["project_id"], task_value["snapshot_id"], task_value["profile_id"],
         slices,
         task_value["sensitivity"], task_value["external_allowed"],
-        base64.b64decode(task_value["preamble"], validate=True), heavy)
+        base64.b64decode(task_value["preamble"], validate=True), heavy, frozenset(artifacts))
     def indexed_slices(indices):
         if not isinstance(indices, list) or any(type(i) is not int or not 0 <= i < len(task.slices)
                                                 for i in indices):

@@ -448,6 +448,7 @@ class TaskRequest:
     external_allowed: bool = False
     preamble: bytes = b""
     heavy_ranges: frozenset | None = None
+    heavy_artifacts: frozenset = frozenset()
 
     def __post_init__(self):
         if (not ID.fullmatch(self.task_id) or not ID.fullmatch(self.project_id)
@@ -471,6 +472,10 @@ class TaskRequest:
                 raise ValueError("invalid RTL routing scope")
             if not self.heavy_ranges <= range_keys:
                 raise ValueError("unknown RTL routing range")
+        if (not isinstance(self.heavy_artifacts, frozenset)
+                or self.heavy_artifacts and self.kind != "propose_rtl_links"
+                or self.heavy_artifacts and not self.heavy_artifacts <= {artifact for artifact, _ in range_keys}):
+            raise ValueError("invalid RTL routing artifacts")
 
     @cached_property
     def context_bytes(self):
@@ -499,6 +504,8 @@ class TaskRequest:
                   "snapshotId": self.snapshot_id, "profileId": self.profile_id,
                   "sensitivity": self.sensitivity, "externalAllowed": self.external_allowed,
                   "preambleDigest": self.preamble_digest}
+        if self.heavy_artifacts:
+            fields["heavyArtifacts"] = sorted(self.heavy_artifacts)
         encode = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
         if self.heavy_ranges is not None:
             scope = sha256()
@@ -708,7 +715,7 @@ class TaskRouter:
             item_bytes = item.planning_bytes
             large_file = (task.kind == "propose_rtl_links" and
                           rtl_sizes[item.artifact_id] + len(task.preamble) > self.large_context_threshold
-                          and (task.heavy_ranges is None or
+                          and (item.artifact_id in task.heavy_artifacts or task.heavy_ranges is None or
                                (item.artifact_id, item.range_id) in task.heavy_ranges))
             candidates = [p for p in providers if budgets[p] >= item_bytes
                           and (not large_file or p.provider_id == self.large_context_provider)]
@@ -1567,6 +1574,10 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             starts.append(start)
             ends.append(maximum)
         routing_indexes[selected_id] = starts, ends
+    # Unknown files remain with Astra. Represent that policy once per file
+    # instead of allocating a (file, range) tuple for every source window.
+    heavy_artifacts = (frozenset(key for key in artifact_ids if not routing_indexes.get(key, ((), ()))[0])
+                       if heavy_ranges is not None else frozenset())
     for position, ref in enumerate(ordered if heavy_ranges is not None else ()):
         if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL routing canceled")
@@ -1574,6 +1585,8 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
         index = bisect_left(starts, ref.end_byte) - 1
         # Unknown context stays with Astra. Other windows can be delegated
         # for an independent first pass without dropping any source bytes.
+        if ref.artifact_id in heavy_artifacts:
+            continue
         if not starts or index >= 0 and ends[index] > ref.start_byte:
             heavy_ranges.add((ref.artifact_id, ref.range_id))
     combined = replace(combined, slices=ordered)
@@ -1587,7 +1600,8 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     request = TaskRequest(task_id, "propose_rtl_links", model.config["projectId"],
                          model.snapshot_id, model.profile, combined.slices,
                          sensitivity, external_allowed, preamble,
-                         frozenset(heavy_ranges) if heavy_ranges is not None else None)
+                         frozenset(heavy_ranges) if heavy_ranges is not None else None,
+                         heavy_artifacts)
     return request, combined
 
 
