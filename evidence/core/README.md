@@ -14,6 +14,12 @@ SVA アダプターを含む入力に対し、32 checkpoint が current とし�
 記録には生成時の入力 digest を保持する。原文・トレース変更後の現行性は再実行または
 生成プロジェクトの再評価で確認する。コマンド中の一時パスは実行環境固有。
 
+生成先を Workbench で開くには
+`python sael.py --project <実行先> serve` を使う。
+実行済みプロジェクトに対するブラウザ確認は
+`python tests/browser_fifo_run.py <実行先>` で行う。
+REQ-FIFO-002 の実行証跡表示、コマンド記録の一致、ログ原文への移動を確認する。
+
 ## DEV-001 Linux 起動スパイク
 
 [Linux 実行記録](technology-spike-linux.json)は WSL2 Linux、Python 3.11.18 で
