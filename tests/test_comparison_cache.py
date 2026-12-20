@@ -45,6 +45,19 @@ class ComparisonCacheTest(unittest.TestCase):
         cache.get("c", lambda: 3)
         self.assertEqual(cache.get("b", lambda: 4), 4)
 
+    def test_byte_budget_evicts_and_does_not_retain_oversized_results(self):
+        from comparison_cache import result_size
+        size = result_size("x" * 100, 1000)
+        cache = ComparisonCache(capacity=4, max_bytes=size * 2)
+        cache.get("a", lambda: "a" * 100)
+        cache.get("b", lambda: "b" * 100)
+        cache.get("a", lambda: self.fail("cache miss"))
+        cache.get("c", lambda: "c" * 100)
+        self.assertEqual(cache.get("b", lambda: "rebuilt"), "rebuilt")
+        self.assertEqual(cache.get("large", lambda: "x" * 1000), "x" * 1000)
+        self.assertEqual(cache.get("large", lambda: "rebuilt"), "rebuilt")
+        self.assertLessEqual(cache._bytes, cache._max_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()
