@@ -43,7 +43,18 @@ def _literal(text):
     raise ValueError('Only Boolean literals are supported')
 
 
+def _check_bitwise_width(tree):
+    # Unsized SV literals have context-dependent width. Reject them inside
+    # bitwise expressions until width propagation is available.
+    def unsized(node):
+        return (node['kind'] == 'literal' and "'" not in node['text']
+                or any(unsized(node[key]) for key in ('left', 'right', 'operand') if key in node))
+    if tree['kind'] in ('bit_not', 'bit_and', 'bit_or', 'bit_xor') and unsized(tree):
+        raise ValueError('Unsized literal in bitwise expression')
+
+
 def _compile(tree, names):
+    _check_bitwise_width(tree)
     kind = tree['kind']
     if kind == 'ref':
         name = tree['text']
@@ -54,14 +65,14 @@ def _compile(tree, names):
         return lambda env: value
     if kind == 'group':
         return _compile(tree['operand'], names)
-    if kind == 'not':
+    if kind in ('not', 'bit_not'):
         child = _compile(tree['operand'], names)
         return lambda env: not child(env)
-    if kind in ('and', 'or', 'eq', 'ne'):
+    if kind in ('and', 'or', 'bit_and', 'bit_or', 'bit_xor', 'eq', 'ne'):
         left, right = _compile(tree['left'], names), _compile(tree['right'], names)
-        if kind == 'and':
+        if kind in ('and', 'bit_and'):
             return lambda env: left(env) and right(env)
-        if kind == 'or':
+        if kind in ('or', 'bit_or'):
             return lambda env: left(env) or right(env)
         if kind == 'eq':
             return lambda env: left(env) == right(env)
@@ -112,6 +123,7 @@ def _logical(value):
 
 
 def _four_compile(tree, names):
+    _check_bitwise_width(tree)
     kind = tree['kind']
     if kind == 'ref':
         name = tree['text']
@@ -122,20 +134,22 @@ def _four_compile(tree, names):
         return lambda env: value
     if kind == 'group':
         return _four_compile(tree['operand'], names)
-    if kind == 'not':
+    if kind in ('not', 'bit_not'):
         child = _four_compile(tree['operand'], names)
         return lambda env: {'0': '1', '1': '0', 'x': 'x', 'z': 'x'}[child(env)]
-    if kind not in ('and', 'or', 'eq', 'ne'):
+    if kind not in ('and', 'or', 'bit_and', 'bit_or', 'bit_xor', 'eq', 'ne'):
         raise ValueError('Unsupported four-state expression')
     left, right = _four_compile(tree['left'], names), _four_compile(tree['right'], names)
     def evaluate(env):
         a, b = _logical(left(env)), _logical(right(env))
-        if kind == 'and':
+        if kind in ('and', 'bit_and'):
             return '0' if '0' in (a, b) else '1' if a == b == '1' else 'x'
-        if kind == 'or':
+        if kind in ('or', 'bit_or'):
             return '1' if '1' in (a, b) else '0' if a == b == '0' else 'x'
         if 'x' in (a, b):
             return 'x'
+        if kind == 'bit_xor':
+            return str(int(a != b))
         return str(int((a == b) if kind == 'eq' else (a != b)))
     return evaluate
 

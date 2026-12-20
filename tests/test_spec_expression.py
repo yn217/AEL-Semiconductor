@@ -20,6 +20,17 @@ class SpecExpressionTest(unittest.TestCase):
         refs = acceptance_references(cases, [describe_acceptance(ac) for ac in cases])
         self.assertNotIn('unknown', refs)
 
+    def test_scalar_bitwise_precedence(self):
+        root = parse_condition('a || b | c ^ d & ~e == f')
+        self.assertEqual(root['kind'], 'or')
+        bit_or = root['right']
+        self.assertEqual(bit_or['kind'], 'bit_or')
+        self.assertEqual(bit_or['right']['kind'], 'bit_xor')
+        bit_and = bit_or['right']['right']
+        self.assertEqual(bit_and['kind'], 'bit_and')
+        self.assertEqual(bit_and['right']['kind'], 'eq')
+        self.assertEqual(bit_and['right']['left']['kind'], 'bit_not')
+
     def test_precedence_and_spans(self):
         text = ' !empty && (count >= 2 || ready == 1\'b1) '
         root = parse_condition(text)

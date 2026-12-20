@@ -6,9 +6,10 @@ type inference, four-state evaluation or natural-language interpretation.
 import re
 
 TOKEN = re.compile(r"\s+|[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+"
-                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||==|!=|<=|>=|[!<>()]")
-OPS = {'||': (1, 'or'), '&&': (2, 'and'), '==': (3, 'eq'), '!=': (3, 'ne'),
-       '<': (4, 'lt'), '<=': (4, 'le'), '>': (4, 'gt'), '>=': (4, 'ge')}
+                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||==|!=|<=|>=|[!<>()~&^|]")
+OPS = {'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'),
+       '&': (5, 'bit_and'), '==': (6, 'eq'), '!=': (6, 'ne'),
+       '<': (7, 'lt'), '<=': (7, 'le'), '>': (7, 'gt'), '>=': (7, 'ge')}
 
 
 def parse_condition(text):
@@ -39,9 +40,10 @@ def parse_condition(text):
             raise ValueError
         raw, start, end = tokens[cursor]
         cursor += 1
-        if raw == '!':
-            child = expression(5, depth+1)
-            left = dict(kind='not', operand=child, startByte=start, endByte=child['endByte'])
+        if raw in ('!', '~'):
+            child = expression(8, depth+1)
+            left = dict(kind='not' if raw == '!' else 'bit_not', operand=child,
+                        startByte=start, endByte=child['endByte'])
         elif raw == '(':
             child = expression(1, depth+1)
             if cursor >= len(tokens) or tokens[cursor][0] != ')':

@@ -7,6 +7,23 @@ from boolean_trace_check import check_assignment, check_four_state, check_hypoth
 
 
 class BooleanTraceCheckTest(unittest.TestCase):
+    def test_scalar_bitwise_rtl_and_four_state(self):
+        guard = 'empty && rd_en && rst_n'
+        source = 'assign rd_accept = rst_n & rd_en & ~empty;'
+        self.assertEqual(check_assignment(guard, 'rd_accept=0', source)['status'], 'consistent_two_state')
+        self.assertEqual(check_four_state(guard, 'rd_accept=0', source)['status'], 'consistent_when_guard_true')
+        self.assertEqual(check_assignment('a && !c', 'q=1', 'assign q = a | b & c;')['status'],
+                         'consistent_two_state')
+        self.assertEqual(check_assignment('a && !c', 'q=1', 'assign q = (a | b) & c;')['status'],
+                         'counterexample_two_state')
+        self.assertEqual(check_assignment('a && !b', 'q=1', 'assign q = a ^ b;')['status'],
+                         'consistent_two_state')
+        self.assertEqual(check_four_state('1', 'q=0', 'assign q = a ^ a;')['status'],
+                         'counterexample_four_state')
+        self.assertEqual(check_assignment('a', 'q=0', "assign q = a & 8'hff;")['status'], 'unknown')
+        self.assertEqual(check_assignment('1', 'q=1', 'assign q = (~0 == 1);')['status'], 'unknown')
+        self.assertEqual(check_four_state('1', 'q=0', 'assign q = a & 1;')['status'], 'unknown')
+
     def test_hypothetical_target_mapping_and_negative_conditions(self):
         good = check_hypothetical_assignment('empty && rd_en', 'rd_accept=0',
                                              'ready = rd_en && !empty', 'continuous_expression', True)
