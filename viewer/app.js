@@ -999,8 +999,9 @@ function linkBar(r,result=implementation(r),offset=0){
     const file=db.get(a.artifact)
     const direct=refs.some(x=>x.node.id===r.id)
     const label=position+' · '+(allApproved?'承認済':'候補')+' · '+(direct?'直接':'子要求経由')+
-      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role
-    return '<button title="'+esc(detail)+'" data-id="'+a.id+'">'+esc(label)+
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
+    const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
+    return '<button title="'+esc(context)+'" data-id="'+a.id+'">'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
       '</button>'+
       '<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'" aria-label="'+a.id+' の関連理由">根拠</button>'

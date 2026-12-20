@@ -58,6 +58,9 @@ def main():
             visible_focus(page)
             page.keyboard.press("Enter")
             requirement(page, "REQ-FIFO-003-A")
+            link = page.locator('#links button[data-id^="ANC-"]').first
+            assert "rev 1" in link.inner_text()
+            assert "profile default" in (link.get_attribute("title") or "")
             tab_to(page, "#rtl")
             tab_to(page, '#rtl [data-hit][tabindex="0"]')
             assert page.evaluate("document.activeElement.matches('#rtl [data-hit]')"), "RTL mapped row not reachable"
