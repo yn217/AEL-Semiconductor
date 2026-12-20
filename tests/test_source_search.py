@@ -2,6 +2,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor, Future
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,67 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_concurrent_searches_share_scan_and_retry_canceled_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.sv'
+            path.write_text('wire needle;\n', encoding='utf8')
+            source = Source(path, version(path.stat()))
+            started, waiting, release, cancel = (threading.Event() for _ in range(4))
+            original_scan, original_result = source._search_page, Future.result
+            calls = []
+            def scan(*args):
+                calls.append(1)
+                if len(calls) == 1:
+                    started.set()
+                    self.assertTrue(release.wait(5))
+                return original_scan(*args)
+            def wait_result(future, *args, **kwargs):
+                if future is source._search_builds.get(('needle', 1, 1)):
+                    waiting.set()
+                return original_result(future, *args, **kwargs)
+            with patch.object(source, '_search_page', side_effect=scan), \
+                    patch.object(Future, 'result', wait_result), ThreadPoolExecutor(2) as pool:
+                owner = pool.submit(source.search_page, 'needle', cancel=cancel)
+                self.assertTrue(started.wait(5))
+                follower = pool.submit(source.search_page, 'needle')
+                try:
+                    self.assertTrue(waiting.wait(5))
+                finally:
+                    cancel.set()
+                    release.set()
+                with self.assertRaises(IndexCancelled):
+                    owner.result(5)
+                self.assertEqual(follower.result(5)['items'][0]['column'], 6)
+            self.assertEqual(len(calls), 2)
+            self.assertFalse(source._search_builds)
+
+    def test_concurrent_searches_share_successful_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.sv'
+            path.write_text('wire needle;\n', encoding='utf8')
+            source = Source(path, version(path.stat()))
+            started, waiting, release = (threading.Event() for _ in range(3))
+            original_scan, original_result = source._search_page, Future.result
+            def scan(*args):
+                started.set()
+                self.assertTrue(release.wait(5))
+                return original_scan(*args)
+            def wait_result(future, *args, **kwargs):
+                if future is source._search_builds.get(('needle', 1, 1)):
+                    waiting.set()
+                return original_result(future, *args, **kwargs)
+            with patch.object(source, '_search_page', side_effect=scan) as mocked, \
+                    patch.object(Future, 'result', wait_result), ThreadPoolExecutor(2) as pool:
+                owner = pool.submit(source.search_page, 'needle')
+                self.assertTrue(started.wait(5))
+                follower = pool.submit(source.search_page, 'needle')
+                try:
+                    self.assertTrue(waiting.wait(5))
+                finally:
+                    release.set()
+                self.assertEqual(owner.result(5), follower.result(5))
+                self.assertEqual(mocked.call_count, 1)
+
     def test_distant_hit_retains_preview_across_utf8_chunk_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"

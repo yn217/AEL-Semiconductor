@@ -169,6 +169,7 @@ def index_size(lines, size):
 class Source:
     def _init_caches(self):
         self._cache_lock = threading.Lock()
+        self._search_builds = {}
         self._column_offsets = OrderedDict()
         self._byte_offset_cache = OrderedDict()
         self._search_pages = OrderedDict()
@@ -525,27 +526,54 @@ class Source:
 
     def search_page(self, term, line=1, column=1, cancel=None):
         """Reuse bounded search pages for this immutable source version."""
+        from concurrent.futures import Future, TimeoutError
         if not isinstance(term, str) or not isinstance(line, int) or not isinstance(column, int):
             raise ValueError("Invalid search arguments")
         if cancel is not None and cancel.is_set():
             raise IndexCancelled("source search canceled")
         key = term, line, column
-        with self._cache_lock:
-            entry = self._search_pages.get(key)
-            if entry is not None:
-                self._search_pages.move_to_end(key)
+        while True:
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled("source search canceled")
+            with self._cache_lock:
+                entry = self._search_pages.get(key)
+                if entry is not None:
+                    self._search_pages.move_to_end(key)
+                    break
+                future = self._search_builds.get(key)
+                if future is None:
+                    future = self._search_builds[key] = Future()
+                    break
+            # A canceled caller must not cancel the shared scan. If its owner
+            # canceled, retry the scan with this caller's cancellation token.
+            try:
+                future.result(timeout=0.05)
+            except TimeoutError:
+                if future.done():
+                    raise
+                continue
+            except IndexCancelled:
+                continue
         if entry is not None:
             # A cached result must never mask a changed or replaced source.
             with self.path.open("rb") as stream:
                 self.check(stream)
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled("source search canceled")
             items, next_position, checkpoint = entry
             if checkpoint is not None:
                 self._remember_column(self._column_offsets, *checkpoint)
             return {"items": [dict(item) for item in items],
                     "next": dict(next_position) if next_position else None}
-        page = self._search_page(term, line, column, cancel)
-        if cancel is not None and cancel.is_set():
-            raise IndexCancelled("source search canceled")
+        try:
+            page = self._search_page(term, line, column, cancel)
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled("source search canceled")
+        except BaseException as error:
+            with self._cache_lock:
+                self._search_builds.pop(key, None)
+                future.set_exception(error)
+            raise
         next_position = page["next"]
         with self._cache_lock:
             next_key = (next_position["line"], next_position["column"]) if next_position else None
@@ -556,6 +584,8 @@ class Source:
             self._search_pages.move_to_end(key)
             while len(self._search_pages) > 32:
                 self._search_pages.popitem(last=False)
+            self._search_builds.pop(key, None)
+            future.set_result(None)
         return page
 
     def _search_page(self, term, line=1, column=1, cancel=None):
