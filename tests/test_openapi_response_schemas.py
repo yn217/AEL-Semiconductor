@@ -46,11 +46,8 @@ UNSCHEMATIZED = {
     'GET /api/v1/waveform/{snapshotId}/{artifactId}',
     'POST /api/v1/ai-answer-preview',
     'POST /api/v1/ai-question-preview',
-    'POST /api/v1/index/cancel',
     'POST /api/v1/manual-requirements',
-    'POST /api/v1/matrix/cancel',
     'POST /api/v1/review-export',
-    'POST /api/v1/source-search/cancel',
     'POST /api/v1/spec-import',
     'POST /api/v1/tasks/checkpoints/execute',
     'POST /api/v1/tasks/checkpoints/save',
@@ -61,7 +58,6 @@ UNSCHEMATIZED = {
     'POST /api/v1/tasks/rtl/jobs/{jobId}/resume',
     'POST /api/v1/tasks/rtl/plan-jobs',
     'POST /api/v1/tasks/rtl/plan-jobs/{jobId}/cancel',
-    'POST /api/v1/waveform/cancel',
 }
 
 
