@@ -99,7 +99,46 @@ try{
   const reference=svWindowAnalysis(dense)
   check(renderSvSlice(dense[0],transferred.tokens[0],100,130,s=>s)===
     renderSvSlice(dense[0],reference.tokens[0],100,130,s=>s),'Packed RTL tokens render identically')
-  if(new URLSearchParams(location.search).has('sourceJumpRaceProbe')){
+  if(new URLSearchParams(location.search).has('selectionBurstProbe')){
+    const select=find('#jump'),ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-PROBE-'))
+    check(ids.length>=2,'Burst fixture requirements available')
+    const originalFetch=window.fetch,pending=[]
+    window.fetch=async(input,options)=>{
+      if(!String(input).includes('/window/REQ-PROBE-'))return originalFetch(input,options)
+      let release
+      const gate=new Promise(resolve=>{release=resolve})
+      pending.push({url:String(input),release})
+      // Deliberately ignore cancellation to simulate a late transport.
+      const response=await originalFetch(input,{...options,signal:undefined})
+      await gate
+      return response
+    }
+    try{
+      for(let i=0;i<100;i++){
+        select.value=ids[i%ids.length];select.dispatchEvent(new Event('change'))
+        await new Promise(requestAnimationFrame)
+      }
+      await waitFor(()=>pending.length>=2,'delayed window responses')
+      // Cached selections may not issue requests. Finish on a known delayed
+      // request so the final response can be released before older ones.
+      const final=pending.at(-1).url.match(/\/window\/(REQ-PROBE-\d+)\?/)[1]
+      select.value=final;select.dispatchEvent(new Event('change'))
+      await new Promise(requestAnimationFrame)
+      const latest=pending.findLast(item=>item.url.includes('/window/'+final+'?'))
+      check(!!latest,'100 selections include delayed responses · '+pending.length+' requests')
+      latest.release()
+      await waitFor(()=>find('#status')?.textContent.includes(final)&&!find('#status').textContent.includes('取得中'),
+        'latest selection rendered')
+      for(const request of [...pending].reverse())if(request!==latest)request.release()
+      await pause(700)
+      check(find('#status').textContent.includes(final)&&select.value===final,
+        'Reverse responses preserve final selection')
+      check(!!find('#spec .raw.selected'),'Final specification highlight remains visible')
+    }finally{
+      for(const request of pending)request.release()
+      window.fetch=originalFetch
+    }
+  }else if(new URLSearchParams(location.search).has('sourceJumpRaceProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial workbench')
     const originalFetch=window.fetch
     let release, started=false
