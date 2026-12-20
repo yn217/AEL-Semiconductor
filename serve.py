@@ -3975,7 +3975,7 @@ class Handler(BaseHTTPRequestHandler):
                                             span["endLine"], span["endColumn"], 4096)
                                         result = check_hypothetical_assignment(ac["condition"], ac["expected"], quote,
                                             candidate["assignmentForm"], four_state=four_checked < 8,
-                                            signal_widths=index.port_widths)
+                                            signal_widths=index.widths_for(candidate["symbol"]))
                                         if "fourState" in result:
                                             four_checked += 1
                                         elif result["status"] == "consistent_two_state":
@@ -4029,12 +4029,13 @@ class Handler(BaseHTTPRequestHandler):
                                         quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
                                             span["endLine"], span["endColumn"], 4096)
                                         quote = assignment_source(quote, candidate["assignmentForm"])
+                                        widths = index.widths_for(candidate["symbol"])
                                         result = check_assignment(ac["condition"], ac["expected"], quote,
-                                                                  signal_widths=index.port_widths)
+                                                                  signal_widths=widths)
                                         if result["status"] in ("consistent_two_state", "unknown"):
                                             if four_checks < 16:
                                                 result["fourState"] = check_four_state(ac["condition"], ac["expected"], quote,
-                                                                                       signal_widths=index.port_widths)
+                                                                                       signal_widths=widths)
                                                 four_checks += 1
                                             else:
                                                 result["fourState"] = dict(status="unknown", reason="Four-state budget exceeded")

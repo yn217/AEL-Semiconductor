@@ -118,6 +118,7 @@ class Index:
         self.module_spans = []
         self._module_span_lookup = None
         self._parameter_defaults = defaultdict(dict)
+        self.module_signal_widths = {}
         self.instances = defaultdict(list)
         self.assignment_reads = []
         self.assignment_controls = []
@@ -392,7 +393,46 @@ class Index:
             return
         self.modules[module_name][-1] = {"ports": ports}
 
+        # Only direct module declarations are visible in this map. Nested
+        # scopes and parameter-dependent widths need elaboration.
+        widths, direct_declarations = {}, set()
+        for member in module.members:
+            if getattr(getattr(member, "kind", None), "name", None) not in {"DataDeclaration", "NetDeclaration"}:
+                continue
+            direct_declarations.add(member)
+            data_type = member.type
+            dimensions = list(getattr(data_type, "dimensions", []))
+            width = 1 if data_type.kind.name in {"ImplicitType", "LogicType", "BitType", "RegType"} else None
+            if dimensions and width is not None:
+                selector = getattr(getattr(dimensions[0], "specifier", None), "selector", None)
+                bounds = (str(selector.left).strip(), str(selector.right).strip()) if (
+                    len(dimensions) == 1 and selector and selector.kind.name == "SimpleRangeSelect") else ()
+                width = (abs(int(bounds[0])-int(bounds[1]))+1 if bounds and all(
+                    re.fullmatch(r"[+-]?\d{1,12}", part) for part in bounds) else None)
+            for declarator in member.declarators:
+                if not hasattr(declarator, "name"):
+                    continue
+                name = declarator.name.valueText
+                if len(widths) >= MAX_NODES:
+                    widths = None
+                    break
+                widths[name] = None if name in widths or list(declarator.dimensions) else width
+            if widths is None:
+                break
+        self.module_signal_widths[module_name] = widths
+
         def collect_instances(node):
+            if (self.module_signal_widths.get(module_name) is not None and hasattr(node, "kind")
+                    and node.kind.name in {"DataDeclaration", "NetDeclaration"}
+                    and node not in direct_declarations):
+                # Even unnamed generate scopes can shadow module signals.
+                for declarator in node.declarators:
+                    if hasattr(declarator, "name"):
+                        name = declarator.name.valueText
+                        if len(widths) >= MAX_NODES and name not in widths:
+                            self.module_signal_widths[module_name] = None
+                            break
+                        widths[name] = None
             if not hasattr(node, "kind") or node.kind.name != "HierarchyInstantiation":
                 return
             overrides = getattr(node, "parameters", None)

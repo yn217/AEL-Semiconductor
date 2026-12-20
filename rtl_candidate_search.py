@@ -68,8 +68,15 @@ class RtlCandidateIndex:
         self.level = parsed.parseLevel
         self.diagnostics = tuple(parsed.diagnostics)
         self.port_widths = {}
+        self.signal_widths = {}
+        self.widths_complete = True
         if module:
             ports, _ = parsed.module_ports(module)
+            declarations = parsed.module_signal_widths.get(module)
+            if declarations is None or ports is None:
+                self.widths_complete = False
+            else:
+                self.signal_widths.update(declarations)
             for name, port in (ports or {}).items():
                 if port.get("scalarCheckUnsupported"):
                     self.port_widths[name] = None
@@ -79,8 +86,11 @@ class RtlCandidateIndex:
                     # Parameterized ranges depend on elaboration overrides.
                     constant = all(part.strip().lstrip("+-").isdigit() for part in bounds)
                     self.port_widths[name] = port["width"] if constant else None
-                elif port["width"] is None:
-                    self.port_widths[name] = None
+                else:
+                    self.port_widths[name] = port["width"]
+            for name, width in self.port_widths.items():
+                self.signal_widths[name] = None if name in self.signal_widths else width
+
         self.by_symbol = defaultdict(dict)
         self.dependencies = defaultdict(dict)
         assignments = []
@@ -152,6 +162,13 @@ class RtlCandidateIndex:
         self._bitmap_lock = Lock()
         self._bitmap_modes = {}
 
+    def widths_for(self, symbol):
+        # Nested scopes can shadow module declarations. Avoid applying a
+        # module-level width to a candidate in an unresolved scope.
+        parts = symbol.split('.')
+        if not self.widths_complete or len(parts) != 2:
+            return {parts[-1]: None}
+        return self.signal_widths
     def _bitmap_mode(self, mode):
         """Build sparse blocks lazily for exact unions of multi-symbol searches."""
         with self._bitmap_lock:

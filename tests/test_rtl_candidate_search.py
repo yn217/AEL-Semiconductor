@@ -19,7 +19,9 @@ class RtlCandidateSearchTest(unittest.TestCase):
             path = Path(folder) / 'widths.sv'
             path.write_text('module m #(parameter W=8)(input logic [3:0] a, b, '
                             'input logic [W-1:0] c, input logic d, input int n, '
-                            'input logic arr[1:0], output logic q); '
+                            'input logic arr[1:0], output logic q); logic [7:0] data, other; '
+                            'logic [W-1:0] variable; int count; logic shadow; '
+                            'if (1) begin logic [2:0] shadow; end '
                             'assign q = a & d; endmodule', encoding='utf8')
             parsed = sv_adapter.parse(source_index.open_source(path))
             index = RtlCandidateIndex(parsed, 'RTL', 'S', 'P', 'm')
@@ -28,10 +30,18 @@ class RtlCandidateSearchTest(unittest.TestCase):
             self.assertIsNone(index.port_widths['c'])
             self.assertIsNone(index.port_widths['n'])
             self.assertIsNone(index.port_widths['arr'])
+            widths = index.widths_for('m.q')
+            self.assertEqual((widths['data'], widths['other']), (8, 8))
+            self.assertIsNone(widths['variable'])
+            self.assertIsNone(widths['count'])
+            self.assertIsNone(widths['shadow'])
+            self.assertEqual(index.widths_for('m.gen.q'), {'q': None})
             from boolean_trace_check import check_assignment
             result = check_assignment('d', 'q=1', 'assign q = a & d;', signal_widths=index.port_widths)
             self.assertEqual(result['status'], 'unknown')
             self.assertIn('width', result['reason'])
+            self.assertEqual(check_assignment('d', 'q=1', 'assign q = data & d;',
+                                              signal_widths=widths)['status'], 'unknown')
 
     def test_condition_overlap_ranks_later_matches_and_preserves_scope(self):
         with TemporaryDirectory() as folder:
