@@ -25,4 +25,14 @@ assert.equal(notes.unselected.items[1].label,'top.g_x (無名)')
 // Limits and malformed payloads never throw and never claim a clean result.
 assert.equal(elaborationNotes({status:'limit',truncated:true}).limited,true)
 assert.equal(elaborationNotes({status:'elaborated',unresolved:'bad',unselected:null}).unresolved.length,0)
+// A raw file name (no registered artifact) must not become an openable artifact id.
+notes=elaborationNotes({status:'partial',unresolved:[{kind:'package',name:'p',file:'rtl/top.sv',line:3}],
+  unselected:[{path:'t.g',artifactId:'C:/x/top.sv',line:4}],unselectedTotal:1})
+assert.equal(notes.unresolved[0].artifactId,null); assert.equal(notes.unselected.items[0].artifactId,null)
+// status 'limit' alone (without the truncated flag) is still a limited result.
+assert.equal(elaborationNotes({status:'limit'}).limited,true)
+assert.equal(elaborationNotes({status:'elaborated'}).limited,false)
+// The server cap makes the total a lower bound.
+assert.equal(elaborationNotes({unselected:[{path:'a'}],unselectedTotal:1,unselectedTruncated:true}).unselected.capped,true)
+assert.equal(elaborationNotes({unselected:[{path:'a'}],unselectedTotal:1}).unselected.capped,false)
 console.log('hierarchy elaboration notes ok')

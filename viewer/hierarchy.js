@@ -14,10 +14,12 @@ export function* ancestors(id,parents){
 // selected parameters/defines did not elaborate and unresolved references are returned apart from the
 // instances so they cannot be read as selected hierarchy or as an error-free build.
 export function elaborationNotes(data){
+  // Only a registered artifact ID can be opened; elaboration falls back to a raw file name when it cannot map one.
+  const id=value=>typeof value==='string'&&/^[A-Z][A-Z0-9_-]*$/.test(value)?value:null
   const KIND={module:'モジュール',package:'package',interface:'interface',class:'class',member:'メンバ',identifier:'識別子'}
   const unresolved=(Array.isArray(data.unresolved)?data.unresolved:[]).map(item=>({
     label:(KIND[item.kind]||item.kind||'参照')+' '+(item.name?"'"+item.name+"'":'(名前不明)')+' が未解決',
-    artifactId:typeof item.file==='string'?item.file:null,line:Number.isInteger(item.line)?item.line:null}))
+    artifactId:id(item.file),line:Number.isInteger(item.line)?item.line:null}))
   const rows=Array.isArray(data.unselected)?data.unselected:[]
   const total=Number.isInteger(data.unselectedTotal)?data.unselectedTotal:rows.length
   return {
@@ -26,8 +28,8 @@ export function elaborationNotes(data){
       ?'未解決の参照があるため部分結果です。解決できた階層だけを表示しています（エラー '+(data.errorCount||0)+' 件）。':'',
     limited:data.status==='limit'||Boolean(data.truncated),
     unresolved,
-    unselected:{total,shown:rows.length,truncated:Boolean(data.unselectedTruncated)||total>rows.length,
-      items:rows.map(item=>({label:item.path+(item.name?'':' (無名)'),artifactId:item.artifactId||null,
+    unselected:{total,shown:rows.length,truncated:Boolean(data.unselectedTruncated)||total>rows.length,capped:Boolean(data.unselectedTruncated),
+      items:rows.map(item=>({label:item.path+(item.name?'':' (無名)'),artifactId:id(item.artifactId),
         line:Number.isInteger(item.line)?item.line:null}))}
   }
 }
@@ -131,7 +133,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
           if(item.artifactId&&item.line){const open=element('button','定義を開く');open.onclick=()=>openSource(item.artifactId,item.line);line.append(open)}
           list.append(line)
         }
-        if(notes.unselected.truncated)list.append(element('small','先頭 '+notes.unselected.shown+' 件のみ表示しています（全体 '+notes.unselected.total+' 件）。'))
+        if(notes.unselected.truncated)list.append(element('small','先頭 '+notes.unselected.shown+' 件のみ表示しています（全体 '+notes.unselected.total+(notes.unselected.capped?' 件以上':' 件')+'）。'))
         container.append(list)
       }
       for(const item of data.items){
