@@ -99,6 +99,12 @@ export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()
 }
 
 export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,table=false,resolveArtifact=null){
+  // Plain prose needs no code-point array or inline parsing. Keep the same
+  // source-start span used by the full renderer for selection coordinates.
+  if(!intervals.length&&!fenced&&!table&&!/[`*_[|!~\\]/.test(text)&&
+    !/^\s*(?:[#>+\-]|\d{1,9}[.)])/.test(text)){
+    return {className:'',html:text?'<span data-source-start="0">'+escape(text)+'</span>':''}
+  }
   const chars=Array.from(text), length=chars.length
   // Many trace anchors can overlap the same line. Paint their union once.
   const sorted=intervals.map(([a,b])=>[Math.max(0,a),Math.min(length,b)])

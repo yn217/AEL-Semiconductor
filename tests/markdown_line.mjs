@@ -1,5 +1,10 @@
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../viewer/markdown-line.js'
 function check(ok,message){if(!ok)throw Error(message)}
+for(const text of ['', '通常の仕様 😀 & <信号>', '  plain text', '123 value', 'a > b',
+  '## 見出し', '- item', '1. item', '| a | b |', '**strong**', '`signal`']){
+  const fast=markdownLine(text), full=markdownLine(text,[[0,0]])
+  check(JSON.stringify(fast)===JSON.stringify(full),'plain path parity: '+text)
+}
 const cache=createMarkdownRenderCache({maxEntries:2,maxChars:6})
 cache.set('a',{html:'aaa'});cache.set('b',{html:'bb'});cache.get('a')
 cache.set('c',{html:'ccc'})
