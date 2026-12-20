@@ -826,6 +826,46 @@ def _verified_source(path, stamp, previous, cancel_event):
     return Source(path, stamp, cancel_event)
 
 
+def _offset_batches(db, items, skip=lambda key: False):
+    """Read sparse indices in bounded batches to avoid one SQL call per file."""
+    from itertools import islice
+    iterator = iter(items)
+    while batch := list(islice(iterator, 128)):
+        names = list(dict.fromkeys(str(path) for key, path in batch if not skip(key)))
+        by_path = {}
+        if names:
+            placeholders = ",".join("?" for _ in names)
+            sizes = db.execute("SELECT path,length(data) FROM offsets WHERE path IN ("
+                               + placeholders + ")", names)
+            groups, group, size = [], [], 0
+            for name, length in sizes:
+                if group and size + length > 4 * LIMIT:
+                    groups.append(group)
+                    group, size = [], 0
+                group.append(name)
+                size += length
+            if group:
+                groups.append(group)
+            # Keep only one group of blobs alive at a time.
+        else:
+            groups = []
+        # Yield in input order while loading each blob group only when needed.
+        group_for = {name: i for i, group in enumerate(groups) for name in group}
+        loaded = None
+        for key, path in batch:
+            name = str(path)
+            index = None if skip(key) else group_for.get(name)
+            if index is not None and index != loaded:
+                by_path.clear()
+                group = groups[index]
+                rows = db.execute(
+                    "SELECT path,stamp,digest,lines,data,checksum FROM offsets WHERE path IN ("
+                    + ",".join("?" for _ in group) + ")", group)
+                by_path.update((row[0], row[1:]) for row in rows)
+                loaded = index
+            yield key, path, None if skip(key) else by_path.get(name)
+
+
 def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_event=None,
                 previous=None, verify=False, progress=None):
     """Reuse unchanged offsets with bounded parse concurrency and atomic batch writes."""
@@ -848,7 +888,9 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             data BLOB, checksum TEXT)""")
         result, missing = {}, {}
         owners, aliases, cached = {}, {}, {}
-        for position, (key, path) in enumerate(paths.items()):
+        skip = lambda key: bool(verify and previous and key in previous)
+        entries = ((key, path, None) for key, path in paths.items()) if full else _offset_batches(db, paths.items(), skip)
+        for position, (key, path, stored) in enumerate(entries):
             if progress and position % 128 == 0:
                 progress("sources", len(result), len(paths))
             check_cancelled()
@@ -858,9 +900,8 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                 aliases[key] = owners[identity]
                 continue
             owners[identity] = key
-            row = None if full or (verify and previous and key in previous) else db.execute(
-                "SELECT digest,lines,data,checksum FROM offsets WHERE path=? AND stamp=?",
-                (str(path), repr(stamp))).fetchone()
+            row = (stored[1:] if stored and stored[0] == repr(stamp)
+                   and not (verify and previous and key in previous) else None)
             if row:
                 digest, lines, data, checksum = row
                 if (len(digest) == 128 and len(data) == index_size(lines, stamp[2])
