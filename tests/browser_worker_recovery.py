@@ -7,7 +7,7 @@ def check(url, channel):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
         try:
-            for failures in (1, 3):
+            for failures, mode in ((1, "error"), (3, "error"), (1, "message")):
                 context = browser.new_context()
                 context.add_init_script("""(() => {
                   const NativeWorker=window.Worker;
@@ -16,11 +16,19 @@ def check(url, channel):
                     if(url!=='/graph.js')return new NativeWorker(url,options);
                     if(++window.catalogAttempts > FAILURES)return new NativeWorker(url,options);
                     const worker=new EventTarget();
-                    worker.postMessage=()=>setTimeout(()=>worker.onerror?.(new Event('error')),0);
+                    worker.postMessage=()=>setTimeout(()=>{
+                      if(MESSAGE){
+                        worker.dispatchEvent(new MessageEvent('message',{data:{error:'worker'}}));
+                        return;
+                      }
+                      const event=new Event('error');
+                      worker.dispatchEvent(event);
+                      worker.onerror?.(event);
+                    },0);
                     worker.terminate=()=>{};
                     return worker;
                   };
-                })()""".replace("FAILURES", str(failures)))
+                })()""".replace("FAILURES", str(failures)).replace("MESSAGE", str(mode == "message").lower()))
                 page = context.new_page()
                 page.goto(url, wait_until="domcontentloaded", timeout=120000)
                 if failures == 1:

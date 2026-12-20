@@ -197,6 +197,7 @@ const snapshot=await new Promise(resolve=>{
   }
   armIdleTimer()
   const onMessage=e=>{
+    if(e.data.error==='worker'){failed();return}
     if(e.data.indexing){
       armIdleTimer()
       $('index-preview-open').hidden=false
@@ -240,6 +241,18 @@ const snapshot=await new Promise(resolve=>{
   function start(){
     attempts++
     try{
+      const early=window.__saelCatalogStartup
+      if(early){
+        delete window.__saelCatalogStartup
+        early.detach()
+        worker=early.worker
+        worker.addEventListener('message',onMessage)
+        worker.onerror=failed
+        if(early.failed){failed();return}
+        for(const event of early.messages)onMessage(event)
+        early.messages.length=0
+        return
+      }
       worker=new Worker('/graph.js',{type:'module'})
       worker.addEventListener('message',onMessage)
       worker.onerror=failed
@@ -259,30 +272,52 @@ if(snapshot.error){
 }
 $('index-preview-open').hidden=true
 const {records,page:wirePage,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans}=snapshot
+// Start the default comparison window before catalog hydration. The returned
+// approved anchor identifies the actual RTL window to warm.
+const startupReads=new Map()
+let startupWindow=null
+if(snapshot.windowed&&!location.hash){
+  const requirement=records.find(r=>r.kind==='Requirement'&&r.id==='REQ-FIFO-003-A')||
+    records.find(r=>r.kind==='Requirement')
+  const sourcePage=Math.min(wirePage,Math.max(96,Math.ceil(window.innerHeight/18)+24))
+  const warm=(file,line)=>{
+    if(!file||!Number.isInteger(line)||!Number.isInteger(file.lines))return
+    const first=sourceWindowFirst(line,file.lines,sourcePage)
+    const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
+    if(!startupReads.has(url))startupReads.set(url,fetch(url).then(async response=>
+      response.ok?{status:response.status,rows:await response.json()}:null).catch(()=>null))
+  }
+  const sourceFiles=new Map(records.filter(r=>r.kind==='Artifact').map(r=>[r.id,r]))
+  const fileFor=id=>sourceFiles.get(id)
+  const preview=requirement?.sourcePreview
+  if(preview?.valid)warm(fileFor(preview.artifact),preview.snapshot?.span?.startLine)
+  if(requirement){
+    const id=requirement.id
+    const promise=fetch('/api/browse/'+snapshot.snapshotId+'/window/'+id+'?compact=1')
+      .then(async response=>{
+        if(!response.ok)return null
+        const data=await response.json()
+        // Small windows contain explicit traces and anchors instead of an
+        // aggregate impact page. Warm only an approved direct RTL target.
+        const anchors=new Map(data.records.filter(r=>r.kind==='Anchor').map(r=>[r.id,r]))
+        const anchor=data.impact?.value?.followAnchor||data.records
+          .filter(r=>r.kind==='Trace'&&r.from.id===id&&r.relation==='implemented_by'&&r.reviewState==='approved')
+          .flatMap(r=>(r.anchors||[]).map(ref=>anchors.get(ref.anchorId)))
+          .filter(a=>a?.valid&&fileFor(a.artifact)?.artifactKind==='rtl')
+          .sort((a,b)=>(fileFor(a.artifact)?.path||'').localeCompare(fileFor(b.artifact)?.path||'')||
+            a.snapshot.span.startLine-b.snapshot.span.startLine||
+            a.snapshot.span.startColumn-b.snapshot.span.startColumn||a.id.localeCompare(b.id))[0]
+        if(anchor?.valid)warm(fileFor(anchor.artifact),anchor.snapshot?.span?.startLine)
+        return data
+      }).catch(()=>null)
+    startupWindow={id,promise}
+  }
+}
 // Keep a smaller DOM window than the wire page. Overlap keeps scroll
 // transitions smooth while avoiding hundreds of nodes on each source jump.
 const viewportSourcePage=()=>Math.min(wirePage,Math.max(96,Math.ceil(window.innerHeight/18)+24))
 let page=viewportSourcePage(), sourceStep=sourceWindowStep(page)
 const currentSourcePage=()=>page
-// Overlap the first source reads with UI initialization. Only speculate for
-// a fresh default view; bookmarked views keep their normal selection path.
-const startupReads=new Map()
-if(snapshot.windowed&&!location.hash){
-  const requirement=records.find(r=>r.kind==='Requirement'&&r.id==='REQ-FIFO-003-A')||
-    records.find(r=>r.kind==='Requirement')
-  const preview=requirement?.sourcePreview
-  const specFile=preview?.valid&&records.find(r=>r.kind==='Artifact'&&r.id===preview.artifact)
-  const rtlFile=records.find(r=>r.kind==='Artifact'&&r.artifactKind==='rtl')
-  for(const [file,line] of [[specFile,preview?.snapshot?.span?.startLine],[rtlFile,1]]){
-    if(!file||!Number.isInteger(line)||!Number.isInteger(file.lines))continue
-    const first=sourceWindowFirst(line,file.lines,page)
-    const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
-    if(!startupReads.has(url))startupReads.set(url,fetch(url).then(async response=>{
-      if(!response.ok)return null
-      return {status:response.status,rows:await response.json()}
-    }).catch(()=>null))
-  }
-}
 setupProjectSettings(snapshot)
 const openRelationMap=setupRelationMap()
 bindLazyButton($('diff-open'),async()=>{
@@ -579,9 +614,17 @@ function appendObserved(item){
 }
 async function fetchWindow(id,signal){
   const started=renderMetrics?performance.now():0
-  const res=await fetch(browse+'window/'+id+'?compact=1',{signal})
-  if(!res.ok)throw Error('snapshot')
-  const data=await res.json()
+  let data=null
+  if(startupWindow?.id===id){
+    const pending=startupWindow
+    startupWindow=null
+    data=await pending.promise
+  }
+  if(!data){
+    const res=await fetch(browse+'window/'+id+'?compact=1',{signal})
+    if(!res.ok)throw Error('snapshot')
+    data=await res.json()
+  }
   if(signal?.aborted)return
   if(data.patternPage)rememberPatternPage(id,data.patternPage)
   if(data.impact){

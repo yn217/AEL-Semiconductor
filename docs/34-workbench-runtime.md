@@ -908,3 +908,13 @@ Windows 10、Edge 159、1920×1080、合成1万要求・5万Trace・100万RTL行
 `python tests/browser_scale.py PROJECT --allow-bundles --auto-follow --channel msedge --samples 30` で、選択から仕様と承認済みRTLが表示されるまでを測る。合成プロジェクトにはウォームアップを含む32要求分の承認記録を用意する。表示された承認リンクの行がRTLペイン内にあることを確認する。
 
 Windows 10、Edge 159、1920×1080、合成1万要求・5万Trace・100万RTL行の30回計測で、仕様表示 p95 61.4 ms、承認RTL自動追従 p95 138.7 ms。ローカルHTTPとDOM更新後の2フレームを含む。合成承認は性能評価専用で、人による設計承認を示さない。実SoCでの性能は未検証。[測定記録](benchmarks/browser-approved-follow-scale-2026-12-20.json)
+
+### 初回比較の先行取得
+
+カタログ Worker はアプリのモジュール読込と並行して開始し、初期メッセージを引き継ぐ。Worker は自身の解析モジュールと snapshot を並行取得する。通常起動時は既定要求の比較窓を表示索引構築中に取得し、承認済み直接リンクがある場合は対応する原文窓を先読みする。URL 指定時はこの先読みを行わない。取得失敗時は通常経路に戻る。
+
+Windows 10、Edge 159、1920×1080、DPR 1、公開済み合成索引（1万要求・5万 Trace・100万 RTL 行）の同一コンテキスト30回で、左右の関連情報取得後の描画までを計測した。変更前は p50 1502.9 ms、p95 1717.3 ms。変更後は p50 1473.2 ms、p95 1644.3 ms、30回成功だった。**p95 1500 ms の目標は未達。** 実行間の変動があり、この差だけで改善量を確定できない。実プロジェクトのコールド起動は未測定。
+
+[変更前](benchmarks/browser-startup-before-prefetch-2026-12-20.json) · [変更後](benchmarks/browser-startup-parallel-2026-12-20.json)。再測定は `python tests/browser_startup_scale.py --url http://127.0.0.1:PORT --channel msedge --samples 30 --report REPORT.json`。未描画の試行は失敗として記録する。
+
+同じ環境で承認RTLの自動追従を再測定した結果は p95 169.3 ms だった。150 ms の目標を超えている。前回の138.7 msとの差には実行時の変動も含まれ得る。[再測定記録](benchmarks/browser-follow-prefetch-2026-12-20.json)

@@ -1,13 +1,15 @@
-import {matrixQuery} from './matrix-data.js'
-import {buildSpanIndexes} from './span-index.js'
-import {createRequirementSearcher} from './requirement-search.mjs'
-import {fileCatalog,searchFiles} from './file-search.mjs'
-import {buildNavigatorCatalog,navigatorPage} from './navigator-search.mjs'
 /* Build immutable lookup tables off the UI thread. Keep link edges as IDs,
    avoiding a Cartesian expansion of shared verification patterns. */
 self.onmessage=async()=>{
   try{
-    let response=await fetch('/api/snapshot')
+    // Fetch the catalog while the worker's own modules are loading.
+    const [initial,matrix,spansModule,search,filesModule,navigator]=await Promise.all([
+      fetch('/api/snapshot'),import('./matrix-data.js'),import('./span-index.js'),
+      import('./requirement-search.mjs'),import('./file-search.mjs'),import('./navigator-search.mjs')
+    ])
+    const {matrixQuery}=matrix,{buildSpanIndexes}=spansModule,{createRequirementSearcher}=search
+    const {fileCatalog,searchFiles}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
+    let response=initial
     let snapshot
     if(response.status===202){
       const initial=await response.json()

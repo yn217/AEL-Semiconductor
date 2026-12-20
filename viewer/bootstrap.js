@@ -68,6 +68,20 @@ function recover(message){
   retry.onclick=()=>location.reload()
 }
 const timer=setTimeout(()=>recover('ビューの読み込みに時間がかかっています。再読み込みできます。'),30000)
+// Overlap catalog initialization with loading the application modules.
+// The application adopts this worker after installing its own listeners.
+try{
+  const worker=new Worker('/graph.js',{type:'module'}), messages=[]
+  const receive=event=>messages.push(event)
+  const fail=()=>{window.__saelCatalogStartup.failed=true}
+  window.__saelCatalogStartup={worker,messages,failed:false,detach(){
+    worker.removeEventListener('message',receive)
+    worker.removeEventListener('error',fail)
+  }}
+  worker.addEventListener('message',receive)
+  worker.addEventListener('error',fail)
+  worker.postMessage('build')
+}catch{}
 window.addEventListener('sael:modules-ready',()=>{
   ready=true
   clearTimeout(timer)
@@ -78,6 +92,8 @@ window.addEventListener('sael:modules-ready',()=>{
   }
 },{once:true})
 import('./app.js').catch(error=>{
+  window.__saelCatalogStartup?.worker.terminate()
+  delete window.__saelCatalogStartup
   clearTimeout(timer)
   recover('比較ビューを読み込めませんでした。再読み込みしてください。')
   console.error(error)

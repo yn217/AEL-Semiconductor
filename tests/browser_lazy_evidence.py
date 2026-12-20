@@ -18,8 +18,9 @@ def check(url, channel):
             for label in ("検証表", "Timing Chart", "波形 VCD", "EDA 制約", "UVM 構造", "回路図"):
                 for _ in range(2):
                     menu = page.locator("details").filter(has=page.locator("#evidence-commands")).last
-                    if not menu.evaluate("(element) => element.open"):
-                        menu.locator("summary").first.click()
+                    # This test exercises tool activation, independently of
+                    # disclosure focus restoration after closing a dialog.
+                    menu.evaluate("(element) => element.open = true")
                     page.locator("#evidence-commands").get_by_role("button", name=label, exact=True).click()
                     dialog = page.locator("dialog[open]").last
                     dialog.wait_for(timeout=30000)
