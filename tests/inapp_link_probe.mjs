@@ -71,12 +71,17 @@ try{
     if(!panel)throw Error('Timing panel unavailable')
     const input=panel.querySelector('[data-file]'), files=new DataTransfer()
     files.items.add(new File([JSON.stringify({formatVersion:2,signals:[
-      {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1}]}
+      {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1}]},
+      {id:'clk',name:'clk',type:'clock',generator:{start:0,period:2,duty:.5,phase:0,initial:0,polarity:'positive'}}
     ]})],'probe.tcd',{type:'application/json'}))
     input.files=files.files;input.dispatchEvent(new Event('change'))
     await wait(()=>panel.querySelector('[data-list] button'),'Timing signal loaded')
     panel.querySelector('[data-list] button').click()
     await wait(()=>panel.querySelector('[data-chosen] button'),'Timing signal selected')
+    const clock=[...panel.querySelectorAll('[data-list] button')].find(b=>b.textContent.includes('clk'))
+    if(!clock)throw Error('Timing clock unavailable')
+    clock.click()
+    await wait(()=>panel.querySelector('[data-chosen]')?.textContent.includes('clk'),'Timing clock selected')
     panel.querySelector('[data-close]').click()
   }
   if(params.has('rtlRangeProbe')){

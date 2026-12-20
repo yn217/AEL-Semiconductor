@@ -18,4 +18,14 @@ assert.throws(()=>parseTimingChart(JSON.stringify({formatVersion:2,signals:[
   {id:'x',type:'binary',values:[{start:1,value:0},{start:1,value:1}]}
 ]})))
 assert.throws(()=>timingWindow(chart.signals[0],5,3))
+const clocks=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:20},signals:[
+  {id:'clk',type:'clock',generator:{start:0,period:3,duty:.5,phase:0,initial:0,
+    polarity:'positive',suppressedPeriods:[1]},enable:[{start:9,value:0},{start:12,value:1}]},
+  {id:'neg',type:'clock',generator:{start:0,period:2,duty:.5,phase:0,initial:1,polarity:'negative'}}
+]}))
+assert.equal(clocks.end,20)
+assert.deepEqual(timingWindow(clocks.signals[0],0,15).changes,
+  [['0','1'],['1.5','0'],['6','1'],['7.5','0'],['12','1'],['13.5','0'],['15','1']])
+assert.deepEqual(timingWindow(clocks.signals[1],1,4).changes,[['1','1'],['2','0'],['3','1'],['4','0']])
+assert.notEqual(timingWindow(clocks.signals[1],0,1000000000,3).validBefore,null)
 console.log('Timing chart projection: PASS')

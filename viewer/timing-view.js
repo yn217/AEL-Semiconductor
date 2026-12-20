@@ -47,7 +47,7 @@ export function setupTimingChart({searchRtl}){
     }
     const a=$('start').value,b=$('end').value,start=Number(a),end=Number(b)
     if(!/^\d+$/.test(a)||!/^\d+$/.test(b)||!Number.isSafeInteger(start)||
-        !Number.isSafeInteger(end)||end<=start){
+        !Number.isSafeInteger(end)||end<=start||(chart&&end>chart.end)){
       $('status').textContent='有効な source-time 区間を指定してください。';return
     }
     const width=Math.max(480,canvas.parentElement.clientWidth),height=Math.max(70,32+chosen.size*42)
@@ -75,7 +75,7 @@ export function setupTimingChart({searchRtl}){
         const [t,v]=points[i],right=i+1<points.length?points[i+1][0]:stop
         if(right<=t)continue
         ctx.strokeStyle=v===null?'#83929c':'#58d9aa';ctx.beginPath()
-        if(s.type==='binary'&&(v==='0'||v==='1')){
+        if((s.type==='binary'||s.type==='clock')&&(v==='0'||v==='1')){
           const level=y+(v==='1'?5:29)
           ctx.moveTo(px(t),y+5);ctx.lineTo(px(t),y+29);ctx.moveTo(px(t),level);ctx.lineTo(px(right),level)
         }else{

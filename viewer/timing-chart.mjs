@@ -5,11 +5,38 @@ export function parseTimingChart(text){
   if(doc.formatVersion!==2)throw Error('対応形式は tcd v2 です。')
   if(!Array.isArray(doc.signals)||doc.signals.length>10000)throw Error('信号一覧が不正です。')
   const signals=[], unsupported=[], ids=new Set()
-  let end=1, count=0
+  let end=1, clockEnd=1, count=0
   for(const s of doc.signals){
     if(!s||typeof s.id!=='string'||!s.id||s.id.length>256||ids.has(s.id))
       throw Error('信号 ID が不正または重複しています。')
     ids.add(s.id)
+    if(s.type==='clock'){
+      const g=s.generator, enable=s.enable||[], suppressed=g?.suppressedPeriods||[]
+      const inactive=g?.polarity==='positive'?0:1
+      if(!g||!['positive','negative'].includes(g.polarity)||!Number.isSafeInteger(g.start)||g.start<0||
+          !Number.isSafeInteger(g.period)||g.period<1||!Number.isSafeInteger(g.start+g.period)||
+          g.start%g.period!==0||g.phase!==0||
+          !Number.isFinite(g.duty)||g.duty<=0||g.duty>=1||!Number.isInteger(g.period*g.duty*2)||
+          g.initial!==inactive||!Array.isArray(enable)||!Array.isArray(suppressed)||
+          suppressed.some(n=>!Number.isSafeInteger(n)||n<0)){
+        unsupported.push(s.id);continue
+      }
+      let last=-1
+      const gates=enable.map(v=>{
+        if(!Number.isSafeInteger(v.start)||v.start<=last||v.start<0||v.start%g.period!==0||
+            !['0','1','true','false','high','low'].includes(String(v.value).toLowerCase()))
+          throw Error('時計の有効条件が不正です。')
+        last=v.start
+        return [v.start,['1','true','high'].includes(String(v.value).toLowerCase())]
+      })
+      count+=gates.length+suppressed.length
+      if(count>100000)throw Error('変化点が上限を超えています。')
+      signals.push({id:s.id,name:String(s.name||s.id).slice(0,256),type:'clock',
+        clock:{...g,gates,suppressed:new Set(suppressed)}})
+      end=Math.max(end,g.start+1)
+      clockEnd=Math.max(clockEnd,g.start+g.period)
+      continue
+    }
     if(!['binary','bus','state'].includes(s.type)){
       unsupported.push(s.id);continue
     }
@@ -32,7 +59,7 @@ export function parseTimingChart(text){
   if(timelineEnd!==undefined){
     if(!Number.isSafeInteger(timelineEnd)||timelineEnd<end)throw Error('チャートの終了時刻が不正です。')
     end=timelineEnd
-  }
+  }else end=Math.max(end,clockEnd)
   return {signals,unsupported,end}
 }
 
@@ -40,6 +67,7 @@ export function parseTimingChart(text){
 export function timingWindow(signal,start,end,limit=5000){
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||!Number.isSafeInteger(limit)||limit<1)
     throw Error('表示区間が不正です。')
+  if(signal.clock)return clockWindow(signal,start,end,limit)
   const changes=signal.changes
   let lo=0,hi=changes.length
   while(lo<hi){const mid=(lo+hi)>>>1;if(Number(changes[mid][0])<start)lo=mid+1;else hi=mid}
@@ -47,4 +75,34 @@ export function timingWindow(signal,start,end,limit=5000){
   while(lo<changes.length&&Number(changes[lo][0])<=end&&visible.length<limit)visible.push(changes[lo++])
   const validBefore=lo<changes.length&&Number(changes[lo][0])<=end?changes[lo][0]:null
   return {...signal,initial,changes:visible,validBefore}
+}
+
+// Generate clock slots only inside the visible window. Phase-shifted clocks
+// are left unsupported until their half-cycle geometry can be represented.
+function clockWindow(signal,start,end,limit){
+  const {start:origin,period,duty,initial,polarity,gates,suppressed}=signal.clock
+  const active=polarity==='positive'?'1':'0', inactive=String(initial)
+  function enabled(slot){
+    let lo=0,hi=gates.length
+    while(lo<hi){const mid=(lo+hi)>>>1;if(gates[mid][0]<=slot)lo=mid+1;else hi=mid}
+    return lo?gates[lo-1][1]:true
+  }
+  function at(t){
+    if(t<origin)return inactive
+    const slot=Math.floor((t-origin)/period), base=origin+slot*period
+    return enabled(base)&&!suppressed.has(slot)&&t<base+period*duty?active:inactive
+  }
+  const initialValue=at(start), changes=[]
+  let slot=Math.max(0,Math.floor((start-origin)/period)), scanned=0, validBefore=null
+  for(let base=origin+slot*period;base<=end;base=origin+(++slot)*period){
+    if(scanned++>=limit){validBefore=String(base);break}
+    if(!enabled(base)||suppressed.has(slot))continue
+    for(const t of [base,base+period*duty]){
+      if(t<start||t>end)continue
+      if(changes.length>=limit){validBefore=String(t);break}
+      changes.push([String(t),at(t)])
+    }
+    if(validBefore!==null)break
+  }
+  return {...signal,initial:initialValue,changes,validBefore}
 }
