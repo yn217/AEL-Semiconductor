@@ -49,6 +49,7 @@ def main():
             try:
                 page = browser.new_page()
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator('details:has(#matrix-open) > summary').click()
                 page.locator("#matrix-open").click()
                 page.get_by_role("button", name="実測 Coverage · 1 件").click()
                 dialog = page.get_by_role("dialog", name="実測機能カバレッジ")
