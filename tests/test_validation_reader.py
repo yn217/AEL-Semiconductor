@@ -8,6 +8,19 @@ from source_index import Source, ValidationReader, Changed, version
 
 
 class ValidationReaderTest(unittest.TestCase):
+    def test_sparse_utf8_offsets_on_repeated_long_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            line = "信😀aé" * 12000
+            path.write_bytes(("先頭\r\n" + line + "\r\n").encode("utf8"))
+            source = Source(path, version(path.stat()))
+            with ValidationReader(source) as reader:
+                for position in (0, 255, 256, 257, 8191, len(line), 1024):
+                    self.assertEqual(reader.byte_offset(2, position + 1),
+                                     len("先頭\r\n".encode()) + len(line[:position].encode()))
+                self.assertEqual(reader.range_text(2, 8192, 2, 8200), line[8191:8199])
+                self.assertLessEqual(reader.text_bytes, 2 * 2**20)
+
     def test_matches_normal_reader_and_rejects_invalid_ranges(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"

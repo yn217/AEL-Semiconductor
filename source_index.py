@@ -34,6 +34,8 @@ class ValidationReader:
         self.stream = None
         self.blocks = OrderedDict()
         self.cached_bytes = 0
+        self.text_lines = OrderedDict()
+        self.text_bytes = 0
 
     def __enter__(self):
         self.stream = self.source.path.open("rb")
@@ -51,6 +53,7 @@ class ValidationReader:
         finally:
             self.stream.close()
             self.blocks.clear()
+            self.text_lines.clear()
 
     def __getattr__(self, name):
         return getattr(self.source, name)
@@ -83,6 +86,26 @@ class ValidationReader:
             raise ValueError("Invalid source coordinate")
         return lines, row, start + offsets[row]
 
+    def _text_line(self, line, raw):
+        """Cache decoded lines and sparse UTF-8 offsets within the reader lease."""
+        if line in self.text_lines:
+            self.text_lines.move_to_end(line)
+            return self.text_lines[line][:2]
+        text = raw.removesuffix(b"\r").decode("utf8")
+        offsets = None
+        if not text.isascii() and len(text) > STRIDE:
+            offsets = array("I", [0])
+            for i in range(0, len(text) - STRIDE + 1, STRIDE):
+                offsets.append(offsets[-1] + len(text[i:i + STRIDE].encode("utf8")))
+        size = sys.getsizeof(text) + (sys.getsizeof(offsets) if offsets is not None else 0) + 64
+        if size <= 2 * LIMIT:
+            while self.text_lines and self.text_bytes + size > 2 * LIMIT:
+                _, (_, _, removed) = self.text_lines.popitem(last=False)
+                self.text_bytes -= removed
+            self.text_lines[line] = (text, offsets, size)
+            self.text_bytes += size
+        return text, offsets
+
     def byte_offset(self, line, column=1):
         if not isinstance(column, int) or isinstance(column, bool) or column < 1:
             raise ValueError("Invalid source coordinate")
@@ -90,10 +113,15 @@ class ValidationReader:
         if block is None:
             return self.source.byte_offset(line, column)
         lines, row, start = block
-        text = lines[row].removesuffix(b"\r").decode("utf8")
+        text, offsets = self._text_line(line, lines[row])
         if column > len(text) + 1:
             raise ValueError("Column out of range")
-        return start + len(text[:column - 1].encode("utf8"))
+        position = column - 1
+        if text.isascii():
+            return start + position
+        block = position // STRIDE if offsets is not None else 0
+        prefix = offsets[block] if offsets is not None else 0
+        return start + prefix + len(text[block * STRIDE:position].encode("utf8"))
 
     def range_text(self, first, column, last, end_column, max_bytes=65536):
         if not 0 <= last - first < PAGE or (first == last and column >= end_column):
@@ -114,7 +142,7 @@ class ValidationReader:
         if block is None:
             return self.source.range_text(first, column, last, end_column, max_bytes)
         lines, row, _ = block
-        text = lines[row].removesuffix(b"\r").decode("utf8")
+        text, _ = self._text_line(first, lines[row])
         if not 1 <= column < end_column <= len(text) + 1:
             raise ValueError("Invalid source range")
         selected = text[column - 1:end_column - 1]
