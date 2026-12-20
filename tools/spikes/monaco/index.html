@@ -1,0 +1,9 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Monaco position spike</title>
+<div id="editor" style="width:900px;height:420px"></div>
+<script src="node_modules/monaco-editor/min/vs/loader.js"></script>
+<script>
+require.config({paths:{vs:'node_modules/monaco-editor/min/vs'}})
+require(['vs/editor/editor.main'],()=>{window.monacoReady=true})
+</script>
