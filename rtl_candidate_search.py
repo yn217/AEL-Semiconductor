@@ -4,7 +4,7 @@ This is L1 syntax evidence. It does not establish elaborated connectivity,
 semantic equivalence, approval or verification success.
 """
 from collections import OrderedDict, defaultdict, deque
-from heapq import merge
+from heapq import merge, nlargest
 from itertools import groupby, islice
 from threading import Lock
 from time import perf_counter
@@ -147,6 +147,68 @@ class RtlCandidateIndex:
             if len(selected) == limit:
                 break
         return selected, total
+
+    def related_conditions(self, symbols, mode, module, limit=20):
+        """Rank syntax candidates by distinct condition identifiers read or controlling them."""
+        if (mode not in ('read', 'control') or not isinstance(module, str) or not module
+                or '.' in module or not isinstance(symbols, (list, tuple)) or not 1 <= len(symbols) <= 32
+                or any(not isinstance(s, str) or not s for s in symbols)
+                or type(limit) is not int or not 1 <= limit <= 200):
+            raise ValueError('Invalid condition search')
+        symbols = tuple(sorted(set(symbols)))
+        entries = [self.by_module.get((s, mode, module), ()) for s in symbols]
+        if sum(map(len, entries)) < BITMAP_MIN_POSTINGS:
+            def stream(symbol, rows):
+                return ((key, symbol, item) for key, item in rows)
+            streams = [stream(symbol, rows) for symbol, rows in zip(symbols, entries)]
+            total = 0
+            def candidates():
+                nonlocal total
+                for key, group in groupby(merge(*streams, key=lambda e: e[0]), key=lambda e: e[0]):
+                    rows = list(group)
+                    total += 1
+                    yield (len(rows), -key[0], -key[1], rows)
+            best = nlargest(limit, candidates(), key=lambda row: row[:3])
+            selected = [dict(rows[0][2], matchedSymbols=[r[1] for r in rows]) for _, _, _, rows in best]
+        else:
+            ordered, postings, modules = self._bitmap_mode(mode)
+            mask = modules.get(module, {})
+            blocks = {}
+            for symbol in symbols:
+                for block, bits in postings.get(symbol, {}).items():
+                    bits &= mask.get(block, 0)
+                    if bits:
+                        blocks.setdefault(block, []).append(bits)
+            levels_by_block, total = {}, 0
+            for block, masks in blocks.items():
+                levels = [0] * (len(masks) + 1)
+                for n, bits in enumerate(masks, 1):
+                    for k in range(n, 1, -1):
+                        levels[k] |= levels[k-1] & bits
+                    levels[1] |= bits
+                levels_by_block[block] = levels
+                total += levels[1].bit_count()
+            selected = []
+            for score in range(len(symbols), 0, -1):
+                for block in sorted(levels_by_block):
+                    levels = levels_by_block[block]
+                    if score >= len(levels):
+                        continue
+                    bits = levels[score] & ~(levels[score+1] if score+1 < len(levels) else 0)
+                    while bits and len(selected) < limit:
+                        low = bits & -bits
+                        bit = low.bit_length()-1
+                        matched = [s for s in symbols if postings.get(s, {}).get(block, 0) & low]
+                        selected.append(dict(ordered[block * POSTING_BITS + bit], matchedSymbols=matched))
+                        bits ^= low
+                    if len(selected) == limit:
+                        break
+                if len(selected) == limit:
+                    break
+        return dict(candidates=selected, total=total, truncated=total > limit,
+                    symbols=list(symbols), mode=mode, evidence='syntax_identifier_overlap',
+                    analysisLevel=self.level, diagnostics=list(self.diagnostics),
+                    snapshotId=self.snapshot_id, profileId=self.profile_id)
 
     def _add(self, symbol, mode, node):
         key = (node['startByte'], node['endByte'], mode)

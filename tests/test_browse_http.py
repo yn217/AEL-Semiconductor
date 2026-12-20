@@ -286,6 +286,13 @@ class BrowseHTTPTest(unittest.TestCase):
                             for g in page["groups"]))
         self.assertTrue(any(g["signal"] == "empty" and g["mode"] == "read" and g["total"]
                             and g["signalRoles"] == ["condition"] for g in page["groups"]))
+        condition_query = dict(query, condition="AC-01")
+        request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(condition_query),
+                          headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            related = json.loads(response.read())
+        self.assertEqual(related["symbols"], ["empty", "rd_en", "rst_n"])
+        self.assertTrue(any("empty" in c["matchedSymbols"] for p in related["pages"] for c in p["candidates"]))
         query["requirement"] = "REQ-FIFO-003-A"
         request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(query),
                           headers={"X-SAEL-Session": self.state.token})

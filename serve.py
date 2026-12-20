@@ -3898,11 +3898,13 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/v1/rtl-candidates":
                 direct = {"snapshot", "artifact", "module", "symbol", "mode"}
                 trace = {"snapshot", "artifact", "module", "requirement"}
-                if (set(params) not in (direct, trace)
+                condition = trace | {"condition"}
+                if (set(params) not in (direct, trace, condition)
                         or any(not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", params[k])
                                for k in (("module", "symbol") if set(params) == direct else ("module",)))
                         or set(params) == direct and params["mode"] not in ("write", "read", "control", "upstream", "downstream")
-                        or set(params) == trace and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["requirement"])):
+                        or set(params) in (trace, condition) and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params["requirement"])
+                        or set(params) == condition and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", params["condition"])):
                     return self.error(400, "Invalid RTL candidate query")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 art = params["artifact"]
@@ -3919,13 +3921,25 @@ class Handler(BaseHTTPRequestHandler):
                     if set(params) == direct and params["mode"] in ("upstream", "downstream"):
                         return self.send(encode(index.trace(params["symbol"], params["mode"], module,
                             snapshot_id=model.snapshot_id, profile_id=model.profile)))
-                    if set(params) == trace:
+                    if set(params) in (trace, condition):
                         requirement = model.records.get(params["requirement"])
                         if (not requirement or requirement["kind"] != "Requirement"
                                 or model.profile not in requirement["applicability"]["profiles"]):
                             return self.error(409, "Requirement unavailable in profile")
                         acceptance = requirement.get("acceptance", [])
                         from spec_expression import describe_acceptance, acceptance_references
+                        if set(params) == condition:
+                            ac = next((a for a in acceptance if a["id"] == params["condition"]), None)
+                            if ac is None:
+                                return self.error(409, "Acceptance unavailable")
+                            refs = acceptance_references([ac], [describe_acceptance(ac)])
+                            symbols = sorted(s for s, ref in refs.items() if "condition" in ref["roles"])
+                            if len(symbols) > 32:
+                                return self.error(409, "Condition exceeds signal search budget")
+                            pages = [index.related_conditions(symbols, mode, module) for mode in ("read", "control")] if symbols else []
+                            return self.send(encode(dict(requirementId=requirement["id"], acceptanceId=ac["id"],
+                                snapshotId=model.snapshot_id, symbols=symbols, pages=pages,
+                                evidence="syntax_identifier_overlap")))
                         conditions = [describe_acceptance(ac) for ac in acceptance]
                         references = acceptance_references(acceptance, conditions)
                         signals = sorted(references)

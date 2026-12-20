@@ -14,6 +14,21 @@ from boolean_trace_check import assignment_source, check_assignment, check_four_
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_condition_overlap_ranks_later_matches_and_preserves_scope(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'conditions.sv'
+            body = ''.join(f'assign q{i} = a;\n' for i in range(1100))
+            path.write_text('module m;\n' + body + 'assign best = a & b & c;\nendmodule\n'
+                            'module n; assign other = a & b & c; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            for symbols, module, total in [(['a', 'b', 'c'], 'm', 1101),
+                                           (['b', 'c'], 'n', 1)]:
+                page = index.related_conditions(symbols, 'read', module, 3)
+                self.assertEqual(page['total'], total)
+                self.assertEqual(page['candidates'][0]['matchedSymbols'], sorted(symbols))
+                self.assertTrue(page['candidates'][0]['symbol'].startswith(module + '.'))
+            self.assertEqual(index.related_conditions(['a', 'b'], 'control', 'm')['total'], 0)
+
     def test_sparse_union_matches_postings_across_blocks_and_scopes(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'blocks.sv'

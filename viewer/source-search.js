@@ -316,6 +316,38 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         results.append(heading)
         const condition=(page.conditions||[]).find(c=>c.acceptanceId===ac.id)
         if(condition)results.append(conditionDetails(condition,ac.condition),outcomeDetails(condition,ac))
+        if(condition&&condition.tree.kind!=='unknown'){
+          const box=document.createElement('section'), output=document.createElement('div')
+          const search=addButton('条件を読むRTLを探す · '+ac.id,async()=>{
+            search.disabled=true;output.textContent='条件に関連する構文を検索中…'
+            try{
+              const query=new URLSearchParams({snapshot:dialog.dataset.snapshot,artifact:file.id,
+                module:data.get('module'),requirement:page.requirementId,condition:ac.id})
+              const response=await fetch('/api/v1/rtl-candidates?'+query,{signal:current.signal,
+                headers:{'X-SAEL-Session':dialog.dataset.session||''}})
+              if(!response.ok)throw Error('条件候補を取得できません。')
+              const result=await response.json()
+              if(current.signal.aborted)return
+              output.replaceChildren(document.createTextNode('条件識別子 · '+(result.symbols.join(', ')||'未解析')))
+              for(const group of result.pages){
+                const label=document.createElement('p')
+                label.textContent=(group.mode==='read'?'読取り':'制御')+' · '+group.total+' 件'+
+                  (group.truncated?'（先頭20件）':'')
+                output.append(label)
+                for(const candidate of group.candidates){
+                  output.append(addButton(candidate.symbol+' · L'+candidate.span.startLine+' · '+
+                    candidate.matchedSymbols.join(', '),()=>{
+                    dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+                      detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))
+                  }))
+                }
+              }
+              output.append(document.createTextNode('識別子の一致数順です。意味・階層接続・承認は未確認です。'))
+            }catch(error){if(!current.signal.aborted)output.textContent=error.message}
+            finally{search.disabled=false}
+          })
+          box.append(search,output);results.append(box)
+        }
       }
       for(const group of page.groups){
         if(!offered.has(group.signal)){

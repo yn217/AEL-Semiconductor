@@ -26,6 +26,8 @@ def main():
             dialog.locator('[data-trace] [name=module]').fill('sync_fifo')
             dialog.get_by_role('button', name='対応候補を検索').click()
             expect(dialog.locator('[data-results] strong').filter(has_text='empty · 条件').first).to_be_visible()
+            dialog.get_by_role('button', name='条件を読むRTLを探す · AC-01').click()
+            expect(dialog.get_by_text('条件識別子 · empty, rd_en, rst_n')).to_be_visible()
             if os.environ.get('SAEL_UI_EVIDENCE'):
                 out = Path(os.environ['SAEL_UI_EVIDENCE']); out.mkdir(parents=True, exist_ok=True)
                 page.screenshot(path=str(out / 'dark.png'))
@@ -36,6 +38,8 @@ def main():
                 dialog.locator('[data-trace] [name=module]').fill('sync_fifo')
                 dialog.get_by_role('button', name='対応候補を検索').click()
                 expect(dialog.locator('[data-results] strong').filter(has_text='empty · 条件').first).to_be_visible()
+                dialog.get_by_role('button', name='条件を読むRTLを探す · AC-01').click()
+                expect(dialog.get_by_text('条件識別子 · empty, rd_en, rst_n')).to_be_visible()
                 page.screenshot(path=str(out / 'light.png'))
         finally:
             browser.close()
