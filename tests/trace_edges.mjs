@@ -42,7 +42,7 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache} from '../vi
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -185,6 +185,18 @@ let reads=0
 const rows=Array.from({length:100000},(_,i)=>({dataset:{sourceLine:String(i+1)},
   getBoundingClientRect(){reads++;return {top:i*10,bottom:i*10+10}}}))
 const bounds={top:500000,bottom:500100,width:200,height:100}
+{
+  let lineReads=0
+  const ordered=Array.from({length:100000},(_,i)=>({
+    dataset:{get sourceLine(){lineReads++;return String(i+1)}},
+    getBoundingClientRect(){return {top:i*10,bottom:i*10+10}}
+  }))
+  const all={top:0,bottom:1000000,width:200,height:1000000}
+  const found=[...visibleSpanElements(ordered,{startLine:99990,endLine:99992},all)]
+  assert.equal(found.length,3)
+  assert.ok(lineReads<50,'Seek to the anchor without scanning the whole viewport')
+  assert.equal([...visibleSpanElements(ordered,{startLine:99990,endLine:99992},bounds)].length,0)
+}
 assert.deepEqual(visibleSourceLines(rows,bounds),{first:50001,last:50010})
 assert.ok(reads<50)
 reads=0

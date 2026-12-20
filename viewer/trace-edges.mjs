@@ -264,14 +264,14 @@ export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClien
   return {first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
 }
 
-// Mounted source rows are ordered by line. Seek the first visible row and
-// intersect with the anchor, including multiline anchors.
+// Mounted source rows are ordered by line and vertical position. Seek the
+// intersection of the anchor and viewport before inspecting individual rows.
 export function* visibleSpanElements(rows,span,bounds,measure=row=>row.getBoundingClientRect()){
   if(!bounds.width||!bounds.height)return
   let lo=0,hi=rows.length
   while(lo<hi){
     const mid=(lo+hi)>>>1
-    if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1
+    if(Number(rows[mid].dataset.sourceLine)<span.startLine||measure(rows[mid]).bottom<=bounds.top)lo=mid+1
     else hi=mid
   }
   for(let i=lo;i<rows.length;i++){

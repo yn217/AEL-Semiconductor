@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
+import {createSourceRowCache,createTracePageCache,createRowGeometry} from '../viewer/trace-edges.mjs'
 const app=readFileSync(new URL('../viewer/app.js',import.meta.url),'utf8')
 const source=app.slice(app.indexOf('let remoteEdgeContext='),app.indexOf('const candidateState='))
 let timerId=0
@@ -10,6 +11,7 @@ const view=(art)=>({art,first:1,rows:['row']})
 const mounted=new Map([['rtl',view('RTL')],['spec',view('SPEC')]])
 const context=vm.createContext({
   WeakMap,Map,AbortController,URLSearchParams,mounted,
+  createSourceRowCache,createTracePageCache,createRowGeometry,
   CustomEvent:class {constructor(type,{detail}){this.type=type;this.detail=detail}},
   document:{addEventListener(){}},window:{addEventListener(){},dispatchEvent(event){emissions.push(event.detail)}},
   $:()=>({querySelectorAll:()=>[],getBoundingClientRect:()=>({})}),
@@ -31,16 +33,16 @@ call("setRemoteEdges({id:'REQ',artifact:'RTL',state:'approved'})")
 const first=runTimer()
 assert.equal(requests.length,1)
 for(let i=2;i<=20;i++){mounted.get('rtl').first=i;call('queueRemoteEdges()')}
-assert.equal(timers.size,0)
-assert.equal(requests[0].signal.aborted,false)
-requests[0].resolve({ok:true,json:async()=>[]})
-await first
+assert.equal(timers.size,1)
 const second=runTimer()
 assert.equal(requests.length,2)
+assert.equal(requests[0].signal.aborted,true)
 assert.ok(requests[1].url.includes('first=20'))
+requests[0].resolve({ok:true,json:async()=>({groups:[],overflow:false,obsolete:true})})
+await first
 call("setRemoteEdges({id:'OTHER',artifact:'RTL',state:'approved'})")
 assert.equal(requests[1].signal.aborted,true)
-requests[1].resolve({ok:true,json:async()=>['obsolete']})
+requests[1].resolve({ok:true,json:async()=>({groups:[],overflow:false,obsolete:true})})
 await second
-assert.ok(!emissions.some(event=>event.edges?.includes('obsolete')))
+assert.ok(!emissions.some(event=>event.edges?.obsolete))
 console.log('Trace scheduling checks passed')
