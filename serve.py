@@ -29,7 +29,9 @@ from project_write_lock import publication_lock
 import reviews
 import task_router
 import source_index
-from browse import BrowseIndex, EAGER_LIMIT, PATTERN_LINK_DEFER, SelectionBuildError
+from browse import (BrowseIndex, EAGER_LIMIT, IMPLEMENTATION_REF_WINDOW_LIMIT,
+                    PATTERN_LINK_DEFER, TRACE_WIRE_LIMIT, TRACE_WINDOW_REF_BUDGET,
+                    VERIFIED_WINDOW_LIMIT, SelectionBuildError)
 from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
 from pattern_checkpoint import PatternCheckpoints
 from source_index import Changed, PAGE
@@ -517,17 +519,34 @@ def _deserialize_task_plan(value):
     return task, plan
 
 
-def requires_pattern_windows(rows):
-    """Bound eager payloads even when a small project has many trace ranges."""
+def requires_trace_windows(rows):
+    """Bound eager payloads when a small project has many trace ranges."""
     counts = {}
     for row in rows:
-        if row.get("kind") != "Trace" or row.get("relation") not in ("observed_by", "realized_by"):
+        if row.get("kind") != "Trace":
             continue
         if row.get("reviewState") in ("rejected", "stale"):
             continue
+        relation = row.get("relation")
+        if relation in ("observed_by", "realized_by"):
+            group, limit = "pattern", PATTERN_LINK_DEFER
+        elif relation == "implemented_by":
+            group, limit = "implementation", IMPLEMENTATION_REF_WINDOW_LIMIT
+        elif relation == "verified_by":
+            owner = row.get("from", {}).get("id")
+            if len(row.get("anchors", ())) > TRACE_WIRE_LIMIT:
+                return True
+            count_key = "verification_edges", owner
+            counts[count_key] = counts.get(count_key, 0) + 1
+            if counts[count_key] > VERIFIED_WINDOW_LIMIT:
+                return True
+            group, limit = "verification_ranges", TRACE_WINDOW_REF_BUDGET
+        else:
+            continue
         owner = row.get("from", {}).get("id")
-        counts[owner] = counts.get(owner, 0) + len(row.get("anchors", ()))
-        if counts[owner] > PATTERN_LINK_DEFER:
+        key = group, owner
+        counts[key] = counts.get(key, 0) + len(row.get("anchors", ()))
+        if counts[key] > limit:
             return True
     return False
 
@@ -1081,7 +1100,7 @@ class State:
         else:
             rows = list(display_records(model))
             model.browse = (BrowseIndex(rows, cancel_event=cancel_event)
-                            if len(rows) > EAGER_LIMIT or requires_pattern_windows(rows) else None)
+                            if len(rows) > EAGER_LIMIT or requires_trace_windows(rows) else None)
         # Small projects still expose paged trace reviews without switching
         # their source/navigation payload to windowed mode.
         model.trace_dock_index = model.browse or BrowseIndex(rows, cancel_event=cancel_event)
