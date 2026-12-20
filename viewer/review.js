@@ -154,7 +154,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   function refreshRangeOrder(){reset();syncRanges();showRangeOrder()}
   anchors.onchange=refreshRangeOrder
-  spans.onchange=refreshRangeOrder
+  // Update the range rows while typing. A blur-time layout change can move
+  // the preview button between pointerdown and click.
+  spans.oninput=refreshRangeOrder
   let current, related, pending, generation = 0, writing = false, frozen = false, revisionOf=null
   let readController=new AbortController()
   let extract=createRangeReader(readController.signal)
