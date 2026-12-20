@@ -1,11 +1,11 @@
 // Fold only design units whose boundaries were resolved by the Core index.
 export function setupSvFolding({button,getView,request,session,jump}){
-  const folded=new Map(),pages=new Map()
+  const folded=new Map(),pages=new Map(),details=new Map()
   let controller=null, generation=0,enabled=false
   button.onclick=()=>{
     enabled=!enabled
     button.setAttribute('aria-pressed',String(enabled))
-    if(!enabled)folded.clear()
+    if(!enabled){folded.clear();details.clear()}
     refresh(getView(),null)
   }
   const fileKey=view=>view.art+'/'+view.hash
@@ -26,8 +26,9 @@ export function setupSvFolding({button,getView,request,session,jump}){
     const key=fileKey(view), first=view.first,last=first+view.rows.length-1
     if(last<first)return
     const pageKey=key+'/'+first+'/'+last
-    function apply(items){
+    function apply(items,detailItems=[]){
       if(ticket!==generation||getView()!==view)return
+      for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
       let ranges=folded.get(key)
       if(!ranges){ranges=new Map();folded.set(key,ranges)}
       const rows=[...pane.querySelectorAll('[data-source-line]')]
@@ -48,7 +49,10 @@ export function setupSvFolding({button,getView,request,session,jump}){
         for(const skip of pane.querySelectorAll('.sv-fold-skip'))skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
         pane.dispatchEvent(new Event('sv-fold-changed',{bubbles:true}))
       }
-      for(const item of items){
+      const used=new Set()
+      for(const item of [...items,...detailItems]){
+        if(used.has(item.line))continue
+        used.add(item.line)
         const row=byLine.get(item.line)
         if(!row)continue
         const button=document.createElement('button')
@@ -60,6 +64,21 @@ export function setupSvFolding({button,getView,request,session,jump}){
           paint()
         }
         row.prepend(button)
+        if(items.includes(item)){
+          const detail=document.createElement('button'), selected=details.get(key)?.line===item.line
+          detail.type='button';detail.className='sv-fold-control sv-fold-detail'
+          detail.textContent=selected?'内部折り畳みを解除':'内部を解析'
+          detail.onclick=event=>{
+            event.stopPropagation()
+            const previous=details.get(key)
+            if(previous)for(const start of ranges.keys())
+              if(start>previous.line&&start<=previous.end)ranges.delete(start)
+            if(selected)details.delete(key)
+            else details.set(key,{line:item.line,end:item.endLine})
+            refresh(view,null)
+          }
+          row.append(detail)
+        }
         if(item.endLine>last&&item.endLine<view.file.lines){
           const skip=document.createElement('button')
           skip.type='button';skip.className='sv-fold-control sv-fold-skip';skip.textContent='単位の次へ'
@@ -70,22 +89,44 @@ export function setupSvFolding({button,getView,request,session,jump}){
       }
       paint()
     }
-    if(pages.has(pageKey)){apply(pages.get(pageKey));return}
     const active=controller=new AbortController()
-    const tasks=[]
-    for(let start=first;start<=last;start+=192){
-      const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(start),last:String(Math.min(last,start+191))})
-      tasks.push(request('/api/v1/sv-fold-window?'+query,{signal:active.signal,headers:{'X-SAEL-Session':session()||''}})
-        .then(r=>{if(!r.ok)throw Error('Fold boundaries unavailable');return r.json()}))
+    async function readWindow(from,to,moduleLine=null){
+      const tasks=[]
+      for(let start=from;start<=to;start+=192){
+        const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(start),last:String(Math.min(to,start+191))})
+        if(moduleLine!==null)query.set('moduleLine',String(moduleLine))
+        tasks.push(request('/api/v1/sv-fold-window?'+query,{signal:active.signal,headers:{'X-SAEL-Session':session()||''}})
+          .then(r=>{if(!r.ok)throw Error('Fold boundaries unavailable');return r.json()}))
+      }
+      return (await Promise.all(tasks)).flatMap(page=>page.items)
     }
-    Promise.all(tasks).then(results=>{
-        if(active.signal.aborted)return
-        const items=results.flatMap(page=>page.items)
-        if(!items||active.signal.aborted)return
+    ;(async()=>{
+      const items=pages.get(pageKey)??await readWindow(first,last)
+      if(active.signal.aborted)return
+      if(!pages.has(pageKey)){
         pages.set(pageKey,items)
         while(pages.size>32)pages.delete(pages.keys().next().value)
-        apply(items)
-      }).catch(()=>{})
+      }
+      apply(items)
+      const selected=details.get(key)
+      if(!selected||selected.end<first||selected.line>last)return
+      const detailKey=pageKey+'/module/'+selected.line
+      try{
+        const nested=pages.get(detailKey)??await readWindow(first,last,selected.line)
+        if(active.signal.aborted)return
+        pages.set(detailKey,nested)
+        while(pages.size>32)pages.delete(pages.keys().next().value)
+        apply(items,nested)
+      }catch{
+        if(!active.signal.aborted){
+          const row=pane.querySelector('[data-source-line="'+selected.line+'"] .sv-fold-detail')
+          if(row){
+            row.textContent='内部解析不可・再試行'
+            row.onclick=event=>{event.stopPropagation();refresh(view,null)}
+          }
+        }
+      }
+    })().catch(()=>{})
   }
   return {refresh}
 }

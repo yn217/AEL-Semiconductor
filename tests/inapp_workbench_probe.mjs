@@ -760,6 +760,13 @@ try{
   check(find('#status').textContent===foldSelection,'RTL folding preserves selection')
   fold.click()
   check(fold.getAttribute('aria-expanded')==='true'&&!find('#rtl .sv-fold-hidden'),'RTL unit expanded')
+  await click('#rtl .sv-fold-detail')
+  await waitFor(()=>find('#rtl .sv-fold-toggle[data-fold-line="33"]'),'RTL statement fold')
+  const statementFold=find('#rtl .sv-fold-toggle[data-fold-line="33"]')
+  statementFold.click()
+  check(statementFold.getAttribute('aria-expanded')==='false'&&!!find('#rtl .sv-fold-hidden'),'RTL always block collapsed')
+  statementFold.click()
+  check(statementFold.getAttribute('aria-expanded')==='true','RTL always block expanded')
   await click('#sv-fold-enable')
   await click('#decision-preview-open')
   const decision='dialog.decision-preview'

@@ -491,8 +491,12 @@ class BrowseHTTPTest(unittest.TestCase):
         result = get_fold(query)
         self.assertEqual(result["items"][0]["name"], "sync_fifo")
         self.assertGreater(result["items"][0]["endLine"], result["items"][0]["line"])
+        details = get_fold(dict(query, first=30, last=65, moduleLine=2))["items"]
+        self.assertTrue(any(item["name"] == "AlwaysFFBlock" and item["line"] == 33 for item in details))
+        self.assertTrue(any(item["name"] == "ConditionalStatement" and item["line"] == 34 for item in details))
         for changes, status in ((dict(last=193), 400), (dict(hash="0" * 64), 409),
-                                (dict(artifact="ART-SPEC", hash=model.sources["ART-SPEC"].hash), 409)):
+                                (dict(artifact="ART-SPEC", hash=model.sources["ART-SPEC"].hash), 409),
+                                (dict(moduleLine=3), 409)):
             with self.assertRaises(HTTPError) as error:
                 get_fold(dict(query, **changes))
             self.assertEqual(error.exception.code, status)

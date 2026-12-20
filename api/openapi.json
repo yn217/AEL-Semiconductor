@@ -749,12 +749,13 @@
     "/api/v1/sv-fold-window": {
       "get": {
         "operationId": "getRtlFoldWindow",
-        "description": "Resolved module boundaries beginning in a source window of at most 192 lines, for a fixed source hash.",
+        "description": "Resolved module boundaries beginning in a source window of at most 192 lines, for a fixed source hash. With moduleLine, return syntax statement boundaries for that explicitly selected module; unsupported modules return 409.",
         "parameters": [
           {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "hash", "in": "query", "required": true, "schema": {"type": "string"}},
           {"name": "first", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1}},
-          {"name": "last", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1}}
+          {"name": "last", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1}},
+          {"name": "moduleLine", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}}
         ],
         "responses": {
           "200": {

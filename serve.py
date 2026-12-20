@@ -3499,8 +3499,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid decision preview")
                 return self.send(encode(result))
             if url.path == "/api/v1/sv-fold-window":
-                if (set(params) != {"artifact", "hash", "first", "last"} or any(
-                        not params[k].isdecimal() or len(params[k]) > 12 for k in ("first", "last"))):
+                required = {"artifact", "hash", "first", "last"}
+                if (set(params) not in (required, required | {"moduleLine"}) or any(
+                        not params[k].isdecimal() or len(params[k]) > 12
+                        for k in ("first", "last", "moduleLine") if k in params)):
                     return self.error(400, "Invalid fold window")
                 first, last = int(params["first"]), int(params["last"])
                 if not 1 <= first <= last or last - first >= 192:
@@ -3513,7 +3515,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.definition_slots.acquire(blocking=False):
                     return self.error(429, "Fold lookup is busy")
                 try:
-                    result = model.sv_fold_window(params["artifact"], first, last)
+                    result = (model.sv_fold_detail_window(params["artifact"], int(params["moduleLine"]), first, last)
+                              if "moduleLine" in params else model.sv_fold_window(params["artifact"], first, last))
                 except (ValueError, source_index.Changed):
                     return self.error(409, "RTL fold window unavailable")
                 finally:
