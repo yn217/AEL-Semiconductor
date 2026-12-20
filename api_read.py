@@ -13,6 +13,8 @@ import threading
 from model_loader import fields, profiles
 from source_index import Changed, PAGE
 
+INVENTORY_MAX_LINES = 200_000
+
 
 class RequestError(Exception):
     pass
@@ -290,6 +292,31 @@ class View:
             data = dict(selectedEntityId=p.get("entity"), links=[self._link(*v) for v in page(self._trace(p))])
         elif route == "search":
             data = page(self._search(p, offset, limit), skip=0)
+        elif route == "source-inventory":
+            # Candidate contract (docs/verification-obligation-discovery-contract.md section 2); read-only.
+            import source_inventory
+            artifact = p.get("artifact")
+            require(artifact, 400, "artifact is required")
+            source = self._source(artifact)
+            require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
+            require(source.lines <= INVENTORY_MAX_LINES, 422, "Specification exceeds the inventory line limit")
+            spans = []
+            for record in self.records.values():
+                if record.get("kind") != "Requirement":
+                    continue
+                for anchor_id in record.get("sourceAnchors", []):
+                    anchor = self.records.get(anchor_id)
+                    span = ((anchor or {}).get("snapshot") or {}).get("span")
+                    if (anchor and anchor.get("artifact") == artifact and anchor.get("valid") is not False
+                            and isinstance(span, dict) and all(type(span.get(k)) is int for k in
+                                ("startLine", "startColumn", "endLine", "endColumn"))):
+                        spans.append((anchor_id, span))
+            built = source_inventory.build(artifact, source.read(1, source.lines), spans)
+            unavailable = sorted(rid for rid, r in self.records.items()
+                                 if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
+            units = built.pop("units")
+            data = dict(built, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
+                        unavailableArtifacts=unavailable, units=page(units))
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":
