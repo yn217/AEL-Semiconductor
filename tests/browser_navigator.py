@@ -16,7 +16,9 @@ def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
-            assert page.evaluate("async () => (await (await fetch('/api/snapshot')).json()).windowed")
+            wire = page.evaluate("async () => await (await fetch('/api/snapshot')).json()")
+            assert wire["windowed"] and wire["lazyAnchors"]
+            assert not any(row["kind"] == "Anchor" for row in wire["records"])
             page.locator("#spec .raw").first.wait_for()
             page.locator("#navigator-toggle").click()
             panel = page.locator("#work-navigator")
@@ -29,6 +31,11 @@ def main():
             panel.locator('[data-tab="files"]').click()
             panel.locator('input[type="search"]').fill("sync_fifo.sv")
             panel.locator(".navigator-item").filter(has_text="sync_fifo.sv").first.wait_for()
+            page.locator("#jump").select_option("REQ-FIFO-002")
+            mapped = page.locator("#rtl .mapped").first
+            mapped.wait_for()
+            mapped.click()
+            page.locator("#spec .raw.selected").first.wait_for()
             assert not errors, errors
         finally:
             browser.close()

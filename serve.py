@@ -1110,11 +1110,12 @@ class State:
         if model.fatal:
             raise ValueError("Invalid project. Run sael check.")
         if len(model.records) > EAGER_LIMIT:
-            model.browse = BrowseIndex(display_records(model, compact_reviews=True), cancel_event=cancel_event)
+            model.browse = BrowseIndex(display_records(model, compact_reviews=True), cancel_event=cancel_event,
+                                       force_lazy_anchors=True)
             rows = None
         else:
             rows = list(display_records(model))
-            model.browse = (BrowseIndex(rows, cancel_event=cancel_event)
+            model.browse = (BrowseIndex(rows, cancel_event=cancel_event, force_lazy_anchors=True)
                             if len(rows) > EAGER_LIMIT or requires_trace_windows(rows) else None)
         # Small projects still expose paged trace reviews without switching
         # their source/navigation payload to windowed mode.

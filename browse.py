@@ -71,7 +71,7 @@ def pack_paint_ranges_binary(ranges):
 
 
 class BrowseIndex:
-    def __init__(self, rows, *, cancel_event=None):
+    def __init__(self, rows, *, cancel_event=None, force_lazy_anchors=False):
         self.wire_cache = WireCache()
         def checkpoint(position=0):
             if position % 128 == 0 and cancel_event is not None and cancel_event.is_set():
@@ -237,7 +237,7 @@ class BrowseIndex:
         for trace_ids in self.traces_by_anchor.values():
             trace_ids.sort()
         self.invalid_anchors = any(not anchor["valid"] for anchor in self.anchors.values())
-        self.lazy_anchors = len(self.anchors) > LAZY_ANCHOR_LIMIT
+        self.lazy_anchors = force_lazy_anchors or len(self.anchors) > LAZY_ANCHOR_LIMIT
         self.anchor_indexes = {}
         self.small_anchors_by_artifact = defaultdict(list)
         if not self.lazy_anchors:
