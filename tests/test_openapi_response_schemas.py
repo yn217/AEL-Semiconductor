@@ -17,7 +17,6 @@ UNSCHEMATIZED = {
     'GET /api/browse/{snapshot}/impact-ranges/{requirement}',
     'GET /api/browse/{snapshot}/source-map',
     'GET /api/browse/{snapshot}/verification-ranges/{requirement}',
-    'GET /api/v1/rtl-candidates',
     'GET /api/v1/sdc/{snapshotId}/{artifactId}',
     'GET /api/v1/sva/{snapshotId}/{artifactId}',
     'GET /api/v1/tasks/rtl/plans/{taskId}',

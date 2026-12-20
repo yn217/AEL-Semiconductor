@@ -874,7 +874,454 @@
         "responses": {
           "200": {
             "description": "RTL candidate search or dependency trace results",
-            "content": {"application/json": {"schema": {"type": "object"}}}
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "candidates",
+                        "total",
+                        "truncated",
+                        "analysisLevel",
+                        "diagnostics",
+                        "elapsedMs",
+                        "snapshotId",
+                        "profileId",
+                        "evidence"
+                      ],
+                      "properties": {
+                        "candidates": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "artifact",
+                              "symbol",
+                              "mode",
+                              "kind",
+                              "span",
+                              "byteStart",
+                              "byteEnd",
+                              "matchedSymbols",
+                              "canonicalKey",
+                              "score",
+                              "knownWeight",
+                              "featureValues",
+                              "contradictions",
+                              "rankingVersion"
+                            ],
+                            "properties": {
+                              "artifact": {
+                                "type": "string"
+                              },
+                              "symbol": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer"
+                                  },
+                                  "startColumn": {
+                                    "type": "integer"
+                                  },
+                                  "endLine": {
+                                    "type": "integer"
+                                  },
+                                  "endColumn": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "byteStart": {
+                                "type": "integer"
+                              },
+                              "byteEnd": {
+                                "type": "integer"
+                              },
+                              "matchedSymbols": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "canonicalKey": {
+                                "type": "string"
+                              },
+                              "score": {
+                                "type": "number"
+                              },
+                              "knownWeight": {
+                                "type": "number"
+                              },
+                              "featureValues": {
+                                "type": "object"
+                              },
+                              "contradictions": {
+                                "type": "array"
+                              },
+                              "rankingVersion": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "elapsedMs": {
+                          "type": "number"
+                        },
+                        "analysisLevel": {
+                          "type": "string"
+                        },
+                        "diagnostics": {
+                          "type": "array"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "evidence": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "edges",
+                        "frontier",
+                        "truncated",
+                        "visited",
+                        "direction",
+                        "analysisLevel",
+                        "diagnostics",
+                        "snapshotId",
+                        "profileId",
+                        "evidence"
+                      ],
+                      "properties": {
+                        "edges": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "source",
+                              "target",
+                              "kind",
+                              "artifact",
+                              "span",
+                              "scope",
+                              "byteStart",
+                              "depth",
+                              "fromSignal",
+                              "toSignal",
+                              "revisited"
+                            ],
+                            "properties": {
+                              "source": {
+                                "type": "string"
+                              },
+                              "target": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string"
+                              },
+                              "artifact": {
+                                "type": "string"
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer"
+                                  },
+                                  "startColumn": {
+                                    "type": "integer"
+                                  },
+                                  "endLine": {
+                                    "type": "integer"
+                                  },
+                                  "endColumn": {
+                                    "type": "integer"
+                                  }
+                                }
+                              },
+                              "scope": {
+                                "type": "string"
+                              },
+                              "byteStart": {
+                                "type": "integer"
+                              },
+                              "depth": {
+                                "type": "integer"
+                              },
+                              "fromSignal": {
+                                "type": "string"
+                              },
+                              "toSignal": {
+                                "type": "string"
+                              },
+                              "revisited": {
+                                "type": "boolean"
+                              }
+                            }
+                          }
+                        },
+                        "frontier": {
+                          "type": "array"
+                        },
+                        "truncated": {
+                          "type": "boolean"
+                        },
+                        "visited": {
+                          "type": "integer"
+                        },
+                        "direction": {
+                          "enum": [
+                            "upstream",
+                            "downstream"
+                          ]
+                        },
+                        "analysisLevel": {
+                          "type": "string"
+                        },
+                        "diagnostics": {
+                          "type": "array"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "evidence": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "requirementId",
+                        "sourceAnchors",
+                        "sources",
+                        "acceptance",
+                        "conditions",
+                        "groups",
+                        "unresolvedSignals",
+                        "evidence",
+                        "snapshotId"
+                      ],
+                      "properties": {
+                        "requirementId": {
+                          "type": "string"
+                        },
+                        "sourceAnchors": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "anchorId",
+                              "artifact",
+                              "span"
+                            ],
+                            "properties": {
+                              "anchorId": {
+                                "type": "string"
+                              },
+                              "artifact": {
+                                "type": "string"
+                              },
+                              "span": {
+                                "type": "object",
+                                "required": [
+                                  "startLine",
+                                  "startColumn",
+                                  "endLine",
+                                  "endColumn"
+                                ],
+                                "properties": {
+                                  "startLine": {
+                                    "type": "integer"
+                                  },
+                                  "startColumn": {
+                                    "type": "integer"
+                                  },
+                                  "endLine": {
+                                    "type": "integer"
+                                  },
+                                  "endColumn": {
+                                    "type": "integer"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "acceptance": {
+                          "type": "array"
+                        },
+                        "conditions": {
+                          "type": "array"
+                        },
+                        "groups": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "signal",
+                              "mode",
+                              "candidates"
+                            ],
+                            "properties": {
+                              "signal": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string"
+                              },
+                              "candidates": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "artifact",
+                                    "symbol",
+                                    "mode",
+                                    "kind",
+                                    "span",
+                                    "byteStart",
+                                    "byteEnd",
+                                    "matchedSymbols",
+                                    "canonicalKey",
+                                    "score",
+                                    "knownWeight",
+                                    "featureValues",
+                                    "contradictions",
+                                    "rankingVersion"
+                                  ],
+                                  "properties": {
+                                    "artifact": {
+                                      "type": "string"
+                                    },
+                                    "symbol": {
+                                      "type": "string"
+                                    },
+                                    "mode": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string"
+                                    },
+                                    "span": {
+                                      "type": "object",
+                                      "required": [
+                                        "startLine",
+                                        "startColumn",
+                                        "endLine",
+                                        "endColumn"
+                                      ],
+                                      "properties": {
+                                        "startLine": {
+                                          "type": "integer"
+                                        },
+                                        "startColumn": {
+                                          "type": "integer"
+                                        },
+                                        "endLine": {
+                                          "type": "integer"
+                                        },
+                                        "endColumn": {
+                                          "type": "integer"
+                                        }
+                                      }
+                                    },
+                                    "byteStart": {
+                                      "type": "integer"
+                                    },
+                                    "byteEnd": {
+                                      "type": "integer"
+                                    },
+                                    "matchedSymbols": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "canonicalKey": {
+                                      "type": "string"
+                                    },
+                                    "score": {
+                                      "type": "number"
+                                    },
+                                    "knownWeight": {
+                                      "type": "number"
+                                    },
+                                    "featureValues": {
+                                      "type": "object"
+                                    },
+                                    "contradictions": {
+                                      "type": "array"
+                                    },
+                                    "rankingVersion": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "unresolvedSignals": {
+                          "type": "array"
+                        },
+                        "evidence": {
+                          "type": "string"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "400": {"description": "Invalid RTL candidate query"},
           "403": {"description": "Session or origin rejected"},
