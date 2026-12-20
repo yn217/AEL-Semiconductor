@@ -41,6 +41,8 @@ class UvmTests(unittest.TestCase):
         expected = {"bus_txn": "uvm_sequence_item", "bus_base_seq": "uvm_sequence", "bus_burst_seq": "uvm_sequence",
                     "bus_monitor": "uvm_monitor", "bus_agent": "uvm_agent", "bus_scoreboard": "uvm_scoreboard",
                     "bus_cov": "uvm_subscriber", "bus_env": "uvm_env", "bus_extra_test": "uvm_test"}
+        # bus_burst_seq extends a local class: the adapter resolves roles through local bases on purpose
+        # (docs/55 does not specify this, so it is pinned here as current behaviour, not as a requirement).
         self.assertEqual({name: row["role"] for name, row in classes.items()}, expected)
         for name in expected:
             self.assertEqual(classes[name]["span"]["startLine"], line_of(rf"^\s*class {name}\b"), name)
@@ -54,8 +56,8 @@ class UvmTests(unittest.TestCase):
         for row in macros:
             by_name.setdefault(row["name"], []).append(row)
         # registration macros are recognised by name; the others stay explicitly unexpanded.
-        self.assertTrue(all(r["category"] == "registration" for n in ("uvm_component_utils", "uvm_object_utils")
-                            for r in by_name[n]))
+        self.assertTrue(all(r["category"] == "registration" for n in ("uvm_component_utils", "uvm_object_utils",
+                                                                       "uvm_object_utils_begin") for r in by_name[n]))
         self.assertEqual({r["category"] for n in ("uvm_do", "uvm_info", "uvm_field_int", "uvm_object_utils_end")
                           for r in by_name[n]}, {"unexpanded"})
         self.assertEqual(by_name["uvm_do"][0]["scope"], "bus_pkg.bus_base_seq")
