@@ -3696,6 +3696,29 @@ async function navigateRelated(step,fromStart=false){
   index=index<0?(step>0?0:targets.length-1):index+step
   let scanned=0
   try{
+    if(impact.remoteId){
+      const query=new URLSearchParams({direction:String(step),state:candidateMode?'proposed':'all'})
+      if(!fromStart&&focused)query.set('anchor',focused)
+      const response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+      if(!response.ok)throw Error('関連範囲を取得できません。')
+      const result=await response.json()
+      if(!result||controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+      if(offset!==result.offset){
+        const pageResponse=await fetch(browse+'impact/'+impact.remoteId+'?start='+result.offset,{signal:controller.signal})
+        if(!pageResponse.ok)throw Error('関連範囲を取得できません。')
+        const page=await pageResponse.json()
+        if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+        impact.targets=page.targets;impact.offset=result.offset
+      }
+      const anchor=result.anchor
+      db.set(anchor.id,anchor)
+      linkOffset=result.offset
+      $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
+      follow=true;preserveSpecScroll=true;setMobilePane('right')
+      if(candidateMode){candidateFocus={owner,anchor};render()}
+      else render(anchor)
+      return true
+    }
     if(fromStart&&impact.remoteId&&offset>0){
       const response=await fetch(browse+'impact/'+impact.remoteId+'?start=0',{signal:controller.signal})
       if(!response.ok)throw Error('関連範囲を取得できません。')

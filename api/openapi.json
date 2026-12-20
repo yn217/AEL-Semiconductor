@@ -1831,6 +1831,129 @@
         }
       }
     },
+    "/api/browse/{snapshot}/impact-step/{requirement}": {
+      "get": {
+        "operationId": "stepRequirementImpact",
+        "description": "Navigate valid RTL targets in impact-page order; null indicates the end of the sequence.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                -1,
+                1
+              ]
+            }
+          },
+          {
+            "name": "anchor",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "proposed"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Next target and its impact page offset, or null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "anchor",
+                        "offset"
+                      ],
+                      "properties": {
+                        "anchor": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "kind",
+                            "valid",
+                            "artifact",
+                            "snapshot"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "const": "Anchor"
+                            },
+                            "valid": {
+                              "const": true
+                            },
+                            "artifact": {
+                              "type": "string"
+                            },
+                            "snapshot": {
+                              "type": "object"
+                            }
+                          }
+                        },
+                        "offset": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid navigation parameters."
+          },
+          "404": {
+            "description": "Unknown requirement."
+          },
+          "409": {
+            "description": "Snapshot unavailable."
+          }
+        }
+      }
+    },
     "/api/browse/{snapshot}/impact-anchor/{requirement}": {
       "get": {
         "operationId": "checkImpactAnchor",

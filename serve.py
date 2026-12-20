@@ -3004,7 +3004,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
@@ -3257,6 +3257,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Unknown requirement")
                 except ValueError:
                     return self.error(400, "Invalid impact page")
+            if action == "impact-step" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                    params = dict(pairs)
+                    if (len(params) != len(pairs) or set(params) - {"anchor", "direction", "state"}
+                            or params.get("direction") not in {"1", "-1"}
+                            or params.get("state", "all") not in {"all", "proposed"}
+                            or ("anchor" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["anchor"]))):
+                        return self.error(400, "Invalid impact navigation")
+                    return self.send(encode(index.impact_step(key, int(params["direction"]),
+                        params.get("anchor"), params.get("state") == "proposed")))
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid impact navigation")
             if action == "verification-step" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)

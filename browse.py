@@ -933,6 +933,45 @@ class BrowseIndex:
                         followAnchor=impact["followAnchor"], previewAnchor=impact["previewAnchor"])
         return page
 
+    def impact_step(self, rid, direction, anchor_id=None, proposed_only=False):
+        """Navigate RTL targets in impact-page order without fetching intervening pages."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if direction not in (-1, 1) or type(proposed_only) is not bool:
+            raise ValueError("Invalid impact navigation")
+        impact = self.implementation(rid)
+        with impact["_rangeLock"]:
+            if "rtlSteps" not in impact:
+                positions, all_steps, proposed_steps = {}, [], []
+                for position, target in enumerate(impact["targets"]):
+                    anchor = target["anchor"]
+                    if not anchor:
+                        continue
+                    positions[anchor["id"]] = position
+                    if (not anchor["valid"] or
+                            self.records.get(anchor["artifact"], {}).get("artifactKind") != "rtl"):
+                        continue
+                    all_steps.append((position, anchor))
+                    if target["anyProposed"]:
+                        proposed_steps.append((position, anchor))
+                impact["rtlSteps"] = positions, (all_steps, proposed_steps)
+            positions, variants = impact["rtlSteps"]
+            steps = variants[int(proposed_only)]
+            position = positions.get(anchor_id)
+            if not steps:
+                return None
+            if position is None:
+                index = 0 if direction > 0 else len(steps) - 1
+            else:
+                # The stored target position is unique and the step list is ordered.
+                from bisect import bisect_left, bisect_right
+                index = (bisect_right(steps, position, key=lambda item: item[0]) if direction > 0
+                         else bisect_left(steps, position, key=lambda item: item[0]) - 1)
+            if not 0 <= index < len(steps):
+                return None
+            position, anchor = steps[index]
+            return dict(anchor=anchor, offset=position // IMPACT_PAGE * IMPACT_PAGE)
+
     def trace_dock_page(self, rid, start=0, state="all"):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
@@ -1547,10 +1586,11 @@ class BrowseIndex:
                         compact_anchor = ({key: anchor[key] for key in
                             ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None)
                         group = groups[aid] = dict(anchor=compact_anchor, refs=[], count=0,
-                                                  allApproved=True, anyApproved=False)
+                                                  allApproved=True, anyApproved=False, anyProposed=False)
                     group["count"] += 1
                     group["allApproved"] &= trace["reviewState"] == "approved"
                     group["anyApproved"] |= trace["reviewState"] == "approved"
+                    group["anyProposed"] |= trace["reviewState"] == "proposed"
                     if len(group["refs"]) < 20:
                         group["refs"].append(dict(ref=ref, t={"id": trace["id"],
                             "reviewState": trace["reviewState"]}, node={"id": node["id"]}))

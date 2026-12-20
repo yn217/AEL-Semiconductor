@@ -104,6 +104,15 @@ class BrowseRouteResponses(unittest.TestCase):
         self.assertIs(self.check('/api/browse/{snapshot}/impact-anchor/{requirement}', requirement=self.R, query=f'?anchorId={self.A}'), True)
         self.assertIs(self.check('/api/browse/{snapshot}/impact-anchor/{requirement}', requirement='REQ-FIFO-001', query=f'?anchorId={self.A}'), False)
 
+    def test_impact_step(self):
+        route = '/api/browse/{snapshot}/impact-step/{requirement}'
+        result = self.check(route, requirement=self.R, query='?direction=1')
+        self.assertIsNotNone(result)
+        self.assertEqual(result['anchor']['kind'], 'Anchor')
+        self.assertEqual(result['offset'] % browse.IMPACT_PAGE, 0)
+        status, _ = self.get(f'/api/browse/{self.model.snapshot_id}/impact-step/{self.R}?direction=0')
+        self.assertEqual(status, 400)
+
     def test_verification_and_anchor_page(self):
         body = self.check('/api/browse/{snapshot}/verification/{requirement}', requirement=self.R)
         self.assertTrue(body['active'])
