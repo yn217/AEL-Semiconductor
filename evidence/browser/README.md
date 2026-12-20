@@ -81,5 +81,7 @@ scale-context-run1.json と scale-context-run2.json は構文前後状態の版�
 - 未実施: 検索→マトリクス→戻る→再開の全経路、profile 切替、Edge、独立受入。AT-006 / AT-019 は未受入のままです。
 
 ## 動作組合せ候補ダイアログ（#167 / D14, キーボードとライト/ダーク）
-- 実ブラウザ（built-in browser, 2560x1440 エミュレーション）で確認。キーボードのみ: メニュー summary で Enter→Tab Tab Enter でダイアログを開く→Tab 順 閉じる→時間関係→仕様不足のみ→CSV→JSON→…、Space でチェック切替（表が再描画）、Escape で閉じメニューへフォーカス復帰。
-- 欠陥を発見・修正: 全体の `input{writing-mode:vertical-lr;height:100
+- 実ブラウザ（built-in browser, 2560x1440 エミュレーション）で確認。キーボードのみ: ツールメニューの summary で Enter → Tab Tab Enter でダイアログを開く → Tab 順は 閉じる → 時間関係 → 仕様不足のみ → CSV → JSON → …、Space でチェック切替（表が再描画）、Escape で閉じてメニューへフォーカス復帰。
+- 欠陥を発見・修正: 全体の `input{writing-mode:vertical-lr;height:100%}`（分割ハンドル用）がダイアログの checkbox に及び、高さ 1440px でレイアウトが崩れ、本体が空白に見えた。`.decision-preview` / `.interaction-preview` の input/select をフォームコントロールへ戻した（修正後 13x13px、決定表ダイアログも同様に確認）。
+- `interaction-preview-dark-2560x1440.jpg`（ダーク）、`interaction-preview-light-2560x1440-gaps-checked.jpg`（ライト、Space で「仕様不足のみ」ON）。
+- 未確認: CSV/JSON のダウンロード実行（ボタンまでの Tab 移動のみ）。
