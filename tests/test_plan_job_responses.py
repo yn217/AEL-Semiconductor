@@ -75,6 +75,8 @@ class PlanJobResponses(unittest.TestCase):
         for _ in range(200):
             status, body = self.get(f'/api/v1/tasks/{kind}/plan-jobs/{job}?snapshot={snap}')
             if status == 200 and body['data']['state'] in ('completed', 'canceled', 'failed'):
+                self.state.plan_job_slots.acquire()  # the slot is freed after the state is set; wait for it
+                self.state.plan_job_slots.release()
                 return body['data']
             time.sleep(0.1)
         self.fail('job never finished')
@@ -98,8 +100,8 @@ class PlanJobResponses(unittest.TestCase):
         final = self.wait_finished(kind, job, snap)
         status, body = self.get(f'{item}?snapshot={snap}')
         validator(start + '/{jobId}', 200, 'get').validate(body)
-        if final['state'] == 'completed':
-            self.assertIn('result', final)
+        self.assertEqual(final['state'], 'completed', final)
+        self.assertIn('result', final)
         status, body = self.post(item + '/cancel', {'snapshotId': snap})
         self.assertEqual(status, 200, body)
         validator(start + '/{jobId}/cancel', 200).validate(body)
