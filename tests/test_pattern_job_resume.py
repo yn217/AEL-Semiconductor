@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 import sys
 import time
-from threading import BoundedSemaphore, Event, Lock
+from threading import BoundedSemaphore, Event, Lock, Thread
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -37,6 +37,36 @@ def make(count=160):
 
 
 class PatternJobResume(unittest.TestCase):
+    def test_canceled_is_published_after_worker_cleanup(self):
+        state, model, task, plan, ranges = make()
+        state.task_jobs["JOB"]["_cancelRequested"] = True
+        entered, release = Event(), Event()
+        mark_stale = state._mark_task_snapshot_stale
+
+        def delayed_cleanup(job_id, snapshot_id):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("cleanup gate")
+            return mark_stale(job_id, snapshot_id)
+
+        with patch.object(state, "_mark_task_snapshot_stale", side_effect=delayed_cleanup):
+            worker = Thread(target=state._run_pattern_task, args=("JOB", model, task, plan, ranges))
+            worker.start()
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(state.task_jobs["JOB"]["state"], "running")
+                with self.assertRaises(ValueError):
+                    state.resume_pattern_job("JOB", "snap")
+                self.assertFalse(state.task_slots.acquire(blocking=False))
+            finally:
+                release.set()
+                worker.join(5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(state.task_jobs["JOB"]["state"], "canceled")
+        self.assertIn("_pat", state.task_jobs["JOB"])
+        self.assertTrue(state.task_slots.acquire(blocking=False))
+        state.task_slots.release()
+
     def provider(self, calls, gate=None, fail=()):
         def execute(_m, _t, _p, assignment, reader, _a, **_k):
             context = json.loads(reader(assignment.slices[0]))
@@ -126,7 +156,9 @@ class PatternJobResume(unittest.TestCase):
             try:
                 return first(*args, **kwargs)
             finally:
-                if calls and calls[-1] == "OB-100":
+                assignment, read_range = args[3], args[4]
+                context = json.loads(read_range(assignment.slices[0]))
+                if context["requirements"][0]["obligations"][0]["obligationId"] == "OB-100":
                     state.cancel_pattern_job("JOB", "snap")                             # cancel while the failure is in flight
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
             state._run_pattern_task("JOB", model, task, plan, ranges)

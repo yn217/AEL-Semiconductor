@@ -2162,8 +2162,10 @@ class State:
                 canceled = True
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
+                if current and current.get("_cancelRequested") and len(state["finished"]) < len(plan.assignments):
+                    canceled = True
                 if canceled and current:
-                    current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません",
+                    current.update(message="中断処理を完了しています",
                                    diagnostics=diagnostics, data=self._pattern_partial(current, diagnostics))
                     return
             failed = [ref for i in sorted(state["failed"]) for ref in plan.assignments[i].slices]
@@ -2202,9 +2204,13 @@ class State:
             self._mark_task_snapshot_stale(job_id, task.snapshot_id)
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
-                if current and current.get("state") != "canceled":
+                # Publish cancellation only after releasing the worker slot.
+                # Otherwise a concurrent resume can race this worker's cleanup.
+                self.task_slots.release()
+                if current and canceled and current.get("state") != "stale":
+                    current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません")
+                elif current:
                     current.pop("_pat", None)             # only a canceled job can resume; free its context bytes
-            self.task_slots.release()
 
     @staticmethod
     def _pattern_partial(job, diagnostics):
