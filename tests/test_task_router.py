@@ -188,6 +188,20 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(CountedTuple.scans, 0)
         self.assertFalse(plan.contains_assignment(replace(assignments[0], provider_id="OTHER")))
 
+    def test_dense_slice_positions_validate_full_identity_without_full_set(self):
+        refs = tuple(part(f"RTL-{i:08d}", 4, artifact=artifact, offset=i*4)
+                     for artifact in ("ART-A", "ART-B") for i in range(2500))
+        request = task("propose_rtl_links", tuple(reversed(refs)))
+        self.assertTrue(request.contains_slices((refs[0], refs[2499], refs[2500])))
+        self.assertNotIn("slice_set", request.__dict__)
+        for forged in (replace(refs[0], digest="b"*64), replace(refs[0], start_byte=1),
+                       replace(refs[0], artifact_id="ART-X"), replace(refs[0], range_id="OTHER-00000000"),
+                       replace(refs[0], range_id="RTL-00009999")):
+            self.assertFalse(request.contains_slices((forged,)))
+        sparse = replace(request, slices=(*refs[:-1], replace(refs[-1], range_id="RTL-99999999")))
+        self.assertTrue(sparse.contains_slices((sparse.slices[-1],)))
+        self.assertIsNone(sparse._dense_slice_index)
+
     def test_large_rtl_is_split_across_astra_batches(self):
         request = task("propose_rtl_links", [part("AST-N1", 600_000), part("AST-N2", 600_000)])
         plan = self.router.plan(request, [self.general, self.astra], external_send_enabled=True)

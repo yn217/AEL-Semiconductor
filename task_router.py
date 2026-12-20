@@ -548,6 +548,46 @@ class TaskRequest:
     def slice_set(self):
         return frozenset(self.slices)
 
+    @cached_property
+    def _dense_slice_index(self):
+        """Compact positions for dense, eight-digit range IDs, or None for other IDs."""
+        from array import array
+        if len(self.slices) < 4096 or len(self.slices) >= 2**32 - 1:
+            return None
+        counts = {}
+        for ref in self.slices:
+            prefix, sep, suffix = ref.range_id.rpartition("-")
+            if not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+                return None
+            group = counts.setdefault(ref.artifact_id, [prefix, 0])
+            if group[0] != prefix:
+                return None
+            group[1] += 1
+        groups = {artifact: (prefix, array('I', [0]) * count)
+                  for artifact, (prefix, count) in counts.items()}
+        for position, ref in enumerate(self.slices):
+            prefix, positions = groups[ref.artifact_id]
+            number = int(ref.range_id[-8:])
+            if number >= len(positions) or positions[number]:
+                return None
+            positions[number] = position + 1
+        return groups
+
+    def contains_slices(self, refs):
+        index = self._dense_slice_index
+        if index is None:
+            return all(ref in self.slice_set for ref in refs)
+        for ref in refs:
+            group = index.get(ref.artifact_id)
+            prefix, sep, suffix = ref.range_id.rpartition("-")
+            if (group is None or not sep or prefix != group[0] or len(suffix) != 8
+                    or not suffix.isascii() or not suffix.isdecimal()):
+                return False
+            number, positions = int(suffix), group[1]
+            if number >= len(positions) or not positions[number] or self.slices[positions[number] - 1] != ref:
+                return False
+        return True
+
 
 @dataclass(frozen=True)
 class ProviderSpec:
@@ -800,7 +840,7 @@ class TaskRouter:
             raise ValueError("route plan does not match task snapshot")
         if plan.status not in {"queued", "incomplete_search", "needs_input"} or not plan.contains_assignment(assignment):
             raise ValueError("assignment is not executable")
-        if (not all(ref in task.slice_set for ref in assignment.slices)
+        if (not task.contains_slices(assignment.slices)
                 or assignment.context_bytes != len(task.preamble)
                 + sum(ref.size_bytes for ref in assignment.slices)):
             raise ValueError("assignment ranges or context size do not match current task")
@@ -2535,7 +2575,7 @@ def _check_materialized_binding(model, task, plan, assignment, materialized):
             or plan.status not in {"queued", "incomplete_search", "needs_input"}
             or not plan.contains_assignment(assignment)):
         raise ValueError("route assignment is stale or incomplete")
-    if not all(ref in task.slice_set for ref in assignment.slices):
+    if not task.contains_slices(assignment.slices):
         raise ValueError("assignment includes ranges outside the current task")
     if (materialized.task_id != task.task_id or materialized.snapshot_id != task.snapshot_id
             or materialized.provider_id != assignment.provider_id
@@ -2696,7 +2736,7 @@ def validate_rtl_response(model, task, plan, assignment, materialized, response)
             or plan.status not in {"queued", "incomplete_search", "needs_input"}
             or not plan.contains_assignment(assignment)):
         raise ValueError("route assignment is stale or incomplete")
-    if not all(ref in task.slice_set for ref in assignment.slices):
+    if not task.contains_slices(assignment.slices):
         raise ValueError("assignment includes ranges outside the current task")
     if (materialized.task_id != task.task_id or materialized.snapshot_id != task.snapshot_id
             or materialized.provider_id != assignment.provider_id

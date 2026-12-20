@@ -40,9 +40,13 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.ranges <= 100000 or not 1 <= args.updates <= 1000:
         parser.error("ranges must be 1..100000 and updates 1..1000")
-    refs = tuple(ContextSlice("ART-RTL", f"RTL-{i}", i * 1024, (i + 1) * 1024, "a" * 64)
+    refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i * 1024, (i + 1) * 1024, "a" * 64)
                  for i in range(args.ranges))
     task = TaskRequest("TASK-BENCH", "propose_rtl_links", "IP-BENCH", "snapshot", "default", refs)
+    _, dense_ms, dense_peak = measured_allocation(lambda: task.contains_slices((refs[-1],)))
+    full_set_task = TaskRequest("TASK-SET", "propose_rtl_links", "IP-BENCH", "snapshot", "default", refs)
+    _, set_ms, set_peak = measured_allocation(lambda: full_set_task.slice_set)
+    del full_set_task
     provider = ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 16384,
                             frozenset({"internal"}), is_local=True)
     plan, plan_ms = timed(lambda: TaskRouter(envelope_reserve=0).plan(task, [provider]))
@@ -80,6 +84,9 @@ def main():
         "machine": platform.machine(), "logicalCpus": os.cpu_count()},
         scope="Synthetic plan, SQLite checkpoint and Python response projection; excludes browser and provider latency. Projection timing includes tracemalloc overhead; peaks exclude pre-existing inputs.",
         ranges=args.ranges, assignments=len(plan.assignments), plan_ms=round(plan_ms, 2),
+        membership_index_mode="dense" if task._dense_slice_index is not None else "full_set",
+        dense_membership_index_ms=dense_ms, dense_membership_index_peak_bytes=dense_peak,
+        full_membership_set_ms=set_ms, full_membership_set_peak_bytes=set_peak,
         page_ms=round(page_ms, 2), plan_encode_ms=round(encode_ms, 2), plan_bytes=len(encoded.encode()),
         initial_checkpoint_ms=round(initial_ms, 2), updates=args.updates,
         startup_ms=round(restore_ms, 2), first_job_load_ms=round(first_load_ms, 2),
