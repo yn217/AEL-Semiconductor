@@ -14,16 +14,25 @@ class AnalysisBudget:
         self._bytes = self._jobs = 0
 
     @contextmanager
-    def reserve(self, size):
+    def reserve(self, size, cancel=None):
         if not isinstance(size, int) or not 0 <= size <= self.max_bytes:
             raise ValueError('analysis input exceeds budget')
         ticket = object()
         with self._condition:
+            def check_cancel():
+                if cancel is not None and cancel.is_set():
+                    from source_index import IndexCancelled
+                    raise IndexCancelled('SV analysis canceled')
+            check_cancel()
             self._waiting.append(ticket)
             self._condition.notify_all()
             try:
-                self._condition.wait_for(lambda: self._waiting[0] is ticket
-                    and self._jobs < self.max_jobs and self._bytes + size <= self.max_bytes)
+                while True:
+                    check_cancel()
+                    if (self._waiting[0] is ticket and self._jobs < self.max_jobs
+                            and self._bytes + size <= self.max_bytes):
+                        break
+                    self._condition.wait(0.05 if cancel is not None else None)
             except BaseException:
                 self._waiting.remove(ticket)
                 self._condition.notify_all()

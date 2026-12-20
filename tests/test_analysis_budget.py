@@ -6,9 +6,31 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from analysis_budget import AnalysisBudget
+from source_index import IndexCancelled
 
 
 class AnalysisBudgetTest(unittest.TestCase):
+    def test_canceling_head_unblocks_smaller_request(self):
+        budget = AnalysisBudget(10, 2)
+        cancel, entered = Event(), Event()
+        def wait(size, token=None):
+            with budget.reserve(size, token):
+                entered.set()
+        def queued(count):
+            with budget._condition:
+                self.assertTrue(budget._condition.wait_for(lambda: len(budget._waiting) == count, 5))
+        with budget.reserve(8), ThreadPoolExecutor(2) as pool:
+            head = pool.submit(wait, 5, cancel)
+            queued(1)
+            tail = pool.submit(wait, 2)
+            queued(2)
+            cancel.set()
+            with self.assertRaises(IndexCancelled):
+                head.result(5)
+            self.assertTrue(entered.wait(5))
+            tail.result(5)
+        self.assertEqual((budget._bytes, budget._jobs), (0, 0))
+
     def test_fifo_byte_and_job_limits_and_release(self):
         budget = AnalysisBudget(10, 2)
         first_in, first_out, second_in, second_out, third_in = (Event() for _ in range(5))

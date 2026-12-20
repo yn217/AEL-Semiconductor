@@ -1066,9 +1066,9 @@ def definition_in_profile(model, artifact, line, column):
                 span=dict(startLine=first[0], startColumn=first[1], endLine=last[0], endColumn=last[1]))
 
 
-def _parse_unit(index, source, stream, syntax, start, end, line, column):
+def _parse_unit(index, source, stream, syntax, start, end, line, column, cancel=None):
     # Keep raw buffers and the native syntax tree inside the admission lease.
-    with SV_PARSE_BUDGET.reserve(end - start):
+    with SV_PARSE_BUDGET.reserve(end - start, cancel):
         position = stream.tell()
         try:
             source.check(stream)
@@ -1087,16 +1087,20 @@ def _parse_unit(index, source, stream, syntax, start, end, line, column):
             index.diagnostics.extend(errors)
             return False
         index._build(tree, syntax, raw, start, line, column)
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled('SV analysis canceled')
         return True
 
 
-def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
+def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None, cancel=None):
     units = parsed = selected_units = 0
     module_filter = set(module_filter) if module_filter is not None else None
     with source.path.open("rb") as stream:
         source.check(stream)
-        ranges = unit_ranges if unit_ranges is not None else _large_units(stream, source)
+        ranges = unit_ranges if unit_ranges is not None else _large_units(stream, source, cancel)
         for start, end, line, column in ranges:
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled('SV analysis canceled')
             units += 1
             if unit_ranges is None and module_filter is not None and _unit_module_name(stream, start, end) not in module_filter:
                 continue
@@ -1106,7 +1110,7 @@ def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
                 index.diagnostics.append(f"Compilation unit at line {line} exceeds L1 byte budget ({byte_budget} bytes)")
                 continue
             try:
-                if _parse_unit(index, source, stream, syntax, start, end, line, column):
+                if _parse_unit(index, source, stream, syntax, start, end, line, column, cancel):
                     parsed += 1
             except NodeBudgetExceeded as exc:
                 index.diagnostics.append(str(exc))
@@ -1168,8 +1172,10 @@ def parse(source):
     return index
 
 
-def parse_module(source, module_name, *, unit_ranges=None):
+def parse_module(source, module_name, *, unit_ranges=None, cancel=None):
     """Build a bounded AST index for one named module, skipping unrelated units."""
+    if cancel is not None and cancel.is_set():
+        raise IndexCancelled('SV analysis canceled')
     index = Index(source)
     try:
         import pyslang
@@ -1179,7 +1185,9 @@ def parse_module(source, module_name, *, unit_ranges=None):
         return index
     index.version = pyslang.__version__
     try:
-        _parse_large(index, source, syntax, {module_name}, unit_ranges)
+        _parse_large(index, source, syntax, {module_name}, unit_ranges, cancel)
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled('SV analysis canceled')
     except (Changed, OSError, UnicodeError, ValueError) as exc:
         index.diagnostics.append(str(exc))
         if index.nodes:

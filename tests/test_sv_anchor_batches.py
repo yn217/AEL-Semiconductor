@@ -24,6 +24,25 @@ def _bare_model():
 
 class SvAnchorBatchTest(unittest.TestCase):
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_cancel_during_parse_does_not_publish_index(self):
+        import sv_adapter
+        from source_index import open_source
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'unit.sv'
+            path.write_text('module m; assign x = y; endmodule\n', encoding='utf8')
+            source = open_source(path)
+            ranges = sv_adapter.module_units(source)['m']
+            cancel = Event()
+            original = sv_adapter.Index._build
+            def build(index, *args, **kwargs):
+                result = original(index, *args, **kwargs)
+                cancel.set()
+                return result
+            with patch.object(sv_adapter.Index, '_build', build):
+                with self.assertRaises(IndexCancelled):
+                    sv_adapter.parse_module(source, 'm', unit_ranges=ranges, cancel=cancel)
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
     def test_range_bind_shares_reader_and_hashes_repeated_spans(self):
         import sv_adapter
         from hashlib import sha256

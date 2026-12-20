@@ -816,7 +816,7 @@ class Model:
                 key = (art, cache_name)
                 index = self.sv_anchor_indexes.get(key)
                 if index is None:
-                    index = parse_module(source, module, unit_ranges=ranges)
+                    index = parse_module(source, module, unit_ranges=ranges, cancel=cancel_event)
                     if candidate_ranges and (index.parseLevel != 'L1-selective' or index.diagnostics):
                         # A partial candidate set cannot establish uniqueness.
                         full = self.sv_index(art)
