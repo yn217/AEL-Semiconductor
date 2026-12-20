@@ -144,6 +144,31 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertTrue(all(u["line"] == 1 and u["file"] for u in result["unresolved"]))
         self.assertGreaterEqual(result["errorCount"], len(result["unresolved"]))
 
+    def test_unresolved_file_is_a_source_id_even_when_includes_are_staged(self):
+        files = {"rtl/top.sv": '`include "leaf.svh"\nmodule top; missing_mod u(); endmodule\n',
+                 "rtl/leaf.svh": "// leaf\n"}
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), files, self.PROFILE)
+            data = elaboration.payload(model)
+            result = elaboration.compile_profile(data)
+        self.assertEqual(result["status"], "error")
+        files_seen = {u["file"] for u in result["unresolved"]}
+        self.assertEqual(files_seen, {"ART-0"})
+        self.assertNotIn("sael-elab", repr(result["unresolved"]))
+        self.assertIn("errorsTruncated", result)
+
+    def test_digest_depends_on_source_order_and_include_content(self):
+        def digest(order, leaf):
+            files = {"rtl/a.sv": "module a; endmodule\n", "rtl/b.sv": '`include "leaf.svh"\nmodule b; endmodule\n',
+                     "rtl/leaf.svh": leaf}
+            with TemporaryDirectory() as tmp:
+                model = _model(Path(tmp), files, dict(self.PROFILE, orderedSources=order, topModules=["a"]))
+                return elaboration.config_digest(elaboration.payload(model))
+        base = digest(["rtl/a.sv", "rtl/b.sv"], "// one\n")
+        self.assertNotEqual(base, digest(["rtl/b.sv", "rtl/a.sv"], "// one\n"))
+        self.assertNotEqual(base, digest(["rtl/a.sv", "rtl/b.sv"], "// two\n"))
+        self.assertEqual(base, digest(["rtl/a.sv", "rtl/b.sv"], "// one\n"))
+
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:
             model = _model(Path(tmp), {"rtl/top.sv": "module top; endmodule\n"}, self.PROFILE)
