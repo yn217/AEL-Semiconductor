@@ -1,8 +1,10 @@
 from pathlib import Path
+from contextlib import closing
 import sys
 import hashlib
 import json
 import shutil
+import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
 from http.server import ThreadingHTTPServer
@@ -40,6 +42,31 @@ b1010 "
 
 
 class WaveformTests(unittest.TestCase):
+    def test_large_window_reads_only_the_bounded_prefix(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'run.vcd'
+            path.write_text(VCD, encoding='ascii')
+            db = root / 'wave.sqlite'
+            waveform.build(open_source(path), db)
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.executemany('INSERT INTO changes VALUES(?,?,?,?)',
+                                 (('!', t, str(t % 2), 0) for t in range(11, 100011)))
+            connect = sqlite3.connect
+            steps = []
+            def bounded_connect(*args, **kwargs):
+                conn = connect(*args, **kwargs)
+                def progress():
+                    steps.append(1)
+                    return len(steps) > 100
+                conn.set_progress_handler(progress, 100)
+                return conn
+            with patch.object(waveform.sqlite3, 'connect', side_effect=bounded_connect), patch.object(waveform, 'MAX_EVENTS', 4):
+                result = waveform.query(db, signals=[1], start=0, end=100010)
+            self.assertTrue(result['truncated'])
+            self.assertEqual(result['signals'][0]['validBefore'], 12)
+            self.assertLess(len(steps), 100)
+
     def test_registered_waveform_http(self):
         with TemporaryDirectory() as tmp:
             project = Path(tmp) / "project"

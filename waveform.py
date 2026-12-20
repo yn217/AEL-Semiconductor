@@ -1,6 +1,7 @@
 """Streaming VCD index and bounded signal-window queries."""
 from contextlib import closing
 from collections import OrderedDict
+from heapq import merge
 import os
 from pathlib import Path
 import re
@@ -179,7 +180,7 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
                 raise ValueError("Unknown signal")
             code, name, width = row
             prior = db.execute("""SELECT value FROM changes WHERE code=? AND t<?
-                AND epoch=COALESCE((SELECT max(epoch) FROM epochs WHERE t<?),0)
+                AND epoch=COALESCE((SELECT epoch FROM epochs WHERE t<? ORDER BY t DESC,epoch DESC LIMIT 1),0)
                 ORDER BY t DESC,rowid DESC LIMIT 1""", (code, start, start)).fetchone()
             initial = prior[0] if prior else None
             if initial:
@@ -188,11 +189,15 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
                 else:
                     budget -= len(initial)
             changes, valid_before = [], None
-            for time, value in db.execute("""SELECT t,value FROM (
-                    SELECT t,value,epoch,1 AS kind,rowid AS seq FROM changes WHERE code=? AND t>=? AND t<=?
-                    UNION ALL SELECT t,NULL,epoch,0,0 FROM epochs WHERE epoch>0 AND t>=? AND t<=?
-                    ) ORDER BY t,epoch,kind,seq LIMIT ?""",
-                    (code, start, end, start, end, remaining + 1)):
+            # Stream two indexed scans. Sorting a UNION before LIMIT would
+            # materialize the entire window even when only a few events fit.
+            # Within a timestamp epochs increase in source insertion order.
+            changes_cursor = db.execute("""SELECT t,value,epoch,1,rowid FROM changes
+                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, start, end))
+            epochs_cursor = db.execute("""SELECT t,NULL,epoch,0,0 FROM epochs
+                WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch""", (start, end))
+            order = lambda row: (row[0], row[2], row[3], row[4])
+            for time, value, _, _, _ in merge(changes_cursor, epochs_cursor, key=order):
                 size = len(value) if value is not None else 0
                 if len(changes) >= remaining or size > budget:
                     truncated = True
