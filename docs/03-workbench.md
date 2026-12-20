@@ -101,6 +101,10 @@ python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-
 python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-follow --channel msedge --samples 2 --startup-samples 30
 python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel msedge
 ```
+### コードの前後表示
+
+比較の補助からコードの前後表示行数を自動・3・8・15行で選択できる。選択した範囲への移動時に、画面に収まる範囲で前後の行を表示する。設定はプロジェクトとprofileごとに保存する。手動スクロール中の位置は継続的に補正しない。
+
 ## 関連付け一覧と Inspector
 
 比較ビュー下部の一覧は選択要求とその子要求の実装関連付けを、関連付け・範囲の組ごとに表示する。状態フィルタは全ページを対象とし、失効・却下も取得する。100件ずつページ取得し、行から原文へ移動できる。関連付けを選ぶと理由を表示し、レビュー操作は既存のレビュー画面へ引き継ぐ。固定中のRTLと一覧の要求が異なる場合、一覧は選択中の要求を対象とする。

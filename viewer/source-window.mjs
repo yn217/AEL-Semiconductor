@@ -51,6 +51,18 @@ export function centerScrollDelta(row,pane,headerHeight=0){
   return row.top-top-(pane.bottom-top-(row.bottom-row.top))/2
 }
 
+// Keep the requested number of surrounding source lines visible when space
+// permits. Clamp the margin in short panes so the target remains visible.
+export function contextScrollDelta(row,pane,headerHeight=0,lines=0){
+  if(!lines)return centerScrollDelta(row,pane,headerHeight)
+  const top=pane.top+headerHeight, bottom=pane.bottom
+  const height=Math.max(0,row.bottom-row.top)
+  const margin=Math.min(height*lines,Math.max(0,(bottom-top-height)/2))
+  if(row.top>=top+margin&&row.bottom<=bottom-margin)return 0
+  if(row.top<top+margin)return row.top-top-margin
+  return row.bottom-bottom+margin
+}
+
 // Keep the start of a linked expression visible even when it exceeds the
 // pane width. A fully visible expression should not disturb horizontal scroll.
 export function focusHorizontalDelta(mark,pane){
@@ -66,19 +78,19 @@ export function focusHorizontalDelta(mark,pane){
 export function createPaneCenterQueue(requestFrame=callback=>requestAnimationFrame(callback)){
   const pending=new Map()
   let scheduled=false
-  return (pane,row,controls,isCurrent=()=>true)=>{
+  return (pane,row,controls,isCurrent=()=>true,contextLines=0)=>{
     if(!row)return
-    pending.set(pane,{row,controls,isCurrent})
+    pending.set(pane,{row,controls,isCurrent,contextLines})
     if(scheduled)return
     scheduled=true
     requestFrame(()=>{
       scheduled=false
       const changes=[]
-      for(const [pane,{row,controls,isCurrent}] of pending){
+      for(const [pane,{row,controls,isCurrent,contextLines}] of pending){
         if(!isCurrent()||!pane.contains(row))continue
         const box=row.getBoundingClientRect(), bounds=pane.getBoundingClientRect()
         const header=controls?pane.firstElementChild.getBoundingClientRect().height:0
-        const delta=centerScrollDelta(box,bounds,header)
+        const delta=contextScrollDelta(box,bounds,header,contextLines)
         const mark=row.classList?.contains('row')?row.querySelector('mark'):null
         const horizontal=mark?focusHorizontalDelta(mark.getBoundingClientRect(),bounds):0
         if(delta||horizontal)changes.push([pane,delta,horizontal])

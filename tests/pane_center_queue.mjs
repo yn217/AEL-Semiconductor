@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
-import {createPaneCenterQueue} from '../viewer/source-window.mjs'
+import {createPaneCenterQueue,contextScrollDelta} from '../viewer/source-window.mjs'
+
+const bounds={top:0,bottom:200}
+assert.equal(contextScrollDelta({top:45,bottom:65},bounds,20,3),-35)
+assert.equal(contextScrollDelta({top:155,bottom:175},bounds,20,3),35)
+assert.equal(contextScrollDelta({top:80,bottom:100},bounds,20,3),0)
+assert.equal(contextScrollDelta({top:25,bottom:45},{top:0,bottom:60},20,15),-5)
 
 let frame, scheduled=0
 const events=[]

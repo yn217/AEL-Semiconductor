@@ -318,6 +318,25 @@ if(snapshot.windowed&&!location.hash){
 const viewportSourcePage=()=>sourcePageForViewport(wirePage,window.innerHeight)
 let page=viewportSourcePage(), sourceStep=sourceWindowStep(page)
 const currentSourcePage=()=>page
+const sourceContextKey='sael:source-context:'+snapshot.projectId+':'+snapshot.profileId
+const contextKinds=new Set(['rtl','sva','checker','test','uvm'])
+const contextControl=$('source-context')
+let sourceContext=0
+try{
+  const stored=Number(localStorage.getItem(sourceContextKey)||0)
+  if([0,3,8,15].includes(stored))sourceContext=stored
+}catch{}
+contextControl.value=String(sourceContext)
+contextControl.onchange=()=>{
+  sourceContext=Number(contextControl.value)
+  try{localStorage.setItem(sourceContextKey,String(sourceContext))}catch{}
+  for(const id of ['spec','rtl','verification']){
+    const pane=$(id), row=pane.querySelector('.row mark')?.closest('.row')
+    if(row&&contextKinds.has(mounted.get(id)?.file.artifactKind)&&pane.getClientRects().length)
+      centerPane(pane,row,pane.firstElementChild?.classList.contains('paging'),
+        ()=>pane.contains(row),sourceContext)
+  }
+}
 setupProjectSettings(snapshot)
 const openRelationMap=setupRelationMap()
 bindLazyButton($('diff-open'),async()=>{
@@ -2125,7 +2144,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     // Keep the jump if its row and selection still belong to this pane.
     const owner=current?.id, rtlSelection=explicitRTL
     centerPane(pane,row,!!controls,()=>current?.id===owner&&pane.contains(row)&&
-      (id!=='rtl'||explicitRTL===rtlSelection))
+      (id!=='rtl'||explicitRTL===rtlSelection),contextKinds.has(file.artifactKind)?sourceContext:0)
   }
   if(controls){
     const form=pane.firstElementChild
@@ -2952,6 +2971,12 @@ function queueFocus(id){
 function focusLine(id,index=0){
   const pane=$(id), target=pane.querySelectorAll('.selected,.active')[index]
   if(!target)return
+  if(sourceContext&&target.classList.contains('row')&&contextKinds.has(mounted.get(id)?.file.artifactKind)){
+    const owner=current?.id
+    centerPane(pane,target,pane.firstElementChild?.classList.contains('paging'),
+      ()=>current?.id===owner&&pane.contains(target),sourceContext)
+    return
+  }
   const box=target.getBoundingClientRect(),view=pane.getBoundingClientRect()
   if(box.top<view.top+12||box.bottom>view.bottom-12)pane.scrollTop+=box.top-view.top-view.height*.33
   const mark=target.querySelector('mark')
