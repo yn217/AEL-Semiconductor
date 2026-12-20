@@ -1,19 +1,65 @@
 // Immutable source-line interval index. Subtree maxima let queries skip
 // expired intervals even when an earlier interval spans the entire file.
 export function createIntervalWindow(rows){
-  const sorted=[...rows].sort((a,b)=>a.start-b.start||a.ordinal-b.ordinal)
+  return intervalWindowFromSorted([...rows].sort(compareRows))
+}
+
+const compareRows=(a,b)=>a.start-b.start||a.ordinal-b.ordinal
+
+// Bound sorting, merging and tree construction for large interactive indexes.
+export async function createIntervalWindowCooperatively(rows,yieldControl,stopped=()=>false){
+  const check=()=>{if(stopped())throw Error('Index cancelled')}
+  let runs=[]
+  for(let i=0;i<rows.length;i+=2048){
+    check();runs.push(rows.slice(i,i+2048).sort(compareRows));await yieldControl()
+  }
+  async function merge(a,b){
+    const out=[];let i=0,j=0
+    while(i<a.length||j<b.length){
+      out.push(j>=b.length||(i<a.length&&compareRows(a[i],b[j])<=0)?a[i++]:b[j++])
+      if(out.length%4096===0){check();await yieldControl()}
+    }
+    return out
+  }
+  while(runs.length>1){
+    const next=[]
+    for(let i=0;i<runs.length;i+=2)next.push(i+1<runs.length?await merge(runs[i],runs[i+1]):runs[i])
+    runs=next
+  }
+  check()
+  const sorted=runs[0]||[]
   let base=1
   while(base<sorted.length)base*=2
-  const ends=new Float64Array(base*2)
-  const ordinals=new Float64Array(base*2)
+  const ends=new Float64Array(base*2),ordinals=new Float64Array(base*2)
   ordinals.fill(Infinity)
   for(let i=0;i<sorted.length;i++){
-    ends[base+i]=sorted[i].end
-    ordinals[base+i]=sorted[i].ordinal
+    ends[base+i]=sorted[i].end;ordinals[base+i]=sorted[i].ordinal
+    if(i%4096===4095){check();await yieldControl()}
   }
   for(let i=base-1;i>0;i--){
     ends[i]=Math.max(ends[i*2],ends[i*2+1])
     ordinals[i]=Math.min(ordinals[i*2],ordinals[i*2+1])
+    if(i%4096===0){check();await yieldControl()}
+  }
+  check()
+  return intervalWindowFromSorted(sorted,{base,ends,ordinals})
+}
+
+function intervalWindowFromSorted(sorted,prepared=null){
+  let base=1
+  while(base<sorted.length)base*=2
+  const ends=prepared?.ends||new Float64Array(base*2)
+  const ordinals=prepared?.ordinals||new Float64Array(base*2)
+  if(!prepared){
+    ordinals.fill(Infinity)
+    for(let i=0;i<sorted.length;i++){
+      ends[base+i]=sorted[i].end
+      ordinals[base+i]=sorted[i].ordinal
+    }
+    for(let i=base-1;i>0;i--){
+      ends[i]=Math.max(ends[i*2],ends[i*2+1])
+      ordinals[i]=Math.min(ordinals[i*2],ordinals[i*2+1])
+    }
   }
   // Visit matching leaves in input order. Consumers can stop after the
   // visible endpoint budget without materializing every overlapping range.

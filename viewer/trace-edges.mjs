@@ -1,4 +1,4 @@
-import {createIntervalWindow} from './interval-window.mjs'
+import {createIntervalWindow,createIntervalWindowCooperatively} from './interval-window.mjs'
 // A trace relates a requirement's source anchors to implementation anchors.
 // These edges describe that relationship, without asserting a finer pairing.
 export function candidateRanges(impact,artifact){
@@ -41,7 +41,8 @@ function createTraceYield(){
 // source lines on subsequent scroll frames.
 export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   yieldControl=createTraceYield()}={}){
-  const indexes=new WeakMap(), targetIndexes=new WeakMap(), pending=new WeakSet(), failed=new WeakSet()
+  const indexes=new WeakMap(), targetIndexes=new WeakMap(), windows=new WeakMap(),
+    pending=new WeakSet(), failed=new WeakSet()
   let disposed=false, pendingCount=0, hasError=false
   function add(byArtifact,ids,ordinal){
     const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
@@ -63,7 +64,12 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       await yieldControl()
     }
     if(disposed)return
-    finish(ids,byArtifact);pending.delete(ids);pendingCount--;onReady?.(pendingCount)
+    const index=new Map()
+    for(const [id,rows] of byArtifact){
+      index.set(id,await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed))
+    }
+    if(disposed)return
+    indexes.set(ids,index);pending.delete(ids);pendingCount--;onReady?.(pendingCount)
   }
   async function prepareTargets(targets){
     const index=new Map()
@@ -123,6 +129,32 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     const index=targetIndexes.get(targets)
     if(index)return index.get(owner)||[]
     start(targets,prepareTargets)
+    return []
+  }
+  resolve.windowTargets=(targets,artifact,window)=>{
+    if(disposed)return []
+    if(!window||targets.length<=256||!onReady)return windowTargets(targets,artifact,window)
+    let artifacts=windows.get(targets)
+    if(!artifacts){artifacts=new Map();windows.set(targets,artifacts)}
+    let entry=artifacts.get(artifact)
+    if(!entry){entry={index:null};artifacts.set(artifact,entry)}
+    if(entry.index)return (function*(){
+      for(const row of entry.index.iterate(window.first,window.last))yield row.target
+    })()
+    start(entry,async()=>{
+      const rows=[]
+      await yieldControl()
+      for(let ordinal=0;ordinal<targets.length;ordinal++){
+        if(disposed)return
+        const target=targets[ordinal],span=target.anchor?.snapshot?.span
+        if(span&&target.anchor.artifact===artifact)
+          rows.push({target,ordinal,start:span.startLine,end:span.endLine})
+        if(ordinal%2048===2047)await yieldControl()
+      }
+      entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed)
+      if(disposed)return
+      pending.delete(entry);pendingCount--;onReady?.(pendingCount)
+    })
     return []
   }
   resolve.dispose=()=>{disposed=true}
@@ -186,7 +218,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const targets=impact?.targets||[]
   const candidates=directOnly?(sourceIndex?.targets?sourceIndex.targets(targets,requirement.id):
     directTargets(targets,requirement.id)):targets
-  for(const target of windowTargets(candidates,artifact,destinationWindow)){
+  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow):
+    windowTargets(candidates,artifact,destinationWindow)
+  for(const target of visibleTargets){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){
