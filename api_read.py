@@ -306,9 +306,11 @@ class View:
                     continue
                 for anchor_id in record.get("sourceAnchors", []):
                     anchor = self.records.get(anchor_id)
-                    if anchor and anchor.get("artifact") == artifact and anchor.get("valid") is not False:
-                        span = anchor["snapshot"]["span"]
-                        spans.append((anchor_id, span["startLine"], span["endLine"]))
+                    span = ((anchor or {}).get("snapshot") or {}).get("span")
+                    if (anchor and anchor.get("artifact") == artifact and anchor.get("valid") is not False
+                            and isinstance(span, dict) and all(type(span.get(k)) is int for k in
+                                ("startLine", "startColumn", "endLine", "endColumn"))):
+                        spans.append((anchor_id, span))
             built = source_inventory.build(artifact, source.read(1, source.lines), spans)
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
