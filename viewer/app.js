@@ -1510,6 +1510,14 @@ bindLazyButton($('interaction-preview-open'),async()=>{
   const {setupInteractionPreview}=await import('./interaction-preview.mjs')
   setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const inventoryButton=document.createElement('button')
+inventoryButton.textContent='原文棚卸し'
+inventoryButton.hidden=!files.some(file=>file.artifactKind==='spec')
+$('decision-preview-open').before(inventoryButton)
+bindLazyButton(inventoryButton,async()=>{
+  const {setupSourceInventory}=await import('./source-inventory.mjs')
+  setupSourceInventory(inventoryButton,{request:fetch,snapshot,files})
+})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('./decision-preview.mjs')

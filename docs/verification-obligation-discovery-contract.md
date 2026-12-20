@@ -51,3 +51,5 @@ tests/contracts/verification-discovery-cases.jsonの32件は設計契約。正�
 ## SourceUnit 棚卸しの実行時制限
 
 `source-inventory` は仕様を分割読み込みし、アンカーの区間索引で包含・重複を判定する。同一snapshotの結果を最大2成果物まで再利用し、取得時に原文の版を再検査する。メモリ内の棚卸しは20万行・128 MiBまでとする。単一行が読込窓を超える場合は422を返す。制限を超える資料は未処理として扱う。検査は `test_inventory_scale.py` を使用する。
+
+Workbench の「ツール → 原文棚卸し」から仕様書と状態を選択し、原文範囲へ移動できる。API の任意の `disposition` は `extracted`、`partial`、`unprocessed` を受け付ける。集計値は仕様書全体の値を返し、ページは選択状態に限定する。カーソルは状態を含む検索条件に結び付く。抽出状態は承認や検証実行の状態とは独立する。

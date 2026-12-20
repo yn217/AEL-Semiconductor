@@ -219,6 +219,25 @@ class Route(unittest.TestCase):
         self.assertEqual(len(seen), first["data"]["unitCount"])
         self.assertEqual(len(seen), len(set(seen)))
 
+    def test_disposition_filter_preserves_totals_and_cursor_scope(self):
+        _, all_units = self.get(artifact="ART-SPEC", limit="500")
+        for state in ("extracted", "partial", "unprocessed"):
+            code, body = self.get(artifact="ART-SPEC", disposition=state, limit="2")
+            self.assertEqual(code, 200, body)
+            found = list(body["data"]["units"])
+            cursor = body["nextCursor"]
+            if cursor:
+                self.assertEqual(self.get(artifact="ART-SPEC", disposition="extracted" if state != "extracted"
+                                          else "partial", limit="2", cursor=cursor)[0], 400)
+            while cursor:
+                code, body = self.get(artifact="ART-SPEC", disposition=state, limit="2", cursor=cursor)
+                self.assertEqual(code, 200, body)
+                found.extend(body["data"]["units"])
+                cursor = body["nextCursor"]
+            self.assertEqual(found, [u for u in all_units["data"]["units"] if u["disposition"] == state])
+            self.assertEqual(body["data"]["unitCount"], all_units["data"]["unitCount"])
+        self.assertEqual(self.get(artifact="ART-SPEC", disposition="invalid")[0], 400)
+
     def test_missing_unknown_and_non_specification_artifacts_are_rejected(self):
         self.assertEqual(self.get()[0], 400)
         self.assertEqual(self.get(artifact="ART-NOPE")[0], 404)

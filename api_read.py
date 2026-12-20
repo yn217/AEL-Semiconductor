@@ -198,6 +198,9 @@ class View:
                                     ("startLine", "startColumn", "endLine", "endColumn"))):
                             spans.append((aid, span))
                 built = source_inventory.build(artifact, lines, spans)
+                built["_byDisposition"] = {state: [] for state in ("extracted", "partial", "unprocessed")}
+                for unit in built["units"]:
+                    built["_byDisposition"][unit["disposition"]].append(unit)
                 with source.path.open("rb") as stream:
                     source.check(stream)
         except BaseException as exc:
@@ -364,10 +367,12 @@ class View:
             source = self._source(artifact)
             require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
             built = self._source_inventory(artifact, source)
+            disposition = p.get("disposition")
+            require(disposition is None or disposition in ("extracted", "partial", "unprocessed"))
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
-            units = built["units"]
-            data = dict({k: v for k, v in built.items() if k != "units"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
+            units = built["units"] if disposition is None else built["_byDisposition"][disposition]
+            data = dict({k: v for k, v in built.items() if k not in ("units", "_byDisposition")}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         unavailableArtifacts=unavailable, units=page(units))
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
