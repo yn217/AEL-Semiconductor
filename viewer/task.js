@@ -72,6 +72,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   const recoveryKey=recoveryKeyFor('propose_rtl_links')
   let candidatesStale=false, candidatesComplete=false, candidateSignature=''
   let resultPage=null, resultRequest=0
+  const resultCursors=new Map()
   const candidateDrafts=new Map()
   function rememberDraft(key,reason,confirmed,update){
     const saved=candidateDrafts.get(key)
@@ -82,7 +83,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   function message(value){summary.textContent=value}
   function header(){return {'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'',
     'X-SAEL-Confirm':'yes'}}
-  function reset(){resultPage=null;resultRequest++;plan=null;proposalRows=[];proposalOffset=0;rtlUnprocessedCount=0;patternCoverage=null;coverageOffset=0;unresolvedOffset=0;activeJobId=null;activeJobState=null;
+  function reset(){resultPage=null;resultRequest++;resultCursors.clear();plan=null;proposalRows=[];proposalOffset=0;rtlUnprocessedCount=0;patternCoverage=null;coverageOffset=0;unresolvedOffset=0;activeJobId=null;activeJobState=null;
     candidateDrafts.clear()
     candidatesStale=false;candidatesComplete=false;candidateSignature=''
     assignments.replaceChildren();candidates.replaceChildren();
@@ -211,11 +212,14 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   async function loadResultPage(kind,start){
     const jobId=activeJobId, snapshotId=plan?.snapshotId, request=++resultRequest
     try{
-      const response=await fetch(`/api/v1/tasks/rtl/jobs/${encodeURIComponent(jobId)}/results?snapshot=${encodeURIComponent(snapshotId)}&kind=${kind}&start=${start}&size=20`,
+      const cursor=resultCursors.get(kind+':'+start)
+      const response=await fetch(`/api/v1/tasks/rtl/jobs/${encodeURIComponent(jobId)}/results?snapshot=${encodeURIComponent(snapshotId)}&kind=${kind}&start=${start}&size=20`+
+        (cursor?'&cursor='+encodeURIComponent(cursor):''),
         {headers:{'X-SAEL-Session':snapshot.session||''}})
       const result=await response.json()
       if(!response.ok)throw Error(result.message||'候補を取得できません。')
       if(request!==resultRequest||jobId!==activeJobId)return
+      if(result.data.nextCursor)resultCursors.set(kind+':'+(start+20),result.data.nextCursor)
       resultPage={kind,...result.data};renderCandidates()
     }catch(error){if(request===resultRequest)message(error.message)}
   }

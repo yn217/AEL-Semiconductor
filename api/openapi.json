@@ -10087,6 +10087,16 @@
               "maximum": 100,
               "default": 50
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Opaque nextCursor from the preceding page of this job and kind.",
+            "schema": {
+              "type": "string",
+              "maxLength": 512
+            }
           }
         ],
         "responses": {
@@ -10105,7 +10115,8 @@
                       "required": [
                         "items",
                         "total",
-                        "start"
+                        "start",
+                        "nextCursor"
                       ],
                       "properties": {
                         "items": {
@@ -10119,6 +10130,9 @@
                         },
                         "start": {
                           "type": "integer"
+                        },
+                        "nextCursor": {
+                          "type": ["string", "null"]
                         }
                       }
                     }

@@ -3835,9 +3835,9 @@ class Handler(BaseHTTPRequestHandler):
             range_route = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/jobs/([A-Z][A-Z0-9_-]*)/ranges", url.path)
             result_route = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/results", url.path)
             if result_route:
-                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=4)
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=5)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"snapshot", "kind", "start", "size"}
+                if (len(params) != len(pairs) or set(params) - {"snapshot", "kind", "start", "size", "cursor"}
                         or not params.get("snapshot") or params.get("kind") not in {"proposals", "unresolved"}
                         or any(not re.fullmatch(r"[0-9]{1,10}", params[k]) for k in ("start", "size") if k in params)):
                     return self.error(400, "Invalid result page")
@@ -3849,7 +3849,7 @@ class Handler(BaseHTTPRequestHandler):
                             or not (job.get("data") or {}).get("resultStoreVersion")):
                         return self.error(409, "Result pages are unavailable")
                     page = self.state.rtl_results.page(result_route[1], params["kind"],
-                        int(params.get("start", 0)), int(params.get("size", 50)))
+                        int(params.get("start", 0)), int(params.get("size", 50)), params.get("cursor"))
                 return self.send(encode(dict(data=page)))
             if range_route:
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
