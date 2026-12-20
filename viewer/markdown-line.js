@@ -124,6 +124,30 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     }
     return lo
   }
+  // Resolve delimiters once per line. Repeated unmatched '[' must not copy
+  // and scan a large suffix for every character.
+  let delimiters=null
+  function linkAt(i,end){
+    if(!delimiters){
+      const brackets=new Int32Array(length+1), openings=new Int32Array(length+1), parentheses=new Int32Array(length+1)
+      let bracket=length, opening=length, parenthesis=length
+      brackets[length]=openings[length]=parentheses[length]=length
+      for(let j=length-1;j>=0;j--){
+        if(chars[j]===']')bracket=j
+        if(chars[j]==='[')opening=j
+        if(chars[j]===')')parenthesis=j
+        brackets[j]=bracket;openings[j]=opening;parentheses[j]=parenthesis
+      }
+      delimiters={brackets,openings,parentheses}
+    }
+    const close=delimiters.brackets[i+1]
+    if(close<=i+1||delimiters.openings[i+1]<close||close-i-1>256||close+1>=end||chars[close+1]!=='(')return null
+    const finish=delimiters.parentheses[close+2]
+    if(finish>=end||finish<=close+2||finish-close-2>1024)return null
+    const target=chars.slice(close+2,finish).join('')
+    if(/[()\s]/u.test(target))return null
+    return {labelEnd:close,linkEnd:finish+1,target}
+  }
   function piece(start,end){
     let result='',pos=start
     function segment(a,b,paint){
@@ -145,10 +169,10 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     for(let i=start;i<end;i++){
       if(chars[i]==='\\'){i++;continue}
       if(chars[i]==='['&&chars[i-1]!=='!'&&resolveArtifact){
-        const match=/^\[([^\]\r\n]{1,256})\]\(([^()\s]{1,1024})\)/.exec(chars.slice(i,Math.min(end,i+1286)).join(''))
-        const id=match&&resolveArtifact(match[2])
+        const match=linkAt(i,end)
+        const id=match&&resolveArtifact(match.target)
         if(id&&/^[A-Z][A-Z0-9_-]*$/.test(id)){
-          const labelEnd=i+1+Array.from(match[1]).length, linkEnd=i+Array.from(match[0]).length
+          const {labelEnd,linkEnd}=match
           result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,i+1)+
             '</span><button type="button" class="md-artifact-link" data-artifact-open="'+id+'">'+
             piece(i+1,labelEnd)+'</button><span class="md-syntax" aria-hidden="true">'+

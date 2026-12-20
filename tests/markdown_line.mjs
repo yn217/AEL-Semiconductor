@@ -78,4 +78,12 @@ check(!markdownLine('[外部](https://example.com)',[],false,null,false,resolveF
   'external link stays inert')
 check(!markdownLine('`[RTL](../rtl/fifo.sv)`',[],false,null,false,resolveFile).html.includes('<button'),
   'code link stays literal')
+const brackets='['.repeat(4000)
+const bracketLine=markdownLine(brackets+' [信号😀](../rtl/fifo.sv)',[],false,null,false,resolveFile)
+check((bracketLine.html.match(/data-artifact-open=/g)||[]).length===1&&
+  bracketLine.html.includes('data-source-start="4001"'),'long unmatched bracket prefix')
+for(const text of ['[a](bad path)','[a](nested(path))','[a](','[](/x)']){
+  check(!markdownLine(text,[],false,null,false,()=> 'ART-RTL').html.includes('<button'),
+    'invalid link stays literal')
+}
 console.log('Markdown source rendering: PASS')
