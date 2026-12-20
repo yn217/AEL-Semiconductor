@@ -86,10 +86,8 @@ class OpenApiRoutesServed(unittest.TestCase):
                 message = None
             if (status, message) == self.unknown(template):
                 unrouted.append((template, status, message))
-        # /api/v1/jobs/{jobId} is documented but api_read.py/serve.py have no such route: its answer equals the
-        # unknown-route control. Recorded here as a known gap of #115; implementing it makes this fail so the
-        # entry is removed, and any further unrouted path fails immediately.
-        self.assertEqual([item[0] for item in unrouted], ['/api/v1/jobs/{jobId}'], unrouted)
+        # Every documented GET path is routed (the generic /api/v1/jobs/{jobId} gap of #115 is closed).
+        self.assertEqual(unrouted, [])
 
     def test_a_path_that_is_not_documented_gets_the_generic_unknown_route(self):
         # The control must differ from a real route's answer, otherwise the test above proves nothing.

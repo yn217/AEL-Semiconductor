@@ -10165,7 +10165,7 @@
     "/api/v1/jobs/{jobId}": {
       "get": {
         "operationId": "getJob",
-        "description": "",
+        "description": "Uniform progress view of a task, planning or index job. snapshot and profile must be the current ones (409 otherwise, 404 for an unknown job). Kind-specific routes keep the full result and the stale state; here a job superseded by a newer snapshot is reported as canceled because the Job state enum has no stale. totalUnits is null when unknown.",
         "parameters": [
           {
             "name": "jobId",

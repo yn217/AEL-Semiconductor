@@ -990,6 +990,46 @@ class State:
             job.update(state="cancelling", message="現在の読み取りチャンク後に停止します")
             return {"jobId": job_id, "state": "cancelling"}
 
+    GENERIC_JOB_STATES = {"queued", "running", "completed", "failed", "canceled"}
+
+    def generic_job(self, job_id, snapshot_id, profile_id):
+        """Uniform progress view of any job kind (task, plan, index) for GET /api/v1/jobs/{jobId}.
+
+        Returns (snapshotId, profileId, Job). The Job enum has no "stale" state, so a job superseded by a newer
+        snapshot is reported as canceled with its own explanatory message; its kind-specific route keeps "stale"."""
+        with self.task_lock:
+            task, plan = self.task_jobs.get(job_id), self.plan_jobs.get(job_id)
+        with INIT:
+            index = self.index_jobs.get(job_id)
+        if task is None and plan is None and index is None:
+            raise KeyError(job_id)
+        current = self.versions[0] if self.versions else None
+        if current is None or current.snapshot_id != snapshot_id or current.profile != profile_id:
+            raise Changed("snapshot or profile is not current")
+        if task is not None:
+            if task["snapshotId"] != snapshot_id:
+                raise Changed("job belongs to another snapshot")
+            view = self.task_job(job_id, snapshot_id, compact=True)
+            state, done, total = view["state"], view["completedUnits"], view["totalUnits"]
+            message = view["message"]
+        elif plan is not None:
+            if plan["snapshotId"] != snapshot_id:
+                raise Changed("job belongs to another snapshot")
+            with self.task_lock:
+                state, message = plan["state"], plan.get("message") or ""
+            done, total = (1, 1) if state == "completed" else (0, None)
+        else:
+            with INIT:
+                state, message = index["state"], index.get("message", "")
+                progress = index.get("progress") or {}
+            done, total = progress.get("completed", 1 if state == "completed" else 0), progress.get("total")
+        if state not in self.GENERIC_JOB_STATES:                      # "stale" and any future kind-specific state
+            state = "canceled"
+        done = done if type(done) is int and done >= 0 else 0
+        total = total if type(total) is int and total >= 0 else None
+        return snapshot_id, profile_id, dict(jobId=job_id, state=state, completedUnits=done,
+                                             totalUnits=total, message=str(message))
+
     def index_job(self, job_id):
         with INIT:
             job = self.index_jobs.get(job_id)
@@ -3707,6 +3747,21 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/api/v1/"):
             from api_read import View
             url = urlsplit(self.path)
+            generic_job_route = re.fullmatch(r"/api/v1/jobs/([A-Za-z0-9_-]{1,128})", url.path)
+            if generic_job_route:
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) != {"snapshot", "profile"} or not all(params.values()):
+                    return self.error(400, "Job lookup requires exactly snapshot and profile")
+                try:
+                    snapshot_id, profile_id, job = self.state.generic_job(generic_job_route.group(1),
+                                                                          params["snapshot"], params["profile"])
+                except KeyError:
+                    return self.error(404, "Unknown job")
+                except Changed:
+                    return self.error(409, "Reload the snapshot")
+                return self.send(encode(dict(snapshotId=snapshot_id, profileId=profile_id, data=job,
+                                             diagnostics=[], nextCursor=None)))
             index_job_route = re.fullmatch(r"/api/v1/index/jobs/([A-Z][A-Z0-9_-]*)", url.path)
             if index_job_route:
                 if url.query:
