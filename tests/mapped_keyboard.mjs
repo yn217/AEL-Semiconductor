@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
-import {mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowFirst,sourceWindowStep,sourceWindowKey,createSelectionLookup} from '../viewer/source-window.mjs'
+import {mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowFirst,sourceWindowStep,sourceWindowKey,createSelectionLookup} from '../viewer/source-window.mjs'
+assert.equal(sourcePageForViewport(256,720),56)
+assert.equal(sourcePageForViewport(256,1080),59)
+assert.equal(sourcePageForViewport(256,2160),107)
+assert.equal(sourcePageForViewport(512,4320),210)
+assert.equal(sourcePageForViewport(48,1080),48)
 const lookup=createSelectionLookup(), old=lookup.begin(), latest=lookup.begin()
 assert.equal(old.aborted,true)
 assert.equal(lookup.isCurrent(old),false)

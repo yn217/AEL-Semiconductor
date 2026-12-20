@@ -184,6 +184,13 @@ export function restoreSourceJump(params,snapshotId,lookup){
   return {id:'JUMP-'+id,artifact:id,kind:'Anchor',snapshot:{span:{startLine,startColumn,endLine,endColumn}}}
 }
 
+// Keep a viewport-sized working set plus the 32-row overlap. The panes share
+// the viewport with the workbench chrome, so use a conservative density.
+export function sourcePageForViewport(wirePage,height){
+  // At very tall viewports one pane can occupy most of the screen.
+  // Account for the shorter Markdown line height as well as code rows.
+  return Math.min(wirePage,Math.max(56,Math.ceil(height/40)+32,Math.ceil(Math.max(0,height-260)/21)+16))
+}
 export function sourceWindowStep(page){return Math.max(1,page-32)}
 
 // A fast scrollbar jump can leave the first visible row outside the usual

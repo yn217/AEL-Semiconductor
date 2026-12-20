@@ -918,3 +918,9 @@ Windows 10、Edge 159、1920×1080、DPR 1、公開済み合成索引（1万要�
 [変更前](benchmarks/browser-startup-before-prefetch-2026-12-20.json) · [変更後](benchmarks/browser-startup-parallel-2026-12-20.json)。再測定は `python tests/browser_startup_scale.py --url http://127.0.0.1:PORT --channel msedge --samples 30 --report REPORT.json`。未描画の試行は失敗として記録する。
 
 同じ環境で承認RTLの自動追従を再測定した結果は p95 169.3 ms だった。150 ms の目標を超えている。前回の138.7 msとの差には実行時の変動も含まれ得る。[再測定記録](benchmarks/browser-follow-prefetch-2026-12-20.json)
+
+### 原文描画窓の縮小
+
+選択時の RTL DOM 更新が重いことを確認し、表示窓を画面高さに応じた行数へ変更した。1920×1080 では従来96行から59行となる。32行の重複とスクロール位置の保持を維持し、非常に高い画面では行数を増やす。原文取得範囲と表示行数は別管理する。
+
+同じ合成索引と Edge で30回測定した結果は、承認RTL追従 p95 156.5 ms、両ペイン p95 156.6 ms、スクロール p95 54.3 ms。DOM カウンタは 6,851 nodes だった。追従の150 ms目標は引き続き未達。[測定記録](benchmarks/browser-follow-viewport-2026-12-20.json)。行窓の前進・後退と実ブラウザの100/125/150%ズームを個別に確認した。

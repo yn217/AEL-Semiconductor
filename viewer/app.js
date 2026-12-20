@@ -12,7 +12,7 @@ import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumnOffsets,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
@@ -279,7 +279,7 @@ let startupWindow=null
 if(snapshot.windowed&&!location.hash){
   const requirement=records.find(r=>r.kind==='Requirement'&&r.id==='REQ-FIFO-003-A')||
     records.find(r=>r.kind==='Requirement')
-  const sourcePage=Math.min(wirePage,Math.max(96,Math.ceil(window.innerHeight/18)+24))
+  const sourcePage=sourcePageForViewport(wirePage,window.innerHeight)
   const warm=(file,line)=>{
     if(!file||!Number.isInteger(line)||!Number.isInteger(file.lines))return
     const first=sourceWindowFirst(line,file.lines,sourcePage)
@@ -315,7 +315,7 @@ if(snapshot.windowed&&!location.hash){
 }
 // Keep a smaller DOM window than the wire page. Overlap keeps scroll
 // transitions smooth while avoiding hundreds of nodes on each source jump.
-const viewportSourcePage=()=>Math.min(wirePage,Math.max(96,Math.ceil(window.innerHeight/18)+24))
+const viewportSourcePage=()=>sourcePageForViewport(wirePage,window.innerHeight)
 let page=viewportSourcePage(), sourceStep=sourceWindowStep(page)
 const currentSourcePage=()=>page
 setupProjectSettings(snapshot)
