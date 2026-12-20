@@ -25,6 +25,26 @@ def skeleton_count(kind, n):
     raise ValueError('Unknown skeleton kind')
 
 
+def scope_statement(n):
+    """What the manual M2 enumeration covers for n operations, and what it explicitly does NOT.
+
+    Enumerated: the three skeleton kinds above - skeletons only, before phase / resource / time expansion; none is
+    evaluated, reviewed or approved by being listed. maxArity=3 is the manual-M2 assumption of this module (docs/35
+    makes maxArity a plan parameter). Not enumerated (never merged into the enumerated counts): ordered
+    triples, which keep the order that the simultaneous triple discards, simultaneous groups of four, and
+    anything larger. The unexplored list is a statement of scope, not a claim that those cases are impossible.
+    """
+    if type(n) is not int or n < 0:
+        raise ValueError('Invalid operation count')
+    enumerated = [dict(kind=kind, count=skeleton_count(kind, n)) for kind in KINDS]
+    not_enumerated = [dict(kind='ordered_triple', count=n ** 3, reason='order_not_enumerated_for_three_or_more'),
+                  dict(kind='simultaneous_quad', count=comb(n + 3, 4), reason='arity_above_m2_limit'),
+                  dict(kind='arity_five_or_more', count=None, reason='arity_above_m2_limit')]
+    return dict(operations=n, maxArity=3, enumerated=enumerated, notEnumerated=not_enumerated,
+                note='skeleton counts before phase/resource/time expansion; nothing listed is evaluated or approved; '
+                     'the notEnumerated list states scope and is not a completeness claim; the two groups must not be added')
+
+
 def _multiset(n, size, ordinal):
     """Unrank the `ordinal`-th non-decreasing index tuple of the given size over range(n)."""
     result, low = [], 0
