@@ -1408,6 +1408,12 @@
                               "minimum": 1
                             }
                           }
+                        },
+                        "artifactId": {
+                          "type": "string"
+                        },
+                        "hash": {
+                          "type": "string"
                         }
                       }
                     }
@@ -1544,7 +1550,29 @@
                       }
                     },
                     "next": {
-                      "description": "Cursor for the next page, else null"
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "line",
+                            "column"
+                          ],
+                          "properties": {
+                            "line": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "column": {
+                              "type": "integer",
+                              "minimum": 1
+                            }
+                          }
+                        }
+                      ],
+                      "description": "Resume position for the next page, else null"
                     }
                   }
                 }
@@ -1705,7 +1733,12 @@
                       }
                     },
                     "truncated": {
-                      "type": "array"
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "description": "Line numbers whose text was cut"
                     }
                   }
                 }
@@ -1777,6 +1810,11 @@
                       "type": "string"
                     },
                     "next": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
                       "description": "Next column when the line continues, else null"
                     }
                   }

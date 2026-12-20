@@ -114,6 +114,12 @@ class SourceReadResponses(unittest.TestCase):
         self.assertFalse(defn.is_valid({'name': 'x'}))
         self.assertFalse(defn.is_valid({'name': 'x', 'span': {'startLine': 0, 'startColumn': 1, 'endLine': 1, 'endColumn': 1}}))
         self.assertFalse(validator('/api/v1/source-preview', 200).is_valid({'rows': 'x', 'truncated': []}))
+        self.assertTrue(validator('/api/v1/source-preview', 200).is_valid({'rows': ['a'], 'truncated': [3]}))
+        self.assertFalse(validator('/api/v1/source-preview', 200).is_valid({'rows': ['a'], 'truncated': ['x']}))
+        self.assertTrue(validator('/api/v1/source-search', 200).is_valid({'items': [], 'next': {'line': 2, 'column': 1}}))
+        self.assertFalse(validator('/api/v1/source-search', 200).is_valid({'items': [], 'next': 'cursor'}))
+        self.assertTrue(validator('/api/v1/source-columns', 200).is_valid({'text': 'x', 'next': 81}))
+        self.assertFalse(validator('/api/v1/source-columns', 200).is_valid({'text': 'x', 'next': 'y'}))
         self.assertFalse(validator('/api/v1/source-search', 200).is_valid({'items': [{'line': 1}], 'next': None}))
 
 
