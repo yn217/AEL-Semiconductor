@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 import integer_partitions as ip
 import model_loader
 import partition_drafts
+import partition_space
 from plan_assessments import Conflict
 
 
@@ -85,3 +86,20 @@ class PartitionTests(unittest.TestCase):
                 partition_drafts.review(local, dict(review, actor="another"))
             with self.assertRaises(Conflict):
                 partition_drafts.review(local, dict(review, actor="another", snapshotId="old"))
+            second = dict(body, axis="read_enable", upper="1", boundaries=["0", "1"])
+            second_digest = ip.preview(local, second)["scopeDigest"]
+            partition_drafts.save(local, dict(request, proposal=second, scopeDigest=second_digest))
+            query = dict(snapshotId=local.snapshot_id, requirementId=body["requirementId"],
+                         acceptanceId=body["acceptanceId"], viewpoint="BND",
+                         scopeDigests=[request["scopeDigest"], second_digest], start="0", limit=2)
+            with self.assertRaises(ValueError):
+                partition_space.page(local, query)
+            partition_drafts.review(local, dict(review, actor="reviewer", scopeDigest=second_digest))
+            first_page = partition_space.page(local, query)
+            last_page = partition_space.page(local, dict(query, start=first_page["next"], limit=100))
+            self.assertEqual(first_page["total"], "6")
+            self.assertEqual(len(first_page["rows"]) + len(last_page["rows"]), 6)
+            self.assertIsNone(last_page["next"])
+            self.assertEqual(first_page["scopeDigest"], last_page["scopeDigest"])
+            with self.assertRaises(ValueError):
+                partition_space.page(local, dict(query, start="7"))

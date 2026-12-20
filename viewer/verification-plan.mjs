@@ -155,9 +155,17 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     '<div data-cuts></div><button type="button" data-add>比較を追加</button>'+
     '<label>単独境界値（カンマ区切り） <input data-boundaries type="text"></label>'+
     '<button type="submit">分割を確認</button></form><div data-result role="status"></div>'+
-    '<h4>保存済み候補（最新100件）</h4><div data-saved></div>'
+    '<h4>保存済み候補（最新100件）</h4><div data-saved></div>'+
+    '<h4>承認済み区間の組合せ</h4><button type="button" data-explore>選択した軸を展開</button>'+
+    '<div data-space role="status"></div><button type="button" data-back disabled>前へ</button>'+
+    '<button type="button" data-forward disabled>次へ</button>'
   parent.append(details)
   const q=s=>details.querySelector(s), cuts=q('[data-cuts]'), result=q('[data-result]')
+  let spaceHistory=[], spaceNext=null, spaceSelection=[], spaceTicket=0
+  function clearSpace(){
+    spaceTicket++;spaceHistory=[];spaceNext=null;spaceSelection=[]
+    q('[data-back]').disabled=true;q('[data-forward]').disabled=true;q('[data-space]').replaceChildren()
+  }
   async function saved(){
     const target=q('[data-saved]')
     try{
@@ -168,6 +176,7 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       const payload=await response.json()
       if(!response.ok)throw Error(payload.message||'取得できません')
       if(signal.aborted)return
+      clearSpace()
       target.replaceChildren()
       for(const item of payload.data.drafts){
         const line=document.createElement('div')
@@ -179,6 +188,11 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
           (item.proposal.comparisons.map(c=>c.operator+' '+c.constant).join(', ')||'なし')+
           ' · 境界 '+(item.proposal.boundaries.join(', ')||'なし')+' · '+item.result.scopeDigest
         line.append(evidence)
+        if(item.status==='approved'){
+          const label=document.createElement('label'), check=document.createElement('input')
+          check.type='checkbox';check.value=item.result.scopeDigest;check.onchange=clearSpace
+          label.append(check,document.createTextNode(' 展開に使用'));line.append(label)
+        }
         if(item.review)line.append(document.createTextNode(' · '+item.review.actor+' · '+item.review.reason))
         if(item.status==='draft'){
           const review=document.createElement('form')
@@ -207,6 +221,41 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     }catch(error){if(!signal.aborted)target.textContent=error.message}
   }
   details.ontoggle=()=>{if(details.open)saved()}
+  async function explore(start){
+    const ticket=++spaceTicket, target=q('[data-space]')
+    target.textContent='組合せを取得中…'
+    q('[data-back]').disabled=true;q('[data-forward]').disabled=true
+    try{
+      const response=await request('/api/v1/partition-explore',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,...key,scopeDigests:spaceSelection,start,limit:50})})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'展開できません')
+      if(signal.aborted||ticket!==spaceTicket)return
+      const data=payload.data
+      target.dataset.start=data.start
+      target.textContent='全 '+data.total+' 区間組合せ · 開始 '+data.start+' · 期待値は未評価'
+      const list=document.createElement('ol')
+      for(const row of data.rows){
+        const li=document.createElement('li')
+        li.textContent=row.ordinal+' · '+row.selections.map(s=>s.axis+' ['+s.lower+','+s.upper+']'+
+          ' {'+s.representatives.join(', ')+'}').join(' × ')
+        list.append(li)
+      }
+      target.append(list);spaceNext=data.next
+      q('[data-back]').disabled=!spaceHistory.length;q('[data-forward]').disabled=!spaceNext
+    }catch(error){if(!signal.aborted&&ticket===spaceTicket)target.textContent=error.message}
+  }
+  q('[data-explore]').onclick=()=>{
+    const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
+    clearSpace();spaceSelection=selected
+    if(!selected.length){q('[data-space]').textContent='承認済みの軸を選択してください。';return}
+    explore('0')
+  }
+  q('[data-forward]').onclick=()=>{
+    if(spaceNext){const start=spaceNext;spaceHistory.push(q('[data-space]').dataset.start||'0');explore(start)}
+  }
+  q('[data-back]').onclick=()=>{if(spaceHistory.length)explore(spaceHistory.pop())}
   q('[data-add]').onclick=()=>{
     if(cuts.children.length>=256)return
     const row=document.createElement('div')

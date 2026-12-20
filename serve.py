@@ -4035,7 +4035,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -4056,6 +4056,14 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/partition-explore":
+                import partition_space
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if model is None or body.get("snapshotId") != model.snapshot_id:
+                        return self.error(409, "Snapshot changed")
+                    result = partition_space.page(model, body)
+                return self.send(encode(dict(data=result)))
             if self.path in ("/api/v1/partition-drafts", "/api/v1/partition-review"):
                 import partition_drafts
                 import plan_assessments

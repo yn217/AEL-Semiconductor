@@ -45,6 +45,35 @@ def list_drafts(model, requirement, acceptance, viewpoint):
         return [_reviewed(db, (*key, digest), json.loads(payload), has_reviews) for digest, payload in rows]
 
 
+def approved(model, requirement, acceptance, viewpoint, digests):
+    import re
+    _key(model, requirement, acceptance, viewpoint)
+    if (not isinstance(digests, list) or not 1 <= len(digests) <= 32
+            or any(not isinstance(d, str) or not re.fullmatch(r"[a-f0-9]{64}", d) for d in digests)
+            or len(set(digests)) != len(digests)):
+        raise ValueError("Select 1..32 distinct partition digests")
+    path = _path(model.root)
+    if not path.exists():
+        raise ValueError("No approved partitions")
+    key = (model.profile, model.snapshot_id, requirement, acceptance, viewpoint)
+    results = []
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        if not _has_reviews(db):
+            raise ValueError("No approved partitions")
+        for digest in digests:
+            row = db.execute("SELECT payload FROM draft WHERE profile=? AND snapshot=? AND requirement=? "
+                             "AND acceptance=? AND viewpoint=? AND digest=?", (*key, digest)).fetchone()
+            if not row:
+                raise ValueError("Partition missing for this snapshot and target")
+            payload = _reviewed(db, (*key, digest), json.loads(row[0]), True)
+            if payload["status"] != "approved" or preview(model, payload["proposal"])["scopeDigest"] != digest:
+                raise ValueError("Partition is not approved for this scope")
+            results.append(payload["result"])
+    if len({r["axis"] for r in results}) != len(results):
+        raise ValueError("Select only one partition set per axis")
+    return results
+
+
 def save(model, body):
     if set(body) != {"proposal", "scopeDigest", "actor", "reason"}:
         raise ValueError("Invalid partition draft request")
