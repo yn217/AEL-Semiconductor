@@ -127,7 +127,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
                     items=[], truncated=False, unresolved=_unresolved(slang, manager, errors, file_ids),
                     errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
-    rows, port_count = [], 0
+    rows, port_count, unselected, unselected_truncated = [], 0, [], False
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
     def descendants(scope, depth, parent):
@@ -158,10 +158,21 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         elif isinstance(symbol, slang.ast.GenerateBlockSymbol):
             if not symbol.isUninstantiated:
                 pending.extend(reversed(descendants(symbol, depth + 1, parent)))
+            elif len(unselected) >= MAX_NODES:
+                unselected_truncated = True
+            else:
+                # A branch the selected parameters/defines did not elaborate. It is listed apart
+                # and never gets instances, so it cannot be mistaken for selected hierarchy.
+                loc = symbol.location
+                filename = str(manager.getFileName(loc))
+                unselected.append(dict(path=symbol.hierarchicalPath, parent=parent, name=symbol.name or None,
+                    artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
+                    line=manager.getLineNumber(loc)))
         elif isinstance(symbol, slang.ast.InstanceArraySymbol):
             pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
     return dict(status="elaborated" if not pending else "limit", diagnostics="",
-                items=rows, truncated=bool(pending), warnings=len(diagnostics))
+                items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
+                unselectedTruncated=unselected_truncated)
 
 
 _UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",
