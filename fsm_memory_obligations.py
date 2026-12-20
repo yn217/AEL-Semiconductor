@@ -23,7 +23,32 @@ def _anchors(*sources):
     return {a for source in sources for a in (source or [])}
 
 
+def _need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _validate_fsm(fsm):
+    _need(isinstance(fsm, dict), 'FSM must be an object')
+    for key in ('states', 'transitions', 'events'):
+        _need(isinstance(fsm.get(key, []), list), key + ' must be a list')
+    _need(all(isinstance(s, dict) and isinstance(s.get('id'), str) for s in fsm.get('states', [])), 'Each state needs a string id')
+    _need(all(isinstance(e, str) for e in fsm.get('events', [])), 'Events must be strings')
+    ids = []
+    for move in fsm.get('transitions', []):
+        _need(isinstance(move, dict) and all(isinstance(move.get(k), str) for k in ('id', 'from', 'event', 'to')),
+              'Each transition needs string id, from, event and to')
+        ids.append(move['id'])
+    _need(len(set(ids)) == len(ids), 'Transition ids must be unique')
+    for pair in fsm.get('concurrentEvents', []):
+        _need(isinstance(pair, list) and len(pair) == 2 and all(isinstance(e, str) for e in pair),
+              'Concurrent events must be a list of two event names')
+    for rule in fsm.get('eventPriority', []):
+        _need(isinstance(rule, dict) and isinstance(rule.get('events'), list) and rule.get('events'), 'Malformed eventPriority rule')
+
+
 def fsm_obligations(fsm):
+    _validate_fsm(fsm)
     states = [s['id'] for s in fsm.get('states', [])]
     events = list(fsm.get('events', []))
     if len(set(states)) != len(states) or len(set(events)) != len(events) or not states or not events:
@@ -53,9 +78,13 @@ def fsm_obligations(fsm):
                 continue
             if len(moves) > 1:
                 priorities = [m.get('priority') for m in moves]
-                ranked = all(p is not None for p in priorities) and len(set(priorities)) == len(priorities) \
+                ranked = all(type(p) is int for p in priorities) and len(set(priorities)) == len(priorities) \
                     and all(m.get('priorityAnchors') for m in moves)
-                if not ranked:
+                if ranked:
+                    winner = min(moves, key=lambda m: m['priority'])
+                    out.append(_item(OBLIGATION, 'fsm_priority', scope, 'sourced priority orders the applicable transitions',
+                                     _anchors(*(m.get('priorityAnchors') for m in moves)), winner['id']))
+                else:
                     out.append(_item(GAP, 'fsm_priority_undefined', scope,
                                      'several transitions can apply and no sourced priority orders them',
                                      _anchors(*(m.get('sourceAnchors') for m in moves))))
@@ -72,7 +101,7 @@ def fsm_obligations(fsm):
             raise ValueError('Concurrent events must be two different known events')
         for state in states:
             left, right = by_pair.get((state, first), []), by_pair.get((state, second), [])
-            if not left or not right or {m['to'] for m in left} == {m['to'] for m in right}:
+            if left and right and {m['to'] for m in left} == {m['to'] for m in right}:
                 continue
             scope = dict(state=state, events=sorted(pair))
             rule = rules.get(frozenset(pair))
@@ -81,12 +110,17 @@ def fsm_obligations(fsm):
                                  rule['anchors'], rule['winner']))
             else:
                 out.append(_item(GAP, 'fsm_event_priority_undefined', scope,
-                                 'both events apply with different destinations and no sourced priority is stated',
-                                 _anchors(*(m.get('sourceAnchors') for m in left + right))))
+                                 'both events can occur together and the result is not fixed by a sourced priority'
+                                 + ('' if left and right else ' (one event has no listed transition in this state)'),
+                                 _anchors(rule and rule.get('anchors'), *(m.get('sourceAnchors') for m in left + right))))
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 
 def memory_obligations(memory):
+    _need(isinstance(memory, dict), 'Memory must be an object')
+    _need(isinstance(memory.get('ports', []), list) and all(
+        isinstance(p, dict) and isinstance(p.get('id'), str) and isinstance(p.get('kind'), str)
+        for p in memory.get('ports', [])), 'Each port needs string id and kind')
     depth, width = memory.get('depth'), memory.get('width')
     if type(depth) is not int or depth < 1 or type(width) is not int or width < 1:
         raise ValueError('Memory depth and width must be positive integers')

@@ -68,6 +68,38 @@ class FsmTests(unittest.TestCase):
         two['transitions'][-1]['priority'] = 1  # equal priorities do not order anything
         self.assertTrue([r for r in fsm_obligations(two) if r['kind'] == 'fsm_priority_undefined'])
 
+    def test_malformed_input_is_a_value_error_and_duplicate_transition_ids_are_refused(self):
+        move = dict(id='T1', event='start', to='RUN', **{'from': 'IDLE'})
+        for bad in (dict(FSM, states=[{}]), dict(FSM, states=['A']), dict(FSM, transitions=[{'from': 'IDLE'}]),
+                    dict(FSM, transitions=[dict(move), dict(move)]), dict(FSM, concurrentEvents=[5]),
+                    dict(FSM, concurrentEvents=[['start']]), dict(FSM, eventPriority=['z']), dict(FSM, events=[['x']]),
+                    None, [], 'fsm'):
+            with self.assertRaises(ValueError, msg=bad):
+                fsm_obligations(bad)
+        for bad in (None, [], dict(MemoryTests.MEM, ports=['a']), dict(MemoryTests.MEM, ports=[dict(id='p')]),
+                    dict(MemoryTests.MEM, ports=[dict(kind='w')]), dict(MemoryTests.MEM, ports=[dict(id='p', kind=None)])):
+            with self.assertRaises(ValueError, msg=bad):
+                memory_obligations(bad)
+
+    def test_a_concurrent_event_with_no_listed_transition_is_a_gap_and_sourced_priority_is_recorded(self):
+        half = dict(states=[dict(id='A'), dict(id='B')], events=['x', 'y'], concurrentEvents=[['x', 'y']],
+                    transitions=[dict(id='T', event='x', to='B', sourceAnchors=['AX'], **{'from': 'A'})])
+        gaps = [r for r in fsm_obligations(half) if r['kind'] == 'fsm_event_priority_undefined']
+        self.assertEqual([g['scope']['state'] for g in gaps], ['A', 'B'])
+        self.assertIn('no listed transition', gaps[0]['detail'])
+        self.assertEqual(gaps[0]['sourceAnchorRefs'], ['AX'])
+        ordered = deepcopy(FSM)
+        ordered['transitions'].append(dict(id='T6', event='start', to='IDLE', sourceAnchors=['A-X'], **{'from': 'IDLE'}))
+        for move in ordered['transitions']:
+            if move['id'] in ('T1', 'T6'):
+                move.update(priority=2 if move['id'] == 'T1' else 1, priorityAnchors=['A-P'])
+        rule = next(r for r in fsm_obligations(ordered) if r['kind'] == 'fsm_priority')
+        self.assertEqual((rule['expected'], rule['sourceAnchorRefs']), ('T6', ['A-P']))
+        stray = deepcopy(FSM)
+        stray['eventPriority'] = [dict(events=['start', 'reset'], winner='stop', anchors=['A-BAD'])]
+        gap = next(r for r in fsm_obligations(stray) if r['kind'] == 'fsm_event_priority_undefined')
+        self.assertIn('A-BAD', gap['sourceAnchorRefs'])
+
     def test_ids_are_stable_and_invalid_input_is_rejected(self):
         self.assertEqual([r['id'] for r in fsm_obligations(FSM)], [r['id'] for r in fsm_obligations(deepcopy(FSM))])
         self.assertEqual(len({r['id'] for r in fsm_obligations(FSM)}), len(fsm_obligations(FSM)))
