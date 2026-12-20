@@ -3,6 +3,7 @@ from functools import lru_cache
 import re
 import posixpath
 from threading import RLock
+from source_index import Changed, version
 
 NAME = rb'[A-Za-z_][A-Za-z0-9_$]*'
 TOKENS = re.compile(rb'//[^\r\n]*|/\*|"|\\[^\s]+|`(?:' + NAME + rb')?')
@@ -150,8 +151,8 @@ def definition(model, artifact, line, column):
         def summary(aid):
             src = model.sources[aid]
             # A cached summary is usable only for the indexed source version.
-            with src.path.open('rb') as stream:
-                src.check(stream)
+            if version(src.path.stat()) != src.stamp:
+                raise Changed('Macro source changed')
             with _summary_lock:
                 cached = summaries.get(aid)
             if cached is not None:

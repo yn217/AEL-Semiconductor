@@ -85,6 +85,14 @@ class MacroNavigationTest(unittest.TestCase):
             with patch.object(sv_macros, 'scan', wraps=sv_macros.scan) as scan:
                 self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), first)
                 self.assertEqual(scan.call_count, 1)
+            opened = []
+            original_open = Path.open
+            def tracked_open(path, *args, **kwargs):
+                opened.append(path.name)
+                return original_open(path, *args, **kwargs)
+            with patch.object(Path, 'open', tracked_open):
+                self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), first)
+            self.assertTrue(set(opened) <= {'0.sv', '1.sv'})
 
     def test_cached_summary_rejects_changed_source(self):
         with tempfile.TemporaryDirectory() as folder:
