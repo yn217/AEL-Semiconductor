@@ -96,6 +96,22 @@ class ProductAndCursorTests(unittest.TestCase):
         items, cursor = page(PLAN, new_cursor('PLAN-1', 1), 0, str)
         self.assertEqual((items, cursor['exhausted']), ([], True))  # empty catalog: nothing, exhausted
 
+    def test_a_known_total_is_never_closed_early_and_counts_are_validated(self):
+        with self.assertRaises(ValueError):  # producer stops at 3 of 10: not "exhausted"
+            page(PLAN, new_cursor('PLAN-1', 1), 10, lambda o: o if o < 3 else None)
+        for total in (True, -1, '10', 1.5):
+            with self.assertRaises(ValueError, msg=repr(total)):
+                page(PLAN, new_cursor('PLAN-1', 1), total, str)
+        with self.assertRaises(ValueError):  # exhausted claimed while 5 of 10 are unprocessed
+            page(PLAN, dict(new_cursor('PLAN-1', 1), nextOrdinal='5', exhausted=True), 10, str)
+        for state in (1, None, 'yes'):
+            with self.assertRaises(ValueError, msg=repr(state)):
+                page(PLAN, dict(new_cursor('PLAN-1', 1), exhausted=state), 10, str)
+        for total, done in ((True, 0), (-5, 0), (10, -1), (10, 1.5), (10, True), (10, 'a'), (10, 11)):
+            with self.assertRaises(ValueError, msg=repr((total, done))):
+                progress(total, done)
+        self.assertEqual(progress(10 ** 400, 10 ** 399)['rate'], 0.1)  # no OverflowError on huge exact counts
+
     def test_unknown_total_does_not_pretend_to_be_exhausted_and_rates_are_null(self):
         items, cursor = page(PLAN, new_cursor('PLAN-1', 1), None, lambda o: o if o < 7 else None, size=5)
         self.assertEqual((len(items), cursor['exhausted']), (5, False))

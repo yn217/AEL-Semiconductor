@@ -6,6 +6,7 @@ keep their order. Counts and ordinals are Python integers, never floats, and pag
 lazily from the ordinal, so a 2^54 product is counted without being expanded. maxCases is an
 execution budget, never the denominator. Nothing here says a skeleton is executable or approved.
 """
+from fractions import Fraction
 from math import comb
 
 PAGE_MAX = 200
@@ -72,6 +73,14 @@ def product_count(sizes):
     return total
 
 
+def _count(value, name, allow_none=False):
+    if value is None and allow_none:
+        return None
+    if type(value) is not int or value < 0:
+        raise ValueError(f'{name} must be a non-negative integer' + (' or None' if allow_none else ''))
+    return value
+
+
 def new_cursor(plan_id, revision):
     return dict(planId=plan_id, revision=revision, nextOrdinal='0', exhausted=False)
 
@@ -93,14 +102,22 @@ def page(plan, cursor, total, produce, size=100):
         raise ValueError('Cursor belongs to another plan revision')
     if type(size) is not int or not 1 <= size <= PAGE_MAX:
         raise ValueError('Invalid page size')
+    total = _count(total, 'total', allow_none=True)
+    exhausted = cursor.get('exhausted')
+    if type(exhausted) is not bool:
+        raise ValueError('Invalid cursor state')
     start = _ordinal(cursor)
-    if cursor.get('exhausted') or (total is not None and start >= total):
+    if exhausted and total is not None and start < total:
+        raise ValueError('Cursor claims exhaustion before the total')  # never accept an unprocessed remainder
+    if exhausted or (total is not None and start >= total):
         return [], dict(cursor, nextOrdinal=str(start), exhausted=True)
     stop = start + size if total is None else min(start + size, total)
     items = []
     for ordinal in range(start, stop):
         item = produce(ordinal)
         if item is None:
+            if total is not None:
+                raise ValueError(f'Producer stopped at {ordinal} before the known total {total}')
             return items, dict(cursor, nextOrdinal=str(ordinal), exhausted=True)
         items.append(dict(ordinal=str(ordinal), value=item))
     return items, dict(cursor, nextOrdinal=str(stop), exhausted=total is not None and stop >= total)
@@ -108,6 +125,10 @@ def page(plan, cursor, total, produce, size=100):
 
 def progress(total, enumerated):
     """Completion rate is null for an unknown or empty denominator (never 0/0 or 100%)."""
+    total = _count(total, 'total', allow_none=True)
+    enumerated = _count(enumerated, 'enumerated')
+    if total is not None and enumerated > total:
+        raise ValueError('Enumerated exceeds the total')
     if total is None or total == 0:
         return dict(total=None if total is None else str(total), enumerated=str(enumerated), rate=None)
-    return dict(total=str(total), enumerated=str(enumerated), rate=enumerated / total if enumerated <= total else None)
+    return dict(total=str(total), enumerated=str(enumerated), rate=float(Fraction(enumerated, total)))
