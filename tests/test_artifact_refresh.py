@@ -5,11 +5,17 @@ import json
 import shutil
 import sys
 import unittest
+from http.server import ThreadingHTTPServer
+from threading import Thread
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import artifact_refresh
 import model_loader
+import serve
+from source_index import Changed
 
 
 class ArtifactRefreshTest(unittest.TestCase):
@@ -41,7 +47,7 @@ class ArtifactRefreshTest(unittest.TestCase):
         plan, _ = artifact_refresh.plan(self.model, 'ART-RTL', 'Review')
         with self.source.open('ab') as stream:
             stream.write(b'// another revision\n')
-        with self.assertRaisesRegex(ValueError, 'plan changed'):
+        with self.assertRaisesRegex(Changed, 'plan changed'):
             artifact_refresh.apply(self.model, 'ART-RTL', 'Review', plan['planDigest'])
 
     def test_reason_and_stale_artifact_required(self):
@@ -49,6 +55,33 @@ class ArtifactRefreshTest(unittest.TestCase):
             artifact_refresh.plan(self.model, 'ART-RTL', '')
         with self.assertRaises(ValueError):
             artifact_refresh.plan(self.model, 'ART-SPEC', 'Review')
+
+    def test_http_preview_confirm_and_publish(self):
+        with ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
+            server.project, server.profile = self.root, None
+            server.state = serve.State(server)
+            current = server.state.publish(self.model)
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            origin = f'http://127.0.0.1:{server.server_port}'
+            def post(body):
+                req = Request(origin + '/api/v1/artifact-refresh', data=json.dumps(body).encode(),
+                    headers={'Origin': origin, 'Content-Type': 'application/json',
+                             'X-SAEL-Session': server.state.token, 'X-SAEL-Confirm': 'yes'})
+                with urlopen(req) as response:
+                    return json.load(response)['data']
+            try:
+                body = dict(snapshotId=current.snapshot_id, artifactId='ART-RTL', reason='Reviewed')
+                preview = post(body)
+                with self.assertRaises(HTTPError) as error:
+                    post(dict(body, planDigest='incorrect'))
+                self.assertEqual(error.exception.code, 409)
+                result = post(dict(body, planDigest=preview['planDigest']))
+                self.assertNotEqual(result['newSnapshotId'], current.snapshot_id)
+                self.assertNotIn('ART-RTL', server.state.versions[0].stale)
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 if __name__ == '__main__':

@@ -517,6 +517,47 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
               results.replaceChildren()
               add(results,'small','文字列一致の候補 · '+data.status+(data.truncated?' · 一部省略':'')+
                 ' · コメント内の一致を含みます。承認状態は変わりません。')
+              if(data.sourceStale){
+                const box=add(results,'div','')
+                add(box,'p','原文の登録版が古いため、関連付けの保存前に Artifact の更新が必要です。')
+                const label=add(box,'label','更新理由 ')
+                const why=add(label,'input','')
+                why.maxLength=1000
+                const preview=add(box,'button','登録更新をプレビュー')
+                const detail=add(box,'div','')
+                const request=async body=>{
+                  const res=await fetch('/api/v1/artifact-refresh',{method:'POST',headers:{
+                    'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+                    body:JSON.stringify(body)})
+                  const result=await res.json()
+                  if(!res.ok)throw Error(result.message||'更新できません。最新版を確認してください。')
+                  return result.data
+                }
+                preview.onclick=async()=>{
+                  if(!why.value.trim()){detail.textContent='更新理由を入力してください。';return}
+                  preview.disabled=true
+                  const body={snapshotId,artifactId:anchor.artifact,reason:why.value.trim()}
+                  try{
+                    const plan=await request(body)
+                    if(signal.aborted)return
+                    detail.replaceChildren()
+                    add(detail,'p',plan.sidecar+' · rev '+plan.oldRevision+' → '+plan.newRevision)
+                    add(detail,'small',plan.oldHash+' → '+plan.newHash)
+                    const checkLabel=add(detail,'label',' 登録情報の更新と画面の再読み込みを確認 ')
+                    const check=add(checkLabel,'input','');check.type='checkbox'
+                    const apply=add(detail,'button','登録を更新して再読み込み')
+                    apply.disabled=true
+                    check.onchange=()=>{apply.disabled=!check.checked}
+                    why.oninput=()=>{detail.replaceChildren();preview.disabled=false}
+                    apply.onclick=async()=>{
+                      if(!check.checked)return
+                      apply.disabled=true
+                      try{await request({...body,planDigest:plan.planDigest});location.reload()}
+                      catch(error){detail.textContent=error.message;preview.disabled=false}
+                    }
+                  }catch(error){detail.textContent=error.message;preview.disabled=false}
+                }
+              }
               for(const span of data.candidates){
                 const jump=add(results,'button','候補 '+span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn)
                 jump.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{

@@ -3800,7 +3800,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -3821,6 +3821,29 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/artifact-refresh":
+                import artifact_refresh
+                required = {"snapshotId", "artifactId", "reason"}
+                if (set(body) not in (required, required | {"planDigest"})
+                        or not all(isinstance(v, str) for v in body.values())):
+                    return self.error(422, "Invalid artifact refresh request")
+                with self.state.lock:
+                    previous = self.state.versions[0] if self.state.versions else None
+                    if previous is None or previous.snapshot_id != body["snapshotId"]:
+                        return self.error(409, "Reload the snapshot")
+                    if "planDigest" in body:
+                        data = artifact_refresh.apply(previous, body["artifactId"], body["reason"], body["planDigest"])
+                        updated = self.state.publish(model_loader.load(self.state.project, self.state.profile,
+                            previous=previous, verify=True))
+                        data["newSnapshotId"] = updated.snapshot_id
+                    else:
+                        current = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                        if current.fatal or current.snapshot_id != body["snapshotId"]:
+                            if not current.fatal:
+                                self.state.publish(current)
+                            return self.error(409, "Reload the snapshot")
+                        data = artifact_refresh.plan(current, body["artifactId"], body["reason"])[0]
+                return self.send(encode(dict(data=data)))
             if self.path in ("/api/v1/ai-question-preview", "/api/v1/ai-answer-preview"):
                 from ai_answer_preview import question_bundle
                 from ai_answer_preview import preview_answer

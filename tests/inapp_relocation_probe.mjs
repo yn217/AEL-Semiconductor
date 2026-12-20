@@ -33,6 +33,17 @@ try{
   }
   const uses=()=>[...document.querySelectorAll('#review-preview button')]
     .filter(b=>b.textContent==='この範囲を修正案に使用')
+  const previewRefresh=()=>[...document.querySelectorAll('#review-preview button')]
+    .filter(b=>b.textContent==='登録更新をプレビュー').at(-1)
+  await wait(previewRefresh,'Artifact refresh offered')
+  const reasonInput=previewRefresh().parentElement.querySelector('input')
+  reasonInput.value='隔離原文の変更を確認'
+  previewRefresh().click()
+  try{await wait(()=>find('#review-preview')?.textContent.includes('ART-RTL.json · rev'),
+    'Artifact refresh plan displayed')}catch(error){throw Error(error.message+': '+previewRefresh().nextElementSibling?.textContent)}
+  const applyRefresh=[...document.querySelectorAll('#review-preview button')]
+    .find(b=>b.textContent==='登録を更新して再読み込み')
+  await wait(()=>applyRefresh?.disabled,'Refresh requires confirmation')
   await wait(()=>uses().length>=3,'RTL relocation choices available')
   const choices=uses()
   for(const button of choices.slice(0,3))button.click()

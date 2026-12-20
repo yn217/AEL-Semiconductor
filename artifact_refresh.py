@@ -38,7 +38,7 @@ def apply(model, artifact_id, reason, expected_digest):
             raise ValueError('project has fatal diagnostics')
         data, updated = plan(current, artifact_id, reason)
         if data['planDigest'] != expected_digest:
-            raise ValueError('plan changed; preview again')
+            raise Changed('plan changed; preview again')
         path = loader.safe_path(current.root, data['sidecar'])
         source = current.sources[artifact_id]
         raw = (json.dumps(updated, ensure_ascii=False, indent=2) + '\n').encode('utf8')

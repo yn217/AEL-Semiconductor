@@ -48,6 +48,8 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
+        if self.server.relocation_sandbox and self.path == "/api/v1/artifact-refresh":
+            return super().do_POST()
         if self.path == "/__probe/gap-fix" and self.server.gap_sandbox:
             if not self.authorize(write=True) or self.headers.get("X-SAEL-Confirm") != "yes":
                 return
@@ -232,6 +234,7 @@ def main():
         server.profile = None
         server.report = args.report
         server.review_sandbox = args.review_sandbox or args.gap_sandbox
+        server.relocation_sandbox = args.relocation_sandbox
         server.gap_sandbox = args.gap_sandbox
         server.evidence_sandbox = args.evidence_sandbox
         server.restart_sandbox = args.restart_sandbox
