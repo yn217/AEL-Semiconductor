@@ -2462,7 +2462,112 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 100 section changes"
+            "description": "Up to 100 section changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "commit",
+                        "total",
+                        "start",
+                        "next",
+                        "changes",
+                        "artifactId",
+                        "contentHash",
+                        "scope"
+                      ],
+                      "properties": {
+                        "commit": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "next": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "Start of the next page, else null"
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "kind",
+                              "old",
+                              "new"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "add",
+                                  "remove",
+                                  "edit",
+                                  "move",
+                                  "move_and_edit",
+                                  "position_changed",
+                                  "ambiguous"
+                                ]
+                              },
+                              "old": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "new": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "oldCount": {
+                                "type": "integer"
+                              },
+                              "newCount": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "artifactId": {
+                          "type": "string"
+                        },
+                        "contentHash": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Snapshot is no longer retained"
@@ -2516,7 +2621,141 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 100 syntax changes"
+            "description": "Up to 100 syntax changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "commit",
+                        "total",
+                        "start",
+                        "next",
+                        "changes",
+                        "artifactId",
+                        "contentHash",
+                        "scope",
+                        "analysis"
+                      ],
+                      "properties": {
+                        "commit": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "next": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "Start of the next page, else null"
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "symbol",
+                              "nodeKind",
+                              "kind",
+                              "old",
+                              "new"
+                            ],
+                            "properties": {
+                              "symbol": {
+                                "type": "string"
+                              },
+                              "nodeKind": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "add",
+                                  "remove",
+                                  "replace",
+                                  "ambiguous"
+                                ]
+                              },
+                              "old": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "span",
+                                    "fingerprint"
+                                  ],
+                                  "properties": {
+                                    "span": {
+                                      "type": "object"
+                                    },
+                                    "fingerprint": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "new": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "required": [
+                                    "span",
+                                    "fingerprint"
+                                  ],
+                                  "properties": {
+                                    "span": {
+                                      "type": "object"
+                                    },
+                                    "fingerprint": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              },
+                              "oldCount": {
+                                "type": "integer"
+                              },
+                              "newCount": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "artifactId": {
+                          "type": "string"
+                        },
+                        "contentHash": {
+                          "type": "string"
+                        },
+                        "scope": {
+                          "type": "string"
+                        },
+                        "analysis": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Snapshot is no longer retained"
@@ -2570,7 +2809,84 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 100 field changes"
+            "description": "Up to 100 field changes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "commit",
+                        "total",
+                        "start",
+                        "next",
+                        "changes",
+                        "patternId"
+                      ],
+                      "properties": {
+                        "commit": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "start": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "next": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "description": "Start of the next page, else null"
+                        },
+                        "changes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "path",
+                              "kind",
+                              "old",
+                              "new"
+                            ],
+                            "properties": {
+                              "path": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "enum": [
+                                  "add",
+                                  "remove",
+                                  "replace"
+                                ]
+                              },
+                              "old": {},
+                              "new": {}
+                            }
+                          }
+                        },
+                        "patternId": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Snapshot is no longer retained"
