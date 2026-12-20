@@ -172,13 +172,14 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const bar=node('div','')
       for(const key of Object.keys(groupLabels)){
         const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>gapList(key,0))
-        b.setAttribute('aria-pressed',String(group===key));bar.append(b)
+        b.setAttribute('aria-pressed',String(group===key));b.dataset.gapGroup=key;bar.append(b)
       }
       box.append(bar)
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li','');li.append(action(g.caseRefs[0]+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>detail(g.caseRefs[0])))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>first&&detail(first)))
+          if(!first)li.firstChild.disabled=true
           list.append(li)
         }
         if(!data.gaps.length)list.append(node('li','この区分の候補はありません。'))
@@ -186,6 +187,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
         if(start)box.append(action('前の候補',()=>gapList(group,Math.max(0,start-20))))
         if(data.next!==null)box.append(action('次の候補',()=>gapList(group,data.next)))
       }
+      if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
     }catch(error){fail(error,signal)}
   }
   async function exportAll(type){
@@ -512,6 +514,6 @@ export function setupInteractionPreview(button,{request,snapshot}){
   el('left').onclick=()=>{col=Math.max(0,col-size);matrix()}
   el('right').onclick=()=>{col+=size;matrix()}
   el('close').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>controller?.abort())
+  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort()})
   button.onclick=()=>{row=col=0;kind='same_edge';digest=null;dialog.showModal();matrix();gapList(null)}
 }
