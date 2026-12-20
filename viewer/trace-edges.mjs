@@ -235,6 +235,24 @@ export function groupSourceRows(rows){
   return groups
 }
 
+// Mounted source windows own their DOM rows. Rebuild only when the window or
+// its fold visibility changes, not on every scroll event.
+export function createSourceRowCache(){
+  const windows=new WeakMap()
+  return {
+    get(source,element){
+      let entry=windows.get(source)
+      if(!entry){
+        const rows=[...element.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')]
+        entry={rows,groups:groupSourceRows(rows)}
+        windows.set(source,entry)
+      }
+      return entry
+    },
+    invalidate(source){if(source)windows.delete(source)}
+  }
+}
+
 export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect()){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length

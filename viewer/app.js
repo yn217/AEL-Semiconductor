@@ -17,7 +17,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,groupSourceRows,createRowGeometry,createTracePageCache} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -38,7 +38,7 @@ import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verif
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
-const edgeWindowRows=new WeakMap()
+const edgeWindowRows=createSourceRowCache()
 const tracePageCache=createTracePageCache()
 function emitEdges(rtl,edges,resolve=null,pattern=null){
   window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern}}))
@@ -60,8 +60,7 @@ function queueRemoteEdges(){
     function visibleWindow(id,source){
       if(!source||source.archiveFile)return null
       const element=$(id)
-      let rows=edgeWindowRows.get(source)
-      if(!rows){rows=[...element.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')];edgeWindowRows.set(source,rows)}
+      const {rows}=edgeWindowRows.get(source,element)
       return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect())
     }
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
@@ -80,8 +79,8 @@ function queueRemoteEdges(){
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const excludedSource=new Set(),excludedDest=new Set()
       const measure=createRowGeometry()
-      const panes=[specPane,pane].map(element=>({
-        rows:groupSourceRows(element.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')),
+      const panes=[[specPane,specView],[pane,view]].map(([element,source])=>({
+        rows:edgeWindowRows.get(source,element).groups,
         bounds:element.getBoundingClientRect(),visibility:new Map()}))
       function visible(anchor,index){
         const {rows,bounds,visibility}=panes[index]
@@ -1508,7 +1507,7 @@ const mounted=new Map()
 const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
   jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
 $('rtl').addEventListener('sv-fold-changed',()=>{
-  const view=mounted.get('rtl');if(view)edgeWindowRows.delete(view)
+  edgeWindowRows.invalidate(mounted.get('rtl'))
   queueRemoteEdges()
 })
 $('interaction-preview-open').hidden=!snapshot.interactionPreview

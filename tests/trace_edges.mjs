@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict'
-import {createRowGeometry,createTracePageCache} from '../viewer/trace-edges.mjs'
+import {createRowGeometry,createTracePageCache,createSourceRowCache} from '../viewer/trace-edges.mjs'
+{
+  const cache=createSourceRowCache(), window={}, other={}
+  let queries=0, rows=[{dataset:{sourceArtifact:'A'}},{dataset:{sourceArtifact:'A'}},{dataset:{sourceArtifact:'B'}}]
+  const pane={querySelectorAll(){queries++;return rows}}
+  const first=cache.get(window,pane)
+  for(let i=0;i<1000;i++)assert.equal(cache.get(window,pane),first)
+  assert.equal(queries,1)
+  assert.equal(first.groups.get('A').length,2)
+  rows=rows.slice(1) // folding changes which mounted rows are visible
+  cache.invalidate(window)
+  assert.equal(cache.get(window,pane).groups.get('A').length,1)
+  cache.get(other,pane)
+  assert.equal(queries,3)
+}
 {
   const cache=createTracePageCache({maxEntries:2,maxBytes:200})
   cache.set('/snap-a/1',{groups:[1]})
