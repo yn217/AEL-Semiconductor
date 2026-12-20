@@ -1,4 +1,7 @@
-"""#115: real 4xx responses from many routes carry the documented Error body, and the documented codes cover them."""
+"""#115: real 4xx responses from many routes carry the documented Error body.
+
+Scope: replies produced by Handler.error(). Not covered: the selection-page 429 bare {state} (see
+test_browse_range_responses), stock BaseHTTPRequestHandler HTML pages (414/431/501, undocumented), and 500/503/429 bodies."""
 import json
 import subprocess
 import sys

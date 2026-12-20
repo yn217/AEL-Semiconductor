@@ -3,6 +3,7 @@ import json
 import struct
 import sys
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -109,6 +110,16 @@ class BrowseRangeResponses(unittest.TestCase):
             validator(IMPACT).validate(self.json(query))
         status, media, raw = self.get('/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100&format=f64le')
         self.assertEqual((status, media, len(raw) % 32), (200, 'application/octet-stream', 0))   # possibly empty body
+
+    def test_selection_page_building_and_busy_replies_match_their_schemas(self):
+        path = '/selection-page?artifact=ART-RTL&first=1&column=1&last=5&endColumn=1'
+        schema = API['paths']['/api/browse/{snapshot}/selection-page']['get']['responses']
+        for state, code in (('building', '202'), ('busy', '429')):
+            with patch.object(self.model.browse, 'warm_selection', return_value=state):
+                status, media, body = self.get(path)
+            self.assertEqual(status, int(code), body)
+            Draft202012Validator(schema[code]['content']['application/json']['schema']).validate(json.loads(body))
+            self.assertEqual(json.loads(body), {'state': state})
 
     def test_error_paths(self):
         self.assertEqual(self.get('/impact-ranges/REQ-NONE?artifact=ART-RTL&first=1&last=100')[0], 404)

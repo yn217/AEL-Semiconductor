@@ -4004,8 +4004,8 @@
               }
             }}}
           },
-          "202": {"description": "Snapshot-local selection index is building. Retry the same query."},
-          "429": {"description": "Selection indexing slots are busy. Retry later.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "202": {"description": "Snapshot-local selection index is building. Retry the same query.", "content": {"application/json": {"schema": {"type": "object", "required": ["state"], "additionalProperties": false, "properties": {"state": {"const": "building"}}}}}},
+          "429": {"description": "Selection indexing slots are busy. Retry later. Unlike other errors the body is the bare build state, not Error.", "content": {"application/json": {"schema": {"type": "object", "required": ["state"], "additionalProperties": false, "properties": {"state": {"const": "busy"}}}}}},
           "400": {"description": "Invalid selection or page.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "409": {"description": "Snapshot unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
