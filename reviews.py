@@ -190,7 +190,7 @@ def _upgrade_sv_anchor(model, anchor):
             or not artifact.get("path", "").lower().endswith((".sv", ".svh"))):
         return
     try:
-        from sv_adapter import MAX_BYTES, module_units, parse, parse_module
+        from sv_adapter import MAX_BYTES, module_units, parse_module
         art = artifact["id"]
         source = model.sources[art]
         if source.stamp[2] > MAX_BYTES:
@@ -227,7 +227,7 @@ def _upgrade_sv_anchor(model, anchor):
         else:
             index = model.sv_indexes.get(art)
             if index is None:
-                index = model.sv_indexes[art] = parse(source)
+                index = model.sv_index(art)
     except (ImportError, KeyError, ValueError):
         return
     locator = index.bind([anchor]).get(anchor["id"])

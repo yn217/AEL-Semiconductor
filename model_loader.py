@@ -325,7 +325,7 @@ class Model:
         self.sv_checked = set()
         self.anchor_spans = {}
         self.ambiguous_anchors = set()
-        self.sv_indexes = {}
+        self.sv_indexes = ModuleIndexCache(max_entries=16, max_nodes=200_000)
         self.sv_module_indexes = ModuleIndexCache()
         self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self.sv_module_names = {}
@@ -618,9 +618,12 @@ class Model:
         from sv_adapter import parse
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled('SV analysis canceled')
+        build = lambda: parse(self.sources[art], cancel=cancel_event)
+        if isinstance(self.sv_indexes, ModuleIndexCache):
+            return self.sv_indexes.get_or_build(art, build, cancel=cancel_event)
         index = self.sv_indexes.get(art)
         if index is None:
-            index = parse(self.sources[art], cancel=cancel_event)
+            index = build()
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled('SV analysis canceled')
             self.sv_indexes[art] = index

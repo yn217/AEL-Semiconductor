@@ -22,6 +22,24 @@ class ModuleIndexCache:
             self._entries.move_to_end(key)
             return entry[0]
 
+    def __getitem__(self, key):
+        with self._lock:
+            entry = self._entries[key]
+            self._entries.move_to_end(key)
+            return entry[0]
+
+    def __contains__(self, key):
+        with self._lock:
+            return key in self._entries
+
+    def pop(self, key, default=None):
+        with self._lock:
+            entry = self._entries.pop(key, None)
+            if entry is None:
+                return default
+            self._weight -= entry[1]
+            return entry[0]
+
     def __setitem__(self, key, index):
         weight = max(1, len(index.nodes))
         with self._lock:

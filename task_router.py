@@ -1612,7 +1612,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             raise source_index.IndexCancelled("RTL planning canceled")
         selected_id = record["id"]
         source = model.sources[selected_id]
-        from sv_adapter import MAX_BYTES, parse
+        from sv_adapter import MAX_BYTES
         stream_threshold = min(MAX_BYTES, RTL_STREAM_PLAN_BYTES)
         prefix = "RTL-" + str(len(contexts) + 1)
         # Cache partitions under one canonical prefix. A source can appear at
@@ -1630,7 +1630,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                     max_ranges=remaining_ranges)
             ast_index = model.sv_indexes.get(selected_id)
             if ast_index is None:
-                ast_index = model.sv_indexes[selected_id] = parse(source)
+                ast_index = model.sv_index(selected_id, cancel_event)
             return rtl_context_slices(selected_id, source, ast_index,
                 max_slice_bytes=max_slice_bytes, range_prefix=canonical_prefix, cancel_event=cancel_event,
                 max_ranges=remaining_ranges)
@@ -1656,7 +1656,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                     except (ValueError, UnicodeError):
                         units = {}
                 else:
-                    ast = model.sv_indexes[selected_id] = parse(source)
+                    ast = model.sv_index(selected_id, cancel_event)
             if not hints and not units and ast is not None:
                 units = {}
                 for node in getattr(ast, "nodes", ()):
