@@ -901,3 +901,10 @@ RTL 未処理範囲の compact／詳細応答の追加割当量は `tests/rtl_pl
 Windows 10、Edge 159、1920×1080、合成1万要求・5万Trace・100万RTL行の30回計測では、仕様表示 p95 138.4 ms、明示リンクからRTL表示 p95 130.9 ms、両操作の合計 p95 217.4 ms。原文窓スクロールは p95 59.8 msだった。リンク先行が表示領域に入ったことも確認した。自動追従の時間と実SoCの性能はこの測定に含まない。[測定記録](benchmarks/browser-linked-jump-scale-2026-12-20.json)
 
 `python tests/browser_scale.py PROJECT --allow-bundles --channel msedge` で合成バンドルを測定できる。索引済みローカル測定サーバーには `--url http://127.0.0.1:PORT` を指定して再利用できる。
+
+
+### 承認リンクの自動追従
+
+`python tests/browser_scale.py PROJECT --allow-bundles --auto-follow --channel msedge --samples 30` で、選択から仕様と承認済みRTLが表示されるまでを測る。合成プロジェクトにはウォームアップを含む32要求分の承認記録を用意する。表示された承認リンクの行がRTLペイン内にあることを確認する。
+
+Windows 10、Edge 159、1920×1080、合成1万要求・5万Trace・100万RTL行の30回計測で、仕様表示 p95 61.4 ms、承認RTL自動追従 p95 138.7 ms。ローカルHTTPとDOM更新後の2フレームを含む。合成承認は性能評価専用で、人による設計承認を示さない。実SoCでの性能は未検証。[測定記録](benchmarks/browser-approved-follow-scale-2026-12-20.json)

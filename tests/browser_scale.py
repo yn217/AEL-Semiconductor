@@ -12,7 +12,7 @@ from workbench_scale import summarize
 import serve
 
 
-def run(project, samples, channel=None, allow_bundles=False, url=None):
+def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False):
     from playwright.sync_api import sync_playwright
     if samples < 1:
         raise ValueError("samples must be positive")
@@ -59,66 +59,110 @@ def run(project, samples, channel=None, allow_bundles=False, url=None):
                 # navigates approved links, so exercise an explicit link click.
                 cdp = page.context.new_cdp_session(page)
                 before = cdp.send("Runtime.getHeapUsage")
-                selection = page.evaluate("""async (samples) => {
-                  const select=document.querySelector('#jump')
-                  const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-'))
-                  if(ids.length<2)throw Error('Scale project needs two selectable requirements')
-                  const times={spec:[],candidate:[],total:[]}
-                  for(let i=0;i<samples+3;i++){
-                    const id=ids[(ids.indexOf(select.value)+1)%ids.length]
-                    const sample=await new Promise((resolve,reject)=>{
-                      const panes=new Set(),start=performance.now()
-                      let clicked=false,specMs=0,clickStart=0,linkId='',targetLine=0
-                      const events=[]
-                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+JSON.stringify({id,events,linkId,clicked,
-                        notice:document.querySelector('#notice')?.textContent,kind:document.querySelector('#right-kind')?.value,
-                        marks:[...document.querySelectorAll('#rtl mark')].slice(0,3).map(e=>e.textContent),
-                        targetLine, linked:[...document.querySelectorAll('#rtl [data-linked="1"]')].slice(0,5).map(e=>[e.dataset.sourceLine,e.getBoundingClientRect().top]),
-                        pane:document.querySelector('#rtl')?.getBoundingClientRect().toJSON(),
-                        rtl:document.querySelector('#rtl')?.textContent.slice(0,160),file:document.querySelector('#right-file')?.textContent,
-                        links:document.querySelector('#links')?.textContent.slice(0,150)})))},15000)
-                      function on(e){
-                        if(e.detail.requirementId!==id||e.detail.windowMove&&e.detail.pane!=='rtl')return
-                        if(e.detail.pane==='rtl'&&clicked){
-                          // A scroll-driven window can supersede the original
-                          // load while preserving the requested linked line.
-                          const pane=document.querySelector('#rtl')
-                          const row=pane.querySelector('[data-source-line="'+targetLine+'"][data-linked="1"]')
-                          const p=pane.getBoundingClientRect(),r=row?.getBoundingClientRect()
-                          if(!e.detail.linked||!r||r.bottom<=p.top||r.top>=p.bottom)return
-                        }
-                        events.push(e.detail)
-                        if(e.detail.pane==='rtl'&&!clicked)return
-                        panes.add(e.detail.pane)
-                        if(e.detail.pane==='spec'&&!clicked){
-                          if(!e.detail.hydrated)return
-                          const links=document.querySelector('#links')
-                          const link=links?.dataset.owner===id?links.querySelector('button[data-id]'):null
-                          if(!link){
-                            clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
-                            reject(Error('No implementation link for '+id));return
+                if auto_follow:
+                    selection = page.evaluate("""async (samples) => {
+                      const select=document.querySelector('#jump')
+                  // Keep the warm-up inside the same approved sample set.
+                  const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-')).slice(0,samples+2)
+                      if(ids.length<2)throw Error('Scale project needs two selectable requirements')
+                      if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
+                        throw Error('Approved follow must be enabled')
+                      const times={spec:[],rtl:[],total:[]}
+                  for(let i=0;i<samples+2;i++){
+                        const id=ids[(ids.indexOf(select.value)+1)%ids.length]
+                        const sample=await new Promise((resolve,reject)=>{
+                          const start=performance.now()
+                          let specMs=null,rtlMs=null,done=false
+                          const timer=setTimeout(()=>finish(Error('Follow timeout '+id)),15000)
+                          function finish(error){
+                            if(done)return
+                            done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
+                            if(error)reject(error);else resolve({spec:specMs,rtl:rtlMs,total:performance.now()-start})
                           }
-                          specMs=performance.now()-start
-                          clicked=true
-                          linkId=link.dataset.id
-                          targetLine=Number(link.textContent.match(/ L([0-9]+)/)?.[1]||0)
-                          if(!targetLine){clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on);reject(Error('Missing link line'));return}
-                          clickStart=performance.now()
-                          link.click()
-                        }
-                        if(clicked&&panes.has('spec')&&panes.has('rtl')){
-                          clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
-                          const end=performance.now()
-                          resolve({spec:specMs,candidate:end-clickStart,total:end-start})
-                        }
+                          function on(e){
+                            const d=e.detail
+                            if(d.requirementId!==id||!d.hydrated)return
+                            if(d.pane==='spec'&&!d.windowMove&&d.linked&&specMs===null)specMs=performance.now()-start
+                            if(d.pane==='rtl'&&d.linked){
+                              const bar=document.querySelector('#links')
+                              const link=[...bar.querySelectorAll('button[data-id]')].find(b=>b.textContent.includes('承認済'))
+                              const line=Number(link?.textContent.match(/ L([0-9]+)/)?.[1]||0)
+                              const pane=document.querySelector('#rtl')
+                              const row=pane.querySelector('[data-source-line="'+line+'"][data-linked="1"]')
+                              const r=row?.getBoundingClientRect(),p=pane.getBoundingClientRect()
+                              if(bar.dataset.owner===id&&line&&r&&r.bottom>p.top&&r.top<p.bottom)
+                                rtlMs=performance.now()-start
+                            }
+                            if(specMs!==null&&rtlMs!==null)finish()
+                          }
+                          window.addEventListener('sael:pane-rendered',on)
+                          select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
+                        })
+                    if(i>=2)for(const key of Object.keys(times))times[key].push(sample[key])
                       }
-                      window.addEventListener('sael:pane-rendered',on)
-                      select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
-                    })
-                    if(i>=3)for(const key of Object.keys(times))times[key].push(sample[key])
-                  }
-                  return times
-                }""", samples)
+                      return times
+                    }""", samples)
+                else:
+                    selection = page.evaluate("""async (samples) => {
+                      const select=document.querySelector('#jump')
+                      const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-'))
+                      if(ids.length<2)throw Error('Scale project needs two selectable requirements')
+                      const times={spec:[],candidate:[],total:[]}
+                      for(let i=0;i<samples+3;i++){
+                        const id=ids[(ids.indexOf(select.value)+1)%ids.length]
+                        const sample=await new Promise((resolve,reject)=>{
+                          const panes=new Set(),start=performance.now()
+                          let clicked=false,specMs=0,clickStart=0,linkId='',targetLine=0
+                          const events=[]
+                          const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+JSON.stringify({id,events,linkId,clicked,
+                            notice:document.querySelector('#notice')?.textContent,kind:document.querySelector('#right-kind')?.value,
+                            marks:[...document.querySelectorAll('#rtl mark')].slice(0,3).map(e=>e.textContent),
+                            targetLine, linked:[...document.querySelectorAll('#rtl [data-linked="1"]')].slice(0,5).map(e=>[e.dataset.sourceLine,e.getBoundingClientRect().top]),
+                            pane:document.querySelector('#rtl')?.getBoundingClientRect().toJSON(),
+                            rtl:document.querySelector('#rtl')?.textContent.slice(0,160),file:document.querySelector('#right-file')?.textContent,
+                            links:document.querySelector('#links')?.textContent.slice(0,150)})))},15000)
+                          function on(e){
+                            if(e.detail.requirementId!==id||e.detail.windowMove&&e.detail.pane!=='rtl')return
+                            if(e.detail.pane==='rtl'&&clicked){
+                              // A scroll-driven window can supersede the original
+                              // load while preserving the requested linked line.
+                              const pane=document.querySelector('#rtl')
+                              const row=pane.querySelector('[data-source-line="'+targetLine+'"][data-linked="1"]')
+                              const p=pane.getBoundingClientRect(),r=row?.getBoundingClientRect()
+                              if(!e.detail.linked||!r||r.bottom<=p.top||r.top>=p.bottom)return
+                            }
+                            events.push(e.detail)
+                            if(e.detail.pane==='rtl'&&!clicked)return
+                            panes.add(e.detail.pane)
+                            if(e.detail.pane==='spec'&&!clicked){
+                              if(!e.detail.hydrated)return
+                              const links=document.querySelector('#links')
+                              const link=links?.dataset.owner===id?links.querySelector('button[data-id]'):null
+                              if(!link){
+                                clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
+                                reject(Error('No implementation link for '+id));return
+                              }
+                              specMs=performance.now()-start
+                              clicked=true
+                              linkId=link.dataset.id
+                              targetLine=Number(link.textContent.match(/ L([0-9]+)/)?.[1]||0)
+                              if(!targetLine){clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on);reject(Error('Missing link line'));return}
+                              clickStart=performance.now()
+                              link.click()
+                            }
+                            if(clicked&&panes.has('spec')&&panes.has('rtl')){
+                              clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
+                              const end=performance.now()
+                              resolve({spec:specMs,candidate:end-clickStart,total:end-start})
+                            }
+                          }
+                          window.addEventListener('sael:pane-rendered',on)
+                          select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
+                        })
+                        if(i>=3)for(const key of Object.keys(times))times[key].push(sample[key])
+                      }
+                      return times
+                    }""", samples)
                 pane_geometry = page.evaluate("""() => Object.fromEntries(
                   ['#rtl','#links','#workspace','#trace-dock','#work-area','body>header','#work-guide','#work-commands','body>footer'].map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();
                     return [s,{height:r.height,clientHeight:e.clientHeight,scrollHeight:e.scrollHeight}]}))""")
@@ -153,12 +197,12 @@ def run(project, samples, channel=None, allow_bundles=False, url=None):
                 return {"snapshotId": revision, "browser": browser.version, "channel": channel,
                         "os": platform.platform(), "viewport": [1920, 1080],
                         "selectionToSpecPaint": summarize(selection["spec"]),
-                        "explicitCandidateToRTLPaint": summarize(selection["candidate"]),
-                        "selectionAndExplicitCandidateToPaint": summarize(selection["total"]),
+                        ("selectionToApprovedRTLPaint" if auto_follow else "explicitCandidateToRTLPaint"): summarize(selection["rtl" if auto_follow else "candidate"]),
+                        ("selectionToBothPanesPaint" if auto_follow else "selectionAndExplicitCandidateToPaint"): summarize(selection["total"]),
                         "scrollWindowToPaint": summarize(scrolling),
                         "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom, "paneGeometry": pane_geometry,
                         "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)},
-                        "scope": "Requirement selection plus explicit implementation link click; two animation frames after DOM commit; local HTTP included"}
+                        "scope": ("Approved automatic follow" if auto_follow else "Explicit implementation link click") + "; two animation frames after DOM commit; local HTTP included"}
             finally:
                 browser.close()
         finally:
@@ -173,10 +217,11 @@ if __name__ == "__main__":
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--channel", help="Playwright Chromium channel, such as msedge")
     parser.add_argument("--allow-bundles", action="store_true", help="Read synthetic benchmark bundles")
+    parser.add_argument("--auto-follow", action="store_true", help="Measure approved automatic RTL follow")
     parser.add_argument("--url", help="Reuse an already indexed local benchmark server")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    result = json.dumps(run(args.project, args.samples, args.channel, args.allow_bundles, args.url), indent=2, ensure_ascii=False)
+    result = json.dumps(run(args.project, args.samples, args.channel, args.allow_bundles, args.url, args.auto_follow), indent=2, ensure_ascii=False)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf8")
     print(result)
