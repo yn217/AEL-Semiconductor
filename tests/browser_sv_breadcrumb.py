@@ -27,6 +27,9 @@ def main():
                         if "/api/v1/sv-outline?" in req.url else None)
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 expect(page.locator("#rtl .row").first).to_be_visible()
+                guide = page.locator('#rtl [data-source-line="30"]')
+                expect(guide).to_have_attribute("style", "--code-indent:4ch")
+                assert guide.evaluate("el => getComputedStyle(el,'::before').backgroundImage.includes('gradient')")
                 assert not outline_requests
                 page.locator("details:has(#sv-outline-open) > summary").click()
                 page.locator("#sv-outline-open").click()

@@ -27,6 +27,7 @@ import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
+import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure} from './source-window.mjs'
@@ -2362,7 +2363,9 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const linked=matched.length>0
     if(searchHighlight?.artifact===art&&spanTouchesLine(searchHighlight.span,n))matched.push(searchHighlight.span)
     const rowClass=(markdown?'raw':'row')+(matched.length?' selected':'')+(mapped?' mapped':'')
+    const indent=!markdown&&!plain?codeIndentGuides(text):0
     const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
+      (indent?' style="--code-indent:'+indent+'ch"':'')+
       (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
     const beyond=truncated?.has(n)?matched.find(s=>s.startLine===n&&s.startColumn>sourceColumnLength(text)):null
     const jumpColumn=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===n?

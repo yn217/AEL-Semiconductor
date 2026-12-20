@@ -219,7 +219,12 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .interface-head span{color:var(--dim);font-weight:600;background:var(--bar)}
 .interface-row span:first-child{font-weight:500}.port-diff span:last-child{color:#ff8b83}.port-more{grid-column:1/-1;padding:4px 8px}
 .link-pages{display:flex;align-items:center;gap:8px;flex-basis:100%}
-.code{font:13px/1.85 Consolas,monospace;padding:10px 0}
+.code{font:13px/1.85 Consolas,monospace;padding:10px 0;tab-size:4}
+.code .row[style*="--code-indent"]{position:relative}
+.code .row[style*="--code-indent"]::before{content:"";position:absolute;pointer-events:none;
+  left:44px;top:0;bottom:0;width:var(--code-indent);
+  background:repeating-linear-gradient(to right,var(--line) 0 1px,transparent 1px 4ch)}
+#rtl.sv-fold-enabled .row[style*="--code-indent"]::before{left:62px}
 .source-preview-status{display:block;padding:4px 10px;color:var(--dim);font:12px system-ui}
 .source-loading-preview{margin:0;padding:4px 10px;white-space:pre;font:13px/1.85 Consolas,monospace;overflow:auto}
 .row{display:block;white-space:pre;min-width:max-content;padding-right:12px}
