@@ -2848,12 +2848,20 @@ class Handler(BaseHTTPRequestHandler):
             if not model or not model.browse:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=10)
                 params = dict(pairs)
                 required = {"artifact", "first", "last", "state"}
                 source = {"sourceArtifact", "sourceFirst", "sourceLast"}
                 grouped = params.pop("grouped", "0")
                 direct = params.pop("direct", "0")
+                excluded = []
+                for name in ("excludeSource", "excludeDest"):
+                    value = params.pop(name, "")
+                    ids = value.split(",") if value else []
+                    if len(value) > 4096 or len(ids) > 32 or any(
+                            not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", item) for item in ids):
+                        raise ValueError()
+                    excluded.append(ids)
                 if (grouped not in ("0", "1") or direct not in ("0", "1") or len(pairs) != len(set(k for k, _ in pairs))
                         or set(params) not in (required, required | source)
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
@@ -2864,7 +2872,8 @@ class Handler(BaseHTTPRequestHandler):
                 edges = model.browse.trace_edge_window(key, params["artifact"], int(params["first"]),
                     int(params["last"]), params["state"], params.get("sourceArtifact"),
                     int(params["sourceFirst"]) if "sourceFirst" in params else None,
-                    int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1", direct == "1")
+                    int(params["sourceLast"]) if "sourceLast" in params else None, grouped == "1", direct == "1",
+                    *excluded)
                 return self.send(encode(edges))
             except KeyError:
                 return self.error(404, "Unknown requirement")

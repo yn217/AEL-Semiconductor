@@ -114,7 +114,45 @@ try{
   const reference=svWindowAnalysis(dense)
   check(renderSvSlice(dense[0],transferred.tokens[0],100,130,s=>s)===
     renderSvSlice(dense[0],reference.tokens[0],100,130,s=>s),'Packed RTL tokens render identically')
-  if(new URLSearchParams(location.search).has('sourceDiffNavigationProbe')){
+  if(new URLSearchParams(location.search).has('traceRemoteProbe')){
+    // The narrow layout intentionally shows one pane at a time.
+    const frame=document.createElement('iframe')
+    frame.style.cssText='position:fixed;left:0;top:0;width:1600px;height:900px;z-index:9999;pointer-events:none;border:0'
+    frame.src='/?layoutChild=1';document.body.append(frame)
+    await waitFor(()=>frame.contentDocument?.querySelector('#jump option'),'wide trace workspace')
+    const win=frame.contentWindow,doc=frame.contentDocument,nativeFetch=win.fetch.bind(win)
+    const findIn=selector=>doc.querySelector(selector)
+    let injected=false,continued=false,edgeCalls=0,edgeEvents=[]
+    win.addEventListener('sael:trace-edges',e=>edgeEvents.push([e.detail.rtl,!!e.detail.resolve,e.detail.edges?.length]))
+    win.fetch=async(input,options)=>{
+      const url=new URL(String(input),location.href)
+      if(url.pathname.includes('/impact-edges/'))edgeCalls++
+      const response=await nativeFetch(input,options)
+      if(!url.pathname.includes('/impact-edges/')||!response.ok)return response
+      if(url.searchParams.get('excludeSource')?.includes('ANC-PROBE-HIDDEN'))continued=true
+      if(injected)return response
+      const data=await response.json()
+      injected=true
+      data.overflow=true
+      data.groups=[{sources:[{id:'ANC-PROBE-HIDDEN',artifact:'ART-SPEC',valid:true,
+        snapshot:{span:{startLine:1,endLine:1,startColumn:100000,endColumn:100001}}}],destinations:[]}]
+      return new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}})
+    }
+    try{
+      const jump=findIn('#jump')
+      jump.value='REQ-FIFO-003-A';jump.dispatchEvent(new win.Event('change'))
+      await waitFor(()=>findIn('#status').textContent.includes('REQ-FIFO-003-A')&&
+        !findIn('#candidate-preview').hidden,'remote candidate action')
+      findIn('#candidate-preview').click()
+      try{await waitFor(()=>continued,'remote clipped endpoint continuation')}
+      catch(error){throw Error(error.message+' · requests '+edgeCalls+' · injected '+injected+
+        ' · events '+JSON.stringify(edgeEvents.slice(-3))+' · panes '+['spec','rtl'].map(id=>{
+          const p=findIn('#'+id),r=p.getBoundingClientRect()
+          return [r.width,r.height,p.querySelectorAll('[data-source-line]').length,p.querySelector('[data-source-line]')?.dataset.sourceArtifact].join('/')
+        }).join(','))}
+      check(injected&&continued,'Indexed trace lookup continues past a clipped endpoint')
+    }finally{win.fetch=nativeFetch;frame.remove()}
+  }else if(new URLSearchParams(location.search).has('sourceDiffNavigationProbe')){
     await click('#diff-open')
     await waitFor(()=>find('#source-diff-dialog')?.open,'source diff dialog')
     const dialog=find('#source-diff-dialog'),part=key=>dialog.querySelector('[data-'+key+']')

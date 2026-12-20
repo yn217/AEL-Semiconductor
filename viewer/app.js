@@ -17,7 +17,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -56,7 +56,9 @@ function queueRemoteEdges(){
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
     if(!rtl||!spec)return
     const {first,last}=rtl
-    const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last].join('/')
+    const specPane=$('spec')
+    const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last,
+      pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth].join('/')
     if(key===remoteEdgeKey)return
     remoteEdgeRequest?.abort()
     const controller=remoteEdgeRequest=new AbortController()
@@ -65,9 +67,38 @@ function queueRemoteEdges(){
       const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
-      const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
-      if(!response.ok)throw Error('Trace edges unavailable')
-      const edges=await response.json()
+      const excludedSource=new Set(),excludedDest=new Set()
+      const panes=[specPane,pane].map(element=>({element,rows:[...element.querySelectorAll('[data-source-line]')],
+        bounds:element.getBoundingClientRect()}))
+      function visible(anchor,index){
+        const {rows,bounds}=panes[index]
+        const matching=rows.filter(row=>row.dataset.sourceArtifact===anchor.artifact)
+        for(const row of visibleSpanElements(matching,anchor.snapshot.span,bounds)){
+          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right'))return true
+        }
+        return false
+      }
+      let edges
+      // A bounded server window may contain anchors clipped by horizontal
+      // scrolling. Ask for the next endpoints only when the window overflowed.
+      for(let attempt=0;attempt<8;attempt++){
+        if(excludedSource.size)query.set('excludeSource',[...excludedSource].join(','))
+        if(excludedDest.size)query.set('excludeDest',[...excludedDest].join(','))
+        const response=await fetch(browse+'impact-edges/'+context.id+'?'+query,{signal:controller.signal})
+        if(!response.ok)throw Error('Trace edges unavailable')
+        edges=await response.json()
+        if(!edges.overflow||controller.signal.aborted)break
+        let added=0
+        for(const group of edges.groups){
+          for(const [anchors,set,index] of [[group.sources,excludedSource,0],[group.destinations,excludedDest,1]]){
+            for(const anchor of anchors)if(set.size<32&&[...set,anchor.id].join(',').length<=4096&&
+              !set.has(anchor.id)&&!visible(anchor,index)){
+              set.add(anchor.id);added++
+            }
+          }
+        }
+        if(!added||attempt===7)break
+      }
       if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key)emitEdges(true,edges)
     }catch{
       if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
@@ -91,7 +122,18 @@ function setRemoteEdges(context){
   remoteEdgeContext=context;remoteEdgeKey=''
   if(context){emitEdges(true,[]);queueRemoteEdges()}
 }
-document.addEventListener('scroll',event=>{if(['rtl','spec'].includes(event.target?.id))queueRemoteEdges()},true)
+const edgeScrollLeft=new WeakMap()
+let horizontalEdgeTimer=0
+document.addEventListener('scroll',event=>{
+  const pane=event.target
+  if(!['rtl','spec'].includes(pane?.id))return
+  const previous=edgeScrollLeft.get(pane)??0
+  edgeScrollLeft.set(pane,pane.scrollLeft)
+  if(previous!==pane.scrollLeft){
+    clearTimeout(horizontalEdgeTimer)
+    horizontalEdgeTimer=setTimeout(queueRemoteEdges,120)
+  }else queueRemoteEdges()
+},true)
 window.addEventListener('resize',queueRemoteEdges)
 window.addEventListener('sael:split-orientation',queueRemoteEdges)
 const candidateState=document.createElement('small')
@@ -2987,7 +3029,7 @@ function render(jump){
   preserveRightScroll=false
   workModes.update(rightKind)
   const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
-  if(hasEdges&&impact.remoteId&&!explicitRTL){
+  if(hasEdges&&snapshot.windowed&&!explicitRTL){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)

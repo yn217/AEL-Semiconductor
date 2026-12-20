@@ -530,6 +530,17 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertTrue(grouped["overflow"])
         self.assertEqual(len(grouped["groups"][0]["sources"]), 8)
         self.assertEqual(len(grouped["groups"][0]["destinations"]), 1)
+        # Excluding clipped endpoints must continue past the first bounded group.
+        continued = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
+            "SPEC-FILE", 1, 1, grouped=True,
+            excluded_sources=[a["id"] for a in grouped["groups"][0]["sources"]],
+            excluded_destinations=["RTL-349"])
+        self.assertNotIn(continued["groups"][0]["sources"][0]["id"],
+                         {a["id"] for a in grouped["groups"][0]["sources"]})
+        self.assertEqual(continued["groups"][0]["destinations"][0]["id"], "RTL-350")
+        with self.assertRaises(ValueError):
+            index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
+                                    excluded_sources=[str(n) for n in range(33)])
         index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources[:3]]
         index.trace_edge_cache.clear()
         grouped = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",

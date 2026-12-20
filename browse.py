@@ -1258,12 +1258,16 @@ class BrowseIndex:
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
     def trace_edge_window(self, rid, artifact, first, last, state,
-                          source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False):
+                          source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False,
+                          excluded_sources=(), excluded_destinations=()):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if state not in ("approved", "proposed") or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid trace edge window")
+        excluded_sources, excluded_destinations = set(excluded_sources), set(excluded_destinations)
+        if len(excluded_sources) > 32 or len(excluded_destinations) > 32:
+            raise ValueError("Too many excluded trace endpoints")
         if any(value is not None for value in (source_artifact, source_first, source_last)):
             if (not source_artifact or source_first is None or source_last is None
                     or not 1 <= source_first <= source_last or source_last - source_first >= 192):
@@ -1324,6 +1328,8 @@ class BrowseIndex:
             rows = (source_index.overlap((source_first, 1), (source_last + 1, 1))
                     if source_first is not None else source_index.rows)
             for _, _, anchor in rows:
+                if anchor["id"] in excluded_sources:
+                    continue
                 sources.append(anchor)
                 if len(sources) == 9:
                     break
@@ -1335,6 +1341,8 @@ class BrowseIndex:
         edges = []
         groups, source_count, dest_count = {}, 0, 0
         for start, end, anchor, trace, owner in edge_index.overlap((first, 1), (last + 1, 1)):
+            if anchor["id"] in excluded_destinations:
+                continue
             if direct_only and owner != rid:
                 continue
             if grouped:
