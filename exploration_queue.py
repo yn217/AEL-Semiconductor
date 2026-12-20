@@ -114,11 +114,19 @@ def acquire(conn, run_id, token, now, lease_until):
                      "WHERE run_id=? AND status='running' AND lease_until<?)", (now, run_id, run_id, now))
         conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
                      "WHERE run_id=? AND status='running' AND lease_until<?", (run_id, now))
+        run = conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        budget = int(run['budget'])
+        started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
+        # maxCases-style budget: it caps how many DIFFERENT targets are started, not the denominator. Re-running an
+        # already started target (expiry, retry) does not spend more of it.
         row = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item i WHERE run_id=? AND status='queued' "
+                           'AND (attempts>0 OR ?<?) '
                            'AND NOT EXISTS (SELECT 1 FROM exploration_dependency d JOIN exploration_item p ON p.run_id=d.run_id '
                            'AND p.target_key=d.depends_on WHERE d.run_id=i.run_id AND d.target_key=i.target_key '
                            "AND p.status NOT IN ('proposed','needs_review','reviewed')) "
-                           'ORDER BY length(ordinal), ordinal LIMIT 1', (run_id,)).fetchone()
+                           'ORDER BY length(ordinal), ordinal LIMIT 1', (run_id, started, budget)).fetchone()
         if row is None:
             conn.execute('COMMIT')
             return None
@@ -292,5 +300,9 @@ def progress(conn, run_id):
     counts = {r['status']: r['n'] for r in conn.execute(
         'SELECT status, COUNT(*) n FROM exploration_item WHERE run_id=? GROUP BY status', (run_id,))}
     total = run['total']
+    budget = int(conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()['budget'])
+    started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
+    waiting = conn.execute("SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND status='queued' AND attempts=0", (run_id,)).fetchone()[0]
     return dict(total=total, enumerated=run['next_ordinal'], exhausted=bool(run['exhausted']), items=counts,
+                budget=str(budget), started=started, budgetExhausted=started >= budget and waiting > 0,
                 remaining=None if total is None else str(int(total) - int(run['next_ordinal'])))
