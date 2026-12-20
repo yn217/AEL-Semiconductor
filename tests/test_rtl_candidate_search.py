@@ -13,6 +13,25 @@ from rtl_candidate_search import RtlCandidateIndex
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_multiple_assignments_keep_distinct_targets_and_reads(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'multi.sv'
+            path.write_text('module m; assign a = b, c = d; endmodule\n', encoding='utf8')
+            source = source_index.open_source(path)
+            index = RtlCandidateIndex(sv_adapter.parse(source), 'RTL', 'S', 'P')
+            def search(symbol, mode):
+                return index.search([symbol], mode, snapshot_id='S', profile_id='P')['candidates']
+            for target, read, text in [('a', 'b', 'a = b'), ('c', 'd', 'c = d')]:
+                write = search(target, 'write')
+                self.assertEqual(len(write), 1)
+                self.assertEqual(write[0]['symbol'], 'm.' + target)
+                self.assertEqual(search(read, 'read')[0]['symbol'], 'm.' + target)
+                span = write[0]['span']
+                self.assertEqual(source.range_text(span['startLine'], span['startColumn'],
+                                                   span['endLine'], span['endColumn']).strip(), text)
+            trace = index.trace('d', 'downstream', 'm', snapshot_id='S', profile_id='P')
+            self.assertEqual([(e['source'], e['target']) for e in trace['edges']], [('d', 'c')])
+
     def test_fifo_selective_index(self):
         root = Path(__file__).resolve().parents[1]
         source = source_index.open_source(root / 'examples/sync_fifo/rtl/sync_fifo.sv')

@@ -31,16 +31,27 @@ class RtlCandidateIndex:
             assignments.append(node)
         continuous = sorted((n['startByte'], n['endByte']) for n in assignments
                             if n['locator']['nodeKind'] == 'ContinuousAssign')
-        # The parser also emits the expression nested inside a continuous assign.
+        # A continuous statement can contain several independent assignments.
+        # Only a single-expression statement can safely represent its child.
         from bisect import bisect_right
         starts = [a for a, _ in continuous]
+        children, parent = defaultdict(list), {}
+        for node in assignments:
+            if node['locator']['nodeKind'] != 'AssignmentExpression':
+                continue
+            a, b = node['startByte'], node['endByte']
+            j = bisect_right(starts, a) - 1
+            if j >= 0 and b <= continuous[j][1]:
+                children[continuous[j]].append((a, b))
+                parent[(a, b)] = continuous[j]
         ranges = {}
         for node in assignments:
             symbol = node['locator']['symbol']
             a, b = node['startByte'], node['endByte']
-            j = bisect_right(starts, a) - 1
-            if (node['locator']['nodeKind'] == 'AssignmentExpression' and j >= 0
-                    and b <= continuous[j][1]):
+            kind = node['locator']['nodeKind']
+            if kind == 'ContinuousAssign' and len(children[(a, b)]) > 1:
+                continue
+            if kind == 'AssignmentExpression' and (a, b) in parent and len(children[parent[(a, b)]]) == 1:
                 # Read hints refer to the expression's range, so retain that
                 # range for lookup while displaying the enclosing assignment.
                 continue
@@ -48,10 +59,8 @@ class RtlCandidateIndex:
             self._add(symbol.rsplit('.', 1)[-1], 'write', node)
         for node in assignments:
             a, b = node['startByte'], node['endByte']
-            if (a, b) not in ranges:
-                j = bisect_right(starts, a) - 1
-                if j >= 0:
-                    ranges[(a, b)] = ranges.get(continuous[j])
+            if (a, b) not in ranges and (a, b) in parent:
+                ranges[(a, b)] = ranges.get(parent[(a, b)])
         for mode, entries in (('read', parsed.assignment_reads), ('control', parsed.assignment_controls)):
             for symbol, a, b in entries:
                 node = ranges.get((a, b))
