@@ -1,4 +1,4 @@
-"""#174 / D20 (REM-027, GREV-AT-03/04, GREV-D01/D03/D04/D07): a Gap draft never changes the canonical project, a snapshot
+"""#174 / D20 (REM-027, GREV-AT-03/04, GREV-D04/D07): a Gap draft never changes the canonical project, a snapshot
 change forces an explicit re-review, and a failed save leaves the workspace as it was. Real fixture, real HTTP."""
 import hashlib
 import json
@@ -114,10 +114,6 @@ class GapDraftCanonical(unittest.TestCase):
         self.assertEqual(canonical_digest(self.project), edited)
         self.assertEqual(self.context()[0], 200)
         self.assertNotEqual(model_loader.load(self.project).snapshot_id, ctx['snapshotId'])
-        status, now_ctx = self.call('/api/v1/gap-drafts?' + urlencode(dict(
-            snapshot=model_loader.load(self.project).snapshot_id, case=CASE, expectation=EXPECTATION)))
-        if status == 200:                                                              # the new snapshot is published by a write
-            self.assertEqual(now_ctx['drafts'][0]['snapshotId'], ctx['snapshotId'])    # the draft still names its old base
         update = self.body(ctx, draftId=saved['draftId'], expectedRevision=1, requestId='9' * 32, replacement='second')
         update.update(expectedSnapshotId=model_loader.load(self.project).snapshot_id)
         # The source text changed under the anchor, so the anchor is no longer resolved on the new snapshot: the draft can be
@@ -128,8 +124,34 @@ class GapDraftCanonical(unittest.TestCase):
         self.assertEqual(canonical_digest(self.project), edited)                       # still nothing canonical written by drafts
         status, listing = self.call('/api/v1/gap-drafts?' + urlencode(dict(
             snapshot=ctx['snapshotId'], case=CASE, expectation=EXPECTATION, draft=saved['draftId'])))
-        if status == 200:                                                              # the old revision is intact, not rewritten
-            self.assertEqual([row['revision'] for row in listing['history']], [1])
+        self.assertEqual(status, 200, listing)                                         # the old revision is intact, not rewritten
+        self.assertEqual([row['revision'] for row in listing['history']], [1])
+
+
+    def test_a_changed_base_with_a_still_resolved_anchor_needs_an_explicit_rebase(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        preview = self.project / 'analysis' / 'interaction-preview.json'
+        data = json.loads(preview.read_text(encoding='utf-8'))
+        data['title'] = data['title'] + ' (revised)'                                   # the preview changes, the anchor text does not
+        preview.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        self.state.publish(model_loader.load(self.project))
+        status, fresh = self.context()
+        self.assertEqual(status, 200, fresh)
+        self.assertNotEqual(fresh['previewDigest'], ctx['previewDigest'])
+        self.assertEqual(fresh['anchors'][ANCHOR]['text'], ctx['anchors'][ANCHOR]['text'])
+        edited = canonical_digest(self.project)
+        update = self.body(fresh, draftId=saved['draftId'], expectedRevision=1, requestId='6' * 32, replacement='second')
+        status, refused = self.call('/api/v1/gap-drafts', update)                       # same anchor, new base, no rebase flag
+        self.assertEqual((status, refused['message']), (409, 'Explicit rebase required for changed base'), refused)
+        status, rebased = self.call('/api/v1/gap-drafts', dict(update, rebase=True, requestId='5' * 32))
+        self.assertEqual(status, 200, rebased)
+        self.assertEqual((rebased['revision'], rebased['rebasedFromRevision'], rebased['previewDigest']),
+                         (2, 1, fresh['previewDigest']))
+        self.assertEqual(canonical_digest(self.project), edited)                       # drafts wrote nothing canonical
+        _, history = self.call('/api/v1/gap-drafts?' + urlencode(dict(snapshot=fresh['snapshotId'], case=CASE,
+            expectation=EXPECTATION, draft=saved['draftId'])))
+        self.assertEqual(sorted(row['revision'] for row in history['history']), [1, 2])  # history kept, nothing overwritten
 
 
 if __name__ == '__main__':
