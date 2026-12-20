@@ -65,6 +65,11 @@ def scoped_links(fields, owner, field):
     return by_field.get(None, []) + (by_field.get(field, []) if field is not None else [])
 
 
+def approved_link(trace):
+    # reviewState is the effective state computed by the Core for this snapshot.
+    return trace.get("reviewState") == "approved"
+
+
 class MatrixIndex:
     def __init__(self, records, profile, cancel=None):
         entities = {}
@@ -117,7 +122,7 @@ class MatrixIndex:
                 targets = registered[acceptance["id"]] or [None]
                 direct = scoped_links(fields, req["id"], acceptance["id"])
                 verified = {(t["to"]["id"], t["to"].get("fieldId")) for t in direct
-                            if t["relation"] == "verified_by"}
+                            if t["relation"] == "verified_by" and approved_link(t)}
                 for obligation in targets:
                     self.rows.append(self._row(req, acceptance, obligation, direct,
                                                verified, checkpoints, fields, runs, entities))
@@ -166,7 +171,7 @@ class MatrixIndex:
             key = pattern["id"] + "/" + cp["id"]
             support = scoped_links(links, pattern["id"], cp["id"])
             checks = [t for t in support if t["relation"] == "observed_by"
-                      and t["from"].get("fieldId") == cp["id"]]
+                      and t["from"].get("fieldId") == cp["id"] and approved_link(t)]
             if not approved_na and not checks:
                 flag("観測未リンク")
             evidence = runs[key]
@@ -204,12 +209,12 @@ class MatrixIndex:
                 entities.get(anchor["anchorId"], {}).get("valid") is True for anchor in trace["anchors"])
             if not approved_na and not current:
                 flag("範囲未解決")
-            if current and (kind != "rtl" or trace["relation"] == "implemented_by"):
+            if current and approved_link(trace) and (kind != "rtl" or trace["relation"] == "implemented_by"):
                 counts[kind] = counts.get(kind, 0) + 1
         if not approved_na and not counts.get("rtl") and "implemented_by" in req["requiredRelations"]:
             flag("RTL 不足")
         if (not approved_na and "verified_by" in req["requiredRelations"]
-                and not any(t["relation"] == "verified_by" for t in direct)):
+                and not any(t["relation"] == "verified_by" and approved_link(t) for t in direct)):
             flag("パターン未リンク")
         text = " ".join(str(value) for value in (
             req["id"], req["title"], req["statement"], acceptance["id"], acceptance["expected"],
@@ -230,7 +235,7 @@ class MatrixIndex:
             support = scoped_links(self._fields, pattern["id"], cp["id"])
             related.update((trace["id"], trace) for trace in support)
             checks = [trace for trace in support if trace["relation"] == "observed_by"
-                      and trace["from"].get("fieldId") == cp["id"]]
+                      and trace["from"].get("fieldId") == cp["id"] and approved_link(trace)]
             for entry in self._runs.get(key, ()):
                 run, outcome = entry["run"], entry["result"]
                 details.append(run["runId"] + " · " + key + " · " + outcome["status"] + " · " + outcome["reason"])
@@ -243,7 +248,7 @@ class MatrixIndex:
             current = bool(trace["anchors"]) and all(
                 self._entities.get(anchor["anchorId"], {}).get("valid") is True for anchor in trace["anchors"])
             details.append(trace["id"] + " → " + trace["to"]["id"] + "　" +
-                           ("resolved" if current else "範囲未解決"))
+                           trace["reviewState"] + " · " + ("resolved" if current else "範囲未解決"))
         return details
 
     def _matching(self, term, flag, cancel=None):

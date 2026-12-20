@@ -57,13 +57,13 @@ function inspect(records, profile) {
         const observations = []
         const details = []
         for (const {pattern, cp} of cps) {
-          const linked = direct.some(t => t.relation === 'verified_by' && t.to.id === pattern.id &&
+          const linked = direct.some(t => t.reviewState === 'approved' && t.relation === 'verified_by' && t.to.id === pattern.id &&
             (!t.to.fieldId || t.to.fieldId === cp.id))
           if (!approvedNA && !linked) flags.add('パターン未リンク')
           const key = pattern.id + '/' + cp.id
           const support = (links.get(pattern.id) || []).filter(t => !t.from.fieldId || t.from.fieldId === cp.id)
           for (const trace of support) related.add(trace)
-          const check = support.filter(t => t.relation === 'observed_by' && t.from.fieldId === cp.id)
+          const check = support.filter(t => t.reviewState === 'approved' && t.relation === 'observed_by' && t.from.fieldId === cp.id)
           if (!approvedNA && !check.length) flags.add('観測未リンク')
           const evidence = runs.get(key) || []
           if (!approvedNA && (!evidence.length || evidence.every(e => e.result.status === 'not_run'))) flags.add('未実施')
@@ -87,13 +87,13 @@ function inspect(records, profile) {
           const current = trace.anchors.length > 0 &&
             trace.anchors.every(a => entities.get(a.anchorId)?.valid === true)
           if (!approvedNA && !current) flags.add('範囲未解決')
-          if (current && (kind !== 'rtl' || trace.relation === 'implemented_by')) {
+          if (current && trace.reviewState === 'approved' && (kind !== 'rtl' || trace.relation === 'implemented_by')) {
             counts.set(kind, (counts.get(kind) || 0) + 1)
           }
           details.push(trace.id + ' → ' + trace.to.id + '　' + (current ? trace.reviewState||'候補' : '範囲未解決'))
         }
         if (!approvedNA && !counts.has('rtl') && req.requiredRelations.includes('implemented_by')) flags.add('RTL 不足')
-        if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => t.relation === 'verified_by'))
+        if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => t.reviewState === 'approved' && t.relation === 'verified_by'))
           flags.add('パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,
           ob?.viewpoint, ...details].join(' ').toLowerCase()

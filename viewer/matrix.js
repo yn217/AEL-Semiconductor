@@ -144,11 +144,11 @@ function build(dialog, worker, profile, snapshotId, compare) {
     subtitle.textContent=profile+'　/　末端要求 '+requirements+' 件'
     add(metrics,'span','登録義務 '+n)
     add(metrics,'span','義務未登録の受入条件 '+missing)
-    for (const [name, value] of [['パターン候補', linked], ['RTL 候補', rtl]]) {
+    for (const [name, value] of [['パターン関連承認', linked], ['RTL 関連承認', rtl]]) {
       add(metrics, 'span', name + ' ' + value + '/' + a + (a ? ' (' + (100 * value / a).toFixed(1) + '%)' : ' (N/A)'))
     }
   }
-  add(dialog, 'small', '適用判断は登録義務と未登録の受入条件が分母です。ほかの率は適用義務が分母です。候補には未承認の関連付けを含みます。')
+  add(dialog, 'small', '適用判断は登録義務と未登録の受入条件が分母です。ほかの率は適用義務が分母です。未承認の関連付けは詳細で確認できます。')
   const tools = add(dialog, 'div', undefined, 'mx-bar')
   const input = add(tools, 'input')
   input.type = 'search'
