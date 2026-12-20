@@ -1,6 +1,7 @@
 import json, shutil, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import model_loader, serve
@@ -17,6 +18,31 @@ class LocalRequirementProvider:
               'span':{'startLine':1,'startColumn':1,'endLine':1,'endColumn':len(quote)+1},'quote':quote}],
             'unresolved':[]}
 class RequirementTaskTests(unittest.TestCase):
+ def test_output_limit_preserves_unprocessed_ranges(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))
+   server=SimpleNamespace(project=project,profile=None,
+    task_providers=(ProviderSpec('MODEL-B','Fixture',frozenset({'extract_requirement'}),500_000,frozenset({'internal'}),is_local=True),),
+    task_adapters={'MODEL-B':LocalRequirementProvider()},external_send_enabled=False)
+   state=serve.State(server);model=model_loader.load(project);state.versions=(model,)
+   with patch.object(serve.task_router,'MAX_RTL_PLAN_RANGES',1):
+    with self.assertRaisesRegex(ValueError,'range limit'):
+     serve.task_router.prepare_requirement_task(model,'ART-SPEC','TASK-TEST',max_slice_bytes=1024)
+   plan=state.plan_requirement_task({'snapshotId':model.snapshot_id,'artifactId':'ART-SPEC','maxSliceBytes':1024})
+   self.assertGreaterEqual(len(plan['assignments']),1)
+   with patch.object(serve.task_router,'execute_requirement_assignment',return_value={'proposals':[{}]*101}) as execute:
+    ref=state.execute_requirement_task({'taskId':plan['taskId'],'snapshotId':plan['snapshotId']})
+    for _ in range(300):
+     job=state.task_job(ref['jobId'],model.snapshot_id,compact=True)
+     if job['state'] in {'completed','failed'}:break
+     time.sleep(.01)
+   self.assertEqual(job['state'],'completed',job['diagnostics'])
+   self.assertEqual(job['data']['status'],'incomplete_search')
+   self.assertEqual(len(job['data']['proposals']),100)
+   self.assertGreater(job['data']['unprocessedRangeCount'],0)
+   page=serve._rtl_job_range_page(state.task_jobs[ref['jobId']],0,2)
+   self.assertEqual(page['total'],job['data']['unprocessedRangeCount'])
+   self.assertLessEqual(len(page['items']),2)
  def test_plan_execute_and_confirmed_draft_save(self):
   with tempfile.TemporaryDirectory() as tmp:
    project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))

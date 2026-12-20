@@ -1796,7 +1796,12 @@ class State:
             if not job:
                 self.task_slots.release(); return
             job["state"], job["message"] = "running", "仕様範囲を分割して要求候補を抽出しています"
-        candidates, failed, diagnostics = [], [], list(plan.diagnostics)
+        candidates, diagnostics, unresolved = [], list(plan.diagnostics), []
+        finished = set()
+        with self.task_lock:
+            job["_plan"], job["_finishedAssignments"] = plan, finished
+            job["data"] = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                "profileId": task.profile_id, "status": "in_progress", "proposals": [], "diagnostics": diagnostics}
         completed_units = 0
         last_partial = 0.0
         try:
@@ -1821,39 +1826,46 @@ class State:
                     for index, _future in batch:
                         assignment = plan.assignments[index]
                         if index in errors:
-                            failed.extend(assignment.slices)
-                            diagnostics.append(f"assignment {index + 1} failed validation or transport")
+                            if len(diagnostics) < 100:
+                                diagnostics.append(f"assignment {index + 1} failed validation or transport")
                             continue
                         remaining = max(0, 100-len(candidates))
                         candidates.extend(results[index]["proposals"][:remaining])
+                        pending = results[index].get("unresolved", [])
+                        unresolved.extend(pending[:max(0, 500-len(unresolved))])
                         if len(results[index]["proposals"]) > remaining:
-                            failed.extend(assignment.slices)
                             diagnostics.append("candidate limit reached; remaining source ranges are incomplete")
+                        elif not pending:
+                            with self.task_lock:
+                                finished.add(index)
                     now = time.monotonic()
+                    if len(candidates) >= 100 or len(unresolved) >= 500:
+                        diagnostics.append("result limit reached; remaining source ranges are incomplete")
+                        break
                     if batch_end < len(plan.assignments) and now - last_partial < 0.25:
                         continue
                     last_partial = now
-                    remaining_ranges = (*plan.unprocessed, *failed,
-                        *(ref for batch in plan.assignments[batch_end:] for ref in batch.slices))
                     partial = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                         "profileId": task.profile_id, "status": "in_progress", "proposals": list(candidates),
-                        "unprocessedRanges": [{"artifactId": r.artifact_id, "rangeId": r.range_id,
-                            "startByte": r.start_byte, "endByte": r.end_byte, "digest": r.digest}
-                            for r in remaining_ranges], "diagnostics": list(diagnostics)}
+                        "diagnostics": list(diagnostics)}
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="途中候補を確認できます")
-            status = "incomplete_search" if failed or plan.unprocessed else "proposed" if candidates else "needs_input"
+            remaining_refs = tuple(chain(plan.unprocessed,
+                (ref for index, assignment in enumerate(plan.assignments) if index not in finished for ref in assignment.slices)))
+            status = "incomplete_search" if remaining_refs else "proposed" if candidates else "needs_input"
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
-                "status": status, "proposals": candidates[:100], "unprocessedRanges": [
-                    {"artifactId": r.artifact_id, "rangeId": r.range_id, "startByte": r.start_byte,
-                     "endByte": r.end_byte, "digest": r.digest} for r in (*plan.unprocessed, *failed)],
+                "status": status, "proposals": candidates[:100], "unresolved": unresolved,
                 "diagnostics": diagnostics + ([] if json.loads(task.preamble)["coverageComplete"]
                     else ["Evenly sampled source windows leave unsearched bytes; absence of a candidate is not evidence of no link."])}
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
-                if current: current.update(state="completed", message="仕様候補の抽出と根拠検証が完了しました",
-                    data=data, diagnostics=diagnostics, completedUnits=current["totalUnits"])
+                if current:
+                    current.pop("_plan", None)
+                    current.pop("_finishedAssignments", None)
+                    current["_unprocessedRefs"] = remaining_refs
+                    current.update(state="completed", message="仕様候補の抽出結果を確認できます",
+                        data=data, diagnostics=diagnostics, completedUnits=completed_units)
         except Exception:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
@@ -3367,7 +3379,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Index job lookup does not accept a query")
                 result = self.state.index_job(index_job_route.group(1))
                 return self.send(encode(dict(data=result)))
-            range_route = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/ranges", url.path)
+            range_route = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/jobs/([A-Z][A-Z0-9_-]*)/ranges", url.path)
             if range_route:
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=3)
                 params = dict(pairs)
@@ -3376,10 +3388,12 @@ class Handler(BaseHTTPRequestHandler):
                             for k in ("start", "size") if k in params)):
                     return self.error(400, "Invalid range page")
                 with self.state.task_lock:
-                    self.state.task_job(range_route[1], params["snapshot"], compact=True)
-                    job = self.state.task_jobs[range_route[1]]
-                    if not job.get("_task") or job["_task"].kind != "propose_rtl_links":
-                        return self.error(404, "RTL job required")
+                    self.state.task_job(range_route[2], params["snapshot"], compact=True)
+                    job = self.state.task_jobs[range_route[2]]
+                    expected = "propose_rtl_links" if range_route[1] == "rtl" else "extract_requirement"
+                    kind = job.get("taskKind") or getattr(job.get("_task"), "kind", None)
+                    if kind != expected:
+                        return self.error(404, "Task kind mismatch")
                     page = _rtl_job_range_page(job, int(params.get("start", 0)), int(params.get("size", 50)))
                 return self.send(encode(dict(data=page)))
             task_job_route = re.fullmatch(r"/api/v1/tasks/(?:rtl|patterns|requirements|reviews|checkpoints|impacts)/jobs/([A-Z][A-Z0-9_-]*)", url.path)
