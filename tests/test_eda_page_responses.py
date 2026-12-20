@@ -27,7 +27,12 @@ SDC_TEXT = ("create_clock -period 10 [get_ports {clk}]\n"
             "set_false_path -from [get_clocks a] -to [get_clocks b]\n"
             "if {$e} { set_load 1 x }\nsource o.sdc\n")
 GAP_VCD = VCD.replace('#10\n', '#7\n$dumpoff\n$end\n#8\n$dumpon\n$end\n#10\n', 1)
-ARTIFACTS = {'ART-WAVE2': ('verif/gap.vcd', 'log', GAP_VCD), 'ART-WAVE': ('verif/run.vcd', 'log', VCD), 'ART-SDC': ('verif/c.sdc', 'other', SDC_TEXT),
+BIG_SDC = ''.join(f'set_load {i} [get_ports p{i}]\n' for i in range(230))
+BIG_VCD = ('$timescale 1ns $end\n$scope module t $end\n'
+           + ''.join(f'$var wire 1 s{i} sig{i:03d} $end\n' for i in range(230))
+           + '$upscope $end\n$enddefinitions $end\n#0\n' + ''.join(f'0s{i}\n' for i in range(230)))
+ARTIFACTS = {'ART-BIGSDC': ('verif/big.sdc', 'other', BIG_SDC), 'ART-BIGVCD': ('verif/big.vcd', 'log', BIG_VCD),
+             'ART-WAVE2': ('verif/gap.vcd', 'log', GAP_VCD), 'ART-WAVE': ('verif/run.vcd', 'log', VCD), 'ART-SDC': ('verif/c.sdc', 'other', SDC_TEXT),
              'ART-UVM': ('verif/uvm_example.sv', 'uvm', (ROOT / 'tests/fixtures/uvm_example.sv').read_text(encoding='utf8'))}
 
 
@@ -93,6 +98,24 @@ class EdaPageResponses(unittest.TestCase):
         validator('sdc').validate(body)
         self.assertEqual(body['total'], 4)
         self.assertEqual(body['items'][0]['command'], 'create_clock')
+
+    def test_second_and_last_pages_carry_a_non_null_then_null_nextOffset(self):
+        seen = []
+        for offset, expected in ((0, 100), (100, 200), (200, None)):
+            status, body = self.ready('sdc', 'ART-BIGSDC', f'?offset={offset}')
+            self.assertEqual((status, body['state']), (200, 'ready'), body)
+            validator('sdc').validate(body)
+            self.assertEqual((body['total'], body['nextOffset']), (230, expected), body)
+            seen += [item['firstLine'] for item in body['items']]
+        self.assertEqual(len(seen), 230)
+        self.assertEqual(len(set(seen)), 230)                       # pages neither overlap nor skip
+        status, body = self.ready('waveform', 'ART-BIGVCD')
+        self.assertEqual(status, 200, body)
+        validator('waveform').validate(body)
+        self.assertEqual((len(body['signals']), body['nextOffset']), (100, 100), body)
+        status, body = self.ready('waveform', 'ART-BIGVCD', '?offset=200')
+        validator('waveform').validate(body)
+        self.assertEqual((len(body['signals']), body['nextOffset']), (30, None), body)
 
     def test_sva_page_and_search(self):
         status, body = self.ready('sva', 'ART-SVA')
