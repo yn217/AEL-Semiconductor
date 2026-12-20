@@ -55,3 +55,20 @@ class GapWorkbenchTest(unittest.TestCase):
         result = gap_workbench.submit(self.model, body)
         self.assertEqual((result['state']['revision'], result['state']['review']), (2, 'candidate'))
         self.assertEqual(gap_workbench.submit(self.model, body), result)
+
+    def test_risk_acceptance_and_reopen_are_not_resolution(self):
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        confirmed = gap_workbench.view(self.model, self.gap['id'])
+        self.assertIn('accept_risk', confirmed['actions'])
+        risk = dict(self.body(confirmed), id='GA-'+'B'*32, action='accept_risk',
+                    reason='Reviewed residual risk')
+        gap_workbench.submit(self.model, risk)
+        accepted = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual(accepted['actions'], ['reopen'])
+        counts = gap_workbench.review_counts(self.model, [self.gap])
+        self.assertEqual((counts['acceptedRisk'], counts['resolved']), (1, 0))
+        gap_workbench.submit(self.model, dict(self.body(accepted), id='GA-'+'C'*32, action='reopen'))
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['acceptedRisk'], 0)
+        with self.assertRaises(ValueError):
+            gap_workbench.submit(self.model, dict(self.body(initial), id='GA-'+'D'*32, action='accept_risk'))

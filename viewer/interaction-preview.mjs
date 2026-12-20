@@ -193,7 +193,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const data=await res.json()
       if(signal.aborted)return
       if(data.snapshotId!==snapshot.snapshotId)throw Error('候補の版が変わりました。閉じて開き直してください。')
-      box.replaceChildren(node('p','候補のみです。確認済み '+data.confirmed+' · 解決済み '+data.resolved+'。実測結果や承認を表しません。'))
+      box.replaceChildren(node('p','確認済み '+data.confirmed+' · 解決済み '+data.resolved+
+        ' · リスク受容 '+(data.acceptedRisk||0)+'。検証結果は別に管理します。'))
       const bar=node('div','')
       for(const key of Object.keys(groupLabels)){
         const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>gapList(key,0))
@@ -229,8 +230,11 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const form=node('form',''), reason=document.createElement('textarea'), actor=document.createElement('input')
       const decision=document.createElement('select'), ref=document.createElement('select')
       const stale=state.review==='stale'
-      for(const [value,label] of stale?[['reassess','現行版で候補を再評価']]:
-          [['confirm','不足を確認'],['reject','反証により却下'],['request_input','追加情報を依頼']]){
+      const labels={reassess:'現行版で候補を再評価',confirm:'不足を確認',reject:'反証により却下',
+        request_input:'追加情報を依頼',accept_risk:'理由を記録してリスクを受容',reopen:'レビューを再開',
+        awaiting_change:'変更待ちにする'}
+      for(const value of data.actions){
+        const label=labels[value]||value
         const o=node('option',label);o.value=value;decision.append(o)
       }
       const none=node('option','根拠を選択');none.value='';ref.append(none)
@@ -252,11 +256,14 @@ export function setupInteractionPreview(button,{request,snapshot}){
           node('span',key+' · 根拠未解決'))
       }
       if(stale)panel.append(node('p','根拠版が変わりました。旧履歴を保持して現行版の候補を作成します。'))
-      if(!stale&&state.review!=='candidate'){panel.append(node('p','確認済みのレビューです。'));return}
+      if(!data.actions.length){panel.append(node('p','利用できる操作はありません。'));return}
       actor.required=true;actor.maxLength=100;reason.required=true;reason.maxLength=2000
       const submit=node('button','レビューを記録');submit.type='submit'
+      const riskNotice=node('p','リスク受容は仕様や検証の合格を示しません。')
+      const showRisk=()=>{riskNotice.hidden=decision.value!=='accept_risk'}
+      decision.onchange=showRisk;showRisk()
       form.append(label('担当者名',actor),label('判断',decision),label('関連根拠',ref),label('理由',reason),
-        label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
+        riskNotice,label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
       let pending=null
       form.onsubmit=async event=>{
         event.preventDefault()
@@ -280,6 +287,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
           if(stale){reviewGap(id);return}
           status.textContent=result.state.review+' · '+result.state.disposition+' · 記録済み'
           form.remove()
+          panel.append(action('次のレビュー操作',()=>reviewGap(id)))
         }catch(error){if(!signal.aborted)status.textContent=error.message}
         finally{submit.disabled=false}
       }

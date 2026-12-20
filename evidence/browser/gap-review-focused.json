@@ -19,6 +19,18 @@
     {
       "check": "Review recorded",
       "passed": true
+    },
+    {
+      "check": "Follow-up action available",
+      "passed": true
+    },
+    {
+      "check": "Follow-up form",
+      "passed": true
+    },
+    {
+      "check": "Risk recorded",
+      "passed": true
     }
   ],
   "passed": true,
@@ -27,7 +39,7 @@
     797
   ],
   "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
-  "sourceFingerprint": "a9b8a6d3a8c5b97341d3d108da0d14d09247b47152bad024796243f1d949883c",
+  "sourceFingerprint": "34885ef85fa51a1aae37fddee8d88db7b977074e8cfecee93935543859d0a5e0",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-20T05:12:04.538675+00:00"
+  "receivedAt": "2026-12-20T05:14:49.837326+00:00"
 }

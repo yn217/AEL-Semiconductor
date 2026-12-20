@@ -27,6 +27,18 @@ try{
   for(const box of form.querySelectorAll('input[type=checkbox]'))box.checked=true
   form.querySelector('[type=submit]').click()
   await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('記録済み'),'Review recorded')
+  const next=await wait(()=>[...document.querySelectorAll(dialog+' [data-detail] button')]
+    .find(b=>b.textContent==='次のレビュー操作'),'Follow-up action available')
+  next.click()
+  const follow=await wait(()=>find(dialog+' [data-detail] form'),'Follow-up form')
+  const decision=follow.querySelector('select')
+  decision.value='accept_risk';decision.dispatchEvent(new Event('change'))
+  if(!follow.textContent.includes('リスク受容は仕様や検証の合格を示しません。'))throw Error('Risk notice missing')
+  follow.querySelector('input[required]').value='isolated reviewer'
+  follow.querySelector('textarea').value='残存リスクを記録する隔離試験'
+  for(const box of follow.querySelectorAll('input[type=checkbox]'))box.checked=true
+  follow.querySelector('[type=submit]').click()
+  await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('accepted_risk · 記録済み'),'Risk recorded')
   find(dialog+' [data-close]').click()
 }catch(error){checks.push({check:error.message,passed:false})}
 const snapshot=await (await fetch('/api/snapshot')).json()

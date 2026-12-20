@@ -38,7 +38,7 @@ def _candidate(model, gap_id):
 
 def review_counts(model, gaps):
     journal = _journal(model.root)
-    counts = dict(confirmed=0, resolved=0)
+    counts = dict(confirmed=0, resolved=0, acceptedRisk=0)
     if not journal.path.exists():
         return counts
     with closing(sqlite3.connect(journal.path.as_uri() + '?mode=ro', uri=True)) as db:
@@ -51,7 +51,28 @@ def review_counts(model, gaps):
             continue
         counts['confirmed'] += state['review'] == 'confirmed'
         counts['resolved'] += state['review'] == 'confirmed' and state['disposition'] == 'resolved'
+        counts['acceptedRisk'] += state['review'] == 'confirmed' and state['disposition'] == 'accepted_risk'
     return counts
+
+
+def available_actions(state):
+    pair = state.review, state.disposition
+    if state.review == 'stale':
+        return ['reassess']
+    if pair == ('candidate', 'open'):
+        return ['confirm', 'reject', 'request_input']
+    if pair == ('candidate', 'needs_input'):
+        return ['confirm', 'reject']
+    if pair == ('rejected', 'open') or pair in (('confirmed', 'resolved'), ('confirmed', 'accepted_risk')):
+        return ['reopen']
+    if state.review == 'confirmed' and state.disposition in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck'):
+        actions = ['accept_risk']
+        if state.disposition == 'open':
+            actions.append('request_input')
+        if state.disposition in ('open', 'draft_ready'):
+            actions.append('awaiting_change')
+        return actions
+    return []
 
 
 def view(model, gap_id):
@@ -67,7 +88,7 @@ def view(model, gap_id):
         record = model.records.get(key)
         if record and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
-    return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest,
+    return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=available_actions(state),
                 snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors)
 
 
@@ -85,7 +106,8 @@ def submit(model, body):
             or type(body['limitedScopeAcknowledged']) is not bool
             or not isinstance(body['relatedRefs'], list)
             or not all(isinstance(x, str) for x in body['relatedRefs'])
-            or body['action'] not in ('confirm', 'reject', 'request_input', 'reassess')):
+            or body['action'] not in ('confirm', 'reject', 'request_input', 'reassess',
+                                      'accept_risk', 'reopen', 'awaiting_change')):
         raise ValueError('Invalid review fields')
     if (body['snapshotId'], body['profileId']) != (model.snapshot_id, model.profile):
         raise GapConflict('Snapshot or profile changed')
