@@ -71,6 +71,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   const recoveryKeyFor=kind=>`sael:last-${kind==='propose_pattern'?'pattern':'rtl'}-job:${snapshot.projectId}:${snapshot.profileId}`
   const recoveryKey=recoveryKeyFor('propose_rtl_links')
   let candidatesStale=false, candidatesComplete=false, candidateSignature=''
+  let resultPage=null, resultRequest=0
   const candidateDrafts=new Map()
   function rememberDraft(key,reason,confirmed,update){
     const saved=candidateDrafts.get(key)
@@ -81,7 +82,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   function message(value){summary.textContent=value}
   function header(){return {'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'',
     'X-SAEL-Confirm':'yes'}}
-  function reset(){plan=null;proposalRows=[];proposalOffset=0;rtlUnprocessedCount=0;patternCoverage=null;coverageOffset=0;unresolvedOffset=0;activeJobId=null;activeJobState=null;
+  function reset(){resultPage=null;resultRequest++;plan=null;proposalRows=[];proposalOffset=0;rtlUnprocessedCount=0;patternCoverage=null;coverageOffset=0;unresolvedOffset=0;activeJobId=null;activeJobState=null;
     candidateDrafts.clear()
     candidatesStale=false;candidatesComplete=false;candidateSignature=''
     assignments.replaceChildren();candidates.replaceChildren();
@@ -207,6 +208,17 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     else if(run.hidden)message('計画は作成されましたが、対応adapterが登録されていません。')
     else message('計画を確認してください。実行すると割当データをproviderへ渡します。')
   }
+  async function loadResultPage(kind,start){
+    const jobId=activeJobId, snapshotId=plan?.snapshotId, request=++resultRequest
+    try{
+      const response=await fetch(`/api/v1/tasks/rtl/jobs/${encodeURIComponent(jobId)}/results?snapshot=${encodeURIComponent(snapshotId)}&kind=${kind}&start=${start}&size=20`,
+        {headers:{'X-SAEL-Session':snapshot.session||''}})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'候補を取得できません。')
+      if(request!==resultRequest||jobId!==activeJobId)return
+      resultPage={kind,...result.data};renderCandidates()
+    }catch(error){if(request===resultRequest)message(error.message)}
+  }
   function renderCandidates(){
     candidates.replaceChildren()
     if(['propose_rtl_links','extract_requirement'].includes(taskKind)&&activeJobId&&rtlUnprocessedCount){
@@ -244,6 +256,34 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         }finally{loading=false}
       }
       section.ontoggle=()=>{if(section.open&&!loaded)page(0)}
+    }
+    if(resultPage&&taskKind==='propose_rtl_links'){
+      const {kind,start,total,items}=resultPage
+      const controls=document.createElement('div')
+      for(const [label,action,disabled] of [
+        ['候補',()=>loadResultPage('proposals',0),kind==='proposals'],
+        ['未解決',()=>loadResultPage('unresolved',0),kind==='unresolved'],
+        ['前へ',()=>loadResultPage(kind,Math.max(0,start-20)),start===0],
+        ['次へ',()=>loadResultPage(kind,start+20),start+20>=total]]){
+        const button=document.createElement('button');button.textContent=label;button.disabled=disabled;button.onclick=action;controls.append(button)
+      }
+      candidates.append(controls)
+      const heading=document.createElement('strong')
+      heading.textContent=`${kind==='proposals'?'候補':'未解決'} ${total.toLocaleString()} 件 · ${total?start+1:0}–${Math.min(start+20,total)}`
+      candidates.append(heading)
+      for(const item of items){
+        const row=document.createElement('article'), label=document.createElement('strong')
+        label.textContent=kind==='proposals'?(item.title||item.id):item.requirementId
+        row.append(label)
+        if(kind==='proposals'){
+          const inspect=document.createElement('button');inspect.textContent='根拠を確認してレビュー'
+          inspect.disabled=!candidatesComplete||candidatesStale
+          inspect.onclick=async()=>{dialog.close();await reviewCandidate(item)}
+          row.append(inspect)
+        }else{const reason=document.createElement('p');reason.textContent=item.reason;row.append(reason)}
+        candidates.append(row)
+      }
+      return
     }
     const pageSize=20
     const pageWindow=taskPageWindow(proposalRows.length,proposalOffset,pageSize)
@@ -617,6 +657,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           }
         }
         if(job.state==='completed'){
+          if(taskKind==='propose_rtl_links'&&job.data?.resultStoreVersion)await loadResultPage('proposals',0)
           if(taskKind==='propose_pattern')patternCoverage=job.data?.obligationCoverage||null
           proposalRows=(taskKind==='review_conflict'?job.data?.reviews:taskKind==='review_change_impact'?job.data?.reports:job.data?.proposals)||[];proposalOffset=0;candidatesComplete=true
           if(['propose_checkpoint_links','extract_requirement'].includes(taskKind))plan.unresolved=job.data?.unresolved||[]
@@ -656,6 +697,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           if(job.state==='completed')run.hidden=true
           message(job.state==='canceled'?'前回のcheckpointを復元しました。残りの割当を再開できます。':'前回のRTLタスクcheckpointを復元しました。')
           renderCandidates()
+          if(job.state==='completed'&&job.data?.resultStoreVersion)await loadResultPage('proposals',0)
         }).catch(()=>{})
     }
   }catch{}
