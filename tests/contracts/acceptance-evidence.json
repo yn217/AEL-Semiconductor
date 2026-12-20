@@ -210,7 +210,8 @@
   "AT-027": {
     "tests": [
       "test_reviews.py",
-      "test_resolver.py"
+      "test_resolver.py",
+      "browser_spec_review_staleness.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
