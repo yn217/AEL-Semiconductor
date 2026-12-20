@@ -226,6 +226,21 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     event.preventDefault()
     comparePattern(0,el('revision').value.trim(),el('pattern').value.trim())
   }
+  async function readCancellableDiff(path,params,signal){
+    const searchId=crypto.randomUUID().replaceAll('-','')
+    params.set('searchId',searchId)
+    const cancel=()=>{
+      fetch('/api/v1/source-search/cancel',{method:'POST',keepalive:true,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({searchId})}).catch(()=>{})
+    }
+    signal.addEventListener('abort',cancel,{once:true})
+    try{
+      if(signal.aborted){cancel();throw new DOMException('Aborted','AbortError')}
+      const response=await fetch(path+'?'+params,{headers:{'X-SAEL-Session':snapshot.session||''},signal})
+      return {response,result:await response.json()}
+    }finally{signal.removeEventListener('abort',cancel)}
+  }
   async function compareStructure(offset,revision,id){
     sourceColumns()
     setMode('structure')
@@ -235,9 +250,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     el('prev').disabled=el('next').disabled=true
     try{
       const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:id,revision,start:String(offset)})
-      const response=await fetch('/api/v1/rtl-structure-diff?'+params,{
-        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
-      const result=await response.json()
+      const {response,result}=await readCancellableDiff('/api/v1/rtl-structure-diff',params,request.signal)
       if(!response.ok)throw Error(result.message||'RTL 構文を比較できません。')
       if(current!==ticket)return
       const data=result.data
@@ -270,9 +283,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     el('prev').disabled=el('next').disabled=true
     try{
       const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:id,revision,start:String(offset)})
-      const response=await fetch('/api/v1/spec-section-diff?'+params,{
-        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
-      const result=await response.json()
+      const {response,result}=await readCancellableDiff('/api/v1/spec-section-diff',params,request.signal)
       if(!response.ok)throw Error(result.message||'仕様を比較できません。')
       if(current!==ticket)return
       const data=result.data

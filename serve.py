@@ -4375,31 +4375,57 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/rtl-structure-diff":
                 import rtl_diff
-                if set(params) - {"snapshot", "artifact", "revision", "start"} or not all(
+                if set(params) - {"snapshot", "artifact", "revision", "start", "searchId"} or not all(
                         params.get(key) for key in ("snapshot", "artifact", "revision")):
                     return self.error(400, "Snapshot, artifact and revision are required")
+                if "searchId" in params and not re.fullmatch(r"[a-f0-9]{32}", params["searchId"]):
+                    return self.error(400, "Invalid comparison ID")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot changed")
                 start = params.get("start", "0")
                 if not start.isdecimal() or len(start) > 6:
                     return self.error(400, "Invalid RTL diff page")
-                result = rtl_diff.compare(model, self.state.project, params["artifact"],
-                                          params["revision"], int(start))
+                cancel = None
+                try:
+                    if "searchId" in params:
+                        cancel = self.state.source_searches.begin(params["searchId"])
+                    result = rtl_diff.compare(model, self.state.project, params["artifact"],
+                                              params["revision"], int(start), cancel=cancel)
+                except (MatrixCancelled, source_index.IndexCancelled):
+                    return self.error(409, "Comparison canceled")
+                except MatrixBusy:
+                    return self.error(429, "Comparison is busy")
+                finally:
+                    if cancel is not None:
+                        self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/spec-section-diff":
                 import spec_diff
-                if set(params) - {"snapshot", "artifact", "revision", "start"} or not all(
+                if set(params) - {"snapshot", "artifact", "revision", "start", "searchId"} or not all(
                         params.get(key) for key in ("snapshot", "artifact", "revision")):
                     return self.error(400, "Snapshot, artifact and revision are required")
+                if "searchId" in params and not re.fullmatch(r"[a-f0-9]{32}", params["searchId"]):
+                    return self.error(400, "Invalid comparison ID")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot changed")
                 start = params.get("start", "0")
                 if not start.isdecimal() or len(start) > 6:
                     return self.error(400, "Invalid specification diff page")
-                result = spec_diff.compare(model, self.state.project, params["artifact"],
-                                           params["revision"], int(start))
+                cancel = None
+                try:
+                    if "searchId" in params:
+                        cancel = self.state.source_searches.begin(params["searchId"])
+                    result = spec_diff.compare(model, self.state.project, params["artifact"],
+                                               params["revision"], int(start), cancel=cancel)
+                except (MatrixCancelled, source_index.IndexCancelled):
+                    return self.error(409, "Comparison canceled")
+                except MatrixBusy:
+                    return self.error(429, "Comparison is busy")
+                finally:
+                    if cancel is not None:
+                        self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net"}:
                 import hierarchy

@@ -7,9 +7,51 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comparison_cache import ComparisonCache
+from source_index import IndexCancelled
 
 
 class ComparisonCacheTest(unittest.TestCase):
+    def test_canceled_owner_does_not_cancel_other_reader(self):
+        cache = ComparisonCache()
+        entered, release, cancel = Event(), Event(), Event()
+
+        def build():
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return "old"
+
+        with ThreadPoolExecutor(2) as pool:
+            owner = pool.submit(cache.get, "shared", build, cancel=cancel)
+            self.assertTrue(entered.wait(5))
+            reader = pool.submit(cache.get, "shared", lambda: "rebuilt")
+            cancel.set()
+            release.set()
+            with self.assertRaises(IndexCancelled):
+                owner.result(5)
+            self.assertEqual(reader.result(5), "rebuilt")
+        self.assertEqual(cache.get("shared", lambda: self.fail("cache miss")), "rebuilt")
+
+    def test_canceled_reader_does_not_stop_owner(self):
+        cache = ComparisonCache()
+        entered, release, cancel = Event(), Event(), Event()
+
+        def build():
+            entered.set()
+            self.assertTrue(release.wait(5))
+            return "result"
+
+        with ThreadPoolExecutor(2) as pool:
+            owner = pool.submit(cache.get, "shared", build)
+            self.assertTrue(entered.wait(5))
+            reader = pool.submit(cache.get, "shared", lambda: "unexpected", cancel=cancel)
+            cancel.set()
+            try:
+                with self.assertRaises(IndexCancelled):
+                    reader.result(5)
+            finally:
+                release.set()
+            self.assertEqual(owner.result(5), "result")
+
     def test_independent_keys_and_shared_build(self):
         cache = ComparisonCache()
         entered, release = Event(), Event()

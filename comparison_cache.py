@@ -2,13 +2,19 @@
 from collections import OrderedDict
 from array import array
 from bisect import bisect_right
-from concurrent.futures import Future
+from concurrent.futures import Future, TimeoutError
 import json
 from sys import getsizeof
 from tempfile import TemporaryFile
 from threading import BoundedSemaphore, Lock
 
 _comparison_workers = BoundedSemaphore(2)
+
+
+def check_cancel(cancel):
+    if cancel is not None and cancel.is_set():
+        from source_index import IndexCancelled
+        raise IndexCancelled("Comparison canceled")
 
 
 class PagedResults:
@@ -110,7 +116,7 @@ class ComparisonCache:
         # RTL and specification comparisons share the memory budget.
         self._workers = _comparison_workers
 
-    def get_paged(self, key, compute, *, with_scope=False):
+    def get_paged(self, key, compute, *, with_scope=False, cancel=None):
         """Spool oversized results while preserving the comparison's page interface."""
         def build():
             value = compute()
@@ -123,23 +129,44 @@ class ComparisonCache:
                 # Storage unavailable or full: preserve the result without caching it.
                 return value
             return (paged, value[1]) if with_scope else paged
-        return self.get(key, build)
+        return self.get(key, build, cancel=cancel)
 
-    def get(self, key, compute):
-        with self._lock:
-            if key in self._entries:
-                self._entries.move_to_end(key)
-                return self._entries[key][0]
-            future = self._pending.get(key)
-            owner = future is None
+    def get(self, key, compute, *, cancel=None):
+        while True:
+            check_cancel(cancel)
+            with self._lock:
+                if key in self._entries:
+                    self._entries.move_to_end(key)
+                    return self._entries[key][0]
+                future = self._pending.get(key)
+                owner = future is None
+                if owner:
+                    future = self._pending[key] = Future()
             if owner:
-                future = self._pending[key] = Future()
-        if not owner:
-            return future.result()
+                break
+            try:
+                while True:
+                    check_cancel(cancel)
+                    try:
+                        return future.result(timeout=.05 if cancel is not None else None)
+                    except TimeoutError:
+                        if future.done():
+                            raise
+            except Exception as error:
+                from source_index import IndexCancelled
+                if not isinstance(error, IndexCancelled):
+                    raise
+                check_cancel(cancel)
         try:
-            with self._workers:
+            while not self._workers.acquire(timeout=.05):
+                check_cancel(cancel)
+            try:
+                check_cancel(cancel)
                 value = compute()
                 size = result_size(value, self._max_bytes)
+                check_cancel(cancel)
+            finally:
+                self._workers.release()
         except BaseException as error:
             with self._lock:
                 self._pending.pop(key)

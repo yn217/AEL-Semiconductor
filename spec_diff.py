@@ -3,7 +3,7 @@ from collections import defaultdict
 import hashlib
 from itertools import groupby
 import sqlite3
-from comparison_cache import ComparisonCache, PagedResults
+from comparison_cache import ComparisonCache, PagedResults, check_cancel
 
 from project_init import headings
 import source_diff
@@ -12,7 +12,7 @@ _cache = ComparisonCache()
 DISK_INDEX_THRESHOLD = 4 * 1024 * 1024
 
 
-def section_text(stream, first, last):
+def section_text(stream, first, last, cancel=None):
     """Hash normalized lines in chunks, retaining only a bounded preview."""
     digest, preview = hashlib.sha256(), bytearray()
     def emit(data):
@@ -20,8 +20,10 @@ def section_text(stream, first, last):
         if len(preview) < 8192:
             preview.extend(data[:8192-len(preview)])
     for _ in range(first, last + 1):
+        check_cancel(cancel)
         carry = b""
         while True:
+            check_cancel(cancel)
             chunk = stream.readline(64 * 1024)
             data = carry + chunk
             if chunk.endswith(b"\n") or not chunk:
@@ -33,11 +35,12 @@ def section_text(stream, first, last):
     return preview.decode("utf8", errors="ignore")[:2048].rstrip(), digest.hexdigest()
 
 
-def iter_sections(source):
+def iter_sections(source, cancel=None):
     with source.path.open("rb") as stream:
         source.check(stream)
         cursor = 1
-        for rid, title, first, last in headings(source.path):
+        for rid, title, first, last in headings(source.path, cancel):
+            check_cancel(cancel)
             if first < cursor:
                 raise ValueError("Overlapping specification sections")
             while cursor < first:
@@ -46,16 +49,16 @@ def iter_sections(source):
                     raise ValueError("Specification ended before heading")
                 if chunk.endswith(b"\n"):
                     cursor += 1
-            preview, digest = section_text(stream, first, last)
+            preview, digest = section_text(stream, first, last, cancel)
             cursor = last + 1
             yield rid, dict(title=title, first=first, last=last, text=preview.rstrip(),
                             textHash=digest)
         source.check(stream)
 
 
-def sections(source):
+def sections(source, cancel=None):
     result = defaultdict(list)
-    for rid, section in iter_sections(source):
+    for rid, section in iter_sections(source, cancel):
         result[rid].append(section)
     return result
 
@@ -88,10 +91,12 @@ def compare_sections(before, after):
     return changes
 
 
-def compare_disk_sections(before, after):
+def compare_disk_sections(before, after, cancel=None):
     """Index large specifications on disk and emit changes in requirement order."""
     db = sqlite3.connect("")
     try:
+        if cancel is not None:
+            db.set_progress_handler(lambda: int(cancel.is_set()), 10000)
         db.execute("PRAGMA temp_store=FILE")
         db.execute("""CREATE TABLE sections (
             side INTEGER, id TEXT, first INTEGER, last INTEGER, title TEXT, hash TEXT, preview TEXT
@@ -99,7 +104,7 @@ def compare_disk_sections(before, after):
         for side, source in enumerate((before, after)):
             db.executemany("INSERT INTO sections VALUES (?, ?, ?, ?, ?, ?, ?)",
                 ((side, rid, row["first"], row["last"], row["title"], row["textHash"], row["text"])
-                 for rid, row in iter_sections(source)))
+                 for rid, row in iter_sections(source, cancel)))
         db.execute("CREATE INDEX section_ids ON sections(id, side, first)")
         if not db.execute("SELECT 1 FROM sections LIMIT 1").fetchone():
             raise ValueError("No explicit REQ-ID headings found")
@@ -132,6 +137,7 @@ def compare_disk_sections(before, after):
         """)
         count = 0
         for rid, group in groupby(rows, key=lambda row: row[0]):
+            check_cancel(cancel)
             sides, counts, ranks = [[], []], [0, 0], [None, None]
             for _, side, first, last, title, digest, preview, rank in group:
                 counts[side] += 1
@@ -160,11 +166,14 @@ def compare_disk_sections(before, after):
             if count > 100_000:
                 raise ValueError("Specification diff exceeds 100000 changes")
             yield change
+    except sqlite3.OperationalError:
+        check_cancel(cancel)
+        raise
     finally:
         db.close()
 
 
-def compare(model, project, artifact, revision, start=0):
+def compare(model, project, artifact, revision, start=0, *, cancel=None):
     if not 0 <= start <= 100_000:
         raise ValueError("Invalid specification diff page")
     record = model.records.get(artifact, {})
@@ -176,12 +185,12 @@ def compare(model, project, artifact, revision, start=0):
     def compute():
         with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
             if max(old.stamp[2], source.stamp[2]) > DISK_INDEX_THRESHOLD:
-                return PagedResults(compare_disk_sections(old, source), 256 * 1024 * 1024)
-            before, after = sections(old), sections(source)
+                return PagedResults(compare_disk_sections(old, source, cancel), 256 * 1024 * 1024)
+            before, after = sections(old, cancel), sections(source, cancel)
         if not before and not after:
             raise ValueError("No explicit REQ-ID headings found")
         return compare_sections(before, after)
-    changes = _cache.get_paged(key, compute)
+    changes = _cache.get_paged(key, compute, cancel=cancel)
     return dict(commit=commit, artifactId=artifact, contentHash=source.hash, total=len(changes),
                 start=start, next=start + 100 if start + 100 < len(changes) else None,
                 changes=changes[start:start + 100], scope="explicit REQ-ID heading paragraphs")

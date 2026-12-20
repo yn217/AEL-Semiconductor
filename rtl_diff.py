@@ -1,6 +1,6 @@
 """Candidate-only SystemVerilog syntax changes between Git and a snapshot."""
 from collections import Counter, defaultdict
-from comparison_cache import ComparisonCache, PagedResults
+from comparison_cache import ComparisonCache, PagedResults, check_cancel
 
 import source_diff
 import sv_adapter
@@ -11,11 +11,12 @@ ExplicitAnsiPort HierarchicalInstance PropertyDeclaration""".split())
 _cache = ComparisonCache()
 
 
-def compare_nodes(before, after):
+def compare_nodes(before, after, cancel=None):
     groups = []
     for index in (before, after):
         grouped = defaultdict(list)
         for node in index.nodes if index is not None else ():
+            check_cancel(cancel)
             loc = node["locator"]
             if loc["nodeKind"] in KINDS:
                 grouped[(loc["symbol"], loc["nodeKind"])].append(node)
@@ -23,6 +24,7 @@ def compare_nodes(before, after):
     left, right = groups
     result = []
     for key in sorted(left.keys() | right.keys()):
+        check_cancel(cancel)
         old, new = left[key], right[key]
         # Unchanged tokens may move. Match their fingerprints as a multiset.
         remaining = Counter(n["locator"]["normalizedFingerprint"] for n in new)
@@ -57,33 +59,34 @@ def compare_nodes(before, after):
     return result
 
 
-def compare_partitioned(before, after):
+def compare_partitioned(before, after, cancel=None):
     """Yield changes per design unit without retaining the complete diff."""
-    left = sv_adapter.named_design_units(before)
-    right = sv_adapter.named_design_units(after)
+    left = sv_adapter.named_design_units(before, cancel)
+    right = sv_adapter.named_design_units(after, cancel)
     if not left and not right:
         raise ValueError("No named design units available for RTL comparison")
     count = 0
     for name in sorted(left.keys() | right.keys()):
+        check_cancel(cancel)
         indexes = []
         for source, units in ((before, left), (after, right)):
             ranges = units.get(name)
             if not ranges:
                 indexes.append(None)
                 continue
-            index = sv_adapter.parse_module(source, name, unit_ranges=ranges)
+            index = sv_adapter.parse_module(source, name, unit_ranges=ranges, cancel=cancel)
             if index.parseLevel != "L1-selective":
                 raise ValueError("Complete syntax index required for " + name + ": " +
                                  "; ".join(index.diagnostics or ["partial index"]))
             indexes.append(index)
-        for change in compare_nodes(*indexes):
+        for change in compare_nodes(*indexes, cancel=cancel):
             count += 1
             if count > 100_000:
                 raise ValueError("RTL diff exceeds 100000 changes")
             yield change
 
 
-def compare(model, project, artifact, revision, start=0):
+def compare(model, project, artifact, revision, start=0, *, cancel=None):
     if not 0 <= start <= 100_000:
         raise ValueError("Invalid RTL diff page")
     record = model.records.get(artifact, {})
@@ -97,14 +100,14 @@ def compare(model, project, artifact, revision, start=0):
             if max(old.stamp[2], model.sources[artifact].stamp[2]) > sv_adapter.MAX_BYTES:
                 # Consume while the Git source lease is open. The temporary index
                 # supports bounded page reads without materializing the whole diff.
-                return PagedResults(compare_partitioned(old, model.sources[artifact]),
+                return PagedResults(compare_partitioned(old, model.sources[artifact], cancel),
                                     256 * 1024 * 1024), "named_design_units"
-            before, after = sv_adapter.parse(old), sv_adapter.parse(model.sources[artifact])
+            before, after = sv_adapter.parse(old, cancel=cancel), sv_adapter.parse(model.sources[artifact], cancel=cancel)
         if before.parseLevel != "L1" or after.parseLevel != "L1":
             raise ValueError("Complete syntax indexes are required: " +
                              "; ".join(before.diagnostics + after.diagnostics or ["partial index"]))
-        return compare_nodes(before, after), "file"
-    changes, scope = _cache.get_paged(key, compute, with_scope=True)
+        return compare_nodes(before, after, cancel), "file"
+    changes, scope = _cache.get_paged(key, compute, with_scope=True, cancel=cancel)
     return dict(commit=commit, artifactId=artifact, contentHash=model.sources[artifact].hash,
                 total=len(changes), start=start, next=start + 100 if start + 100 < len(changes) else None,
                 changes=changes[start:start + 100], scope=scope, analysis="syntax candidates; no elaboration")

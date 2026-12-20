@@ -5204,6 +5204,15 @@
               "maximum": 100000,
               "default": 0
             }
+          },
+          {
+            "name": "searchId",
+            "in": "query",
+            "description": "Optional cancellation ID for the source-search cancellation endpoint.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
+            }
           }
         ],
         "responses": {
@@ -5376,6 +5385,15 @@
               "minimum": 0,
               "maximum": 100000,
               "default": 0
+            }
+          },
+          {
+            "name": "searchId",
+            "in": "query",
+            "description": "Optional cancellation ID for the source-search cancellation endpoint.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{32}$"
             }
           }
         ],
