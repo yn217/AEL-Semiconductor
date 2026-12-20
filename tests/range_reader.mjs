@@ -19,6 +19,20 @@ const values=await mapConcurrent([...spans,spans[0]],4,span=>read(file,span,192)
 assert.equal(calls.length,30)
 assert.equal(values[0],values.at(-1))
 assert.ok(peak<=4)
+// A failed read must stop dispatching the rest of a large review batch.
+const dispatched=[]
+let release
+const gate=new Promise(resolve=>{release=resolve})
+const batch=mapConcurrent(Array.from({length:1000},(_,i)=>i),2,async index=>{
+  dispatched.push(index)
+  if(index===0){await gate;return index}
+  throw Error('snapshot changed')
+})
+await assert.rejects(batch,/snapshot changed/)
+release()
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.deepEqual(dispatched,[0,1])
+await assert.rejects(mapConcurrent([1],0,async x=>x),RangeError)
 controller.abort()
 await assert.rejects(read(file,{startLine:99,startColumn:1,endLine:99,endColumn:2},192))
 await assert.rejects(read(file,{startLine:0,startColumn:1,endLine:1,endColumn:2},192))

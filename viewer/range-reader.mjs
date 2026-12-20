@@ -1,11 +1,13 @@
 // Bound concurrent requests while retaining the input order.
 export async function mapConcurrent(items, limit, fn) {
+  if(!Number.isSafeInteger(limit)||limit<1)throw new RangeError('Concurrency must be a positive integer')
   const result=new Array(items.length)
-  let next=0
+  let next=0, failed=false
   async function worker(){
-    while(next<items.length){
+    while(!failed&&next<items.length){
       const index=next++
-      result[index]=await fn(items[index],index)
+      try{result[index]=await fn(items[index],index)}
+      catch(error){failed=true;throw error}
     }
   }
   await Promise.all(Array.from({length:Math.min(limit,items.length)},worker))
