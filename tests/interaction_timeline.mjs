@@ -9,6 +9,11 @@ const grid=timelineGrid({
     {id:'E2',stepRef:'S1',phase:'pre',observable:'count',value:'1'}]
 })
 assert.deepEqual(grid.steps.map(s=>s.edge),[3,9])
+assert.deepEqual([...grid.gaps],[[1,{first:4,last:8}]])
+assert.equal(timelineGrid({steps:[
+  {id:'A',edge:1,domainRef:'CLK'},{id:'B',edge:2,domainRef:'CLK'},
+  {id:'C',edge:10,domainRef:'OTHER'}
+]}).gaps.size,0)
 assert.deepEqual(grid.columns,['input','pre','sample','post'])
 const input=grid.rows.find(r=>r.kind==='input')
 assert.deepEqual(input.cells.get(0),[{value:'1'}])
