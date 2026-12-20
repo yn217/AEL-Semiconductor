@@ -30,7 +30,7 @@ export function timelineGrid(interaction){
   for(const step of steps)for(const [signal,value] of Object.entries(step.stimuli||{}))
     put('input',signal,step.id,'input',{value})
   for(const occurrence of interaction.occurrences||[])
-    put('operation','動作',occurrence.stepRef,'sample',{value:occurrence.operationId+' · '+occurrence.phaseId})
+    put('operation','動作',occurrence.stepRef,'sample',{value:occurrence.operationId+' · '+occurrence.phaseId+(occurrence.transactionRef?' · '+occurrence.transactionRef:'')})
   for(const expectation of interaction.expectations||[])
     put('expectation',expectation.observable,expectation.stepRef,expectation.phase,{value:expectation.value,expectation})
   const gaps=new Map()
@@ -369,7 +369,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
         const occurrence=c.relatedOccurrences[key]
         if(!occurrence)return node('span',key+' · 未解決')
         const label=[occurrence.operationId,occurrence.phaseId,'E'+occurrence.edge,
-          occurrence.transactionLabel,occurrence.resourceLabel].filter(Boolean).join(' · ')
+          occurrence.transactionRef,occurrence.transactionLabel,occurrence.resourceLabel].filter(Boolean).join(' · ')
         return action(key+' · '+label+(c.steps.some(s=>s.id===occurrence.stepRef)?'':' · 別ページ'),()=>{
           const page=Math.floor(occurrence.stepIndex/50)*50
           if(page!==start)detail(id,page)
