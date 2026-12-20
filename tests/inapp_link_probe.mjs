@@ -82,6 +82,9 @@ try{
     if(!clock)throw Error('Timing clock unavailable')
     clock.click()
     await wait(()=>panel.querySelector('[data-chosen]')?.textContent.includes('clk'),'Timing clock selected')
+    const cursor=panel.querySelector('[data-cursor]')
+    cursor.value='1';cursor.dispatchEvent(new Event('change'))
+    await wait(()=>panel.querySelector('[data-values]')?.textContent.includes('clk=0'),'Timing cursor value displayed')
     panel.querySelector('[data-close]').click()
   }
   if(params.has('rtlRangeProbe')){

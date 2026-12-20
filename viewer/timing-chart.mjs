@@ -77,6 +77,14 @@ export function timingWindow(signal,start,end,limit=5000){
   return {...signal,initial,changes:visible,validBefore}
 }
 
+export function timingValueAt(signal,time){
+  if(!Number.isFinite(time)||time<0||time>Number.MAX_SAFE_INTEGER)throw Error('時刻が不正です。')
+  const window=timingWindow(signal,Math.floor(time),Math.ceil(time),10)
+  let value=window.initial
+  for(const [t,v] of window.changes)if(Number(t)<=time)value=v
+  return value
+}
+
 // Generate clock slots only inside the visible window. Phase-shifted clocks
 // are left unsupported until their half-cycle geometry can be represented.
 function clockWindow(signal,start,end,limit){

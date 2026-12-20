@@ -1,6 +1,6 @@
-import {parseTimingChart,timingWindow} from './timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingValueAt} from './timing-chart.mjs'
 
-export function setupTimingChart({searchRtl}){
+export function setupTimingChart({searchRtl,requirementContext=()=>null,jumpToSource=()=>{}}){
   const button=document.createElement('button')
   button.textContent='Timing Chart'
   document.getElementById('evidence-commands').append(button)
@@ -10,17 +10,19 @@ export function setupTimingChart({searchRtl}){
   panel.innerHTML='<header><strong>Timing Chart · 仕様図</strong><button data-close>閉じる</button></header>'+
     '<p>ローカルの tcd v2 を読み取り専用で表示します。時刻はチャートの source-time です。実測証跡ではありません。</p>'+
     '<label>チャート <input data-file type="file" accept=".tcd,application/json"></label>'+
-    '<p data-status role="status"></p><div class="wave-layout"><aside>'+
+    '<p data-status role="status"></p><section data-context></section><div class="wave-layout"><aside>'+
     '<label>信号検索 <input data-search type="search"></label><div data-list></div>'+
     '<button data-more hidden>次の信号</button><div data-chosen></div></aside>'+
     '<main><form data-window><label>開始 source-time <input data-start value="0" inputmode="numeric"></label>'+
     '<label>終了 source-time <input data-end value="1" inputmode="numeric"></label><button>表示</button></form>'+
-    '<div class="wave-canvas"><canvas></canvas></div></main></div>'
+    '<div class="wave-canvas"><canvas></canvas></div><label>カーソル source-time '+
+    '<input data-cursor type="number" min="0" step="0.5"></label><p data-values role="status"></p></main></div>'
   document.body.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
   const canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d')
+  const base=document.createElement('canvas')
   const chosen=new Map()
-  let chart=null,offset=0,ticket=0
+  let chart=null,offset=0,ticket=0,cursor=null,geometry=null
   function element(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
   function list(){
     const box=$('list'), query=$('search').value.toLowerCase()
@@ -87,10 +89,37 @@ export function setupTimingChart({searchRtl}){
     }
     $('status').textContent=(chart?chart.signals.length+' 信号 · 未対応 '+chart.unsupported.length+' 件':'')+
       (limited?' · 表示上限。区間を狭めてください。':'')
+    base.width=canvas.width;base.height=canvas.height
+    base.getContext('2d').drawImage(canvas,0,0)
+    geometry={start,end,width,height,label,px}
+    if(cursor!==null&&(cursor<start||cursor>end))cursor=null
+    paintCursor()
   }
+  function paintCursor(){
+    if(!geometry)return
+    const {width,height,px}=geometry
+    ctx.drawImage(base,0,0,width,height)
+    if(cursor===null){$('values').textContent='カーソル未選択';return}
+    const x=px(cursor)
+    ctx.strokeStyle='#ffdb77';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
+    $('values').textContent='source-time '+cursor+' · '+[...chosen.values()]
+      .map(s=>s.name+'='+String(timingValueAt(s,cursor)??'未定')).join(' · ')
+  }
+  function setCursor(value){
+    if(!geometry||!Number.isFinite(value)||value<geometry.start||value>geometry.end)return
+    cursor=value;$('cursor').value=String(value);paintCursor()
+  }
+  canvas.onclick=e=>{
+    if(!geometry)return
+    const {start,end,width,label}=geometry
+    const x=e.clientX-canvas.getBoundingClientRect().left
+    if(x<label||x>width-12)return
+    setCursor(Math.round((start+(x-label)/(width-label-12)*(end-start))*2)/2)
+  }
+  $('cursor').onchange=()=>{if($('cursor').value!=='')setCursor(Number($('cursor').value))}
   $('file').onchange=async()=>{
     const current=++ticket,file=$('file').files[0]
-    chart=null;chosen.clear();offset=0;list();render()
+    chart=null;cursor=null;$('cursor').value='';chosen.clear();offset=0;list();render()
     if(!file)return
     try{
       if(file.size>4*1024*1024)throw Error('4 MiB 以下のファイルを選択してください。')
@@ -104,5 +133,17 @@ export function setupTimingChart({searchRtl}){
   $('more').onclick=()=>{offset+=100;list()}
   $('window').onsubmit=e=>{e.preventDefault();render()}
   $('close').onclick=()=>panel.close()
-  button.onclick=()=>{panel.show();render()}
+  button.onclick=()=>{
+    panel.show();render()
+    const box=$('context'), context=requirementContext()
+    box.replaceChildren()
+    if(!context){box.append(element('small','要求は未選択です。'));return}
+    box.append(element('strong','選択中の要求 · '+context.id),element('p',context.title||''))
+    if(context.anchor){
+      const jump=element('button','選択中の仕様原文へ')
+      jump.onclick=()=>{panel.close();jumpToSource(context.anchor,context.id)}
+      box.append(jump)
+    }
+    box.append(element('small','チャートと要求の対応は未確認です。'))
+  }
 }

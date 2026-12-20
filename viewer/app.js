@@ -3995,7 +3995,10 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
     else $('status').textContent='要求を選択してください。'
   }
-  setupTimingChart({searchRtl:term=>sourceSearch.open('rtl',term)})
+  setupTimingChart({searchRtl:term=>sourceSearch.open('rtl',term),
+    requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,anchor:spec(current)[0]||null}:null,
+    jumpToSource:(anchor,id)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))})
   setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
       statement:current.statement,anchor:spec(current)[0]||null}:null})

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {parseTimingChart,timingWindow} from '../viewer/timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingValueAt} from '../viewer/timing-chart.mjs'
 
 const chart=parseTimingChart(JSON.stringify({formatVersion:2,signals:[
   {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1},{start:7,value:0}]},
@@ -28,4 +28,9 @@ assert.deepEqual(timingWindow(clocks.signals[0],0,15).changes,
   [['0','1'],['1.5','0'],['6','1'],['7.5','0'],['12','1'],['13.5','0'],['15','1']])
 assert.deepEqual(timingWindow(clocks.signals[1],1,4).changes,[['1','1'],['2','0'],['3','1'],['4','0']])
 assert.notEqual(timingWindow(clocks.signals[1],0,1000000000,3).validBefore,null)
+assert.equal(timingValueAt(chart.signals[0],3.5),'0')
+assert.equal(timingValueAt(chart.signals[1],1),null)
+assert.equal(timingValueAt(clocks.signals[0],1.49),'1')
+assert.equal(timingValueAt(clocks.signals[0],1.5),'0')
+assert.equal(timingValueAt(clocks.signals[0],4),'0')
 console.log('Timing chart projection: PASS')
