@@ -12,7 +12,7 @@ def unit(uid, origin='spec', fetched=True, status='extracted'):
 
 class StatusTests(unittest.TestCase):
     def test_exp_at_07_an_unfetched_part_of_the_specification_is_never_a_complete_extraction(self):
-        full = [unit('S1'), unit('S2', status='info_only'), unit('S3', status='out_of_scope')]
+        full = [unit('S1'), unit('S2', status='info_only'), dict(unit('S3', status='out_of_scope'), reviewed=True)]
         self.assertEqual(extraction_status(full)['status'], 'complete')
         partial = full + [unit('S4', fetched=False, status='unprocessed')]
         got = extraction_status(partial)
@@ -30,6 +30,18 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(extraction_status([])['status'], 'incomplete')
         mixed = extraction_status([unit('S1'), unit('R1', 'rtl', status='unprocessed')])
         self.assertEqual((mixed['status'], mixed['specUnits']), ('complete', 1))   # RTL units do not block or satisfy
+
+    def test_diagnosed_and_unreviewed_exclusions_are_not_complete(self):
+        diagnosed = [dict(unit('S1'), diagnostics=['image_unanalyzed'])]
+        got = extraction_status(diagnosed)
+        self.assertEqual((got['status'], got['open'], got['diagnostics']), ('incomplete', ['S1'], {'S1': ['image_unanalyzed']}))
+        self.assertEqual(extraction_status([unit('S1', status='out_of_scope')])['status'], 'incomplete')
+        self.assertEqual(extraction_status([dict(unit('S1', status='out_of_scope'), reviewed=True)])['status'], 'complete')
+        self.assertEqual(extraction_status([dict(unit('S1', status='out_of_scope'), reviewed=True,
+                                                 diagnostics=['ambiguous_pronoun'])])['status'], 'incomplete')
+        for bad in (dict(unit('S1'), diagnostics='x'), dict(unit('S1'), diagnostics=['']), dict(unit('S1'), reviewed=1)):
+            with self.assertRaises(ValueError, msg=bad):
+                extraction_status([bad])
 
     def test_invalid_units_are_rejected(self):
         for bad in ([unit('A'), unit('A')], [dict(id='A', origin='x', fetched=True, status='extracted')],
@@ -60,6 +72,16 @@ class ApprovalTests(unittest.TestCase):
         none = approval_basis(dict(evidenceRefs=[]), self.UNITS)
         self.assertEqual((none['approvable'], none['reason'], none['provenance']), (False, 'no_evidence', 'none'))
         self.assertFalse(approval_basis(dict(evidenceRefs=['R1', 'S2']), self.UNITS)['approvable'])
+
+    def test_a_fetched_but_unconfirmed_or_diagnosed_unit_is_not_a_firm_basis_and_refs_are_deduplicated(self):
+        units = [unit('U', status='unprocessed'), unit('C', status='needs_confirmation'),
+                 dict(unit('D'), diagnostics=['unresolved_reference']), unit('X', status='out_of_scope'), unit('S1')]
+        for ref in ('U', 'C', 'D', 'X'):
+            got = approval_basis(dict(evidenceRefs=[ref]), units)
+            self.assertEqual((got['approvable'], got['reason'], got['unconfirmedEvidence']),
+                             (False, 'specification_unit_not_confirmed', [ref]), ref)
+        got = approval_basis(dict(evidenceRefs=['S1', 'S1', 'U']), units)
+        self.assertEqual((got['approvable'], got['specEvidence']), (True, ['S1']))
 
     def test_invalid_candidates_are_rejected(self):
         for bad in (None, [], dict(), dict(evidenceRefs='S1'), dict(evidenceRefs=[1])):
