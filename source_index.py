@@ -21,6 +21,7 @@ PREVIEW_CACHE_PAGES = 64
 LINE_BLOCK_CACHE_BYTES = 8 * LIMIT
 LINE_BLOCK_CACHE_COUNT = 1024
 _line_blocks = OrderedDict()
+_line_block_seen = OrderedDict()
 _line_block_lock = threading.Lock()
 _line_block_bytes = 0
 INVALID_COLUMN = (1 << 64) - 1
@@ -423,25 +424,9 @@ class Source:
     def read(self, first, size):
         if not 1 <= first <= self.lines or not 1 <= size <= PAGE:
             raise ValueError("Invalid line window")
-        block, row = divmod(first - 1, STRIDE)
-        key = self.path, self.stamp, self.hash, block
-        with _line_block_lock:
-            cached = _line_blocks.get(key)
-            if cached is not None:
-                _line_blocks.move_to_end(key)
+        cached = self._read_line_blocks(first, size)
         if cached is not None:
-            positions, raw = cached
-            count = min(size, self.lines - first + 1)
-            if raw is not None and row + count < len(positions):
-                if version(self.path.stat()) != self.stamp:
-                    raise Changed
-                result = []
-                for i in range(row, row + count):
-                    line = raw[positions[i]:positions[i + 1]]
-                    result.append(line.removesuffix(b"\n").removesuffix(b"\r").decode("utf8"))
-                if version(self.path.stat()) != self.stamp:
-                    raise Changed
-                return result
+            return cached
         with self.path.open("rb") as stream:
             self.check(stream)
             self._seek_line(stream, first)
@@ -456,11 +441,60 @@ class Source:
             self.check(stream)
             return result
 
+    def _read_line_blocks(self, first, size):
+        """Reuse adjacent cached blocks for viewport windows crossing a boundary."""
+        count = min(size, self.lines - first + 1)
+        first_block = (first - 1) // STRIDE
+        last_block = (first + count - 2) // STRIDE
+        blocks = []
+        for block in range(first_block, last_block + 1):
+            key = self.path, self.stamp, self.hash, block
+            with _line_block_lock:
+                entry = _line_blocks.get(key)
+                if entry is not None:
+                    _line_blocks.move_to_end(key)
+                elif key in _line_block_seen:
+                    _line_block_seen.move_to_end(key)
+                    repeated = True
+                else:
+                    _line_block_seen[key] = None
+                    if len(_line_block_seen) > 2048:
+                        _line_block_seen.popitem(last=False)
+                    repeated = False
+            if entry is None or entry[1] is None:
+                start = self.offsets[block]
+                end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
+                if (entry is None and not repeated) or end - start > 64 * 1024:
+                    return None
+                # Verify the open file before publishing any newly built block.
+                with self.path.open("rb") as stream:
+                    self.check(stream)
+                    self._cached_line_block(stream, block, build=True)
+                    self.check(stream)
+                with _line_block_lock:
+                    entry = _line_blocks.get(key)
+                if entry is None or entry[1] is None:
+                    return None
+            blocks.append(entry)
+        if version(self.path.stat()) != self.stamp:
+            raise Changed
+        result = []
+        row = (first - 1) % STRIDE
+        for _, lines in blocks:
+            take = min(count - len(result), len(lines) - row)
+            result.extend(lines[row:row + take])
+            row = 0
+        if len(result) != count:
+            return None
+        if version(self.path.stat()) != self.stamp:
+            raise Changed
+        return result
+
     def _seek_line(self, stream, first):
         block, skip = divmod(first - 1, STRIDE)
         start = self.offsets[block]
         if skip:
-            positions = self._cached_line_block(stream, block, build=skip >= 16)
+            positions = self._cached_line_block(stream, block, build=False)
             if positions is not None and skip < len(positions):
                 stream.seek(start + positions[skip])
                 return
@@ -498,13 +532,27 @@ class Source:
             return None
         stream.seek(start)
         raw = stream.read(end - start)
+        self.check(stream)
         positions = array("I", [0])
         offset = 0
-        while len(positions) < STRIDE and (offset := raw.find(b"\n", offset)) >= 0:
+        line_count = min(STRIDE, self.lines - block * STRIDE)
+        while len(positions) < line_count + 1 and (offset := raw.find(b"\n", offset)) >= 0:
             offset += 1
             positions.append(offset)
-        payload = raw if len(raw) <= 64 * 1024 else None
-        weight = sys.getsizeof(positions) + (sys.getsizeof(payload) if payload is not None else 0)
+        if len(positions) < line_count + 1:
+            positions.append(len(raw))
+        payload = None
+        if len(raw) <= 64 * 1024:
+            try:
+                parts = raw.decode("utf8").split("\n")
+                payload = tuple(part.removesuffix("\r") for part in parts[:line_count])
+            except UnicodeDecodeError:
+                # Keep ordinary reads responsible for reporting malformed lines.
+                pass
+        def weight_of(offsets, lines):
+            return (sys.getsizeof(offsets) + (sys.getsizeof(lines) + sum(map(sys.getsizeof, lines))
+                    if lines is not None else 0))
+        weight = weight_of(positions, payload)
         with _line_block_lock:
             cached = _line_blocks.get(key)
             if cached is not None:
@@ -516,8 +564,7 @@ class Source:
                    or len(_line_blocks) > LINE_BLOCK_CACHE_COUNT):
                 _, removed = _line_blocks.popitem(last=False)
                 positions_removed, payload_removed = removed
-                _line_block_bytes -= sys.getsizeof(positions_removed) + (
-                    sys.getsizeof(payload_removed) if payload_removed is not None else 0)
+                _line_block_bytes -= weight_of(positions_removed, payload_removed)
         return positions
 
     def _skip_line_tail(self, stream, line):

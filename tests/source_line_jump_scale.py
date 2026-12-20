@@ -17,6 +17,9 @@ class SparseSource(Source):
     def _cached_line_block(self, stream, block, *, build):
         return None
 
+    def _read_line_blocks(self, first, size):
+        return None
+
 
 def run():
     with TemporaryDirectory() as folder:
@@ -36,8 +39,23 @@ def run():
                 if rows != [f'assign signal_{line - 1} = data & mask;']:
                     raise AssertionError('Incorrect source position')
             results.append(summarize(times))
+        windows = []
+        for source in sources:
+            times = []
+            for line in lines[:200]:
+                start = perf_counter()
+                rows = source.read(line, 192)
+                times.append((perf_counter() - start) * 1000)
+                expected = [f'assign signal_{i} = data & mask;' for i in
+                            range(line - 1, min(line + 191, 100_000))]
+                if line + 191 >= 100_001:
+                    expected.append('')
+                if rows != expected:
+                    raise AssertionError('Incorrect source window')
+            windows.append(summarize(times))
         return dict(platform=platform.platform(), python=platform.python_version(), lines=100_000,
                     samples=len(lines), stride=STRIDE, sparse=results[0], cached=results[1],
+                    sparseWindows=windows[0], cachedWindows=windows[1],
                     cacheBytes=source_index._line_block_bytes,
                     scope='Local read including version checks; excludes indexing and browser')
 

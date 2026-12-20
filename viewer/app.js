@@ -360,6 +360,7 @@ const linkedColumnPanels=new Map(['spec','rtl'].map(id=>{
   $(id).before(panel)
   return [id,panel]
 }))
+const linkedColumnRequests=new Map()
 async function showLinkedColumn(panel,file,line,span,signal,isCurrent){
   const start=Math.max(1,span.startColumn-24)
   panel.hidden=false
@@ -1847,10 +1848,17 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     notifyRendered(prior.first,prior.active.length>0||!!prior.highlightIndex?.packed?.length)
     return
   }
-  if(linkedColumnPanels.has(id))linkedColumnPanels.get(id).hidden=true
   const epoch=(epochs.get(id)||0)+1
   epochs.set(id,epoch)
   const target=requested??(active.length?line(active[0]):positions.get(art)||1)
+  const columnOwner=linkedColumnRequests.get(id)
+  const columnInWindow=windowMove&&columnOwner&&columnOwner.line>=windowMove.first&&columnOwner.line<windowMove.first+page
+  if(columnOwner&&(columnOwner.art!==art||columnOwner.hash!==file.hash||
+    (windowMove?!columnInWindow:columnOwner.line!==target)||archiveFile)){
+    columnOwner.controller.abort()
+    linkedColumnRequests.delete(id)
+    linkedColumnPanels.get(id).hidden=true
+  }
   if(name&&file.documentSource){
     const key=art+':'+target
     name.dataset.documentLocation=key
@@ -2196,7 +2204,17 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const linkedSpan=linkedAnchor?.snapshot?.span
   if(linkedColumnPanels.has(id)&&!windowMove&&!archiveFile&&requested&&linkedSpan?.startLine===target&&
       truncated?.has(target)&&linkedSpan.startColumn>sourceColumnLength(rows[target-first]||'')){
-    showLinkedColumn(linkedColumnPanels.get(id),file,target,linkedSpan,controller.signal,()=>sourceLoadTickets.get(id)===loadTicket)
+    {
+      const priorRequest=linkedColumnRequests.get(id)
+      const key=[art,file.hash,target,linkedSpan.startColumn,linkedSpan.endColumn].join('/')
+      if(priorRequest?.key!==key){
+        priorRequest?.controller.abort()
+        const request={key,art,hash:file.hash,line:target,controller:new AbortController()}
+        linkedColumnRequests.set(id,request)
+        showLinkedColumn(linkedColumnPanels.get(id),file,target,linkedSpan,request.controller.signal,
+          ()=>linkedColumnRequests.get(id)===request)
+      }
+    }
   }
   notifyRendered(first,hasHighlights)
   if(controller.jump)requestAnimationFrame(()=>requestAnimationFrame(()=>{controller.jump=false}))

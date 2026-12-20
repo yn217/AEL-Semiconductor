@@ -24,6 +24,10 @@ class SourceLineBlockTests(unittest.TestCase):
             for first in (17, 250, 256, 511, 1800, 1999):
                 self.assertEqual(source.read(first, 5), rows[first - 1:first + 4] +
                                  ([''] if first + 4 > len(rows) else []))
+            for first in (1, 100, 255, 256, 257, 500, 1800, 1999):
+                expected = (rows + [''])[first - 1:first - 1 + 192]
+                self.assertEqual(source.read(first, 192), expected)
+                self.assertEqual(source.read(first, 192), expected)
             self.assertTrue(any(key[0] == path for key in source_index._line_blocks))
             self.assertLessEqual(len(source_index._line_blocks), LINE_BLOCK_CACHE_COUNT)
             path.write_bytes(b'changed\n')
@@ -44,6 +48,7 @@ class SourceLineBlockTests(unittest.TestCase):
             path = Path(folder) / 'same.sv'
             path.write_bytes(b'old\n' * 300)
             original = Source(path, version(path.stat()))
+            self.assertEqual(original.read(50, 1), ['old'])
             self.assertEqual(original.read(50, 1), ['old'])
             stat = path.stat()
             path.write_bytes(b'new\n' * 300)
