@@ -193,7 +193,8 @@ class TaskExecutionTests(unittest.TestCase):
         self.assertEqual(job["data"]["status"], "incomplete_search" if fail_third else "proposed")
         self.assertEqual([item["id"] for item in job["data"]["proposals"]],
                          [f"CAND-RANGE-{index}" for index in expected])
-        self.assertEqual([item["rangeId"] for item in job["data"]["unprocessedRanges"]],
+        public = state._public_task_job(job)
+        self.assertEqual([item["rangeId"] for item in public["data"]["unprocessedRanges"]],
                          ["RANGE-2"] if fail_third else [])
         self.assertNotIn("private provider detail", str(job["data"]))
         self.assertEqual(job["data"]["searchedArtifactIds"], ["ART-RTL"])

@@ -253,6 +253,25 @@ def _unpack_checkpoint_data(data, indices, task):
         "endByte": task.slices[i].end_byte, "digest": task.slices[i].digest} for i in indices])
 
 
+def _checkpoint_ref_indices(refs, task):
+    """Encode internal immutable ranges without expanding wire dictionaries."""
+    wanted = set(refs)
+    positions = {}
+    for index, ref in enumerate(task.slices) if wanted else ():
+        if ref in wanted:
+            positions[ref] = index
+            if len(positions) == len(wanted):
+                break
+    if len(positions) != len(wanted):
+        raise ValueError("unprocessed range is outside the task")
+    return [positions[ref] for ref in refs]
+
+
+def _range_wire(ref):
+    return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
+            "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
+
+
 def rtl_checkpoint_due(completed_since_write, elapsed_seconds):
     """Bound replay after a crash while batching fast assignment checkpoints."""
     return completed_since_write >= 8 or elapsed_seconds >= 1.0
@@ -954,6 +973,8 @@ class State:
 
     def _persist_rtl_job_locked(self, job):
         data, range_indices = _pack_checkpoint_data(job.get("data"), job["_task"])
+        if "_unprocessedRefs" in job:
+            range_indices = _checkpoint_ref_indices(job["_unprocessedRefs"], job["_task"])
         checkpoint = {"identity": {key: job[key] for key in ("taskId", "snapshotId", "profileId")},
             "state": job["state"], "completedUnits": job["completedUnits"],
             "totalUnits": job["totalUnits"], "message": job["message"],
@@ -1022,7 +1043,11 @@ class State:
                 if value.get("storage") == "zlib-chunks-v1":
                     value = _load_chunked_plan(db, job_id, value)
             task, plan = _deserialize_task_plan(value)
-            data = _unpack_checkpoint_data(saved.get("data"), saved.get("unprocessedSliceIndices"), task)
+            indices = saved.get("unprocessedSliceIndices")
+            if indices is not None and (not isinstance(saved.get("data"), dict) or not isinstance(indices, list)
+                    or any(type(i) is not int or not 0 <= i < len(task.slices) for i in indices)):
+                return None
+            data = saved.get("data")
             if task.kind != "propose_rtl_links" or not plan.assignments:
                 return None
             state = "canceled" if saved["state"] in {"queued", "running"} else saved["state"]
@@ -1037,6 +1062,8 @@ class State:
                 "diagnostics": saved.get("diagnostics", []), "_task": task, "_plan": plan, "_model": model,
                 "_finishedAssignments": set(saved["finishedAssignments"]), "_cancelRequested": False,
                 "_staleRequested": saved.get("staleRequested", False)}
+            if indices is not None:
+                job["_unprocessedRefs"] = tuple(task.slices[i] for i in indices)
             if row[1] and "taskPlan" not in saved:
                 job["_planPersisted"] = True
             return job
@@ -2104,6 +2131,12 @@ class State:
         if not data:
             return result
         data = dict(data)
+        if "_unprocessedRefs" in job:
+            refs = job["_unprocessedRefs"]
+            if compact:
+                data["unprocessedRangeCount"] = len(refs)
+            else:
+                data["unprocessedRanges"] = [_range_wire(ref) for ref in refs]
         if data.get("status") == "in_progress" and "_plan" in job and "unprocessedRanges" not in data:
             plan, finished = job["_plan"], job["_finishedAssignments"]
             if compact:
@@ -2236,6 +2269,7 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current:
+                            current.pop("_unprocessedRefs", None)
                             current["_finishedAssignments"].update(completed)
                             current["completedUnits"] += len(completed)
                             current.update(data=partial_data, message="途中候補を確認できます")
@@ -2265,10 +2299,9 @@ class State:
                 data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": "canceled", "proposals": proposals,
                     "unresolved": list(unresolved.values()), "searchedArtifactIds": sorted(searched),
-                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
-                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
-                        for ref in remaining], "diagnostics": diagnostics}
+                    "diagnostics": diagnostics}
                 with self.task_lock:
+                    self.task_jobs[job_id]["_unprocessedRefs"] = tuple(remaining)
                     self.task_jobs[job_id].update(state="stale" if stale else "canceled",
                         message="snapshotが変わりました。最新版で新しいタスクを作成してください" if stale else
                             "キャンセルしました。途中候補を確認して再開できます。",
@@ -2281,13 +2314,11 @@ class State:
                     "profileId": task.profile_id, "status": status,
                     "proposals": proposals[:500], "unresolved": list(unresolved.values())[:500],
                     "searchedArtifactIds": sorted(searched),
-                    "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
-                        "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
-                        for ref in (*plan.unprocessed, *failed)],
                     "diagnostics": diagnostics}
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current:
+                    current["_unprocessedRefs"] = (*plan.unprocessed, *failed)
                     current.update(state="completed", message="処理結果を確認できます",
                                    data=data, diagnostics=diagnostics)
                     self._persist_rtl_job_locked(current)
@@ -2295,6 +2326,7 @@ class State:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current:
+                    current.pop("_unprocessedRefs", None)
                     current.update(state="failed", message="task execution failed; inspect diagnostics",
                                    data=None, diagnostics=["task execution failed before result validation"])
                     self._persist_rtl_job_locked(current)

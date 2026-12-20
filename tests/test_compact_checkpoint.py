@@ -14,6 +14,21 @@ from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_internal_ranges_expand_only_for_full_response(self):
+        refs = (self.refs[5], self.refs[1], self.refs[5])
+        self.assertEqual(serve._checkpoint_ref_indices(refs, self.task), [5, 1, 5])
+        job = dict.fromkeys(('jobId', 'taskId', 'snapshotId', 'profileId', 'state',
+                             'completedUnits', 'totalUnits', 'message', 'diagnostics'))
+        job.update(data={'status': 'canceled'}, _unprocessedRefs=refs)
+        with patch.object(serve, '_range_wire', side_effect=AssertionError('unexpected expansion')):
+            compact = serve.State._public_task_job(job, compact=True)
+        self.assertEqual(compact['data']['unprocessedRangeCount'], 3)
+        full = serve.State._public_task_job(job)
+        self.assertEqual([r['rangeId'] for r in full['data']['unprocessedRanges']],
+                         ['RTL-5', 'RTL-1', 'RTL-5'])
+        with self.assertRaises(ValueError):
+            serve._checkpoint_ref_indices((replace(self.refs[0], digest='b' * 64),), self.task)
+
     def test_checkpoint_packs_only_requested_ranges(self):
         def row(ref):
             return dict(artifactId=ref.artifact_id, rangeId=ref.range_id, startByte=ref.start_byte,
@@ -166,6 +181,9 @@ class CompactCheckpointTest(unittest.TestCase):
                 job["data"] = {"status": "in_progress", "note": "x" * 100000}
                 job["_finishedAssignments"].add(0)
                 state._persist_rtl_job_locked(job)
+                job["data"] = {"status": "canceled"}
+                job["_unprocessedRefs"] = (self.refs[5], self.refs[1])
+                state._persist_rtl_job_locked(job)
                 self.assertEqual(serialize.call_count, 1)
             with (patch.object(serve, "_load_chunked_plan", wraps=serve._load_chunked_plan) as load,
                   patch.object(serve.json, "loads", wraps=json.loads) as parse):
@@ -179,6 +197,8 @@ class CompactCheckpointTest(unittest.TestCase):
             self.assertEqual(restored["_plan"], self.plan)
             self.assertEqual(restored["_finishedAssignments"], {0})
             self.assertEqual(restored["state"], "canceled")
+            self.assertEqual(restored["_unprocessedRefs"], (self.refs[5], self.refs[1]))
+            self.assertEqual(serve.State._public_task_job(restored, compact=True)["data"]["unprocessedRangeCount"], 2)
 
     def test_compact_poll_wire_reuses_only_unchanged_results(self):
         root = Path(__file__).resolve().parents[1] / "examples/sync_fifo"
