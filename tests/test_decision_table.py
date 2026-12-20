@@ -142,6 +142,26 @@ class DecisionTableTest(unittest.TestCase):
                 out[(tuple(row["selections"].values()), cell["outputId"])] = cell
         return out
 
+    def test_equal_highest_priority_rules_merge_only_when_they_agree(self):
+        table = fifo_table()
+        table["rules"] = [
+            dict(id="LOW", selector={}, expectations={"wr_accept": literal(0)},
+                 priority=1, priorityAnchorRefs=["P"]),
+            dict(id="HIGH1", selector={}, expectations={"wr_accept": literal(1)},
+                 priority=2, priorityAnchorRefs=["P"]),
+            dict(id="HIGH2", selector={}, expectations={"wr_accept": literal(1)},
+                 priority=2, priorityAnchorRefs=["P"]),
+        ]
+        table["rules"][1]["expectations"]["wr_accept"]["sourceAnchorRefs"] = ["A"]
+        table["rules"][2]["expectations"]["wr_accept"]["sourceAnchorRefs"] = ["B"]
+        def first_cell():
+            return DecisionTablePreview(table, verified_rule_ids=["LOW", "HIGH1", "HIGH2"]).page(0, 1)["rows"][0]["cells"][0]
+        cell = first_cell()
+        self.assertEqual(cell["specificationState"], "defined")
+        self.assertEqual(cell["expectationCandidates"][0]["sourceAnchorRefs"], ["A", "B"])
+        table["rules"][2]["expectations"]["wr_accept"] = literal(2)
+        self.assertEqual(first_cell()["specificationState"], "conflict")
+
     def test_missing_rule_and_contradicting_rule_are_separate_controls(self):
         # D07 (#158, DT-AT-02 / DT-D03): run the controls separately; never mix missing / conflict / no priority basis.
         base = self._states(fifo_table())

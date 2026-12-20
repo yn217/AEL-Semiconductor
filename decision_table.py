@@ -42,9 +42,9 @@ def _resolve(candidates):
     if len({_value(value) for value in values}) > 1:
         if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
             highest = max(rule["priority"] for rule in rules)
-            winners = [value for rule, value in candidates if rule["priority"] == highest]
-            if len(winners) == 1:
-                values = winners
+            # Equal-priority rules may agree. Keep every winning basis, and
+            # still report a conflict if the highest-priority rules disagree.
+            values = [value for rule, value in candidates if rule["priority"] == highest]
         if len({_value(value) for value in values}) > 1:
             kinds = {value["kind"] for value in values}
             return ("conflict" if kinds == {"literal"} else "needs_review"), values
