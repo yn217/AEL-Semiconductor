@@ -383,7 +383,8 @@ def load_provider_config(path):
     seen = set()
     for item in config["providers"]:
         required = {"providerId", "modelId", "baseUrl", "apiKeyEnv"}
-        allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities"}
+        allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities",
+                              "maxConcurrentRequests"}
         if not isinstance(item, dict) or set(item) - allowed or not required.issubset(item):
             raise ValueError("invalid provider configuration entry")
         provider_id, model_id, base_url, key_env = (item[k] for k in ("providerId", "modelId", "baseUrl", "apiKeyEnv"))
@@ -396,6 +397,9 @@ def load_provider_config(path):
         timeout = item.get("timeoutSeconds", 120)
         output_tokens = item.get("maxOutputTokens", 12000)
         priority = item.get("priority", 0)
+        concurrency = item.get("maxConcurrentRequests", 2)
+        if type(concurrency) is not int or not 1 <= concurrency <= 8:
+            raise ValueError("maxConcurrentRequests must be between 1 and 8")
         if any(not isinstance(v, int) or isinstance(v, bool) for v in (max_bytes, timeout, output_tokens, priority)) or min(max_bytes, timeout, output_tokens) < 1:
             raise ValueError("invalid provider limits")
         capabilities = item.get("capabilities", sorted(DEFAULT_CAPABILITIES))
@@ -405,7 +409,7 @@ def load_provider_config(path):
                 or not set(capabilities).issubset(SUPPORTED_CAPABILITIES)):
             raise ValueError("invalid provider capability declaration")
         spec = ProviderSpec(provider_id, model_id, frozenset(capabilities), max_bytes, SENSITIVITY,
-                            is_local=False, enabled=True, priority=priority)
+                            is_local=False, enabled=True, priority=priority, max_concurrent_requests=concurrency)
         specs.append(spec)
         if os.environ.get(key_env):
             adapters[provider_id] = ResponsesAdapter(provider_id, model_id, base_url, key_env,

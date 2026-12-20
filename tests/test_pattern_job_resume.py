@@ -31,6 +31,7 @@ def make(count=160):
         "diagnostics": []}}
     state.task_adapters, state.local_adapter_locks = {
         "MODEL-B": SimpleNamespace(provider_id="MODEL-B", model_id="local", is_local=True)}, {}
+    state.provider_slots = {}
     state.provider_load_lock, state.provider_load = Lock(), {}
     state.external_send_enabled = False
     state.versions = (SimpleNamespace(snapshot_id="snap"),)

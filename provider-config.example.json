@@ -9,6 +9,7 @@
       "maxInputBytes": 850000,
       "timeoutSeconds": 120,
       "maxOutputTokens": 12000,
+      "maxConcurrentRequests": 4,
       "priority": 100
     },
     {
@@ -20,6 +21,7 @@
       "maxInputBytes": 524288,
       "timeoutSeconds": 90,
       "maxOutputTokens": 12000,
+      "maxConcurrentRequests": 2,
       "priority": 10
     }
   ]

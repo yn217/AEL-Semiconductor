@@ -565,7 +565,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         method:'POST',headers:header(),body:JSON.stringify({snapshotId:plan.snapshotId})})
       const result=await response.json();if(!response.ok)throw Error(result.message||'キャンセルを要求できません。')
       message(taskKind==='propose_pattern'?'開始済みの割当を回収後、再開可能なcheckpointで停止します。未開始の割当は再開時に実行します。'
-        :'現在の最大2割当を回収後、再開可能なcheckpointで停止します。')
+        :'開始済みの割当を回収後、再開可能なcheckpointで停止します。')
     }catch(error){message(error.message||'キャンセルを要求できません。');cancel.disabled=false}
   }
   el('kind').onchange=()=>{

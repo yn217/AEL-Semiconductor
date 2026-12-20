@@ -16,6 +16,46 @@ from task_router import ContextSlice, ProviderSpec, TaskRequest, TaskRouter
 
 
 class TaskExecutionTests(unittest.TestCase):
+    def test_rtl_uses_configured_provider_concurrency(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(4))
+        task = TaskRequest("TASK-FOUR", "propose_rtl_links", "IP-FIFO", "snap", "default",
+                           refs, external_allowed=True)
+        provider = ProviderSpec("ASTRA", "Astra", frozenset({"propose_rtl_links"}), 1,
+                                frozenset({"internal"}), is_local=False, max_concurrent_requests=4)
+        plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(
+            task, [provider], external_send_enabled=True)
+        state = self.make_state(provider, SimpleNamespace(provider_id="ASTRA", model_id="Astra", is_local=False))
+        self.assertTrue(state.task_slots.acquire(blocking=False))
+        state.task_jobs["JOB"] = dict(jobId="JOB", taskId=task.task_id, snapshotId="snap",
+            profileId="default", state="queued", completedUnits=0, totalUnits=4,
+            message="queued", data=None, diagnostics=[], _task=task, _plan=plan,
+            _model=SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
+                                   profile="default", sources={}), _finishedAssignments=set(), _cancelRequested=False)
+        state.versions = (state.task_jobs["JOB"]["_model"],)
+        all_started, release, lock = Event(), Event(), Lock()
+        count = 0
+
+        def execute(*args, **kwargs):
+            nonlocal count
+            with lock:
+                count += 1
+                if count == 4:
+                    all_started.set()
+            if not release.wait(5):
+                raise TimeoutError("test did not release provider")
+            return {"proposals": [], "unresolved": [], "searchedArtifactIds": ["ART-RTL"]}
+
+        with patch.object(serve.task_router, "execute_assignment", side_effect=execute):
+            runner = Thread(target=state._run_rtl_task, args=("JOB",))
+            runner.start()
+            try:
+                self.assertTrue(all_started.wait(3))
+            finally:
+                release.set()
+                runner.join(5)
+        self.assertFalse(runner.is_alive())
+        self.assertEqual(state.task_jobs["JOB"]["state"], "completed")
+
     def test_all_task_execution_rejects_published_snapshot_change(self):
         provider = ProviderSpec("ASTRA", "Astra", frozenset({"propose_rtl_links"}), 1024,
                                 frozenset({"internal"}), is_local=True)

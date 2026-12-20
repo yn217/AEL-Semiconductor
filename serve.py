@@ -705,6 +705,8 @@ class State:
         # Remote HTTP adapters are stateless and can use the bounded worker pool.
         self.local_adapter_locks = {spec.provider_id: threading.Lock()
                                     for spec in self.task_providers if spec.is_local}
+        self.provider_slots = {spec.provider_id: threading.BoundedSemaphore(spec.max_concurrent_requests)
+                               for spec in self.task_providers if not spec.is_local}
         self.provider_load_lock = threading.Lock()
         self.provider_load = {}
         self.external_send_enabled = bool(getattr(server, "external_send_enabled", False))
@@ -750,15 +752,15 @@ class State:
 
     @contextmanager
     def provider_execution(self, provider_id, cancelled=lambda: False):
-        """Count queued and running work; serialize non-thread-safe local adapters."""
-        local_lock = self.local_adapter_locks.get(provider_id)
+        """Count waiting and running work; enforce provider-wide concurrency."""
+        slot = self.local_adapter_locks.get(provider_id) or self.provider_slots.get(provider_id)
         acquired = False
         with self.provider_load_lock:
             self.provider_load[provider_id] = self.provider_load.get(provider_id, 0) + 1
         try:
-            if local_lock is not None:
+            if slot is not None:
                 while not cancelled():
-                    if local_lock.acquire(timeout=0.1):
+                    if slot.acquire(timeout=0.1):
                         acquired = True
                         break
                 if not acquired:
@@ -768,7 +770,7 @@ class State:
             yield
         finally:
             if acquired:
-                local_lock.release()
+                slot.release()
             with self.provider_load_lock:
                 self.provider_load[provider_id] -= 1
                 if not self.provider_load[provider_id]:
@@ -2638,15 +2640,17 @@ class State:
                         external_send_enabled=self.external_send_enabled, cancelled=cancelled)
 
         try:
-            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
-                                    thread_name_prefix="sael-provider") as pool:
+            providers = {assignment.provider_id for assignment in plan.assignments}
+            parallelism = max([1] + [spec.max_concurrent_requests for spec in self.task_providers
+                                    if spec.provider_id in providers and not spec.is_local])
+            with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-provider") as pool:
                 # Assignment positions are bounded integers. Avoid retaining a
                 # Python integer and list slot for every pending assignment.
                 pending = array('I' if len(plan.assignments) < 2**32 else 'Q',
                                 (index for index in range(len(plan.assignments)) if index not in finished))
                 # Keep workers busy across uneven provider latencies, but bound
                 # buffered replies behind a slow earlier range to one extra wave.
-                limit = MAX_PARALLEL_ASSIGNMENTS_PER_JOB
+                limit = parallelism
                 offset = submitted = 0
                 futures, ready = {}, {}
                 while offset < len(pending):

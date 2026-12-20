@@ -1,21 +1,80 @@
 import sys
 import threading
 import unittest
+import json
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from serve import State
 from source_index import IndexCancelled
 from task_router import ProviderSpec
+from providers import load_provider_config
 
 
 class ProviderLoadTest(unittest.TestCase):
+    def test_provider_concurrency_configuration(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "providers.json"
+            entry = dict(providerId="ASTRA", modelId="Astra", baseUrl="https://example.com/v1",
+                         apiKeyEnv="UNUSED_TEST_PROVIDER_KEY")
+            for value in (None, 1, 4, 8, 0, 9, True, "4"):
+                with self.subTest(value=value):
+                    configured = dict(entry)
+                    if value is not None:
+                        configured["maxConcurrentRequests"] = value
+                    path.write_text(json.dumps({"providers": [configured]}), encoding="utf-8")
+                    if value is None or type(value) is int and 1 <= value <= 8:
+                        specs, _ = load_provider_config(path)
+                        self.assertEqual(specs[0].max_concurrent_requests, value or 2)
+                    else:
+                        with self.assertRaises(ValueError):
+                            load_provider_config(path)
+
+    def test_remote_slots_are_shared_and_wait_is_cancelable(self):
+        state = State.__new__(State)
+        state.local_adapter_locks = {}
+        state.provider_slots = {"ASTRA": threading.BoundedSemaphore(2),
+                                "OTHER": threading.BoundedSemaphore(1)}
+        state.provider_load_lock = threading.Lock()
+        state.provider_load = {}
+        cancel, stopped = threading.Event(), threading.Event()
+        errors = []
+
+        def wait_for_provider():
+            try:
+                with state.provider_execution("ASTRA", cancel.is_set):
+                    errors.append("unexpected execution")
+            except IndexCancelled:
+                stopped.set()
+
+        with state.provider_execution("ASTRA"), state.provider_execution("ASTRA"):
+            worker = threading.Thread(target=wait_for_provider)
+            worker.start()
+            try:
+                for _ in range(500):
+                    with state.provider_load_lock:
+                        if state.provider_load.get("ASTRA") == 3:
+                            break
+                    stopped.wait(.01)
+                with state.provider_load_lock:
+                    self.assertEqual(state.provider_load["ASTRA"], 3)
+                with state.provider_execution("OTHER"):
+                    self.assertFalse(stopped.is_set())
+            finally:
+                cancel.set()
+                worker.join(5)
+            self.assertTrue(stopped.is_set())
+        self.assertFalse(errors)
+        self.assertEqual(state.provider_load, {})
+
     def test_local_wait_is_counted_and_cancelable(self):
         state = State.__new__(State)
         state.task_providers = (ProviderSpec("LOCAL", "Local", frozenset(), 100,
                                             frozenset({"internal"}), is_local=True),)
         state.task_adapters = {}
         state.local_adapter_locks = {"LOCAL": threading.Lock()}
+        state.provider_slots = {}
         state.provider_load_lock = threading.Lock()
         state.provider_load = {}
         cancel = threading.Event()

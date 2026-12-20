@@ -612,12 +612,15 @@ class ProviderSpec:
     enabled: bool = True
     priority: int = 0
     in_flight: int = 0
+    max_concurrent_requests: int = 2
 
     def __post_init__(self):
         if not ID.fullmatch(self.provider_id) or not self.model_id:
             raise ValueError("invalid provider identity")
         if self.max_input_bytes < 1 or self.in_flight < 0:
             raise ValueError("invalid provider capacity")
+        if type(self.max_concurrent_requests) is not int or not 1 <= self.max_concurrent_requests <= 8:
+            raise ValueError("provider concurrency must be between 1 and 8")
         if not self.allowed_sensitivity.issubset(SENSITIVITIES):
             raise ValueError("invalid provider data policy")
 
