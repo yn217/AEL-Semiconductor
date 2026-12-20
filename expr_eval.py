@@ -1,0 +1,159 @@
+"""Bounded evaluator for the conservative condition AST of spec_expression.
+
+L03 / REM-033, docs/90 §8. Only operations with a defined meaning produce a value.
+Four-state data (X/Z in a value), an unobserved reference, an unsupported construct,
+a typing/width error and a resource limit are reported as different statuses.
+Nothing is inferred from RTL, and M2 predicate text is never executed.
+"""
+from spec_expression import parse_condition
+
+MAX_DEPTH = 128
+MAX_NODES = 10000
+MAX_WIDTH = 4096
+STATUSES = ('value', 'unknown', 'unsupported', 'error', 'limit')
+_BITS = {'b': 1, 'o': 3, 'h': 4}
+
+
+class _Stop(Exception):
+    def __init__(self, status, code, message):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+def _bool(value):
+    return dict(type='Bool', value=value)
+
+
+def _literal(text):
+    if "'" not in text:
+        return dict(type='Int', value=int(text))
+    width_text, rest = text.split("'", 1)
+    signed = rest[0] in 'sS'
+    rest = rest[1:] if signed else rest
+    base, digits = rest[0].lower(), rest[1:].lower().replace('_', '').replace('?', 'z')
+    width = int(width_text)
+    if width > MAX_WIDTH:
+        raise _Stop('limit', 'WIDTH_LIMIT', f'Bits width {width} exceeds {MAX_WIDTH}')
+    if base == 'd':
+        if any(c in 'xz' for c in digits):
+            raise _Stop('unsupported', 'DECIMAL_XZ', 'x/z in a decimal literal is not supported')
+        number = int(digits)
+        if number >= 1 << width:
+            raise _Stop('error', 'LITERAL_OVERFLOW', f'{text} does not fit in {width} bits')
+        bits = format(number, 'b').zfill(width)
+    else:
+        step = _BITS[base]
+        bits = ''.join(c * step if c in 'xz' else format(int(c, 16 if base == 'h' else 8), f'0{step}b')
+                       for c in digits)
+        if len(bits) > width and bits[:len(bits) - width].strip('0'):
+            raise _Stop('error', 'LITERAL_OVERFLOW', f'{text} does not fit in {width} bits')
+        bits = bits[-width:].zfill(width) if len(bits) >= width else (
+            (bits[0] if bits[0] in 'xz' else '0') * (width - len(bits)) + bits)
+    return dict(type='Bits', width=width, signed=signed, bits=bits)
+
+
+_COMPARISONS = ('eq', 'ne', 'lt', 'le', 'gt', 'ge')
+
+
+def _valid_binding(value):
+    kind = value.get('type')
+    if kind == 'Bool':
+        return type(value.get('value')) is bool
+    if kind == 'Int':
+        return type(value.get('value')) is int
+    return (type(value.get('width')) is int and type(value.get('signed')) is bool
+            and isinstance(value.get('bits'), str) and len(value['bits']) == value['width'] > 0
+            and not set(value['bits']) - set('01xz'))
+
+
+def _known(value):
+    return value['type'] != 'Bits' or not set(value['bits']) & set('xz')
+
+
+def _number(value):
+    if value['type'] == 'Int':
+        return value['value']
+    number = int(value['bits'], 2)
+    return number - (1 << value['width']) if value['signed'] and value['bits'][0] == '1' else number
+
+
+def _comparable(a, b):
+    if a['type'] != b['type']:
+        raise _Stop('error', 'TYPE_MISMATCH', f"cannot compare {a['type']} with {b['type']}")
+    if a['type'] == 'Bool':
+        return
+    if a['type'] == 'Bits' and (a['width'], a['signed']) != (b['width'], b['signed']):
+        raise _Stop('error', 'WIDTH_MISMATCH', 'Bits operands need the same width and signedness')
+
+
+def _truth(value, op):
+    if value is None:
+        return None
+    if value['type'] != 'Bool':
+        raise _Stop('error', 'NOT_BOOL', f"{op} needs Bool operands, got {value['type']}")
+    return value['value']
+
+
+def evaluate(tree, bindings=None):
+    """Return dict(status, value?, diagnostics). `unknown` carries a code: UNOBSERVED or FOUR_STATE."""
+    bindings = bindings or {}
+    diagnostics, count = [], [0]
+
+    def node(item, depth):
+        count[0] += 1
+        if depth > MAX_DEPTH or count[0] > MAX_NODES:
+            raise _Stop('limit', 'AST_LIMIT', 'expression exceeds the evaluation budget')
+        kind = item['kind']
+        if kind == 'unknown':
+            raise _Stop('unsupported', 'UNSUPPORTED_SYNTAX', item.get('reason', 'unsupported expression'))
+        if kind == 'group':
+            return node(item['operand'], depth + 1)
+        if kind == 'literal':
+            return _literal(item['text'])
+        if kind == 'ref':
+            if item['text'] not in bindings:
+                diagnostics.append(dict(code='UNOBSERVED', ref=item['text']))
+                return None
+            value = bindings[item['text']]
+            if value.get('type') not in ('Bool', 'Int', 'Bits'):
+                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
+            if not _valid_binding(value):
+                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid {value['type']} value")
+            return value
+        if kind == 'not':
+            truth = _truth(node(item['operand'], depth + 1), '!')
+            return None if truth is None else _bool(not truth)
+        if kind in ('and', 'or'):
+            left, right = (_truth(node(item[side], depth + 1), kind) for side in ('left', 'right'))
+            short = kind == 'or'
+            if left is short or right is short:
+                return _bool(short)
+            return None if left is None or right is None else _bool(not short)
+        if kind not in _COMPARISONS:
+            raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
+        left, right = node(item['left'], depth + 1), node(item['right'], depth + 1)
+        if left is None or right is None:
+            return None
+        _comparable(left, right)
+        if not (_known(left) and _known(right)):
+            diagnostics.append(dict(code='FOUR_STATE', operator=kind))
+            return None
+        if left['type'] == 'Bool':
+            if kind not in ('eq', 'ne'):
+                raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
+            a, b = left['value'], right['value']
+        else:
+            a, b = _number(left), _number(right)
+        return _bool({'eq': a == b, 'ne': a != b, 'lt': a < b, 'le': a <= b, 'gt': a > b, 'ge': a >= b}[kind])
+
+    try:
+        value = node(tree, 0)
+    except _Stop as stop:
+        return dict(status=stop.status, diagnostics=diagnostics + [dict(code=stop.code, message=stop.message)])
+    if value is None:
+        return dict(status='unknown', diagnostics=diagnostics)
+    return dict(status='value', value=value, diagnostics=diagnostics)
+
+
+def evaluate_condition(text, bindings=None):
+    return evaluate(parse_condition(text), bindings)
