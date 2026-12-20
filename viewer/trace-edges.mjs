@@ -264,11 +264,24 @@ export function createTextColumnIndex(text){
 
 const nodeColumns=new WeakMap()
 const rowTextIndexes=new WeakMap()
-export function invalidateSourceRange(row){return rowTextIndexes.delete(row)}
+export function invalidateSourceRange(row){
+  const entry=rowTextIndexes.get(row)
+  if(!entry)return false
+  entry.observer.disconnect()
+  return rowTextIndexes.delete(row)
+}
+
+function cachedRowTextIndex(row){
+  const entry=rowTextIndexes.get(row)
+  // takeRecords also catches edits made earlier in the current task, before
+  // the observer callback runs. No full-line textContent copy is needed.
+  if(entry?.observer.takeRecords().length){invalidateSourceRange(row);return null}
+  return entry
+}
 
 function rowTextIndex(row){
-  const text=row.textContent, cached=rowTextIndexes.get(row)
-  if(cached&&cached.text===text&&cached.first===row.firstChild&&cached.last===row.lastChild)return cached.nodes
+  const cached=cachedRowTextIndex(row)
+  if(cached)return cached.nodes
   const nodes=[], walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
   let node, column=0
   while((node=walker.nextNode())){
@@ -279,7 +292,10 @@ function rowTextIndex(row){
     if(length)nodes.push({node,start:column,end:column+length,index})
     column+=length
   }
-  rowTextIndexes.set(row,{text,first:row.firstChild,last:row.lastChild,nodes})
+  const observer=new MutationObserver(()=>invalidateSourceRange(row))
+  observer.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,
+    attributeFilter:['data-source-start','class']})
+  rowTextIndexes.set(row,{nodes,observer})
   return nodes
 }
 
@@ -298,9 +314,8 @@ function columnsFor(node){
 export function sourceRangePoint(row,span,bounds,side){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
-  const cached=rowTextIndexes.get(row)
-  const mapped=cached&&cached.text===row.textContent&&cached.first===row.firstChild&&cached.last===row.lastChild?
-    []:[...row.querySelectorAll('[data-source-start]')]
+  const cached=cachedRowTextIndex(row)
+  const mapped=cached?[]:[...row.querySelectorAll('[data-source-start]')]
   if(!mapped.length){
     const nodes=rowTextIndex(row)
     let lo=0,hi=nodes.length,best=null
