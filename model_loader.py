@@ -1196,8 +1196,11 @@ class Model:
                     seen = set()
                     for item in r["diagramView"]["elements"]:
                         eid = item["elementId"]
-                        if eid in seen or eid not in ids:
-                            raise ValueError("Missing or duplicate diagram element: " + eid)
+                        if eid in seen:
+                            raise ValueError("Duplicate diagram element: " + eid)
+                        if eid not in ids:
+                            self.report("ANC-001", rid, "Invalid diagram: Missing or duplicate diagram element: " + eid,
+                                        partial=True)
                         seen.add(eid)
                         for aid in item["anchorIds"]:
                             self.ref(rid, aid, "Anchor")

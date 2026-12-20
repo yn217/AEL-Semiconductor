@@ -55,6 +55,14 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  if(params.has('diagramProbe')){
+    const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='回路図')
+    if(!button)throw Error('Diagram command unavailable')
+    button.click()
+    await wait(()=>document.querySelector('.diagram-panel[open] [data-canvas] svg'),'Diagram SVG displayed')
+    await wait(()=>document.querySelector('.diagram-panel [data-info]')?.textContent.includes('rev '),'Diagram revision displayed')
+    document.querySelector('.diagram-panel [data-close]').click()
+  }
   if(params.has('rtlRangeProbe')){
     document.querySelector('#ai-open').click()
     const section=()=>[...document.querySelectorAll('#task-dialog details')]

@@ -2698,12 +2698,24 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError()
                 view = record.get("diagramView", {})
                 stale = drawing[2] in model.stale
+                cache = getattr(model, "diagram_svg_cache", None)
+                if cache is None:
+                    cache = model.diagram_svg_cache = OrderedDict()
+                rendered = cache.get(drawing[2])
+                if rendered is None:
+                    svg, ids = diagram.read(source)
+                    mapped, missing = diagram.element_mapping(view, ids)
+                    rendered = svg, frozenset(mapped), mapped, missing
+                    cache[drawing[2]] = rendered
+                    while len(cache) > 4:
+                        cache.popitem(last=False)
+                svg, valid_ids, mapped, missing = rendered
                 if pairs:
                     mode, value = pairs[0]
                     if stale:
                         return self.send(encode(dict(stale=True, items=[])))
                     if mode == "element":
-                        items = diagram.links(model, drawing[2], value) if view else []
+                        items = diagram.links(model, drawing[2], value) if value in valid_ids else []
                     else:
                         reverse = getattr(model, "diagram_reverse", None)
                         if reverse is None:
@@ -2711,25 +2723,15 @@ class Handler(BaseHTTPRequestHandler):
                         if drawing[2] not in reverse:
                             index = {}
                             for item in view.get("elements", []):
+                                if item["elementId"] not in valid_ids:
+                                    continue
                                 for rid in item["requirementIds"]:
                                     index.setdefault(rid, []).append(item["elementId"])
                             reverse[drawing[2]] = index
                         items = reverse[drawing[2]].get(value, [])
                     return self.send(encode(dict(stale=False, items=items)))
-                cache = getattr(model, "diagram_svg_cache", None)
-                if cache is None:
-                    cache = model.diagram_svg_cache = OrderedDict()
-                rendered = cache.get(drawing[2])
-                if rendered is None:
-                    rendered = diagram.read(source)
-                    cache[drawing[2]] = rendered
-                    while len(cache) > 4:
-                        cache.popitem(last=False)
-                svg, ids = rendered
-                mapped = [item["elementId"] for item in view.get("elements", [])]
-                if len(set(mapped)) != len(mapped) or set(mapped) - ids:
-                    raise ValueError()
-                return self.send(encode(dict(svg=svg, mapped=mapped if not stale else [], stale=stale,
+                return self.send(encode(dict(svg=svg, mapped=mapped if not stale else [], missingElementIds=missing,
+                    stale=stale,
                     viewId=view.get("viewId"), revision=record["revision"], hash=source.hash)))
             except (ValueError, ET.ParseError):
                 return self.error(422, "Unsupported or invalid SVG diagram")
