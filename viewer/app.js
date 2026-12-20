@@ -2134,6 +2134,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  if(id==='rtl')window.dispatchEvent(new Event('sael:rtl-view'))
   if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
   if(id==='rtl'||id==='spec')queueRemoteEdges()
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
@@ -3236,6 +3237,7 @@ function render(jump){
   const codeFile=jumpRTL?jump.artifact:explicitRTL?.anchor.artifact||autoAnchor?.artifact||mounted.get('rtl')?.art||defaultFile('rtl')
   $('right-kind').value=rightKind
   $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
+  window.dispatchEvent(new Event('sael:rtl-view'))
   if(rightKind!=='rtl')linkedColumnPanels.get('rtl').hidden=true
   $('rtl').classList.toggle('code',rightKind!=='spec')
   $('right-kind').classList.toggle('on',rightKind!=='rtl')
