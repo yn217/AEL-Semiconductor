@@ -428,10 +428,12 @@ try{
       const range=document.createRange(), start=text.data.indexOf('assign')
       range.setStart(text,start);range.setEnd(text,start+6)
       const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',bubbles:true}))
+      selection.removeAllRanges() // Some browsers collapse the selection on focus transfer.
       find('#review-open').click() // Keyboard activation has no pointerdown.
       await waitFor(()=>!!find('#review-spans')?.value,'keyboard review capture')
       check(find('#review-source-context').textContent.includes('RTL原文'),
-        'Keyboard activation retains the selected RTL range')
+        'Keyboard activation retains the selected RTL range after focus transfer')
     }
     await waitFor(()=>find('#review-dialog')?.open,'review drawer')
     const drawer=find('#review-dialog'), workspace=find('#workspace'), handle=find('#review-resize')

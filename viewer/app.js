@@ -4142,7 +4142,7 @@ if(snapshot.session){
         const token=navigation
         if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,signal)
         if(!signal.aborted&&token===navigation)choose(target)
-      },()=>capture())
+      },()=>captureForAction())
     }
     return reviewController
   }
@@ -4192,8 +4192,26 @@ if(snapshot.session){
     return {art,pane,range:start+'-'+end,kind:'rtl',first:Number(left.line),column:left.column,
       last:Number(right.line),endColumn:right.column}
   }
+  let keyboardSourceSelection=null
+  function captureForAction(){
+    const live=capture()
+    if(live)return live
+    const saved=keyboardSourceSelection, view=saved&&mounted.get(saved.range.pane)
+    return saved&&saved.navigation===navigation&&view?.art===saved.range.art&&view.hash===saved.hash
+      ?saved.range:null
+  }
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){keyboardSourceSelection=null;return}
+    if(event.key!=='Tab')return
+    const range=capture()
+    if(range)keyboardSourceSelection={range,navigation,hash:mounted.get(range.pane)?.hash}
+  },true)
+  document.addEventListener('pointerdown',event=>{
+    if(!event.target.closest('[data-source-selection-action]'))keyboardSourceSelection=null
+  },true)
   // Explicit action keeps ordinary text selection and review drafts unchanged.
   const selectionLink=document.createElement('button')
+  selectionLink.dataset.sourceSelectionAction=''
   selectionLink.textContent='選択範囲の関連'
   selectionLink.title='コード本文を選択して関連するアンカーを確認'
   $('right-kind').after(selectionLink)
@@ -4201,9 +4219,10 @@ if(snapshot.session){
   selectionDialog.setAttribute('aria-label','選択範囲の関連')
   document.body.append(selectionDialog)
   let selectedRange=null, selectionRequest=null
-  selectionLink.onpointerdown=()=>{selectedRange=capture()}
+  selectionLink.onpointerdown=()=>{selectedRange=captureForAction()}
   const specSelection=document.createElement('button')
   specSelection.id='spec-selection'
+  specSelection.dataset.sourceSelectionAction=''
   specSelection.hidden=$('source-format').hidden
   specSelection.textContent='仕様範囲の関連'
   specSelection.title='仕様本文または表セルを選択して関連を確認'
@@ -4227,9 +4246,9 @@ if(snapshot.session){
   $('spec').addEventListener('keydown',event=>{
     if(event.key==='Enter'||event.key===' ')selectSpecCell(event)
   },true)
-  specSelection.onpointerdown=()=>{selectedRange=capture()}
+  specSelection.onpointerdown=()=>{selectedRange=captureForAction()}
   specSelection.onclick=()=>{
-    const range=selectedRange||capture()||
+    const range=selectedRange||captureForAction()||
       (cellNode?.isConnected&&selectedCell?.art===mounted.get('spec')?.art&&
         selectedCell?.hash===mounted.get('spec')?.hash?selectedCell:null)
     selectedRange=null
@@ -4332,7 +4351,7 @@ if(snapshot.session){
     }catch(error){if(!controller.signal.aborted)body.textContent=error.message}
   }
   selectionLink.onclick=()=>{
-    const range=selectedRange||capture()
+    const range=selectedRange||captureForAction()
     selectedRange=null
     selectionDialog.showModal()
     if(range?.kind==='rtl'||range?.kind==='spec'){showSelectionPage(range);return}
@@ -4359,11 +4378,12 @@ if(snapshot.session){
   }
   const open=$('review-open')
   const manual=$('manual-requirement')
+  manual.dataset.sourceSelectionAction=''
   let manualSelection=null
   manual.hidden=false
-  manual.onpointerdown=()=>{manualSelection=capture()}
+  manual.onpointerdown=()=>{manualSelection=captureForAction()}
   manual.onclick=async()=>{
-    const selection=manualSelection||capture()
+    const selection=manualSelection||captureForAction()
     manualSelection=null
     if(selection?.kind!=='spec'){
       $('notice').textContent='仕様本文の範囲を選択してください。'
@@ -4377,9 +4397,10 @@ if(snapshot.session){
     }catch(error){$('notice').textContent=error.message}
     finally{manual.disabled=false}
   }
-  open.onpointerdown=()=>{selection=capture()}
+  open.dataset.sourceSelectionAction=''
+  open.onpointerdown=()=>{selection=captureForAction()}
   open.onclick=async()=>{
-    selection=selection||capture()
+    selection=selection||captureForAction()
     open.disabled=true
     try{
       await ensureReview()
