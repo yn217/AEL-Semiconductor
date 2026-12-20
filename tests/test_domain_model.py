@@ -86,5 +86,60 @@ class Domains(unittest.TestCase):
         self.assertEqual(dm.import_status(False, True, [])['imported'], False)
 
 
+    def test_review_missing_names_conflicts_and_mode_specificity_are_unknown_not_guessed(self):
+        self.assertEqual(dm.relation(CLOCKS, [], None, None)['basis'], 'clock_missing')
+        self.assertEqual(codes(dm.check_crossing(dict(id='x'), CLOCKS, []))[:1], ['RELATION_UNKNOWN'])
+        self.assertIn('RELATION_UNKNOWN', codes(dm.check_crossing(dict(id='x', sourceClockk='A', destClock='A'), CLOCKS, [])))
+        both = [dict(id='G', a='A', b='B', relation='synchronous'), dict(id='F', a='A', b='B', relation='asynchronous', mode='func')]
+        self.assertEqual(dm.relation(CLOCKS, both, 'A', 'B', 'func')['relation'], 'asynchronous')   # specific mode beats generic
+        self.assertEqual(dm.relation(CLOCKS, list(reversed(both)), 'A', 'B', 'func')['relation'], 'asynchronous')
+        self.assertEqual(dm.relation(CLOCKS, both, 'A', 'B', 'other')['relation'], 'synchronous')    # falls back to the generic one
+        clash = [dict(id='1', a='A', b='B', relation='asynchronous'), dict(id='2', a='A', b='B', relation='synchronous')]
+        for order in (clash, list(reversed(clash))):
+            result = dm.relation(CLOCKS, order, 'A', 'B')
+            self.assertEqual((result['relation'], result['basis'], result['ids']), ('unknown', 'conflicting_declarations', ['1', '2']))
+        self.assertEqual(dm.relation(CLOCKS, [dict(a=None, b='A', relation='synchronous')], 'A', None)['basis'], 'clock_missing')
+        self.assertEqual(dm.relation(CLOCKS, [dict(a=None, b='A', relation='synchronous')], 'A', 'C')['basis'], 'undeclared')
+        self.assertEqual(dm.relation(CLOCKS, [dict(a='A', b='B', relation='asynchronous', mode='func')], 'A', 'B', None)['relation'], 'unknown')
+        self.assertEqual(dm.relation(CLOCKS, [dict(a='A', b='B', relation='asynchronous')], 'A', 'B', 'func')['relation'], 'asynchronous')
+
+    def test_malformed_input_is_unknown_and_never_raises(self):
+        self.assertEqual(dm.relation(None, ['x', 5], 'A', 'B')['relation'], 'unknown')
+        self.assertEqual(dm.relation(CLOCKS, [], ['A'], 'B')['basis'], 'clock_missing')
+        self.assertEqual(dm.relation({'A': 5, 'B': None}, [], 'A', 'B')['basis'], 'undeclared')
+        self.assertEqual(dm.relation({'A': dict(frequencyHz=0), 'B': dict(frequencyHz=0)}, [], 'A', 'B')['basis'], 'undeclared')
+        self.assertEqual(dm.relation({'A': dict(frequencyHz=True), 'B': dict(frequencyHz=True)}, [], 'A', 'B')['basis'], 'undeclared')
+        self.assertEqual(dm.import_status(True, True, None)['diagnosticCount'], 0)
+        for bad in (None, 5, 'x'):
+            self.assertIn('RELATION_UNKNOWN', codes(dm.check_crossing(bad, CLOCKS, [])))
+            self.assertEqual(codes(dm.check_reset_release(bad, CLOCKS, destination_clock_running=True)), ['POLARITY_UNKNOWN'])
+            self.assertFalse(dm.check_evidence(bad, snapshot='S', mode='m', today='2026-12-21')['valid'])
+
+    def test_waiver_dates_must_be_strict_iso_and_a_missing_snapshot_or_mode_never_matches(self):
+        w = dict(snapshotId='S1', mode='func')
+        for expires in ('2027-1-1', '2026-12-9', 'zzz', '2027-01-01T00:00:00', '', None, 20270101, '2027-13-01'):
+            with self.subTest(expires=expires):
+                self.assertEqual(dm.check_evidence(dict(w, expires=expires), snapshot='S1', mode='func', today='2026-12-21')['problems'],
+                                 ['EXPIRY_UNKNOWN'])
+        self.assertEqual(dm.check_evidence(dict(w, expires='2027-01-01'), snapshot='S1', mode='func', today='2027-1-2')['problems'], ['EXPIRY_UNKNOWN'])
+        missing = dm.check_evidence(dict(expires='2099-01-01'), snapshot=None, mode=None, today='2026-12-21')
+        self.assertEqual((missing['valid'], missing['problems']), (False, ['SNAPSHOT_MISMATCH', 'MODE_MISMATCH']))
+
+    def test_clock_running_must_be_a_real_boolean_and_stage_values_are_type_checked(self):
+        reset = dict(id='R', polarity='active_low', syncStages=2)
+        for value in ('false', 'true', 0, 1, None):
+            with self.subTest(value=value):
+                self.assertEqual(codes(dm.check_reset_release(reset, CLOCKS, destination_clock_running=value)), ['RELEASE_UNKNOWN'])
+        asyn = [dict(a='A', b='B', relation='asynchronous')]
+        self.assertIn('STAGES_UNKNOWN', codes(dm.check_crossing(crossing(syncStages='2', specifiedStages=2), CLOCKS, asyn)))
+        self.assertIn('STAGES_UNKNOWN', codes(dm.check_crossing(crossing(syncStages=0, specifiedStages=0), CLOCKS, asyn)))
+        self.assertNotIn('STAGE_MISMATCH', codes(dm.check_crossing(crossing(syncStages=2, specifiedStages='3'), CLOCKS, asyn)))
+        self.assertIn('PULSE_TRANSFER_UNGUARANTEED', codes(dm.check_crossing(crossing(transfer='pulse', minPulseWidth=0), CLOCKS, asyn)))
+
+    def test_reconvergence_is_reported_even_for_a_declared_synchronous_pair(self):
+        sync = [dict(a='A', b='B', relation='synchronous')]
+        self.assertEqual(codes(dm.check_crossing(crossing(reconvergent=True), CLOCKS, sync)), ['SYNCHRONOUS_DOMAINS', 'RECONVERGENCE_CANDIDATE'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -7,44 +7,70 @@ Every finding carries the anchorRef of the record it came from so a diagnostic r
 """
 
 RELATIONS = ("synchronous", "asynchronous", "unknown")
+TRANSFERS = ("level", "pulse", "handshake", "gray", "async_fifo", "multibit")
 
 
 def _ref(record):
-    return {key: record[key] for key in ("id", "anchorRef") if key in record}
+    return {key: record[key] for key in ("id", "anchorRef") if key in record} if isinstance(record, dict) else {}
+
+
+def _name(value):
+    return isinstance(value, str) and bool(value)
+
+
+def _count(value):
+    return type(value) is int and value >= 1
 
 
 def relation(clocks, relations, a, b, mode=None):
-    """Declared relation of two clocks in a mode. Same clock is synchronous; frequency alone never decides."""
+    """Declared relation of two clocks in a mode, or 'unknown'. Missing clock names, malformed or conflicting declarations
+    and an equal frequency are all 'unknown' (never guessed). A declaration for exactly this mode beats one for no mode."""
+    if not (_name(a) and _name(b)):
+        return dict(relation="unknown", basis="clock_missing")
     if a == b:
         return dict(relation="synchronous", basis="same_clock")
-    for item in relations:
-        if {item.get("a"), item.get("b")} == {a, b} and item.get("mode") in (mode, None):
-            if item.get("relation") not in RELATIONS:
-                return dict(relation="unknown", basis="unrecognised_relation", **_ref(item))
-            return dict(relation=item["relation"], basis="declared", **_ref(item))
-    same_frequency = (clocks.get(a) or {}).get("frequencyHz") is not None and \
-        (clocks.get(a) or {}).get("frequencyHz") == (clocks.get(b) or {}).get("frequencyHz")
+    clocks = clocks if isinstance(clocks, dict) else {}
+    rows = [r for r in (relations if isinstance(relations, (list, tuple)) else ()) if isinstance(r, dict)
+            and _name(r.get("a")) and _name(r.get("b")) and {r["a"], r["b"]} == {a, b}]
+    for wanted in ([mode] if mode is not None else []) + [None]:
+        hits = [r for r in rows if r.get("mode") == wanted]
+        if not hits:
+            continue
+        kinds = {r.get("relation") for r in hits}
+        if len(kinds) > 1:
+            return dict(relation="unknown", basis="conflicting_declarations", ids=sorted(str(r.get("id")) for r in hits))
+        item = hits[0]
+        if item.get("relation") not in RELATIONS:
+            return dict(relation="unknown", basis="unrecognised_relation", **_ref(item))
+        return dict(relation=item["relation"], basis="declared", **_ref(item))
+    fa, fb = (clocks.get(a) or {}).get("frequencyHz") if isinstance(clocks.get(a), dict) else None, \
+        (clocks.get(b) or {}).get("frequencyHz") if isinstance(clocks.get(b), dict) else None
+    same_frequency = type(fa) in (int, float) and fa > 0 and fa == fb
     return dict(relation="unknown", basis="same_frequency_not_evidence" if same_frequency else "undeclared")
 
 
 def check_crossing(crossing, clocks, relations, *, mode=None):
     """Findings for one declared crossing; never a safety proof."""
+    crossing = crossing if isinstance(crossing, dict) else {}
     findings, label = [], _ref(crossing)
     rel = relation(clocks, relations, crossing.get("sourceClock"), crossing.get("destClock"), mode)
+    kind, stages, spec = crossing.get("transfer"), crossing.get("syncStages"), crossing.get("specifiedStages")
     if rel["relation"] == "synchronous":
-        return [dict(code="SYNCHRONOUS_DOMAINS", relation=rel, **label)]
+        findings.append(dict(code="SYNCHRONOUS_DOMAINS", relation=rel, **label))
+        if crossing.get("reconvergent"):                      # reconvergence is judged apart from the domain relation
+            findings.append(dict(code="RECONVERGENCE_CANDIDATE", **label))
+        return findings
     if rel["relation"] == "unknown":
         findings.append(dict(code="RELATION_UNKNOWN", relation=rel, **label))
-    kind, stages, spec = crossing.get("transfer"), crossing.get("syncStages"), crossing.get("specifiedStages")
-    if kind not in ("level", "pulse", "handshake", "gray", "async_fifo", "multibit"):
+    if kind not in TRANSFERS:
         findings.append(dict(code="TRANSFER_KIND_UNKNOWN", **label))
-    if spec is not None and stages is not None and stages != spec:
-        findings.append(dict(code="STAGE_MISMATCH", specified=spec, structural=stages, **label))   # 2- vs 3-FF is a spec choice
-    if stages is None:
+    if not _count(stages):
         findings.append(dict(code="STAGES_UNKNOWN", **label))
-    if kind == "pulse" and crossing.get("minPulseWidth") is None:
+    elif _count(spec) and stages != spec:
+        findings.append(dict(code="STAGE_MISMATCH", specified=spec, structural=stages, **label))   # 2- vs 3-FF is a spec choice
+    if kind == "pulse" and not (type(crossing.get("minPulseWidth")) in (int, float) and crossing["minPulseWidth"] > 0):
         findings.append(dict(code="PULSE_TRANSFER_UNGUARANTEED", reason="source minimum pulse width is not specified", **label))
-    if kind == "multibit" and not crossing.get("coherent"):
+    if kind == "multibit" and crossing.get("coherent") is not True:
         findings.append(dict(code="MULTIBIT_INDEPENDENT_SYNC", reason="independent per-bit sync does not give a coherent transfer", **label))
     if crossing.get("reconvergent"):
         findings.append(dict(code="RECONVERGENCE_CANDIDATE", **label))
@@ -52,38 +78,53 @@ def check_crossing(crossing, clocks, relations, *, mode=None):
 
 
 def check_reset_release(reset, clocks, *, destination_clock_running):
-    """A reset release is complete only on an edge of its target clock; with the clock stopped the result is unknown."""
+    """A reset release is complete only on an edge of its target clock; with the clock stopped the result is unknown.
+    Only a real boolean says whether the clock runs; anything else is 'not given'."""
+    reset = reset if isinstance(reset, dict) else {}
     label = _ref(reset)
     if reset.get("polarity") not in ("active_high", "active_low"):
         return [dict(code="POLARITY_UNKNOWN", **label)]
-    if destination_clock_running is None:
+    if type(destination_clock_running) is not bool:
         return [dict(code="RELEASE_UNKNOWN", reason="clock state not given", **label)]
     if not destination_clock_running:
         return [dict(code="RELEASE_PENDING_CLOCK_STOPPED",
                      reason="synchronous release completes on a target clock edge; not inferred while the clock is stopped", **label)]
-    stages = reset.get("syncStages")
-    if not isinstance(stages, int) or isinstance(stages, bool) or stages < 1:
+    if not _count(reset.get("syncStages")):
         return [dict(code="RELEASE_STAGES_UNKNOWN", **label)]
-    return [dict(code="RELEASE_AFTER_EDGES", edges=stages, **label)]
+    return [dict(code="RELEASE_AFTER_EDGES", edges=reset["syncStages"], **label)]
+
+
+def _date(value):
+    """A strict YYYY-MM-DD date, or None."""
+    from datetime import date
+    if not isinstance(value, str) or len(value) != 10:
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def check_evidence(waiver, *, snapshot, mode, today):
-    """CRD-D05: a waiver counts only for the exact snapshot, mode and a not-yet-expired date."""
+    """CRD-D05: a waiver counts only for the exact snapshot and mode and strictly before the day after its expiry.
+    A missing snapshot/mode never matches, and dates must be strict YYYY-MM-DD."""
+    waiver = waiver if isinstance(waiver, dict) else {}
     label = _ref(waiver)
     problems = []
-    if waiver.get("snapshotId") != snapshot:
+    if not _name(snapshot) or waiver.get("snapshotId") != snapshot:
         problems.append("SNAPSHOT_MISMATCH")
-    if waiver.get("mode") != mode:
+    if not _name(mode) or waiver.get("mode") != mode:
         problems.append("MODE_MISMATCH")
-    expires = waiver.get("expires")
-    if not isinstance(expires, str) or not isinstance(today, str):
+    expires, now = _date(waiver.get("expires")), _date(today)
+    if expires is None or now is None:
         problems.append("EXPIRY_UNKNOWN")
-    elif expires < today:                                   # ISO dates compare as strings
+    elif expires < now:
         problems.append("EXPIRED")
     return dict(valid=not problems, problems=problems, **label)
 
 
 def import_status(report_imported, analysis_ran, diagnostics):
     """Importing a SARIF/CDC report is not the analysis succeeding, and neither is a safety statement."""
-    return dict(imported=bool(report_imported), analysisSucceeded=analysis_ran if isinstance(analysis_ran, bool) else None,
-                diagnosticCount=len(diagnostics), safetyClaim="none")
+    count = len(diagnostics) if isinstance(diagnostics, (list, tuple)) else 0
+    return dict(imported=report_imported is True, analysisSucceeded=analysis_ran if isinstance(analysis_ran, bool) else None,
+                diagnosticCount=count, safetyClaim="none")
