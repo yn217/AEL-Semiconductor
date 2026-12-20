@@ -1,4 +1,4 @@
-import {resumeQuery,guideAction,resumePanes} from '../viewer/work-guide.mjs'
+import {resumeQuery,guideAction,resumePanes,setupWorkGuide} from '../viewer/work-guide.mjs'
 function check(ok,message){if(!ok)throw Error(message)}
 const query='project=P&profile=default&req=REQ-FIFO-002&rev=abc&right=pattern&checkpoint=CP-01'
 check(resumeQuery(query,'P','default','abc')?.startsWith('#'),'valid resume')
@@ -17,4 +17,15 @@ check(resumePanes({rtl:pane}).rtl.line===123,'source position accepted')
 check(!resumePanes({rtl:{...pane,hash:'bad'}}).rtl,'wrong hash rejected')
 check(!resumePanes({rtl:{...pane,line:-1}}).rtl,'invalid line rejected')
 check(resumePanes({verification:{x:0,y:42}}).verification.y===42,'pattern scroll accepted')
+// A restored source position is consumed once, even after subsequent jumps.
+const key='sael.last-work:P:default'
+globalThis.location={hash:'#'+query}
+globalThis.localStorage={getItem:()=>JSON.stringify({query,panes:{rtl:pane}})}
+globalThis.sessionStorage={getItem:k=>k===key+'.resume'?JSON.stringify({query:'#'+query,panes:{rtl:pane}}):null,
+  removeItem(){}}
+globalThis.document={getElementById:()=>({querySelector:()=>({})})}
+const guide=setupWorkGuide({project:'P',profile:'default',revision:'abc'},{})
+check(!guide.take('rtl','OTHER',pane.hash),'different artifact does not consume position')
+check(guide.take('rtl',pane.art,pane.hash)?.line===123,'matching position restored')
+check(!guide.take('rtl',pane.art,pane.hash),'subsequent jumps remain authoritative')
 console.log('Work guide: PASS')

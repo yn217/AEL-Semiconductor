@@ -1792,13 +1792,14 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
     return
   }
-  const resume=workGuide.take(id,art,file.hash)
+  let resume=workGuide.peek(id,art,file.hash)
   const resumedView=mounted.get(id)
-  if(resume&&resume.line<=file.lines&&(!resumedView||requested!=null||resumedView.inputActive!==active)){
+  if(resume&&resumedView&&requested!=null){workGuide.take(id,art,file.hash);resume=null}
+  else if(resume&&resume.line<=file.lines&&(!resumedView||resumedView.inputActive!==active)){
     requested=resume.line
     windowMove={first:sourceWindowFirst(resume.line,file.lines,page),anchor:resume.line,
       offset:resume.offset,x:resume.x}
-  }
+  }else resume=null
   const inputActive=active, remoteOwner=remoteRangeOwners.get(inputActive)
   let byArtifact=rangeRenderCache.get(active)
   if(!byArtifact){byArtifact=new Map();rangeRenderCache.set(active,byArtifact)}
@@ -2186,11 +2187,11 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
       pane.scrollLeft=windowMove.x
     }
-    if(resume){
+    if(resume&&workGuide.take(id,art,file.hash)===resume){
       // Layout and font metrics can settle after the initial source mount.
       // Reapply the logical row offset while the resume request is still active.
       const settle=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        if(workGuide.take(id,art,file.hash)!==resume||mounted.get(id)?.art!==art)return
+        if(sourceLoadTickets.get(id)!==loadTicket||mounted.get(id)?.art!==art)return
         const target=pane.querySelector('[data-source-line="'+resume.line+'"]')
         if(target){
           pane.scrollTop+=target.getBoundingClientRect().top-pane.getBoundingClientRect().top-resume.offset

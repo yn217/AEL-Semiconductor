@@ -89,10 +89,15 @@ export function setupWorkGuide(context,actions){
       clearTimeout(timer)
       if(started&&lastQuery)try{localStorage.setItem(key,JSON.stringify({query:lastQuery,panes:resumePanes({...actions.positions(),...pending})}))}catch{}
     },
-    take(id,art,hash){
+    peek(id,art,hash){
       const pane=pending[id]
       if(!pane||(art?(pane.art!==art||pane.hash!==hash):!!pane.art))return null
-      if(!art)delete pending[id]
+      return pane
+    },
+    take(id,art,hash){
+      const pane=this.peek(id,art,hash)
+      if(!pane)return null
+      delete pending[id]
       return pane
     },
     update(id,kind,pattern,checkpoint,ready,candidate=false){
