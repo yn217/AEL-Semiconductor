@@ -1,0 +1,32 @@
+"""Exercise lazy navigator construction and search in the workbench."""
+from browser_compare_scroll import local_server, sync_playwright
+
+
+def main():
+    with local_server() as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(url)
+            page.locator("#spec .raw").first.wait_for()
+            page.locator("#navigator-toggle").click()
+            panel = page.locator("#work-navigator")
+            panel.locator('[data-tab="spec"]').click()
+            panel.locator('input[type="search"]').fill("REQ-FIFO-002")
+            item = panel.locator(".navigator-item").filter(has_text="REQ-FIFO-002").first
+            item.wait_for()
+            item.click()
+            assert page.locator("#jump").input_value() == "REQ-FIFO-002"
+            panel.locator('[data-tab="files"]').click()
+            panel.locator('input[type="search"]').fill("sync_fifo.sv")
+            panel.locator(".navigator-item").filter(has_text="sync_fifo.sv").first.wait_for()
+            assert not errors, errors
+        finally:
+            browser.close()
+    print("Navigator browser: PASS")
+
+
+if __name__ == "__main__":
+    main()

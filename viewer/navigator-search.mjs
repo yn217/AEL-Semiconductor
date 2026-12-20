@@ -1,39 +1,91 @@
 // Compact catalog for the navigation worker. Keep hierarchy traversal iterative.
-export function buildNavigatorCatalog(records){
+export async function buildNavigatorCatalog(records,{
+  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),current=()=>true
+}={}){
   const kinds={spec:'Requirement',hierarchy:'Component',files:'Artifact',verification:'VerificationPattern'}
   const catalog=new Map(), byId=new Map(), positions=new Map()
+  const buckets=new Map(Object.values(kinds).map(kind=>[kind,[]]))
+  let work=0
+  const pause=()=>++work%2048===0
+  async function checkpoint(){await yieldControl();return current()}
+  for(const item of records){
+    if(pause()&&!await checkpoint())return null
+    buckets.get(item.kind)?.push({id:item.id,kind:item.kind,title:item.title||item.id,
+      path:item.path,artifactKind:item.artifactKind,parent:item.parent})
+  }
+  // Sort bounded runs and merge cooperatively so a large catalog cannot
+  // monopolize the worker that also serves comparison and search requests.
+  async function sorted(rows){
+    const compare=(a,b)=>a.id.localeCompare(b.id)
+    let runs=[]
+    for(let i=0;i<rows.length;i+=2048){
+      runs.push(rows.slice(i,i+2048).sort(compare))
+      if(!await checkpoint())return null
+    }
+    while(runs.length>1){
+      const merged=[]
+      for(let i=0;i<runs.length;i+=2){
+        if(!runs[i+1]){merged.push(runs[i]);continue}
+        const a=runs[i],b=runs[i+1],out=[]
+        let x=0,y=0
+        while(x<a.length||y<b.length){
+          if(pause()&&!await checkpoint())return null
+          out.push(y===b.length||x<a.length&&compare(a[x],b[y])<=0?a[x++]:b[y++])
+        }
+        merged.push(out)
+      }
+      runs=merged
+    }
+    return runs[0]||[]
+  }
   for(const [tab,kind] of Object.entries(kinds)){
-    const rows=records.filter(r=>r.kind===kind).map(r=>({
-      id:r.id,kind:r.kind,title:r.title||r.id,path:r.path,artifactKind:r.artifactKind,parent:r.parent
-    })).sort((a,b)=>a.id.localeCompare(b.id))
-    for(const row of rows)byId.set(row.id,row)
-    const lookup=new Map(rows.map(r=>[r.id,r])), children=new Map(), roots=[]
+    const rows=await sorted(buckets.get(kind))
+    if(!rows)return null
+    const lookup=new Map(), children=new Map(), roots=[]
     for(const row of rows){
+      if(pause()&&!await checkpoint())return null
+      byId.set(row.id,row);lookup.set(row.id,row)
+    }
+    for(const row of rows){
+      if(pause()&&!await checkpoint())return null
       if(!row.parent||!lookup.has(row.parent)||row.parent===row.id)roots.push(row)
       else{
         if(!children.has(row.parent))children.set(row.parent,[])
         children.get(row.parent).push(row)
       }
     }
-    const ordered=[], seen=new Set(), stack=roots.slice().reverse().map(row=>[row,0])
-    const visit=()=>{
+    const ordered=[], seen=new Set(), stack=[], position=new Map()
+    for(let i=roots.length-1;i>=0;i--){
+      if(pause()&&!await checkpoint())return null
+      stack.push([roots[i],0])
+    }
+    const visit=async()=>{
       while(stack.length){
+        if(pause()&&!await checkpoint())return false
         const [row,depth]=stack.pop()
         if(seen.has(row.id))continue
         seen.add(row.id)
         const kids=children.get(row.id)||[]
+        position.set(row.id,ordered.length)
         ordered.push({...row,depth,hasChildren:!!kids.length,
           text:(row.id+' '+row.title+' '+(row.path||'')).toLocaleLowerCase()})
-        for(let i=kids.length-1;i>=0;i--)stack.push([kids[i],depth+1])
+        for(let i=kids.length-1;i>=0;i--){
+          if(pause()&&!await checkpoint())return false
+          stack.push([kids[i],depth+1])
+        }
       }
+      return true
     }
-    visit()
+    if(!await visit())return null
     // Malformed cycles remain discoverable without looping.
-    for(const row of rows)if(!seen.has(row.id)){stack.push([row,0]);visit()}
+    for(const row of rows){
+      if(pause()&&!await checkpoint())return null
+      if(!seen.has(row.id)){stack.push([row,0]);if(!await visit())return null}
+    }
     catalog.set(tab,ordered)
-    positions.set(tab,new Map(ordered.map((row,index)=>[row.id,index])))
+    positions.set(tab,position)
   }
-  return {catalog,byId,positions}
+  return current()?{catalog,byId,positions}:null
 }
 
 export async function navigatorPage(data,{tab,term='',start=0,collapsed=[],bookmarks=[],reveal=null},

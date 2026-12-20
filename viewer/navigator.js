@@ -40,6 +40,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   }
   worker.addEventListener('message',({data})=>{
     if(data?.type!=='navigator-page'||data.ticket!==ticket||!open)return
+    if(data.error){status.textContent='ナビゲータを読み込めません。開き直して再試行してください。';return}
     result=data
     const s=state()
     s.start=data.start

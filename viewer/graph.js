@@ -34,8 +34,6 @@ self.onmessage=async()=>{
     snapshot=await response.json()
     // Navigation is optional. Build its hierarchy when the navigator is first
     // opened so the comparison pane can become interactive sooner.
-    const navigationRows=snapshot.records.filter(r=>
-      ['Requirement','Component','Artifact','VerificationPattern'].includes(r.kind))
     let navigation=null
     let navigationTicket=-1
     const grouped=new Map()
@@ -97,9 +95,16 @@ self.onmessage=async()=>{
       if(event.data?.type==='navigator-page'){
         const {ticket,...query}=event.data
         navigationTicket=ticket
-        navigation??=buildNavigatorCatalog(navigationRows)
-        const page=await navigatorPage(navigation,query,()=>navigationTicket===ticket)
-        if(page&&navigationTicket===ticket)self.postMessage({type:'navigator-page',ticket,...page})
+        try{
+          navigation??=buildNavigatorCatalog(snapshot.records)
+          const catalog=await navigation
+          if(navigationTicket!==ticket)return
+          const page=await navigatorPage(catalog,query,()=>navigationTicket===ticket)
+          if(page&&navigationTicket===ticket)self.postMessage({type:'navigator-page',ticket,...page})
+        }catch(error){
+          navigation=null
+          if(navigationTicket===ticket)self.postMessage({type:'navigator-page',ticket,error:String(error)})
+        }
         return
       }
       if(event.data?.type==='palette-search'){
