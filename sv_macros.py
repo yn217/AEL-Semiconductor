@@ -1,6 +1,7 @@
 """Bounded lexical navigation for literal SV macro names. No expansion or I/O includes."""
 from functools import lru_cache
 import re
+import posixpath
 
 NAME = rb'[A-Za-z_][A-Za-z0-9_$]*'
 TOKENS = re.compile(rb'//[^\r\n]*|/\*|"|\\[^\s]+|`(?:' + NAME + rb')?')
@@ -14,7 +15,7 @@ def scan(source):
     """Return original definition/call spans; conditional definitions stay uncertain."""
     if source.stamp[2] > MAX_BYTES:
         raise ValueError('Macro source exceeds navigation budget')
-    definitions, calls, invalid = {}, {}, set()
+    definitions, calls, invalid, includes = {}, {}, set(), []
     block = string = escape = continuation = False
     depth = count = 0
     with source.path.open('rb') as stream:
@@ -79,6 +80,11 @@ def scan(source):
                                 definitions.setdefault(key, []).append((line, col))
                         continuation = raw.rstrip(b'\r\n').endswith(b'\\')
                         break
+                    elif name == 'include':
+                        literal = re.fullmatch(rb'[ \t]+"([A-Za-z0-9_./-]+)"[ \t]*(?://[^\r\n]*)?[\r\n]*', raw[pos:])
+                        path = literal[1].decode('ascii') if literal else None
+                        includes.append((line, path, bool(depth)))
+                        break
                     elif name == 'undefineall':
                         raise ValueError('Macro scope reset is unsupported')
                     else:
@@ -89,7 +95,7 @@ def scan(source):
                 string = False
             escape = False
         source.check(stream)
-    return definitions, calls, frozenset(invalid)
+    return definitions, calls, frozenset(invalid), tuple(includes)
 
 
 def definition(model, artifact, line, column):
@@ -105,41 +111,78 @@ def definition(model, artifact, line, column):
     if not hit:
         return False, None
     name = hit[1]
-    ids = getattr(model, '_macro_source_ids', None)
-    if ids is None:
-        paths = model.profiles[model.profile].get('orderedSources', [])
-        by_path = {}
-        for aid, record in model.records.items():
-            if aid in model.sources and record.get('artifactKind') in ('rtl', 'sva', 'checker', 'test', 'uvm'):
-                by_path.setdefault(record.get('path', '').replace('\\', '/'), []).append(aid)
-        ids = tuple(by_path[p.replace('\\', '/')][0] if len(by_path.get(p.replace('\\', '/'), ())) == 1
-                    else None for p in paths)
-        model._macro_source_ids = ids
-    if not ids or None in ids or artifact not in ids or len(set(ids)) != len(ids):
-        return True, None
-    if len(ids) > 256 or sum(model.sources[aid].stamp[2] for aid in ids) > MAX_PROFILE_BYTES:
-        return True, None
-    if name in model.profiles[model.profile].get('defines', {}):
-        return True, None
-    matches = []
     try:
-        _, calls, _ = scan(source)
+        _, calls, _, _ = scan(source)
         if (hit.start() + 1, name) not in calls.get(line, []):
             return True, None
-        for aid in ids:
-            definitions, _, invalid = scan(model.sources[aid])
+        profile = model.profiles[model.profile]
+        if name in profile.get('defines', {}):
+            return True, None
+        by_path = getattr(model, '_macro_paths', None)
+        if by_path is None:
+            by_path = {}
+            for aid, record in model.records.items():
+                if aid in model.sources and record.get('artifactKind') in ('rtl', 'sva', 'checker', 'test', 'uvm'):
+                    path = posixpath.normpath(record.get('path', '').replace(chr(92), '/'))
+                    by_path.setdefault(path, []).append(aid)
+            model._macro_paths = by_path
+
+        def registered(path):
+            ids = by_path.get(posixpath.normpath(path), ())
+            if len(ids) != 1:
+                raise ValueError('Unresolved or ambiguous registered source')
+            return ids[0]
+
+        ordered = [registered(p.replace(chr(92), '/')) for p in profile.get('orderedSources', [])]
+        if not ordered or len(set(ordered)) != len(ordered):
+            return True, None
+        dirs = [d.replace(chr(92), '/') for d in profile.get('includeDirs', [])]
+        matches, calls_seen = [], []
+        expansions = total = sequence = 0
+
+        def visit(aid, ancestors):
+            nonlocal expansions, total, sequence
+            if aid in ancestors:
+                raise ValueError('Include cycle')
+            expansions += 1
+            total += model.sources[aid].stamp[2]
+            if expansions > 256 or total > MAX_PROFILE_BYTES:
+                raise ValueError('Macro profile exceeds navigation budget')
+            definitions, _, invalid, includes = scan(model.sources[aid])
             if name in invalid:
-                return True, None
-            matches.extend((aid, pos) for pos in definitions.get(name, []))
-    except (ValueError, UnicodeError, OSError):
+                raise ValueError('Conditional or undefined macro')
+            events = [(ln, col, 'define', None) for ln, col in definitions.get(name, [])]
+            events.extend((ln, 0, 'include', (path, conditional)) for ln, path, conditional in includes)
+            if aid == artifact:
+                events.append((line, hit.start() + 1, 'call', None))
+            for ln, col, kind, data in sorted(events):
+                sequence += 1
+                if kind == 'define':
+                    matches.append((sequence, aid, (ln, col)))
+                elif kind == 'call':
+                    calls_seen.append(sequence)
+                else:
+                    path, conditional = data
+                    if conditional or not path or path.startswith('/') or '..' in path.split('/'):
+                        raise ValueError('Unsupported include')
+                    parent = model.records[aid]['path'].replace(chr(92), '/')
+                    candidates = set()
+                    for directory in [posixpath.dirname(parent), *dirs]:
+                        candidate = posixpath.normpath(posixpath.join(directory, path))
+                        candidates.update(by_path.get(candidate, ()))
+                    if len(candidates) != 1:
+                        raise ValueError('Unresolved or ambiguous include')
+                    visit(candidates.pop(), ancestors | {aid})
+
+        for aid in ordered:
+            visit(aid, set())
+        if len(matches) != 1 or len(calls_seen) != 1 or matches[0][0] >= calls_seen[0]:
+            return True, None
+        _, aid, (target_line, target_column) = matches[0]
+        with model.sources[aid].path.open('rb') as stream:
+            model.sources[aid].check(stream)
+    except (ValueError, UnicodeError, OSError, KeyError):
         return True, None
-    if len(matches) != 1:
-        return True, None
-    aid, (target_line, target_column) = matches[0]
-    if ids.index(aid) > ids.index(artifact) or (aid == artifact and target_line > line):
-        return True, None
-    with model.sources[aid].path.open('rb') as stream:
-        model.sources[aid].check(stream)
     return True, dict(kind='macro-source-candidate', name=name, artifactId=aid, hash=model.sources[aid].hash,
                       span=dict(startLine=target_line, startColumn=target_column,
                                 endLine=target_line, endColumn=target_column + len(name)))

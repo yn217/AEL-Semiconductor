@@ -43,6 +43,38 @@ class MacroNavigationTest(unittest.TestCase):
                 model = self.model(Path(folder), texts)
                 self.assertEqual(sv_macros.definition(model, 'ART-0', line, 2), (True, None))
 
+    def test_registered_nested_includes_and_order(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), [
+                '`include "1.sv"\n`W\n',
+                '`include "2.sv"\n',
+                '`define W 8\n',
+            ])
+            model.profiles['default']['orderedSources'] = ['0.sv']
+            found, result = sv_macros.definition(model, 'ART-0', 2, 2)
+            self.assertTrue(found)
+            self.assertEqual(result['artifactId'], 'ART-2')
+            self.assertEqual(sv_macros.definition(model, 'ART-1', 1, 2), (True, None))
+
+    def test_unsafe_or_ambiguous_includes_are_not_resolved(self):
+        for directive in ['`include "../1.sv"', '`include "missing.sv"',
+                          '`include "0.sv"', '`include `FILE',
+                          '`ifdef X\n`include "1.sv"\n`endif']:
+            with self.subTest(directive=directive), tempfile.TemporaryDirectory() as folder:
+                model = self.model(Path(folder), [directive + '\n`W\n', '`define W 8\n'])
+                model.profiles['default']['orderedSources'] = ['0.sv']
+                self.assertEqual(sv_macros.definition(model, 'ART-0', directive.count('\n') + 2, 2),
+                                 (True, None))
+
+    def test_include_directory_ambiguity(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), ['`include "1.sv"\n`W\n', '`define W 8\n', '`define W 9\n'])
+            model.records['ART-2']['path'] = 'inc/1.sv'
+            model.profiles['default'].update(orderedSources=['0.sv'], includeDirs=['inc'])
+            self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), (True, None))
+            model.profiles['default']['includeDirs'] = []
+            self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2)[1]['artifactId'], 'ART-1')
+
 
 if __name__ == '__main__':
     unittest.main()
