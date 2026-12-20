@@ -10292,7 +10292,162 @@
         ],
         "responses": {
           "200": {
-            "description": "Page with data.start, data.total and data.items"
+            "description": "Page with data.start, data.total and data.items: assignment summaries by default, or ranges for one assignment / unprocessed=1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "start",
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "start": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "index",
+                                  "providerId",
+                                  "modelId",
+                                  "isLocal",
+                                  "contextBytes",
+                                  "inputDigest",
+                                  "rangeCount",
+                                  "executionAvailable"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "index": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "providerId": {
+                                    "type": "string"
+                                  },
+                                  "modelId": {
+                                    "type": "string"
+                                  },
+                                  "isLocal": {
+                                    "type": "boolean"
+                                  },
+                                  "contextBytes": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "inputDigest": {
+                                    "type": "string"
+                                  },
+                                  "rangeCount": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "executionAvailable": {
+                                    "type": "boolean"
+                                  }
+                                }
+                              },
+                              "maxItems": 100
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "data"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "start",
+                            "total",
+                            "items"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "start": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "total": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "artifactId",
+                                  "rangeId",
+                                  "startByte",
+                                  "endByte",
+                                  "startLine",
+                                  "endLine",
+                                  "digest"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "artifactId": {
+                                    "type": "string"
+                                  },
+                                  "rangeId": {
+                                    "type": "string"
+                                  },
+                                  "startByte": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "endByte": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "startLine": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "endLine": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "digest": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "maxItems": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
           },
           "401": {
             "description": "Invalid session"
