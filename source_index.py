@@ -1120,7 +1120,23 @@ class Source:
                 offsets.popitem(last=False)
 
 
+_global_search_slots = threading.BoundedSemaphore(2)
+
+
 def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
+    """Bound concurrent catalog scans across HTTP requests."""
+    while not _global_search_slots.acquire(timeout=0.05):
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled("source search canceled")
+    try:
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled("source search canceled")
+        return _global_source_page(catalog, sources, term, index, line, column, cancel)
+    finally:
+        _global_search_slots.release()
+
+
+def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
     """Search bounded source windows with look-ahead and stable catalog order."""
     from concurrent.futures import ThreadPoolExecutor
     if (not isinstance(term, str) or not 1 <= len(term) <= 128 or "\n" in term or "\r" in term

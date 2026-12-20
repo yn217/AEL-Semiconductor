@@ -2,13 +2,50 @@ import sys
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import IndexCancelled, global_source_page
 
 
 class GlobalSourceParallelTest(unittest.TestCase):
+    def test_catalog_admission_is_bounded_and_wait_is_cancelable(self):
+        entered = threading.Event()
+        release = threading.Event()
+        canceled = threading.Event()
+        lock = threading.Lock()
+        count = 0
+
+        class Source:
+            def search_page(self, term, line, column, cancel):
+                nonlocal count
+                with lock:
+                    count += 1
+                    if count == 2:
+                        entered.set()
+                if not release.wait(5):
+                    raise TimeoutError("test release")
+                return dict(items=[], next=None)
+
+        with patch("source_index._global_search_slots", threading.BoundedSemaphore(2)), ThreadPoolExecutor(3) as pool:
+            args = ([dict(id="a")], dict(a=Source()), "x")
+            first, second = pool.submit(global_source_page, *args), pool.submit(global_source_page, *args)
+            try:
+                self.assertTrue(entered.wait(3))
+                third = pool.submit(global_source_page, *args, cancel=canceled)
+                canceled.set()
+                with self.assertRaises(IndexCancelled):
+                    third.result(timeout=3)
+                self.assertEqual(count, 2)
+            finally:
+                release.set()
+            first.result(timeout=3)
+            second.result(timeout=3)
+            global_source_page(*args)
+            self.assertEqual(count, 3)
+
     def test_bounded_parallel_reads_preserve_catalog_order(self):
         lock = threading.Lock()
         active = peak = 0
