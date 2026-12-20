@@ -2652,7 +2652,10 @@
             "description": "The request plus up to 40 citations and a provenance note"
           },
           "400": {
-            "description": "Invalid fields, scope or content"
+            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
+          },
+          "403": {
+            "description": "Session or origin rejected"
           },
           "409": {
             "description": "snapshotId is no longer current"
@@ -2709,7 +2712,8 @@
                     "type": "array",
                     "maxItems": 50,
                     "items": {
-                      "type": "object"
+                      "type": "object",
+                      "description": "Exactly anchorId, quote (must equal the registered anchor text), category, severity (low|medium|high), issue, impact; duplicate anchors are rejected."
                     }
                   },
                   "limitations": {
@@ -2742,7 +2746,10 @@
             "description": "The validated answer with status candidate_review and an inputDigest"
           },
           "400": {
-            "description": "Invalid fields, scope or content"
+            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
+          },
+          "403": {
+            "description": "Session or origin rejected"
           },
           "409": {
             "description": "snapshotId is no longer current"
