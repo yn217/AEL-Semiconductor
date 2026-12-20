@@ -21,7 +21,7 @@
     }
   ],
   "paths": {
-    "/api/v1/interaction-draft":{"get":{"summary":"Read local interaction draft","parameters":[{"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"404":{"description":"Preview unavailable"},"409":{"description":"Snapshot unavailable"}}},"post":{"summary":"Save local interaction draft","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["snapshotId","baseDigest","revision","table","reason"],"properties":{"snapshotId":{"type":"string"},"baseDigest":{"type":"string"},"revision":{"type":"integer","minimum":0},"table":{"type":"object"},"reason":{"type":"string","minLength":1,"maxLength":2000},"rebase":{"type":"boolean"}},"additionalProperties":false}}}},"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"409":{"description":"Revision conflict"},"422":{"description":"Invalid candidate"}}}},
+    "/api/v1/interaction-draft":{"get":{"summary":"Read local interaction draft","parameters":[{"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"404":{"description":"Preview unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"409":{"description":"Snapshot unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}},"post":{"summary":"Save local interaction draft","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["snapshotId","baseDigest","revision","table","reason"],"properties":{"snapshotId":{"type":"string"},"baseDigest":{"type":"string"},"revision":{"type":"integer","minimum":0},"table":{"type":"object"},"reason":{"type":"string","minLength":1,"maxLength":2000},"rebase":{"type":"boolean"}},"additionalProperties":false}}}},"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"409":{"description":"Revision conflict","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"422":{"description":"Invalid candidate","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}},
       "/api/v1/decision-draft": {
         "get": {
           "summary": "Read local decision draft",
@@ -113,10 +113,24 @@
               }
             },
             "404": {
-              "description": "Preview unavailable"
+              "description": "Preview unavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
             },
             "409": {
-              "description": "Snapshot unavailable"
+              "description": "Snapshot unavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
             }
           }
         },
@@ -279,10 +293,24 @@
               }
             },
             "409": {
-              "description": "Revision or source conflict"
+              "description": "Revision or source conflict",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
             },
             "422": {
-              "description": "Invalid candidate"
+              "description": "Invalid candidate",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Error"
+                  }
+                }
+              }
             }
           }
         }
@@ -459,9 +487,9 @@
               }
             }
           },
-          "400": {"description": "Invalid SVA page"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Registered SystemVerilog source not found"}
+          "400": {"description": "Invalid SVA page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Registered SystemVerilog source not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -634,9 +662,9 @@
               }
             }
           },
-          "400": {"description": "Invalid UVM page"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Registered verification source not found"}
+          "400": {"description": "Invalid UVM page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Registered verification source not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -708,13 +736,34 @@
             }
           },
           "400": {
-            "description": "Invalid diagnostic page"
+            "description": "Invalid diagnostic page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session or origin rejected"
+            "description": "Session or origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Reload the snapshot"
+            "description": "Reload the snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -874,9 +923,9 @@
               }
             }
           },
-          "400": {"description": "Invalid SDC page"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Registered SDC not found"}
+          "400": {"description": "Invalid SDC page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Registered SDC not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -944,13 +993,34 @@
             }
           },
           "400": {
-            "description": "Invalid EDA page"
+            "description": "Invalid EDA page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session or origin rejected"
+            "description": "Session or origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Reload the snapshot"
+            "description": "Reload the snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1128,13 +1198,34 @@
             }
           },
           "403": {
-            "description": "Session or origin rejected"
+            "description": "Session or origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Registered SVG diagram not found"
+            "description": "Registered SVG diagram not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Unsupported or invalid SVG diagram"
+            "description": "Unsupported or invalid SVG diagram",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -1439,9 +1530,9 @@
               }
             }
           },
-          "400": {"description": "Invalid waveform query"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Registered VCD not found"}
+          "400": {"description": "Invalid waveform query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Registered VCD not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -1475,9 +1566,9 @@
               }
             }
           },
-          "400": {"description": "Invalid change impact page"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "Two retained snapshots are required"}
+          "400": {"description": "Invalid change impact page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Two retained snapshots are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -1521,10 +1612,10 @@
               }
             }
           },
-          "400": {"description": "Invalid decision preview page or filter"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Decision preview unavailable"},
-          "409": {"description": "Snapshot unavailable"}
+          "400": {"description": "Invalid decision preview page or filter", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Decision preview unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -1586,10 +1677,10 @@
               }
             }
           },
-          "400": {"description": "Invalid interaction arguments or page"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Interaction preview or case unavailable"},
-          "409": {"description": "Snapshot unavailable"}
+          "400": {"description": "Invalid interaction arguments or page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Interaction preview or case unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2062,10 +2153,10 @@
               }
             }
           },
-          "400": {"description": "Invalid RTL candidate query"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "RTL snapshot, requirement, or index unavailable"},
-          "429": {"description": "RTL search is busy"}
+          "400": {"description": "Invalid RTL candidate query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "RTL snapshot, requirement, or index unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "RTL search is busy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2125,13 +2216,34 @@
             }
           },
           "400": {
-            "description": "Invalid source context or line"
+            "description": "Invalid source context or line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session or origin rejected"
+            "description": "Session or origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot changed"
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2161,12 +2273,12 @@
             "type": "object", "required": ["data"],
             "properties": {"data": {"type": "object", "properties": {"planDigest": {"type": "string"}, "newSnapshotId": {"type": "string"}}}}
           }}}},
-          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object"},
-          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError"},
-          "409": {"description": "Snapshot is not current, the plan changed since preview, or another conflict/OSError"},
-          "422": {"description": "Invalid keys or types, malformed JSON, invalid reason (1..1000 chars), Artifact not stale/plain/unambiguous, or fatal project diagnostics"},
-          "429": {"description": "RuntimeError (for example a busy limit)"},
-          "503": {"description": "Storage unavailable (sqlite3.Error)"}
+          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot is not current, the plan changed since preview, or another conflict/OSError", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid keys or types, malformed JSON, invalid reason (1..1000 chars), Artifact not stale/plain/unambiguous, or fatal project diagnostics", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "RuntimeError (for example a busy limit)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "Storage unavailable (sqlite3.Error)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2189,8 +2301,8 @@
               "recheck": {"type": "object"}
             }
           }}}},
-          "400": {"description": "Invalid gap review context"},
-          "409": {"description": "Snapshot or gap review unavailable"}
+          "400": {"description": "Invalid gap review context", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot or gap review unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       },
       "post": {
@@ -2226,12 +2338,12 @@
           "200": {"description": "Resulting journal state", "content": {"application/json": {"schema": {
             "type": "object", "required": ["state"], "properties": {"state": {"type": "object"}, "applied": {"type": "boolean"}}
           }}}},
-          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object"},
-          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError"},
-          "409": {"description": "Snapshot/profile/revision/digest conflict, or another conflict/OSError"},
-          "422": {"description": "Invalid review fields (including missing confirmedByUser or an unexpected expectedCurrentDigest), malformed JSON, unknown gap, or fatal project diagnostics"},
-          "429": {"description": "RuntimeError (for example a busy limit)"},
-          "503": {"description": "Storage unavailable (sqlite3.Error)"}
+          "400": {"description": "Wrong content type, size outside 1..1 MiB, or body is not a JSON object", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "X-SAEL-Confirm is not yes, or a PermissionError", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot/profile/revision/digest conflict, or another conflict/OSError", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid review fields (including missing confirmedByUser or an unexpected expectedCurrentDigest), malformed JSON, unknown gap, or fatal project diagnostics", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "RuntimeError (for example a busy limit)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "Storage unavailable (sqlite3.Error)", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2324,9 +2436,9 @@
               }
             }
           },
-          "400": {"description": "Invalid draft context"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "Snapshot or draft context unavailable"}
+          "400": {"description": "Invalid draft context", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot or draft context unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       },
       "post": {
@@ -2418,10 +2530,10 @@
               }
             }
           },
-          "400": {"description": "Invalid draft request"},
-          "403": {"description": "Session, origin, or explicit confirmation rejected"},
-          "409": {"description": "Snapshot, preview, revision, target, rebase, or request ID conflict"},
-          "422": {"description": "Invalid project"}
+          "400": {"description": "Invalid draft request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session, origin, or explicit confirmation rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot, preview, revision, target, rebase, or request ID conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid project", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2447,9 +2559,9 @@
         },
         "responses": {
           "200": {"description": "Cancellation requested. Unlike the other cancel routes the body is not wrapped in data.", "content": {"application/json": {"schema": {"type": "object", "required": ["canceling"], "properties": {"canceling": {"const": true}}}}}},
-          "400": {"description": "Invalid request"},
-          "403": {"description": "Session or origin rejected"},
-          "404": {"description": "Registered VCD not found"}
+          "400": {"description": "Invalid request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Registered VCD not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2493,9 +2605,9 @@
               }
             }
           },
-          "400": {"description": "Invalid request"},
-          "403": {"description": "Session or origin rejected"},
-          "409": {"description": "Snapshot or source hash changed"}
+          "400": {"description": "Invalid request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot or source hash changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2671,10 +2783,24 @@
             }
           },
           "409": {
-            "description": "Snapshot or source changed."
+            "description": "Snapshot or source changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid draft or source span."
+            "description": "Invalid draft or source span.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2711,9 +2837,9 @@
               }
             }}}
           },
-          "400": {"description": "Invalid fold window"},
-          "409": {"description": "RTL unavailable or unsupported"},
-          "429": {"description": "Lookup busy"}
+          "400": {"description": "Invalid fold window", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "RTL unavailable or unsupported", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "Lookup busy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2811,13 +2937,34 @@
             }
           },
           "400": {
-            "description": "Invalid page"
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "RTL unavailable or unsupported"
+            "description": "RTL unavailable or unsupported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Lookup busy"
+            "description": "Lookup busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -2924,13 +3071,34 @@
             }
           },
           "400": {
-            "description": "Invalid coordinates."
+            "description": "Invalid coordinates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "RTL snapshot unavailable."
+            "description": "RTL snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Definition lookup is busy."
+            "description": "Definition lookup is busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3060,9 +3228,9 @@
               }
             }
           },
-          "400": {"description": "Invalid query."},
-          "409": {"description": "Snapshot changed or search canceled."},
-          "429": {"description": "Search capacity exhausted."}
+          "400": {"description": "Invalid query.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed or search canceled.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "429": {"description": "Search capacity exhausted.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -3192,13 +3360,34 @@
             }
           },
           "409": {
-            "description": "Source changed or search canceled."
+            "description": "Source changed or search canceled.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid search or cursor."
+            "description": "Invalid search or cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Search capacity is busy."
+            "description": "Search capacity is busy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3266,10 +3455,24 @@
             }
           },
           "409": {
-            "description": "Source changed."
+            "description": "Source changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid line."
+            "description": "Invalid line.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3289,9 +3492,9 @@
             "description": "One-based source line.",
             "content": {"application/json": {"schema": {"type": "object", "required": ["line"], "properties": {"line": {"type": "integer", "minimum": 1}}}}}
           },
-          "400": {"description": "Invalid position parameters."},
-          "401": {"description": "Invalid local session."},
-          "409": {"description": "Snapshot or preview source version changed."}
+          "400": {"description": "Invalid position parameters.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "Invalid local session.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot or preview source version changed.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -3358,10 +3561,24 @@
             }
           },
           "409": {
-            "description": "Source changed."
+            "description": "Source changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid coordinates."
+            "description": "Invalid coordinates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3435,10 +3652,24 @@
             }
           },
           "409": {
-            "description": "Source changed."
+            "description": "Source changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid coordinates."
+            "description": "Invalid coordinates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3555,13 +3786,34 @@
             }
           },
           "400": {
-            "description": "Invalid navigation parameters."
+            "description": "Invalid navigation parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement."
+            "description": "Unknown requirement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3610,13 +3862,34 @@
             }
           },
           "400": {
-            "description": "Invalid anchor ID."
+            "description": "Invalid anchor ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement."
+            "description": "Unknown requirement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3677,10 +3950,24 @@
             }
           },
           "400": {
-            "description": "Invalid window."
+            "description": "Invalid window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3718,9 +4005,9 @@
             }}}
           },
           "202": {"description": "Snapshot-local selection index is building. Retry the same query."},
-          "429": {"description": "Selection indexing slots are busy. Retry later."},
-          "400": {"description": "Invalid selection or page."},
-          "409": {"description": "Snapshot unavailable."}
+          "429": {"description": "Selection indexing slots are busy. Retry later.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "400": {"description": "Invalid selection or page.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -3792,10 +4079,24 @@
             }
           },
           "400": {
-            "description": "Invalid page."
+            "description": "Invalid page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -3907,10 +4208,24 @@
             }
           },
           "404": {
-            "description": "Unknown anchor."
+            "description": "Unknown anchor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4137,10 +4452,24 @@
             }
           },
           "404": {
-            "description": "Unknown requirement."
+            "description": "Unknown requirement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4357,13 +4686,34 @@
             }
           },
           "400": {
-            "description": "Invalid window or filter."
+            "description": "Invalid window or filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement."
+            "description": "Unknown requirement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4541,13 +4891,34 @@
             }
           },
           "400": {
-            "description": "Invalid source window."
+            "description": "Invalid source window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement."
+            "description": "Unknown requirement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot no longer available."
+            "description": "Snapshot no longer available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4633,13 +5004,34 @@
             }
           },
           "400": {
-            "description": "Invalid page or anchor."
+            "description": "Invalid page or anchor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement or linked anchor."
+            "description": "Unknown requirement or linked anchor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot no longer available."
+            "description": "Snapshot no longer available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4739,13 +5131,34 @@
             }
           },
           "400": {
-            "description": "Invalid page."
+            "description": "Invalid page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement."
+            "description": "Unknown requirement.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot no longer available."
+            "description": "Snapshot no longer available.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -4901,10 +5314,24 @@
             }
           },
           "409": {
-            "description": "Snapshot is no longer retained"
+            "description": "Snapshot is no longer retained",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid specification or revision"
+            "description": "Invalid specification or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5089,10 +5516,24 @@
             }
           },
           "409": {
-            "description": "Snapshot is no longer retained"
+            "description": "Snapshot is no longer retained",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Unsupported syntax or invalid revision"
+            "description": "Unsupported syntax or invalid revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5220,10 +5661,24 @@
             }
           },
           "409": {
-            "description": "Snapshot is no longer retained"
+            "description": "Snapshot is no longer retained",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid pattern, revision or Git file"
+            "description": "Invalid pattern, revision or Git file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5258,9 +5713,9 @@
               }
             }}}
           },
-          "400": {"description": "Invalid parameters"},
-          "409": {"description": "Snapshot or source changed"},
-          "422": {"description": "Invalid source window"}
+          "400": {"description": "Invalid parameters", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot or source changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid source window", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -5418,10 +5873,24 @@
             }
           },
           "409": {
-            "description": "Snapshot or source changed"
+            "description": "Snapshot or source changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Revision, artifact or bounded window is unavailable"
+            "description": "Revision, artifact or bounded window is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5576,10 +6045,24 @@
             }
           },
           "409": {
-            "description": "Snapshot or source changed"
+            "description": "Snapshot or source changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid signal or page"
+            "description": "Invalid signal or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5763,10 +6246,24 @@
             }
           },
           "409": {
-            "description": "Snapshot or source changed"
+            "description": "Snapshot or source changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid hierarchy query"
+            "description": "Invalid hierarchy query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5822,22 +6319,64 @@
             "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["text", "snapshotId"], "properties": {"text": {"type": "string", "minLength": 1}, "snapshotId": {"type": "string"}}}}}}}
           },
           "400": {
-            "description": "Body is not {snapshotId, requirements (1..100 strings), kind json|csv|markdown|html, optional runId}"
+            "description": "Body is not {snapshotId, requirements (1..100 strings), kind json|csv|markdown|html, optional runId}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session, origin or X-SAEL-Confirm rejected"
+            "description": "Session, origin or X-SAEL-Confirm rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot is no longer retained, or a changed/OSError conflict while reading evidence"
+            "description": "Snapshot is no longer retained, or a changed/OSError conflict while reading evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid requirement or run (unknown or not current for this profile)"
+            "description": "Invalid requirement or run (unknown or not current for this profile)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "RuntimeError from the common handler (busy limit)"
+            "description": "RuntimeError from the common handler (busy limit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Storage unavailable (sqlite3.Error)"
+            "description": "Storage unavailable (sqlite3.Error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -5991,10 +6530,24 @@
             }
           },
           "409": {
-            "description": "Snapshot changed"
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid paths, conflicting IDs, or changed preview"
+            "description": "Invalid paths, conflicting IDs, or changed preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6034,13 +6587,34 @@
             "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["canceled"], "properties": {"canceled": {"const": true}}}}}}}
           },
           "409": {
-            "description": "Snapshot is no longer retained, or it has no browse index"
+            "description": "Snapshot is no longer retained, or it has no browse index",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "400": {
-            "description": "Body is not exactly {snapshotId, searchId} with a 32-hex searchId"
+            "description": "Body is not exactly {snapshotId, searchId} with a 32-hex searchId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session, origin or X-SAEL-Confirm rejected"
+            "description": "Session, origin or X-SAEL-Confirm rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6183,13 +6757,34 @@
             }
           },
           "400": {
-            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
+            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session or origin rejected"
+            "description": "Session or origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "snapshotId is no longer current"
+            "description": "snapshotId is no longer current",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6410,13 +7005,34 @@
             }
           },
           "400": {
-            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
+            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session or origin rejected"
+            "description": "Session or origin rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "snapshotId is no longer current"
+            "description": "snapshotId is no longer current",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6524,13 +7140,34 @@
             }
           },
           "400": {
-            "description": "Invalid gap arguments"
+            "description": "Invalid gap arguments",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Interaction preview unavailable"
+            "description": "Interaction preview unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable"
+            "description": "Snapshot unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6565,13 +7202,34 @@
             "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["jobId", "state"], "properties": {"jobId": {"type": "string"}, "state": {"const": "cancelling"}}}}}}}
           },
           "409": {
-            "description": "Index job is no longer active"
+            "description": "Index job is no longer active",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Session, origin or X-SAEL-Confirm rejected"
+            "description": "Session, origin or X-SAEL-Confirm rejected",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Body is not exactly {jobId: string}"
+            "description": "Body is not exactly {jobId: string}",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -6657,7 +7315,14 @@
             }
           },
           "409": {
-            "description": "Index job has expired"
+            "description": "Index job has expired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -8326,10 +8991,24 @@
             }
           },
           "409": {
-            "description": "Snapshot conflict"
+            "description": "Snapshot conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid proposal"
+            "description": "Invalid proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -8667,13 +9346,34 @@
             }
           },
           "422": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Planning capacity is full"
+            "description": "Planning capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Local origin or X-SAEL-Confirm missing"
+            "description": "Local origin or X-SAEL-Confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -8752,7 +9452,14 @@
             }
           },
           "409": {
-            "description": "Job unavailable for snapshot"
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -8850,13 +9557,34 @@
             }
           },
           "409": {
-            "description": "Job unavailable for snapshot"
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid request body"
+            "description": "Invalid request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Local origin or X-SAEL-Confirm missing"
+            "description": "Local origin or X-SAEL-Confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9000,19 +9728,54 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Invalid session"
+            "description": "Invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Explicit confirmation required"
+            "description": "Explicit confirmation required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot is unavailable or stale"
+            "description": "Snapshot is unavailable or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Request or project data is invalid"
+            "description": "Request or project data is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9089,13 +9852,34 @@
             }
           },
           "403": {
-            "description": "Adapter or external-send policy does not allow execution"
+            "description": "Adapter or external-send policy does not allow execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan is missing, consumed or stale"
+            "description": "Plan is missing, consumed or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9186,10 +9970,24 @@
             }
           },
           "400": {
-            "description": "Missing or duplicate snapshot query"
+            "description": "Missing or duplicate snapshot query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Job is unavailable for this snapshot"
+            "description": "Job is unavailable for this snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9262,7 +10060,14 @@
             }
           },
           "409": {
-            "description": "Job unavailable for snapshot"
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9335,10 +10140,24 @@
             }
           },
           "409": {
-            "description": "Job or snapshot is stale"
+            "description": "Job or snapshot is stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9592,19 +10411,54 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Invalid session"
+            "description": "Invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Explicit confirmation required"
+            "description": "Explicit confirmation required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot is unavailable or stale"
+            "description": "Snapshot is unavailable or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Request or project data is invalid"
+            "description": "Request or project data is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9681,13 +10535,34 @@
             }
           },
           "403": {
-            "description": "Adapter or external-send policy does not allow execution"
+            "description": "Adapter or external-send policy does not allow execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan is missing, consumed or stale"
+            "description": "Plan is missing, consumed or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9733,10 +10608,24 @@
             }
           },
           "400": {
-            "description": "Missing or duplicate snapshot query"
+            "description": "Missing or duplicate snapshot query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Job is unavailable for this snapshot"
+            "description": "Job is unavailable for this snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "description": "Poll snapshot-bound pattern task progress and validated draft candidates."
@@ -9795,10 +10684,24 @@
             }
           },
           "409": {
-            "description": "Job unavailable for this snapshot, or the snapshot changed (job becomes stale)"
+            "description": "Job unavailable for this snapshot, or the snapshot changed (job becomes stale)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Malformed request body"
+            "description": "Malformed request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9856,13 +10759,34 @@
             }
           },
           "409": {
-            "description": "Job unavailable for this snapshot, or the snapshot changed (job becomes stale)"
+            "description": "Job unavailable for this snapshot, or the snapshot changed (job becomes stale)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Job is not canceled, or a provider adapter is not registered"
+            "description": "Job is not canceled, or a provider adapter is not registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -9980,13 +10904,34 @@
             }
           },
           "403": {
-            "description": "Explicit confirmation required"
+            "description": "Explicit confirmation required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot or candidate is stale"
+            "description": "Snapshot or candidate is stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Candidate or review reason is invalid"
+            "description": "Candidate or review reason is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10060,13 +11005,34 @@
             }
           },
           "422": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Planning capacity is full"
+            "description": "Planning capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Local origin or X-SAEL-Confirm missing"
+            "description": "Local origin or X-SAEL-Confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10145,7 +11111,14 @@
             }
           },
           "409": {
-            "description": "Job unavailable for snapshot"
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10243,13 +11216,34 @@
             }
           },
           "409": {
-            "description": "Job unavailable for snapshot"
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid request body"
+            "description": "Invalid request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Local origin or X-SAEL-Confirm missing"
+            "description": "Local origin or X-SAEL-Confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10357,19 +11351,54 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Invalid session"
+            "description": "Invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Explicit confirmation required"
+            "description": "Explicit confirmation required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot is unavailable or stale"
+            "description": "Snapshot is unavailable or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Request or project data is invalid"
+            "description": "Request or project data is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10446,13 +11475,34 @@
             }
           },
           "403": {
-            "description": "Adapter or external-send policy does not allow execution"
+            "description": "Adapter or external-send policy does not allow execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan is missing, consumed or stale"
+            "description": "Plan is missing, consumed or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10498,10 +11548,24 @@
             }
           },
           "400": {
-            "description": "Missing or duplicate snapshot query"
+            "description": "Missing or duplicate snapshot query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Job is unavailable for this snapshot"
+            "description": "Job is unavailable for this snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "description": "Poll snapshot-bound specification extraction progress and exact-source candidates."
@@ -10620,13 +11684,34 @@
             }
           },
           "403": {
-            "description": "Explicit confirmation required"
+            "description": "Explicit confirmation required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot or candidate is stale"
+            "description": "Snapshot or candidate is stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Candidate or review reason is invalid"
+            "description": "Candidate or review reason is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10729,19 +11814,54 @@
             }
           },
           "400": {
-            "description": "Invalid request"
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "401": {
-            "description": "Invalid session"
+            "description": "Invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Explicit confirmation required"
+            "description": "Explicit confirmation required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot is unavailable or stale"
+            "description": "Snapshot is unavailable or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Request or project data is invalid"
+            "description": "Request or project data is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10818,13 +11938,34 @@
             }
           },
           "403": {
-            "description": "Adapter or external-send policy does not allow execution"
+            "description": "Adapter or external-send policy does not allow execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan is missing, consumed or stale"
+            "description": "Plan is missing, consumed or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -10870,10 +12011,24 @@
             }
           },
           "400": {
-            "description": "Missing or duplicate snapshot query"
+            "description": "Missing or duplicate snapshot query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Job is unavailable for this snapshot"
+            "description": "Job is unavailable for this snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "description": "Poll snapshot-bound independent review progress and source-verified findings."
@@ -10969,10 +12124,24 @@
             }
           },
           "409": {
-            "description": "Snapshot unavailable or stale"
+            "description": "Snapshot unavailable or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid pattern, artifact or request"
+            "description": "Invalid pattern, artifact or request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11049,13 +12218,34 @@
             }
           },
           "403": {
-            "description": "Provider or external-send policy disallows execution"
+            "description": "Provider or external-send policy disallows execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan is missing, consumed or stale"
+            "description": "Plan is missing, consumed or stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11101,10 +12291,24 @@
             }
           },
           "400": {
-            "description": "Missing or duplicate snapshot query"
+            "description": "Missing or duplicate snapshot query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Job is unavailable for this snapshot"
+            "description": "Job is unavailable for this snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "description": "Poll snapshot-bound checkpoint link candidates and progress."
@@ -11223,10 +12427,24 @@
             }
           },
           "409": {
-            "description": "Snapshot or candidate changed"
+            "description": "Snapshot or candidate changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Candidate is invalid"
+            "description": "Candidate is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11316,10 +12534,24 @@
             }
           },
           "409": {
-            "description": "Requested snapshot is unavailable"
+            "description": "Requested snapshot is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "No retained baseline, no changes, or invalid request"
+            "description": "No retained baseline, no changes, or invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11396,13 +12628,34 @@
             }
           },
           "403": {
-            "description": "Provider or external-send policy disallows execution"
+            "description": "Provider or external-send policy disallows execution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan is stale"
+            "description": "Plan is stale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "429": {
-            "description": "Concurrent task capacity is full"
+            "description": "Concurrent task capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11448,10 +12701,24 @@
             }
           },
           "400": {
-            "description": "Missing or duplicate snapshot query"
+            "description": "Missing or duplicate snapshot query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Job is unavailable for this snapshot"
+            "description": "Job is unavailable for this snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         },
         "description": "Poll source-bound impact review findings and progress."
@@ -11686,13 +12953,34 @@
             }
           },
           "401": {
-            "description": "Invalid session"
+            "description": "Invalid session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Plan unavailable"
+            "description": "Plan unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid page"
+            "description": "Invalid page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11727,10 +13015,24 @@
             "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "required": ["canceled"], "properties": {"canceled": {"const": true}}}}}}}
           },
           "400": {
-            "description": "Invalid ID."
+            "description": "Invalid ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Invalid session or origin."
+            "description": "Invalid session or origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11780,13 +13082,34 @@
             }
           },
           "400": {
-            "description": "Invalid page parameters."
+            "description": "Invalid page parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown entity."
+            "description": "Unknown entity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11836,13 +13159,34 @@
             }
           },
           "400": {
-            "description": "Invalid page parameters."
+            "description": "Invalid page parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown entity."
+            "description": "Unknown entity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11892,13 +13236,34 @@
             }
           },
           "400": {
-            "description": "Invalid page parameters."
+            "description": "Invalid page parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown entity."
+            "description": "Unknown entity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -11968,13 +13333,34 @@
             }
           },
           "400": {
-            "description": "Invalid page parameters."
+            "description": "Invalid page parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown entity."
+            "description": "Unknown entity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -12026,13 +13412,34 @@
             }
           },
           "400": {
-            "description": "Invalid arguments."
+            "description": "Invalid arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement or pattern."
+            "description": "Unknown requirement or pattern.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -12100,13 +13507,34 @@
             }
           },
           "400": {
-            "description": "Invalid arguments."
+            "description": "Invalid arguments.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Unknown requirement or pattern."
+            "description": "Unknown requirement or pattern.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -12193,10 +13621,24 @@
             }
           },
           "400": {
-            "description": "Invalid query."
+            "description": "Invalid query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -12301,10 +13743,24 @@
             }
           },
           "400": {
-            "description": "Invalid query."
+            "description": "Invalid query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot unavailable."
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
