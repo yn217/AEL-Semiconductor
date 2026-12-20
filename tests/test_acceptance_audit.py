@@ -47,6 +47,21 @@ class AcceptanceAuditTest(unittest.TestCase):
                 third = audit.evidence_fingerprint()
             self.assertEqual(len({first, second, third}), 3)
 
+    def test_fingerprint_tracks_non_sync_fixture_and_ignores_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture = root / "examples/async_fifo"
+            cache = fixture / ".sael-cache"
+            cache.mkdir(parents=True)
+            rtl = fixture / "fifo.sv"
+            rtl.write_text("module fifo; endmodule", encoding="utf8")
+            with patch.object(audit, "ROOT", root):
+                first = audit.evidence_fingerprint()
+                (cache / "index.json").write_text("{}", encoding="utf8")
+                self.assertEqual(first, audit.evidence_fingerprint())
+                rtl.write_text("module changed; endmodule", encoding="utf8")
+                self.assertNotEqual(first, audit.evidence_fingerprint())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,7 +47,7 @@ def evidence_fingerprint():
     """Identify the checked source tree, excluding caches and generated output."""
     files = list(ROOT.glob("*.py"))
     files.extend(ROOT / name for name in ("README.md", "AGENTS.md", "requirements.txt") if (ROOT / name).is_file())
-    for folder in ("viewer", "schemas", "api", "db", "docs", "tests", "examples/sync_fifo"):
+    for folder in ("viewer", "schemas", "api", "db", "docs", "tests", "examples"):
         files.extend(p for p in (ROOT / folder).rglob("*") if p.is_file()
                      and not any(part in {"__pycache__", ".sael-cache", "benchmarks", "node_modules"}
                                  for part in p.relative_to(ROOT).parts)
