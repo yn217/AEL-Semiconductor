@@ -33,6 +33,7 @@ import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
+import {keepSelectionVisible} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
@@ -2156,6 +2157,16 @@ window.addEventListener('resize',()=>{
     if(next!==page){page=next;sourceStep=sourceWindowStep(page)}
     refreshSourceWindows()
   })
+},{passive:true})
+// A window or pane resize keeps the item under review in view if it was in view before the resize.
+let lastResizeAt=0,keepTimer=0
+const selectionKeepers=[
+  keepSelectionVisible($('spec'),()=>$('spec').querySelector('.selected'),()=>Date.now()-lastResizeAt<500),
+  keepSelectionVisible($('rtl'),()=>$('rtl').querySelector('.selected'),()=>Date.now()-lastResizeAt<500)]
+window.addEventListener('resize',()=>{
+  lastResizeAt=Date.now()
+  clearTimeout(keepTimer)
+  keepTimer=setTimeout(()=>{for(const keeper of selectionKeepers)keeper.restore()},300)
 },{passive:true})
 const markdownRenderCache=createMarkdownRenderCache()
 function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null){
