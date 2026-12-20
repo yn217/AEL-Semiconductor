@@ -43,6 +43,12 @@ def main():
                 expect(checkpoint).to_be_focused()
                 expect(panel.locator(".compare-sva-code .row.selected").first).to_be_visible()
                 expect(page.locator("#rtl")).to_be_visible()
+                page.wait_for_function("""() => {
+                  const pane=document.querySelector('#rtl'), mark=pane.querySelector('mark');
+                  if(!mark)return false;
+                  const p=pane.getBoundingClientRect(), m=mark.getBoundingClientRect();
+                  return m.bottom>p.top && m.top<p.bottom && m.right>p.left && m.left<p.right;
+                }""", timeout=5000)
                 evidence = os.environ.get("SAEL_UI_EVIDENCE")
                 if evidence:
                     output = Path(evidence)
