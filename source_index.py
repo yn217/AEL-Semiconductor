@@ -1344,14 +1344,18 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             path TEXT PRIMARY KEY, stamp TEXT, digest TEXT, lines INTEGER,
             data BLOB, checksum TEXT)""")
         result, missing = {}, {}
-        owners, aliases, cached = {}, {}, {}
+        owners, aliases, cached, stamps = {}, {}, {}, {}
         skip = lambda key: bool(verify and previous and key in previous)
         entries = ((key, path, None) for key, path in paths.items()) if full else _offset_batches(db, paths.items(), skip)
         for position, (key, path, stored) in enumerate(entries):
             if progress and position % 128 == 0:
                 progress("sources", len(result), len(paths))
             check_cancelled()
-            stamp = version(path.stat())
+            # Multiple artifacts may reference the same physical path. Take
+            # one initial stamp per path and verify it again before publication.
+            stamp = stamps.get(path)
+            if stamp is None:
+                stamp = stamps[path] = version(path.stat())
             identity = (path, stamp)
             if identity in owners:
                 aliases[key] = owners[identity]
@@ -1447,10 +1451,10 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             written = set()
             for key, src in result.items():
                 check_cancelled()
-                if version(src.path.stat()) != src.stamp:
-                    raise Changed
                 if src.path in written:
                     continue
+                if version(src.path.stat()) != src.stamp:
+                    raise Changed
                 written.add(src.path)
                 if key in missing and not (verify and previous and src is previous.get(key)):
                     data = src.pack_index()
