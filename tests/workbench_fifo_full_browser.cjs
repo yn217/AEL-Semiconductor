@@ -56,6 +56,16 @@ async function run() {
       assert.equal(await page.locator('#jump').inputValue(), requirement)
       assert.equal(await page.locator('.candidate-state').innerText(), '未承認候補 · L'+line)
       assert.equal(await page.locator('#candidate-preview').getAttribute('aria-pressed'), 'false')
+      const codeHeight=await page.locator('#rtl').evaluate(el=>el.getBoundingClientRect().height)
+      assert.ok(codeHeight>=100,'RTL source must remain readable at 1280×720: '+codeHeight)
+      if(id===targets[0][0]&&process.env.AEL_SCREENSHOT_DIR){
+        const {mkdir}=require('node:fs/promises'), {join}=require('node:path')
+        await mkdir(process.env.AEL_SCREENSHOT_DIR,{recursive:true})
+        await page.screenshot({path:join(process.env.AEL_SCREENSHOT_DIR,'dark.png')})
+        await page.locator('summary').filter({hasText:'表示'}).first().click()
+        await page.locator('#theme').click()
+        await page.screenshot({path:join(process.env.AEL_SCREENSHOT_DIR,'light.png')})
+      }
       console.log(id + ' L' + line + ': ' + marked)
     }
     assert.deepEqual(errors, [])

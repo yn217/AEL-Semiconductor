@@ -2964,7 +2964,7 @@ function render(jump){
     $('interface').innerHTML=interfaceBar(shownImpact)
   }
   if(topologyComponents!==shownImpact.components){
-    const panel=$('topology'), open=panel.querySelector('details')?.open??true
+    const panel=$('topology'), open=panel.querySelector('details')?.open??false
     topologyComponents=shownImpact.components
     panel.innerHTML=topologyView(topologyComponents,item=>item.component)
     layoutTopology(panel)
@@ -3134,7 +3134,9 @@ function render(jump){
     setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
   }else{
     setRemoteEdges(null)
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+    // An explicitly selected target may belong to a child of the displayed
+    // composite requirement. Resolve its own source anchors for the connector.
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:!explicitRTL,
       includeProposed:previewMode.candidateShown||explicitCandidate}
     const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
