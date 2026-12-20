@@ -19,11 +19,28 @@ export function candidateRanges(impact,artifact){
 const targetIndexes=new WeakMap()
 const directTargetIndexes=new WeakMap()
 
+// Timers alone can drain many tasks before the browser presents a frame.
+// Periodically offer a rendering opportunity, with a timeout for hidden tabs.
+function createTraceYield(){
+  let turns=0
+  return ()=>{
+    if(++turns%8||typeof requestAnimationFrame!=='function')return new Promise(r=>setTimeout(r,0))
+    return new Promise(resolve=>{
+      let frame
+      const timeout=setTimeout(()=>{cancelAnimationFrame(frame);resolve()},50)
+      frame=requestAnimationFrame(()=>{
+        clearTimeout(timeout)
+        setTimeout(resolve,0)
+      })
+    })
+  }
+}
+
 // Scoped to one immutable comparison snapshot. Large requirements can have
 // thousands of source anchors; index them once and visit only the visible
 // source lines on subsequent scroll frames.
 export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  yieldControl=createTraceYield()}={}){
   const indexes=new WeakMap(), pending=new WeakSet(), failed=new WeakSet()
   let disposed=false, pendingCount=0, hasError=false
   function add(byArtifact,ids,ordinal){
