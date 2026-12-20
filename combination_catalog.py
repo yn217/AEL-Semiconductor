@@ -243,3 +243,26 @@ class CombinationCatalog:
             return None, sorted(set(issues))
         serialized = interaction_canonical(record, list(operations.values()), list(resources.values()))
         return identity_key(serialized, interaction=True), ([] if serialized else ["manual_duplicate_review"])
+
+
+def check_bundle(model, bundle):
+    """Read-only candidate report. Duplicate keys are reported without merging."""
+    if (not isinstance(bundle, dict) or set(bundle) != {"catalog", "cases"}
+            or not isinstance(bundle["catalog"], list) or not isinstance(bundle["cases"], list)
+            or not bundle["cases"]):
+        raise ValueError("Expected catalog and nonempty cases arrays")
+    catalog = CombinationCatalog(model, bundle["catalog"])
+    results, groups, ids = [], {}, set()
+    for record in bundle["cases"]:
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str):
+            raise ValueError("Each case requires a string ID")
+        if record["id"] in ids:
+            raise ValueError("Duplicate case ID")
+        ids.add(record["id"])
+        key, issues = catalog.interaction_identity(model, record)
+        results.append(dict(id=record["id"], semanticKey=key, issues=issues))
+        if key:
+            groups.setdefault(key, []).append(record["id"])
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, catalogErrors=catalog.errors,
+                cases=results, duplicateCandidates=[sorted(ids) for ids in groups.values() if len(ids) > 1],
+                approval="not_reviewed")

@@ -9,6 +9,12 @@
 手動プレビューからの自動推定、正本登録、承認は行わない。
 `python -m unittest discover -s tests -p test_combination_catalog.py` で候補の固定ベクタと異常系を検査する。
 
+候補を実プロジェクトと照合するには、`catalog` と `cases` の配列を持つ JSON を
+プロジェクト内に置き、`python sael.py --project PROJECT --format json combination-check --input analysis/candidates.json`
+を実行する。各要素は候補 schema の該当 record とする。結果には入力 digest、snapshot、診断、
+重複候補を含む。診断または重複候補がある場合は終了コード1、不正入力は2となる。
+終了コード0は承認を意味しない。入力と正本は変更しない。
+
 ## 1. DomainDefinition
 componentRef/instancePath、clock location、edge、clockKind、resetRefs、根拠。IDはprofile内の局所edge基準。同じclock名・周波数でも別domainを同一とみなさない。resetRefsは40の後続ResetDomain正本が未対応のM2では空または明示参照候補とし、非空の未解決は診断。clock locationは既存Componentと手動Observableを照合。同期関係の自動推測禁止。
 ## 2. ResourceDefinition

@@ -64,6 +64,8 @@ def parse(argv):
     coverage = commands.add_parser("coverage", help="report verification completeness by profile")
     coverage.add_argument("--by", choices=["requirement", "obligation", "pattern"], default="requirement")
     coverage.add_argument("--run", help="select one current evidence run ID")
+    combinations = commands.add_parser("combination-check", help="validate a local M2 catalog and case candidate bundle")
+    combinations.add_argument("--input", required=True, help="project-relative JSON candidate bundle")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
@@ -261,6 +263,15 @@ def execute(args):
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
                 else spec_import.plan(m, args.file)[0])
         return data, 1 if data["problems"] else 0
+    if args.command == "combination-check":
+        from combination_catalog import check_bundle
+        from preview_file import read_preview
+        raw, digest = read_preview(loader.safe_path(m.root, args.input))
+        data = check_bundle(m, json.loads(raw))
+        data["inputDigest"] = digest
+        result["data"] = data
+        invalid = data["catalogErrors"] or any(c["issues"] for c in data["cases"])
+        return result, 1 if invalid or data["duplicateCandidates"] else 0
     if args.command == "index":
         result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),
                       links=len(m.valid_traces))

@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from combination_catalog import CombinationCatalog, literal_fits
+from combination_catalog import CombinationCatalog, check_bundle, literal_fits
 
 
 def fixture():
@@ -77,3 +77,14 @@ class CombinationCatalogTests(unittest.TestCase):
         key, issues = CombinationCatalog(model, entries).interaction_identity(model, record)
         self.assertIsNone(key)
         self.assertIn("resource_identity_conflict", issues)
+
+    def test_bundle_reports_duplicates_without_merging(self):
+        model, entries, record, expected = fixture()
+        second = deepcopy(record)
+        second["id"] = "IC-FIFO-OTHER"
+        report = check_bundle(model, dict(catalog=entries, cases=[record, second]))
+        self.assertEqual(report["duplicateCandidates"], [sorted([record["id"], second["id"]])])
+        self.assertEqual([case["semanticKey"] for case in report["cases"]], [expected, expected])
+        self.assertEqual(report["approval"], "not_reviewed")
+        with self.assertRaises(ValueError):
+            check_bundle(model, dict(catalog=entries, cases=[record, record]))
