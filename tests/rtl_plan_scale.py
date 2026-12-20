@@ -5,6 +5,7 @@ import os
 import platform
 from pathlib import Path
 import sys
+import tracemalloc
 from tempfile import TemporaryDirectory
 from time import perf_counter
 from types import SimpleNamespace
@@ -18,6 +19,17 @@ def timed(fn):
     start = perf_counter()
     value = fn()
     return value, (perf_counter() - start) * 1000
+
+
+def measured_allocation(fn):
+    """Measure Python allocations for one response projection."""
+    tracemalloc.start()
+    try:
+        value, elapsed = timed(fn)
+        _, peak = tracemalloc.get_traced_memory()
+        return value, round(elapsed, 2), peak
+    finally:
+        tracemalloc.stop()
 
 
 def main():
@@ -45,6 +57,12 @@ def main():
         job = dict(jobId="JOB-BENCH", taskId=task.task_id, snapshotId=task.snapshot_id,
             profileId=task.profile_id, state="running", completedUnits=0, totalUnits=len(plan.assignments),
             message="benchmark", data=None, diagnostics=[], _task=task, _plan=plan, _finishedAssignments=set())
+        projection = dict(job, state="completed", data={"status": "incomplete_search"}, _unprocessedRefs=refs)
+        compact, compact_ms, compact_peak = measured_allocation(
+            lambda: serve.State._public_task_job(projection, compact=True))
+        full, full_ms, full_peak = measured_allocation(lambda: serve.State._public_task_job(projection))
+        assert compact["data"]["unprocessedRangeCount"] == len(full["data"]["unprocessedRanges"]) == len(refs)
+        del full
         _, initial_ms = timed(lambda: state._persist_rtl_job_locked(job))
         def update():
             for i in range(args.updates):
@@ -60,11 +78,13 @@ def main():
         db_bytes = server.task_cache.stat().st_size
     report = json.dumps(dict(environment={"python": platform.python_version(), "os": platform.platform(),
         "machine": platform.machine(), "logicalCpus": os.cpu_count()},
-        scope="Synthetic plan and SQLite checkpoint; excludes browser and provider latency",
+        scope="Synthetic plan, SQLite checkpoint and Python response projection; excludes browser and provider latency. Projection timing includes tracemalloc overhead; peaks exclude pre-existing inputs.",
         ranges=args.ranges, assignments=len(plan.assignments), plan_ms=round(plan_ms, 2),
         page_ms=round(page_ms, 2), plan_encode_ms=round(encode_ms, 2), plan_bytes=len(encoded.encode()),
         initial_checkpoint_ms=round(initial_ms, 2), updates=args.updates,
         startup_ms=round(restore_ms, 2), first_job_load_ms=round(first_load_ms, 2),
+        compact_projection_ms=compact_ms, compact_projection_peak_bytes=compact_peak,
+        full_projection_ms=full_ms, full_projection_peak_bytes=full_peak,
         update_mean_ms=round(updates_ms / args.updates, 2), sqlite_bytes=db_bytes), indent=2)
     if args.report:
         args.report.write_text(report + "\n", encoding="utf8")
