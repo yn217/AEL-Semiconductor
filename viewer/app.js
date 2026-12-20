@@ -4013,7 +4013,8 @@ $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();r
 const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
   'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
   $('split-orientation'))
-setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'))
+setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'),
+  'sael:compare-ratio:'+snapshot.projectId+':'+snapshot.profileId)
 const threeButton=$('three-pane')
 function setThreePane(enabled,redraw=true,restoreKind=false){
   if(enabled===threePane)return

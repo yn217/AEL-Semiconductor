@@ -35,6 +35,21 @@ def main():
                 expect(panel).to_be_visible()
                 expect(page.locator("#spec .raw").first).to_be_visible()
                 expect(page.locator("#rtl .row").first).to_be_visible()
+                divider = page.get_by_role("separator", name="RTL と検証パタンの幅")
+                expect(divider).to_be_visible()
+                before = page.locator("#rtl").bounding_box()["width"]
+                divider.focus()
+                divider.press("ArrowRight")
+                assert page.locator("#rtl").bounding_box()["width"] > before
+                divider.press("ArrowLeft")
+                box = divider.bounding_box()
+                page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 30)
+                page.mouse.down()
+                page.mouse.move(box["x"] + 35, box["y"] + 30)
+                page.mouse.up()
+                assert page.locator("#rtl").bounding_box()["width"] > before
+                divider.focus()
+                divider.press("ArrowLeft")
                 panel.get_by_label("併記する検証パタン").select_option("VP-FIFO-003-01")
                 checkpoint = panel.locator(".compare-check button").first
                 expect(checkpoint).to_be_visible()

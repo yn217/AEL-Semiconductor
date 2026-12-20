@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
-import {splitGeometry,pointerRatio,stackedGeometry,stackedPointerRatio,setupSplitLayout,compareInline,setupCompareLayout} from '../viewer/split-layout.mjs'
+import {splitGeometry,pointerRatio,stackedGeometry,stackedPointerRatio,setupSplitLayout,compareInline,compareRatio,setupCompareLayout} from '../viewer/split-layout.mjs'
 
 const geometry=splitGeometry(1920,14,14,28,45)
 assert.equal(compareInline(619),false)
 assert.equal(compareInline(620),true)
+assert.equal(compareRatio(1008,60).ratio,60)
+assert.equal(compareRatio(1008,1).ratio,26)
+assert.equal(compareRatio(1008,99).ratio,78)
 assert.equal(geometry.available,1864)
 assert.ok(Math.abs(geometry.pixels-838.8)<1e-9)
 assert.equal(splitGeometry(950,14,14,28,1).pixels,360)

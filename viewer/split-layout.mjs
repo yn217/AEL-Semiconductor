@@ -32,10 +32,72 @@ export function stackedPointerRatio(rect,top,bottom,divider,y,swapped){
 export function compareInline(width){return width>=620}
 export function threePaneAvailable(width,height){return width>=2560&&height>=1440}
 
-export function setupCompareLayout(pane){
+export function compareRatio(width,ratio){
+  const available=Math.max(1,width-8), min=260/available*100, max=100-220/available*100
+  return {min,max,ratio:Math.max(min,Math.min(max,ratio))}
+}
+
+export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
+  let splitter=pane.querySelector?.('#compare-splitter')
+  if(!splitter&&pane.querySelector){
+    splitter=document.createElement('div')
+    splitter.id='compare-splitter';splitter.tabIndex=0
+    splitter.setAttribute('role','separator')
+    splitter.setAttribute('aria-orientation','vertical')
+    splitter.setAttribute('aria-label','RTL と検証パタンの幅')
+    pane.insertBefore(splitter,pane.querySelector('#compare-patterns'))
+  }
+  let preferred=60, width=0, drag=null, frame=0
+  try{
+    const saved=Number(localStorage.getItem(storageKey))
+    if(saved>=1&&saved<=99)preferred=saved
+  }catch{}
+  function apply(){
+    if(!splitter||!compareInline(width))return
+    const {min,max,ratio}=compareRatio(width,preferred)
+    pane.style.setProperty('--compare-rtl',ratio+'fr')
+    pane.style.setProperty('--compare-pattern',(100-ratio)+'fr')
+    splitter.setAttribute('aria-valuemin',String(Math.round(min)))
+    splitter.setAttribute('aria-valuemax',String(Math.round(max)))
+    splitter.setAttribute('aria-valuenow',String(Math.round(ratio)))
+    splitter.setAttribute('aria-valuetext','RTL '+Math.round(ratio)+'%')
+  }
+  function save(){try{localStorage.setItem(storageKey,String(preferred))}catch{}}
+  function move(){
+    frame=0
+    if(!drag||drag.x===null)return
+    preferred=compareRatio(width,100*(drag.x-drag.left)/(width-8)).ratio
+    drag.x=null;apply()
+  }
+  splitter?.addEventListener('pointerdown',event=>{
+    if(event.button!==0)return
+    event.preventDefault()
+    drag={id:event.pointerId,left:pane.getBoundingClientRect().left,x:null}
+    splitter.setPointerCapture(event.pointerId)
+  })
+  splitter?.addEventListener('pointermove',event=>{
+    if(!drag||drag.id!==event.pointerId)return
+    drag.x=event.clientX-4
+    if(!frame)frame=requestAnimationFrame(move)
+  })
+  function finish(event){
+    if(!drag||drag.id!==event.pointerId)return
+    if(frame)cancelAnimationFrame(frame)
+    move();drag=null;save()
+  }
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter?.addEventListener(event,finish)
+  splitter?.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
+    event.preventDefault()
+    const {min,max,ratio}=compareRatio(width,preferred)
+    preferred=event.key==='Home'?min:event.key==='End'?max:ratio+(event.key==='ArrowRight'?1:-1)
+    preferred=compareRatio(width,preferred).ratio;apply();save()
+  })
   const observer=new ResizeObserver(entries=>{
-    const inline=compareInline(entries[0].contentRect.width)
+    width=entries[0].contentRect.width
+    const inline=compareInline(width)
     if(pane.dataset.compareInline!==String(inline))pane.dataset.compareInline=String(inline)
+    apply()
   })
   observer.observe(pane)
   return observer
