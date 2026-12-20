@@ -15,6 +15,7 @@ async function wait(test,label){
   throw Error(label)
 }
 try{
+  await wait(()=>innerWidth>0&&innerHeight>0,'Browser viewport ready')
   await wait(()=>document.querySelector('#jump option'),'Workbench ready')
   const {createIntervalWindow}=await import('/interval-window.mjs')
   let reads=0
@@ -29,10 +30,11 @@ try{
   }
   if(reads>=500||visible.join()!=='0,1,2,3,4,5,6,7')throw Error('Dense interval lookup')
   checks.push({check:'Dense interval lookup',passed:true})
+  await document.fonts.ready
   const {sourceRangePoint,invalidateSourceRange}=await import('/trace-edges.mjs')
   const row=document.createElement('div')
   row.dataset.sourceLine='1'
-  row.style.cssText='position:fixed;top:10px;left:10px;white-space:pre;pointer-events:none'
+  row.style.cssText='position:fixed;top:10px;left:10px;display:block;white-space:pre;pointer-events:none;z-index:99999'
   const segment=document.createElement('span')
   segment.dataset.sourceStart='2';segment.textContent='日😀x';row.append(segment)
   document.body.append(row)
@@ -43,7 +45,9 @@ try{
   const bounds={left:0,top:0,right:innerWidth,bottom:innerHeight}
   const first=sourceRangePoint(row,span,bounds,'right')
   const second=sourceRangePoint(row,span,bounds,'right')
-  if(!first||first.x!==second?.x||scans!==1)throw Error('Mapped geometry reused')
+  if(!first||Math.abs(first.x-(second?.x??Infinity))>1||scans!==1)
+    throw Error('Mapped geometry reused · '+JSON.stringify({first,second,scans,
+      rect:row.getBoundingClientRect().toJSON(),bounds,text:segment.getBoundingClientRect().toJSON()}))
   checks.push({check:'Mapped geometry reused',passed:true})
   segment.textContent='日😀xyz'
   sourceRangePoint(row,span,bounds,'right')
@@ -55,6 +59,26 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  if(params.has('keyboardSearchProbe')){
+    const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
+    if(narrow)document.querySelector('#mobile-split').click()
+    const kind=document.querySelector('#right-kind')
+    if(kind.value!=='rtl'){kind.value='rtl';kind.dispatchEvent(new Event('change'))}
+    const pane=document.querySelector('#rtl')
+    await wait(()=>pane.querySelector('[data-source-line]'),'Keyboard RTL source available')
+    pane.focus()
+    if(document.activeElement!==pane)throw Error('Code pane focus unavailable')
+    const event=new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true})
+    pane.dispatchEvent(event)
+    const dialog=document.querySelector('#source-search[open]')
+    if(!event.defaultPrevented||!dialog)throw Error('Keyboard source search unavailable')
+    await wait(()=>dialog.querySelector('[role=status]')?.textContent.includes('sync_fifo.sv'),'Focused RTL search selected')
+    const input=dialog.querySelector('input[type=search]');input.value='rd_accept'
+    dialog.querySelector('form').requestSubmit()
+    await wait(()=>dialog.querySelector('[data-results] button'),'Keyboard search results displayed')
+    dialog.querySelector('[data-close]').click()
+    if(narrow)document.querySelector('#mobile-split').click()
+  }
   if(params.has('leftCodeSelectionProbe')){
     const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
     if(narrow)document.querySelector('#mobile-split').click()

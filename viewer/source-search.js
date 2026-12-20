@@ -419,14 +419,23 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       e.preventDefault();openGlobal();return
     }
     if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='f'&&!dialog.open){
+      if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
       const target=e.target.closest('#spec,#rtl,#verification')?.id||pane
       if(getFile(target)){e.preventDefault();open(target)}
     }
   })
-  document.addEventListener('pointerdown',e=>{
+  function rememberPane(e){
     const target=e.target.closest('#spec,#rtl,#verification')?.id
-    if(target)pane=target
-  })
+    if(target&&getFile(target))pane=target
+  }
+  document.addEventListener('pointerdown',rememberPane)
+  document.addEventListener('focusin',rememberPane)
+  for(const [id,label] of [['spec','比較元の原文'],['rtl','比較コードの原文'],['verification','検証原文']]){
+    const region=document.getElementById(id)
+    region.tabIndex=0
+    region.setAttribute('role','region')
+    region.setAttribute('aria-label',label)
+  }
   for(const button of document.querySelectorAll('[data-search-pane]')){
     button.onclick=()=>{
       const kind=document.getElementById('right-kind').value
