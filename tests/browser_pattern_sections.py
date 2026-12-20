@@ -16,7 +16,7 @@ import serve
 
 
 @contextmanager
-def fixture_server():
+def fixture_server(deferred=False):
     with TemporaryDirectory() as temp:
         project = shutil.copytree(ROOT / 'examples/sync_fifo', Path(temp) / 'fixture',
                                   ignore=shutil.ignore_patterns('.sael-cache'))
@@ -36,6 +36,11 @@ def fixture_server():
                 json.dumps(dict(template, id=aid, title=aid)), encoding='utf8')
             trace['anchors'].append(dict(anchorId=aid, role='check', order=i + 1))
         trace_path.write_text(json.dumps(trace, ensure_ascii=False), encoding='utf8')
+        if deferred:
+            for i in range(24):
+                tid = f'TR-CP-EXTRA-{i:03}'
+                (trace_path.parent / (tid + '.json')).write_text(
+                    json.dumps(dict(trace, id=tid, title=tid), ensure_ascii=False), encoding='utf8')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
             server.state = serve.State(server)
