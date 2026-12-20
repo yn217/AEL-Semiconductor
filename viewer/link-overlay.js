@@ -263,25 +263,27 @@ export function setupLinkOverlay(){
   })
   new ResizeObserver(schedule).observe(workspace)
   const observer=new MutationObserver(changes=>{
-    let redraw=false
-    for(const pane of panes){
-      for(const change of changes){
-        if(!pane.contains(change.target))continue
-        if(change.type==='characterData'||change.type==='childList'||change.attributeName==='data-source-start'){
-          const target=change.target.nodeType===1?change.target:change.target.parentElement
-          const row=target?.closest('[data-source-line]')
-          if(row&&invalidateSourceRange(row))redraw=true
-        }
-        if(change.type==='childList'&&change.target===pane){
-          sourceCache.delete(pane);traceResolution.clear();redraw=true
-        }
-        const endpoints=affectsConnectorRows(change)
-        if(endpoints)traceResolution.clear()
-        // Replacing window rows can move endpoints even if the replaced row
-        // itself has no link. Syntax-only edits inside a row cannot do so.
-        if(endpoints||change.target===pane)redraw=true
+    let redraw=false, clear=false
+    const changedRows=new Set()
+    for(const change of changes){
+      const pane=panes.find(p=>p.contains(change.target))
+      if(!pane)continue
+      const target=change.target.nodeType===1?change.target:change.target.parentElement
+      const row=target?.closest('[data-source-line]')
+      if(row&&(change.type==='characterData'||change.type==='childList'||change.attributeName==='data-source-start'))
+        changedRows.add(row)
+      if(change.type==='childList'&&change.target===pane){
+        sourceCache.delete(pane);clear=true;redraw=true
       }
+      // Syntax spans inside a source row cannot introduce connector endpoints.
+      // Avoid walking their subtrees for every highlighting mutation.
+      if(!(row&&change.type==='childList')&&affectsConnectorRows(change)){
+        clear=true;redraw=true
+      }
+      if(change.target===pane)redraw=true
     }
+    for(const row of changedRows)if(invalidateSourceRange(row))redraw=true
+    if(clear)traceResolution.clear()
     if(comparePanel&&changes.some(change=>comparePanel.contains(change.target)))redraw=true
     if(redraw)schedule()
   })
