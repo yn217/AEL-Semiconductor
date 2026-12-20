@@ -83,8 +83,16 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     if(value)refresh(tab==='spec'?getCurrent()?.id:null)
     else ticket++
   }
-  toggle.onclick=()=>setOpen(!open)
-  panel.querySelector('[data-close]').onclick=()=>setOpen(false)
+  // Desktop zoom can move an open sidebar into the floating layout.
+  // Close it on entry so it cannot cover the comparison after resizing.
+  const floating=matchMedia('(max-width: 1279px)')
+  let desktopOpen=open
+  floating.addEventListener('change',()=>{
+    if(floating.matches){desktopOpen=open;setOpen(false,false)}
+    else setOpen(desktopOpen,false)
+  })
+  toggle.onclick=()=>{setOpen(!open,!floating.matches);if(!floating.matches)desktopOpen=open}
+  panel.querySelector('[data-close]').onclick=()=>{setOpen(false,!floating.matches);if(!floating.matches)desktopOpen=open}
   input.oninput=()=>{
     state().term=input.value;state().start=0;ticket++
     clearTimeout(timer);timer=setTimeout(refresh,80)

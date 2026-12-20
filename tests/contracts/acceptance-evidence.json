@@ -166,11 +166,12 @@
   "AT-022": {
     "tests": [
       "viewer_layout.py",
+      "viewer_zoom.py",
       "viewer_narrow.py",
       "test_theme_contrast.py"
     ],
     "review": "required",
-    "gap": "実ブラウザのズームと両テーマの視認性確認"
+    "gap": "実ブラウザのズーム・両テーマの操作寸法は自動確認。視認性の独立レビューは未承認"
   },
   "AT-023": {
     "tests": [
@@ -271,10 +272,11 @@
   "UIA-06": {
     "tests": [
       "viewer_layout.py",
+      "viewer_zoom.py",
       "test_theme_contrast.py"
     ],
     "review": "required",
-    "gap": "実ブラウザのズームと両テーマの視認性確認"
+    "gap": "実ブラウザのズーム・両テーマの操作寸法は自動確認。視認性の独立レビューは未承認"
   },
   "UIA-07": {
     "tests": [
