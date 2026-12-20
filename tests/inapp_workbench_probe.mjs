@@ -751,6 +751,16 @@ try{
   check(find(outline+' [data-units] button').textContent.includes('sync_fifo'),'RTL outline source module')
   find(outline+' [data-units] button').click()
   check(!find(outline).open,'RTL outline navigated')
+  await click('#sv-fold-enable')
+  await waitFor(()=>find('#rtl .sv-fold-toggle'),'RTL fold boundaries')
+  const fold=find('#rtl .sv-fold-toggle')
+  const foldSelection=find('#status').textContent
+  fold.click()
+  check(fold.getAttribute('aria-expanded')==='false'&&!!find('#rtl .sv-fold-hidden'),'RTL unit collapsed')
+  check(find('#status').textContent===foldSelection,'RTL folding preserves selection')
+  fold.click()
+  check(fold.getAttribute('aria-expanded')==='true'&&!find('#rtl .sv-fold-hidden'),'RTL unit expanded')
+  await click('#sv-fold-enable')
   await click('#decision-preview-open')
   const decision='dialog.decision-preview'
   await waitFor(()=>find(decision+' tbody tr'),'decision rows')

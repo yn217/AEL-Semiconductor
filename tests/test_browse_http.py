@@ -480,6 +480,23 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(path + urlencode(dict(query, sourceArtifact="ART-SPEC")))
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_rtl_fold_window_is_bound_to_source_hash_and_line_budget(self):
+        model = self.state.versions[0]
+        query = dict(artifact="ART-RTL", hash=model.sources["ART-RTL"].hash, first=1, last=100)
+        def get_fold(params):
+            request = Request(self.base_url + "/api/v1/sv-fold-window?" + urlencode(params),
+                              headers={"X-SAEL-Session": self.state.token})
+            with urlopen(request, timeout=5) as response:
+                return json.load(response)
+        result = get_fold(query)
+        self.assertEqual(result["items"][0]["name"], "sync_fifo")
+        self.assertGreater(result["items"][0]["endLine"], result["items"][0]["line"])
+        for changes, status in ((dict(last=193), 400), (dict(hash="0" * 64), 409),
+                                (dict(artifact="ART-SPEC", hash=model.sources["ART-SPEC"].hash), 409)):
+            with self.assertRaises(HTTPError) as error:
+                get_fold(dict(query, **changes))
+            self.assertEqual(error.exception.code, status)
+
     def test_direct_trace_index_preserves_distinct_relationships_without_visiting_children(self):
         from browse import BrowseIndex
         from collections import OrderedDict

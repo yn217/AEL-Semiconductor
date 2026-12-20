@@ -334,6 +334,8 @@ class Model:
         self._sv_unit_builds = {}
         self._sv_unit_lock = threading.Lock()
         self._sv_outlines = {}
+        self._sv_fold_units = {}
+        self._sv_fold_ends = OrderedDict()
         self.sv_unit_lookup = {}
         self.sv_anchor_indexes = OrderedDict()
         self._digest_cache = CanonicalCache()
@@ -684,6 +686,39 @@ class Model:
         return {"total": len(outline), "start": start, "items": [
             {"name": name, "line": line, "column": column}
             for _offset, name, line, column in outline[start:start + size]]}
+
+    def sv_fold_window(self, art, first, last):
+        """Return design-unit boundaries starting in a bounded source window."""
+        from bisect import bisect_left, bisect_right
+        if not 1 <= first <= last or last - first >= 192:
+            raise ValueError("Invalid SV fold window")
+        with self._sv_unit_lock:
+            cached = self._sv_fold_units.get(art)
+        if cached is None:
+            units = self.sv_units(art)
+            ordered = tuple(sorted((line, column, name, end) for name, entries in units.items()
+                                   for _start, end, line, column in entries))
+            with self._sv_unit_lock:
+                cached = self._sv_fold_units.setdefault(art, ordered)
+        lo = bisect_left(cached, first, key=lambda item: item[0])
+        hi = bisect_right(cached, last, key=lambda item: item[0])
+        source = self.sources[art]
+        items = []
+        for line, column, name, end in cached[lo:min(hi, lo + 100)]:
+            end_key = (art, end)
+            with self._sv_unit_lock:
+                end_line = self._sv_fold_ends.get(end_key)
+                if end_line is not None:
+                    self._sv_fold_ends.move_to_end(end_key)
+            if end_line is None:
+                end_line, _ = source.coordinate_at_byte(end)
+                with self._sv_unit_lock:
+                    self._sv_fold_ends[end_key] = end_line
+                    while len(self._sv_fold_ends) > 4096:
+                        self._sv_fold_ends.popitem(last=False)
+            if end_line > line:
+                items.append(dict(name=name, line=line, column=column, endLine=end_line))
+        return dict(items=items, overflow=hi - lo > 100)
 
     def sv_module_index(self, art, name):
         from sv_adapter import parse_module

@@ -161,7 +161,7 @@ export function setupLinkOverlay(){
     let entry=sourceCache.get(pane)
     if(!entry){
       entry=new Map()
-      for(const row of pane.querySelectorAll('[data-source-line]')){
+      for(const row of pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')){
         const id=row.dataset.sourceArtifact
         if(!entry.has(id))entry.set(id,[])
         entry.get(id).push(row)
@@ -260,6 +260,7 @@ export function setupLinkOverlay(){
     schedule()
   })
   workspace.addEventListener('scroll',schedule,true)
+  workspace.addEventListener('sv-fold-changed',()=>{sourceCache.delete(panes[1]);schedule()})
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-orientation',schedule)
   window.addEventListener('sael:trace-edges',event=>{

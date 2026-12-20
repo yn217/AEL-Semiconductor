@@ -480,3 +480,10 @@ dialog[aria-label="RTL 設計単位"]{width:min(560px,92vw);max-height:80vh;back
 dialog[aria-label="RTL 設計単位"] header{display:flex;justify-content:space-between;align-items:center}
 dialog[aria-label="RTL 設計単位"] [data-units]{display:grid;gap:4px;max-height:55vh;overflow:auto}
 dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overflow-wrap:anywhere}
+.sv-fold-hidden{display:none!important}
+#rtl.sv-fold-enabled .num{width:62px;min-width:62px}
+.row:has(>.sv-fold-toggle){position:relative}
+.sv-fold-toggle{position:absolute;left:0;top:0;width:18px;height:100%;padding:0;border:0;background:transparent;color:var(--dim);cursor:pointer}
+.sv-fold-toggle:focus-visible,.sv-fold-skip:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+.sv-fold-skip{margin-left:12px;font:inherit;font-size:11px}
+.sv-fold-skip[hidden]{display:none}

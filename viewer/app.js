@@ -31,6 +31,7 @@ import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
+import {setupSvFolding} from './sv-folding.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
@@ -50,7 +51,7 @@ function queueRemoteEdges(){
       if(!source||source.archiveFile)return null
       const element=$(id)
       let rows=edgeWindowRows.get(source)
-      if(!rows){rows=[...element.querySelectorAll('[data-source-line]')];edgeWindowRows.set(source,rows)}
+      if(!rows){rows=[...element.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')];edgeWindowRows.set(source,rows)}
       return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect())
     }
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
@@ -1485,6 +1486,12 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
+const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
+  jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
+$('rtl').addEventListener('sv-fold-changed',()=>{
+  const view=mounted.get('rtl');if(view)edgeWindowRows.delete(view)
+  queueRemoteEdges()
+})
 $('interaction-preview-open').hidden=!snapshot.interactionPreview
 bindLazyButton($('interaction-preview-open'),async()=>{
   const {setupInteractionPreview}=await import('./interaction-preview.mjs')
@@ -1966,6 +1973,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
   if(id==='rtl'||id==='spec')queueRemoteEdges()
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
@@ -2065,6 +2073,12 @@ function prefetchSource(view,first){
 }
 // Shift overlapping source windows near the viewport edges. Keep the first
 // visible row at the same pixel position so scrolling can continue naturally.
+function firstVisibleSourceIndex(pane,base,count,top){
+  if(!pane.querySelector('.sv-fold-hidden'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+  const rows=[...pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')]
+  const index=firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)
+  return index<0?-1:Number(rows[index].dataset.sourceLine)-Number(pane.children[base].dataset.sourceLine)
+}
 for(const id of ['spec','rtl','verification']){
   const pane=$(id)
   let frame=0, moving=false
@@ -2075,6 +2089,9 @@ for(const id of ['spec','rtl','verification']){
       const view=mounted.get(id), file=view?.file
       if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length||requests.get(id)?.loading)return
       const bottom=pane.scrollHeight-pane.clientHeight-pane.scrollTop
+      // A folded unit can extend past this source window. Its skip control
+      // opens the following line without mounting the hidden source rows.
+      if(id==='rtl'&&bottom<48&&pane.querySelector('.sv-fold-skip:not([hidden])'))return
       const lastFirst=Math.max(1,file.lines-page+1)
       if(bottom<800&&view.first<lastFirst)prefetchSource(view,Math.min(lastFirst,view.first+sourceStep))
       else if(pane.scrollTop<800&&view.first>1)prefetchSource(view,Math.max(1,view.first-sourceStep))
@@ -2088,7 +2105,7 @@ for(const id of ['spec','rtl','verification']){
       // Rows are vertically ordered, including wrapped Markdown rows.
       // Probe only logarithmically many rectangles at a window boundary.
       if(pane.children.length<base+view.rows.length)return
-      const index=firstRowAfter(view.rows.length,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+      const index=firstVisibleSourceIndex(pane,base,view.rows.length,top)
       if(index<0)return
       const anchor=view.first+index
       if(anchor<first||anchor>=first+page)return
@@ -2108,8 +2125,7 @@ function refreshSourceWindows(){
     const base=Number(pane.firstElementChild?.classList.contains('paging'))
     if(pane.children.length<base+view.rows.length)continue
     const bounds=pane.getBoundingClientRect()
-    const index=firstRowAfter(view.rows.length,i=>pane.children[base+i].getBoundingClientRect().bottom,
-      bounds.top+(base?32:0))
+    const index=firstVisibleSourceIndex(pane,base,view.rows.length,bounds.top+(base?32:0))
     if(index<0)continue
     const anchor=view.first+index, row=pane.children[base+index]
     const first=sourceWindowFirst(anchor,view.file.lines,page)
@@ -2902,6 +2918,7 @@ function render(jump){
   const manual=artifactTabs.current
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
   $('sv-outline-open').hidden=(manual?.kind||rightKind)!=='rtl'
+  $('sv-fold-enable').hidden=(manual?.kind||rightKind)!=='rtl'
   definitionButton.hidden=(manual?.kind||rightKind)!=='rtl'
   if(manual){
     rightKind=manual.kind

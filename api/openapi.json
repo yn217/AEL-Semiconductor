@@ -746,6 +746,43 @@
         }
       }
     },
+    "/api/v1/sv-fold-window": {
+      "get": {
+        "operationId": "getRtlFoldWindow",
+        "description": "Resolved module boundaries beginning in a source window of at most 192 lines, for a fixed source hash.",
+        "parameters": [
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "hash", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "first", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1}},
+          {"name": "last", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Module boundaries and overflow indicator",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["items", "overflow"],
+              "properties": {
+                "overflow": {"type": "boolean"},
+                "items": {"type": "array", "maxItems": 100, "items": {
+                  "type": "object",
+                  "required": ["name", "line", "column", "endLine"],
+                  "properties": {
+                    "name": {"type": "string"},
+                    "line": {"type": "integer", "minimum": 1},
+                    "column": {"type": "integer", "minimum": 1},
+                    "endLine": {"type": "integer", "minimum": 1}
+                  }
+                }}
+              }
+            }}}
+          },
+          "400": {"description": "Invalid fold window"},
+          "409": {"description": "RTL unavailable or unsupported"},
+          "429": {"description": "Lookup busy"}
+        }
+      }
+    },
     "/api/v1/sv-outline": {
       "get": {
         "operationId": "listRtlDesignUnits",
