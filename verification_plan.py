@@ -1,0 +1,63 @@
+"""Read-only viewpoint inventory for registered leaf acceptances.
+
+Obligation reviews are evidence of applicability for that obligation only.
+This projection does not establish partition coverage or verification PASS.
+"""
+from collections import defaultdict
+
+from model_loader import approved_na
+
+VIEWPOINT_ORDER = tuple("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
+
+
+def build(model):
+    obligations = defaultdict(list)
+    for ob in model.by_kind["VerificationObligation"]:
+        if (ob["profileId"] == model.profile and ob.get("lifecycle") != "deprecated"
+                and ob["viewpoint"] in VIEWPOINT_ORDER and ob["viewpointVersion"] == 1):
+            obligations[(ob["requirementId"], ob["acceptanceId"], ob["viewpoint"])].append(ob)
+    rows = []
+    counts = dict.fromkeys(("not_assessed", "candidate", "applicable", "NA", "conflict"), 0)
+    requirements = sorted((r for r in model.by_kind["Requirement"]
+        if r["verificationScope"] == "leaf" and r["lifecycle"] != "deprecated"
+        and model.profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
+    keys = {(req["id"], ac["id"]) for req in requirements for ac in req["acceptance"]}
+    counts["not_assessed"] = len(keys) * len(VIEWPOINT_ORDER)
+    cells = {}
+    for key, items in obligations.items():
+        if key[:2] not in keys:
+            continue
+        evidence = []
+        for ob in sorted(items, key=lambda o: o["id"]):
+            review = model.reviews.get(ob["id"], {})
+            reviewed = (review.get("decision") == "approved"
+                        and ob.get("reviewId") in (None, review.get("id")))
+            state = ob["applicability"]
+            confirmed = reviewed and (state == "applicable" or
+                (state == "NA" and bool(ob.get("reason", "").strip()) and approved_na(model, ob)))
+            evidence.append(dict(id=ob["id"], applicability=state, reason=ob.get("reason", ""),
+                                 reviewed=bool(confirmed)))
+        states = {e["applicability"] for e in evidence if e["applicability"] != "undecided"}
+        if not states:
+            state = "not_assessed"
+        elif len(states) > 1:
+            state = "conflict"
+        elif all(e["reviewed"] for e in evidence):
+            state = next(iter(states))
+        else:
+            state = "candidate"
+        counts["not_assessed"] -= 1
+        counts[state] += 1
+        cells[key] = dict(viewpoint=key[2], state=state, obligations=evidence)
+    for req in requirements:
+        for ac in req["acceptance"]:
+            rows.append((req["id"], ac["id"]))
+    return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows),
+                denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells)
+
+
+def page(plan, offset, limit):
+    """Expand the 17 columns only for the requested acceptance window."""
+    return [dict(requirementId=req, acceptanceId=ac, cells=[
+        plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[]))
+        for vp in VIEWPOINT_ORDER]) for req, ac in plan["rows"][offset:offset + limit]]

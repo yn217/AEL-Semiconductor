@@ -1511,6 +1511,18 @@ bindLazyButton($('interaction-preview-open'),async()=>{
   setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
 const inventoryButton=document.createElement('button')
+const planButton=document.createElement('button')
+planButton.textContent='検証計画'
+$('decision-preview-open').before(planButton)
+bindLazyButton(planButton,async()=>{
+  const {setupVerificationPlan}=await import('./verification-plan.mjs')
+  setupVerificationPlan(planButton,{request:fetch,snapshot,openRequirement:async id=>{
+    try{
+      if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
+      await openCatalogItem(id)
+    }catch(error){$('notice').textContent=error.message}
+  }})
+})
 inventoryButton.textContent='原文棚卸し'
 inventoryButton.hidden=!files.some(file=>file.artifactKind==='spec')
 $('decision-preview-open').before(inventoryButton)

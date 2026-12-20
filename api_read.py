@@ -82,6 +82,8 @@ class View:
         self.inventory_cache = OrderedDict()
         self.inventory_builds = {}
         self.inventory_slots = threading.BoundedSemaphore(2)
+        self.plan_lock = threading.Lock()
+        self.plan_projection = None
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.execute("CREATE VIRTUAL TABLE hits USING fts5(id,kind UNINDEXED,title,body, tokenize='trigram')")
         with self.db:
@@ -374,6 +376,15 @@ class View:
             units = built["units"] if disposition is None else built["_byDisposition"][disposition]
             data = dict({k: v for k, v in built.items() if k not in ("units", "_byDisposition")}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         unavailableArtifacts=unavailable, units=page(units))
+        elif route == "verification-plan":
+            import verification_plan
+            with self.plan_lock:
+                if self.plan_projection is None:
+                    self.plan_projection = verification_plan.build(m)
+                plan = self.plan_projection
+            page(plan["rows"])
+            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells")},
+                        rows=verification_plan.page(plan, offset, limit))
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":
