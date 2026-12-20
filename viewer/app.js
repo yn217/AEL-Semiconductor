@@ -34,15 +34,16 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,renderSourceMetadataFailure} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
-let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey=''
+let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
 const edgeWindowRows=new WeakMap()
 function emitEdges(rtl,edges,resolve=null){
   window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve}}))
 }
 function queueRemoteEdges(){
-  clearTimeout(remoteEdgeTimer)
-  if(!remoteEdgeContext)return
+  remoteEdgeDirty=true
+  if(!remoteEdgeContext||remoteEdgeTimer||remoteEdgeRequest)return
   remoteEdgeTimer=setTimeout(async()=>{
+    remoteEdgeTimer=0;remoteEdgeDirty=false
     const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
     if(!context||!view||view.art!==context.artifact||view.archiveFile)return
     function visibleWindow(id,source){
@@ -72,15 +73,22 @@ function queueRemoteEdges(){
       if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
         remoteEdgeKey='';emitEdges(true,[])
       }
+    }finally{
+      if(remoteEdgeRequest===controller){
+        remoteEdgeRequest=null
+        if(remoteEdgeDirty)queueRemoteEdges()
+      }
     }
-  },100)
+  },50)
 }
 function setRemoteEdges(context){
   const prior=remoteEdgeContext
   if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state){
     queueRemoteEdges();return
   }
-  remoteEdgeRequest?.abort();remoteEdgeContext=context;remoteEdgeKey=''
+  remoteEdgeRequest?.abort();remoteEdgeRequest=null
+  clearTimeout(remoteEdgeTimer);remoteEdgeTimer=0;remoteEdgeDirty=false
+  remoteEdgeContext=context;remoteEdgeKey=''
   if(context){emitEdges(true,[]);queueRemoteEdges()}
 }
 document.addEventListener('scroll',event=>{if(['rtl','spec'].includes(event.target?.id))queueRemoteEdges()},true)
