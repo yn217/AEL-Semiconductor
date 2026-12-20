@@ -205,6 +205,9 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(request, timeout=60) as response:
             first = json.loads(response.read())
         self.assertRegex(first['configDigest'], r'^[0-9a-f]{64}$')
+        self.assertEqual(set(first['configParts']), {'tops', 'defines', 'parameters', 'includeDirs', 'sources', 'includes'})
+        for digest in first['configParts'].values():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
         self.assertIsInstance(first['unresolved'], list)
         self.assertEqual(first['errorCount'] >= len(first['unresolved']), True)
         with urlopen(request, timeout=60) as response:
