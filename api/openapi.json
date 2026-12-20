@@ -281,7 +281,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "object",
                       "description": "Full diagram",
@@ -290,9 +290,9 @@
                         "mapped",
                         "missingElementIds",
                         "stale",
-                        "viewId",
                         "revision",
-                        "hash"
+                        "hash",
+                        "viewId"
                       ],
                       "properties": {
                         "svg": {
@@ -314,7 +314,11 @@
                           "type": "boolean"
                         },
                         "viewId": {
-                          "type": "string"
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "null when the diagram record has no diagramView"
                         },
                         "revision": {
                           "type": "integer"
@@ -373,6 +377,25 @@
                                 }
                               }
                             }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "description": "requirement lookup: element IDs linked to the requirement",
+                      "required": [
+                        "stale",
+                        "items"
+                      ],
+                      "properties": {
+                        "stale": {
+                          "type": "boolean"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
                           }
                         }
                       }

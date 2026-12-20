@@ -96,6 +96,13 @@ class ArtifactReadResponses(unittest.TestCase):
         self.assertTrue(lookup['items'][0]['anchors'])
         self.assertEqual(self.check(path, '?element=nope', artifactId='ART-FIFO-DIAGRAM')['items'], [])
 
+    def test_diagram_requirement_lookup_returns_element_ids(self):
+        path = '/api/v1/diagram/{snapshotId}/{artifactId}'
+        body = self.check(path, '?requirement=REQ-FIFO-003-A', artifactId='ART-FIFO-DIAGRAM')
+        self.assertIn('write_gate', body['items'])
+        self.assertTrue(all(isinstance(item, str) for item in body['items']))
+        self.assertFalse(validator(path, 200).is_valid({'stale': False, 'items': [1]}))
+
     def test_the_schemas_reject_the_other_shape(self):
         path = '/api/v1/diagram/{snapshotId}/{artifactId}'
         v = validator(path, 200)
