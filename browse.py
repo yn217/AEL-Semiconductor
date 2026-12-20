@@ -1033,21 +1033,29 @@ class BrowseIndex:
         with self.impact_lock:
             cursor = self.dock_cursors.get(key)
             if cursor is None:
-                cursor = {"lock": Lock(), "position": 0, "iterator": None}
+                cursor = {"lock": Lock(), "position": 0, "iterator": None, "pages": OrderedDict()}
                 self.dock_cursors[key] = cursor
             self.dock_cursors.move_to_end(key)
             while len(self.dock_cursors) > 4:
                 self.dock_cursors.popitem(last=False)
         with cursor["lock"]:
-            if cursor["iterator"] is None or start < cursor["position"]:
-                cursor.update(iterator=entries(state), position=0)
-            skip = start - cursor["position"]
-            try:
-                page = list(islice(cursor["iterator"], skip, skip + IMPACT_PAGE))
-            except BaseException:
-                cursor.update(iterator=None, position=0)
-                raise
-            cursor["position"] = start + len(page)
+            page = cursor["pages"].get(start)
+            if page is None:
+                if cursor["iterator"] is None or start < cursor["position"]:
+                    cursor.update(iterator=entries(state), position=0)
+                skip = start - cursor["position"]
+                try:
+                    page = tuple(islice(cursor["iterator"], skip, skip + IMPACT_PAGE))
+                except BaseException:
+                    cursor.update(iterator=None, position=0)
+                    raise
+                cursor["position"] = start + len(page)
+                cursor["pages"][start] = page
+                while len(cursor["pages"]) > 16:
+                    cursor["pages"].popitem(last=False)
+            else:
+                # A back/forward navigation must not rewind the active iterator.
+                cursor["pages"].move_to_end(start)
         items = []
         for owner, trace, ref in page:
             anchor = self.anchors.get(ref["anchorId"])

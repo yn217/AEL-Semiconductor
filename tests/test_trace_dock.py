@@ -39,6 +39,19 @@ class TraceDockTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.index.trace_dock_page("MISSING")
 
+    def test_back_navigation_reuses_page_without_rewinding_cursor(self):
+        first = self.index.trace_dock_page('REQ', 0, 'all')
+        self.index.trace_dock_page('REQ', 100, 'all')
+        cursor = self.index.dock_cursors['REQ', 'all']
+        iterator, position = cursor['iterator'], cursor['position']
+        self.assertEqual(self.index.trace_dock_page('REQ', 0, 'all'), first)
+        self.assertIs(cursor['iterator'], iterator)
+        self.assertEqual(cursor['position'], position)
+        self.assertEqual(len(self.index.trace_dock_page('REQ', 200, 'all')['items']), 5)
+        for start in range(20):
+            self.index.trace_dock_page('REQ', start, 'all')
+        self.assertLessEqual(len(cursor['pages']), 16)
+
     def test_requirement_source_pages_preserve_unresolved_anchors(self):
         refs = [f"SRC-{i}" for i in range(205)]
         rows = [dict(id="REQ", kind="Requirement", sourceAnchors=refs)]
