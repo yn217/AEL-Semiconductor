@@ -8597,14 +8597,29 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/RtlTaskJob"
-                    }
-                  },
                   "required": [
+                    "snapshotId",
+                    "profileId",
                     "data"
-                  ]
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TaskJobAccepted"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
@@ -9347,14 +9362,29 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/RtlTaskJob"
-                    }
-                  },
                   "required": [
+                    "snapshotId",
+                    "profileId",
                     "data"
-                  ]
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TaskJobAccepted"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
@@ -9704,14 +9734,29 @@
               "application/json": {
                 "schema": {
                   "type": "object",
-                  "properties": {
-                    "data": {
-                      "$ref": "#/components/schemas/RtlTaskJob"
-                    }
-                  },
                   "required": [
+                    "snapshotId",
+                    "profileId",
                     "data"
-                  ]
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/TaskJobAccepted"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "maxItems": 0
+                    },
+                    "nextCursor": {
+                      "type": "null"
+                    }
+                  }
                 }
               }
             }
