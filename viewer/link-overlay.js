@@ -10,6 +10,18 @@ export function compareConnectorGeometry(panel,code,button,row,height){
     Math.max(panel.left+2,Math.min(button.left,code.left)-6)]
 }
 const connectorSelector='[data-linked], .cp.selected-cp, article.active'
+export function sourceRowsChanged(change){
+  if(change.type==='attributes'){
+    if(['data-source-line','data-source-artifact'].includes(change.attributeName))return true
+    return change.attributeName==='class'&&change.target.matches('[data-source-line]')&&
+      /(^|\s)sv-fold-hidden(\s|$)/.test(change.oldValue||'')!==change.target.classList.contains('sv-fold-hidden')
+  }
+  if(change.type!=='childList')return false
+  for(const nodes of [change.addedNodes,change.removedNodes])for(const node of nodes){
+    if(node.nodeType===1&&(node.matches('[data-source-line]')||node.querySelector('[data-source-line]')))return true
+  }
+  return false
+}
 export function affectsConnectorRows(change){
   if(change.type==='attributes'){
     if(change.attributeName==='data-linked'||change.attributeName==='hidden')return true
@@ -270,6 +282,11 @@ export function setupLinkOverlay(){
       if(!pane)continue
       const target=change.target.nodeType===1?change.target:change.target.parentElement
       const row=target?.closest('[data-source-line]')
+      // Source rows can be mounted inside a pane's nested preview as well as
+      // directly under the pane. Invalidate the row index for either case.
+      if(!(row&&change.type==='childList')&&sourceRowsChanged(change)){
+        sourceCache.delete(pane);clear=true;redraw=true
+      }
       if(row&&(change.type==='characterData'||change.type==='childList'||change.attributeName==='data-source-start'))
         changedRows.add(row)
       if(change.type==='childList'&&change.target===pane){
@@ -288,7 +305,7 @@ export function setupLinkOverlay(){
     if(redraw)schedule()
   })
   for(const pane of panes)observer.observe(pane,{childList:true,characterData:true,subtree:true,attributes:true,
-    attributeOldValue:true,attributeFilter:['hidden','class','data-linked','data-source-start']})
+    attributeOldValue:true,attributeFilter:['hidden','class','data-linked','data-source-start','data-source-line','data-source-artifact']})
   if(comparePanel)observer.observe(comparePanel,{childList:true,subtree:true,attributes:true,
     attributeFilter:['hidden','class','aria-pressed']})
   schedule()
