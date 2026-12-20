@@ -24,5 +24,12 @@ class DialogFormControlCssTests(unittest.TestCase):
                 self.assertIn(needed, body, dialog + ' ' + needed)
 
 
+class TextInputTests(unittest.TestCase):
+    def test_text_inputs_keep_a_text_cursor_and_visible_borders(self):
+        for dialog in ('.decision-preview', '.interaction-preview'):
+            self.assertTrue([b for b in declarations(f'{dialog} input[type=text]') if 'cursor:text' in b], dialog)
+            self.assertTrue([b for b in declarations(f'{dialog} :is(input,select):not([type=checkbox])') if 'border:' in b], dialog)
+
+
 if __name__ == '__main__':
     unittest.main()
