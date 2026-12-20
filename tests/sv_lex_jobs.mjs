@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {prepareSvAnalysis} from '../viewer/sv-lex-jobs.mjs'
+import {prepareSvAnalysis,analyzeSvCooperatively} from '../viewer/sv-lex-jobs.mjs'
 import {svWindowAnalysis} from '../viewer/sv-lex.mjs'
 
 const rows=Array.from({length:200},()=>('assign logic x = 1; ').repeat(20))
@@ -14,3 +14,14 @@ controller.abort()
 await assert.rejects(pending,{name:'AbortError'})
 assert.equal(terminated,2)
 assert.deepEqual(await prepareSvAnalysis(rows,{},null,()=>{throw Error('unavailable')}),svWindowAnalysis(rows))
+const crossing=Array.from({length:400},(_,i)=>['/* open','comment','close */ assign x = 1;','"continued\\','end"'][i%5])
+let yields=0
+assert.deepEqual(await analyzeSvCooperatively(crossing,{block:true},null,async()=>{yields++}),
+  svWindowAnalysis(crossing,{block:true}))
+assert.ok(yields>=3)
+const cancel=new AbortController()
+await assert.rejects(analyzeSvCooperatively(crossing,{},cancel.signal,async()=>cancel.abort()),{name:'AbortError'})
+const fallbackCancel=new AbortController()
+const fallback=prepareSvAnalysis(rows,{},fallbackCancel.signal,()=>{throw Error('unavailable')})
+fallbackCancel.abort()
+await assert.rejects(fallback,{name:'AbortError'})

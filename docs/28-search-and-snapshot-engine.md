@@ -46,6 +46,7 @@ jobはqueued→reading→parsing→resolving→checking→publishing→completed
 選択範囲のハイライトが1ファイルで5000件を超える場合、専用Web Workerで範囲の統合と区間索引を作る。画面側は同じ範囲の処理を再利用し、選択変更時は古いWorkerを終了する。原文表示と区間索引の結果は同期経路と同じ形式を使う。比較確認は `node tests/highlight_worker.mjs` で実行できる。
 波形カーソルの移動では描画済み波形を再利用する。信号値は時刻順の変化列を二分探索して取得する。境界値の確認は `node tests/waveform_values.mjs` で実行できる。
 原文の表示範囲では、紐付け位置とMarkdownの表示状態を並行取得する。スクロール先の原文と付随索引は上限付きで先読みする。大量の範囲が変わる場合は表示中の行のハイライトを比較し、変更行だけを更新する。
+RTL の着色 Worker が起動または処理に失敗した場合は、字句状態を引き継いで行単位に分割処理する。分割の間に操作を受け付け、選択変更時は処理を取り消す。`node tests/sv_lex_jobs.mjs` で通常経路との一致と取消を確認できる。
 表示専用の範囲取得は `format=span4` で始点・終点の座標のみを転送する。リンクの根拠や移動先の取得には従来の詳細形式を使用する。合成2万範囲の測定では JSON が 3,157,789 byte から 317,816 byte、gzip が 180,073 byte から 96,511 byte になった。実データの圧縮率は内容に依存する。再測定は `python tests/span_wire_scale.py 20000` で行える。
 大量範囲のWorker結果は統合済み座標をFloat64Arrayで転送し、表示時に必要な行だけを二分探索する。Nodeの合成10万範囲測定は処理全体211.82 ms、メイン側heapUsed増分67,192 byteだった。外部バッファとWorkerのメモリはこの値に含まれない。再測定は `node tests/highlight_worker_scale.mjs 100000` で行える。
 ビューアーの範囲取得は `format=f64le` を使用する。1範囲をリトルエンディアンfloat64の4座標、32 byteで返し、Workerへバッファを移譲する。従来の詳細形式と `span4` JSONも利用できる。合成2万範囲のgzipはバイナリ74,806 byte、span4 JSON 96,511 byteだった。
