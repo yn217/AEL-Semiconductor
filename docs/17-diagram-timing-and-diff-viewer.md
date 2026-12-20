@@ -38,7 +38,7 @@ Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイ�
 
 ## Timing Chart のローカル読み取り
 
-Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルはブラウザ内で読み取り、保存や外部送信は行わない。形式は [Timing Chart Editor の DATA_FORMAT](https://github.com/yn217/Semiconductor-Timing-Chart-Editor/blob/main/timing-chart-v2/docs/DATA_FORMAT.md) を参照した。binary/bus/state/logic/pulse の変化点、event の時点、注記と、phase=0・初期値が非活性の時計を表示する。時計の有効条件と抑止周期は可視区間内で評価する。未対応信号は件数を表示する。位相シフト、シナリオ、時間軸の折畳みは未対応。入力上限4 MiB、表示32信号、可視変化点5,000件。RTL検索には保存済みの source.signalName を優先する。
+Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルはブラウザ内で読み取り、保存や外部送信は行わない。形式は [Timing Chart Editor の DATA_FORMAT](https://github.com/yn217/Semiconductor-Timing-Chart-Editor/blob/main/timing-chart-v2/docs/DATA_FORMAT.md) を参照した。binary/bus/state/logic/pulse の変化点、event の時点、注記と、初期値が非活性の時計を表示する。時計の有効条件と抑止周期は可視区間内で評価する。正のphaseは [WaveDromの描画規則](https://github.com/wavedrom/schema/blob/master/WaveJSON.md) に従い表示を前進させる。未対応信号は件数を表示する。シナリオ、時間軸の折畳みは未対応。入力上限4 MiB、表示32信号、可視変化点5,000件。RTL検索には保存済みの source.signalName を優先する。
 
 信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復、版固定の対応付けは未実装。確認には `node tests/timing_chart.mjs` を使用する。
 

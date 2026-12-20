@@ -21,7 +21,8 @@ export function parseTimingChart(text){
       const inactive=g?.polarity==='positive'?0:1
       if(!g||!['positive','negative'].includes(g.polarity)||!Number.isSafeInteger(g.start)||g.start<0||
           !Number.isSafeInteger(g.period)||g.period<1||!Number.isSafeInteger(g.start+g.period)||
-          g.start%g.period!==0||g.phase!==0||
+          g.start%g.period!==0||!Number.isFinite(g.phase)||g.phase<0||
+          !Number.isInteger(g.phase*2)||!Number.isSafeInteger(Math.ceil(g.phase))||
           !Number.isFinite(g.duty)||g.duty<=0||g.duty>=1||!Number.isInteger(g.period*g.duty*2)||
           g.initial!==inactive||!Array.isArray(enable)||!Array.isArray(suppressed)||
           suppressed.some(n=>!Number.isSafeInteger(n)||n<0)){
@@ -91,10 +92,13 @@ export function timingValueAt(signal,time){
   return value
 }
 
-// Generate clock slots only inside the visible window. Phase-shifted clocks
-// are left unsupported until their half-cycle geometry can be represented.
+// The editor passes phase to WaveDrom in source-time cycles. Positive phase
+// advances the displayed lane. Gate and suppression decisions use the
+// original slot before the visual shift is applied.
 function clockWindow(signal,start,end,limit){
-  const {start:origin,period,duty,initial,polarity,gates,suppressed}=signal.clock
+  const {start:origin,period,duty,initial,polarity,phase,gates,suppressed}=signal.clock
+  if(!Number.isSafeInteger(Math.ceil(end+phase)))throw Error('時計の表示時刻が上限を超えています。')
+  const from=start+phase, until=end+phase
   const active=polarity==='positive'?'1':'0', inactive=String(initial)
   function enabled(slot){
     let lo=0,hi=gates.length
@@ -106,15 +110,15 @@ function clockWindow(signal,start,end,limit){
     const slot=Math.floor((t-origin)/period), base=origin+slot*period
     return enabled(base)&&!suppressed.has(slot)&&t<base+period*duty?active:inactive
   }
-  const initialValue=at(start), changes=[]
-  let slot=Math.max(0,Math.floor((start-origin)/period)), scanned=0, validBefore=null
-  for(let base=origin+slot*period;base<=end;base=origin+(++slot)*period){
-    if(scanned++>=limit){validBefore=String(base);break}
+  const initialValue=at(from), changes=[]
+  let slot=Math.max(0,Math.floor((from-origin)/period)), scanned=0, validBefore=null
+  for(let base=origin+slot*period;base<=until;base=origin+(++slot)*period){
+    if(scanned++>=limit){validBefore=String(Math.max(start,base-phase));break}
     if(!enabled(base)||suppressed.has(slot))continue
     for(const t of [base,base+period*duty]){
-      if(t<start||t>end)continue
-      if(changes.length>=limit){validBefore=String(t);break}
-      changes.push([String(t),at(t)])
+      if(t<from||t>until)continue
+      if(changes.length>=limit){validBefore=String(t-phase);break}
+      changes.push([String(t-phase),at(t)])
     }
     if(validBefore!==null)break
   }

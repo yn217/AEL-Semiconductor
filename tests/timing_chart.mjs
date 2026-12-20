@@ -44,4 +44,17 @@ assert.equal(timingValueAt(typed.signals[1],4),'1')
 assert.equal(timingValueAt(typed.signals[2],8),'rise')
 assert.equal(timingValueAt(typed.signals[2],9),null)
 assert.equal(typed.notes[0].text,'Text')
+const shifted=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:24},signals:[
+  {id:'shift',type:'clock',generator:{start:0,period:8,duty:.5,phase:4,initial:1,
+    polarity:'negative',suppressedPeriods:[2]},enable:[{start:8,value:0},{start:16,value:1}]}
+]})).signals[0]
+assert.equal(timingValueAt(shifted,0),'1')
+assert.equal(timingValueAt(shifted,4),'1') // source slot 1 is disabled
+assert.equal(timingValueAt(shifted,12),'1') // source slot 2 is suppressed
+assert.deepEqual(timingWindow(shifted,0,20).changes,[['0','1'],['20','0']])
+const advanced=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:16},signals:[
+  {id:'shift',type:'clock',generator:{start:0,period:8,duty:.5,phase:4,initial:1,polarity:'negative'}}
+]})).signals[0]
+assert.equal(timingValueAt(advanced,4),'0')
+assert.deepEqual(timingWindow(advanced,0,8).changes,[['0','1'],['4','0'],['8','1']])
 console.log('Timing chart projection: PASS')
