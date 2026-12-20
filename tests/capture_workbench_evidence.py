@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import serve
 from acceptance_audit import evidence_fingerprint
+from viewer_helpers import enable_follow, show_candidate
 
 
 def file_digest(path):
@@ -46,8 +47,15 @@ def main():
                 page = context.new_page()
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 expect(page.locator("#spec .raw").first).to_be_attached(timeout=30000)
+
+                def command(selector):
+                    button = page.locator(selector)
+                    if not button.is_visible():
+                        page.locator(f"details:not([open]):has({selector}) > summary").click()
+                    button.click()
+
                 if theme == "light":
-                    page.locator("#theme").click()
+                    command("#theme")
 
                 def capture(name):
                     filename = f"{theme}-{name}.png"
@@ -55,19 +63,27 @@ def main():
                     events.append({"theme": theme, "screen": filename,
                                    "at": datetime.now(timezone.utc).isoformat()})
 
+                command("#source")
+                page.locator("#spec [data-id=REQ-FIFO-003-A]").click()
+                if not page.locator("#follow").is_visible():
+                    command("#work-overflow > summary")
+                enable_follow(page)
+                show_candidate(page)
+                expect(page.locator("#rtl mark").first).to_contain_text("wr_accept")
+                command("#source")
+                expect(page.locator("#spec .raw mark").first).to_be_visible()
                 capture("spec-rtl")
-                page.locator("#source").click()
+                command("#source")
                 page.locator("#spec [data-id=REQ-FIFO-003]").click()
-                page.locator("#follow").click()
-                expect(page.locator("#links button").first).to_be_attached()
+                expect(page.locator("#links button[data-id]")).to_have_count(4)
                 capture("multiple-links")
                 page.locator("#spec [data-id=REQ-FIFO-003-A]").click()
-                page.locator("#source").click()
+                command("#source")
                 page.locator("#right-kind").select_option("pattern")
                 expect(page.locator("#verification .pattern-card").first).to_be_visible()
                 capture("spec-pattern")
-                page.locator("#right-kind").select_option("sva")
-                expect(page.locator("#verification .row").first).to_be_attached()
+                page.locator('#verification [data-id^="ANC-SVA"]').first.click()
+                expect(page.locator("#verification mark").first).to_be_visible()
                 capture("spec-sva")
                 page.locator("#spec-tabs").get_by_text("＋ ファイル").click()
                 picker = page.get_by_role("dialog", name="左ペインのファイルを開く")
@@ -75,6 +91,10 @@ def main():
                 expect(picker.locator("[data-results] button").first).to_contain_text("sync_fifo.sv")
                 picker.locator("[data-results] button").first.click()
                 expect(page.locator("#spec .row").first).to_be_attached()
+                line = page.locator("#spec form.paging input[type=number]")
+                line.fill("26")
+                line.press("Enter")
+                expect(page.locator('#spec [data-source-line="26"]')).to_be_attached()
                 capture("rtl-sva")
                 page.locator("#spec-tabs").get_by_text("追従表示").click()
                 page.locator("#swap").click()
@@ -82,7 +102,7 @@ def main():
                 page.locator("#nav-collapse").click()
                 expect(page.locator("#nav-collapse")).to_have_attribute("aria-expanded", "false")
                 capture("navigation-collapsed")
-                page.locator("#matrix-open").click()
+                command("#matrix-open")
                 expect(page.locator("#matrix tbody tr").first).to_be_visible()
                 capture("matrix")
                 context.close()  # Finalizes the recording.
