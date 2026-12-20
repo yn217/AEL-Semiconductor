@@ -92,6 +92,44 @@ export function timingValueAt(signal,time){
   return value
 }
 
+// Find a transition strictly before or after the cursor without expanding clocks.
+export function timingAdjacentChange(signal,time,direction){
+  if(!Number.isFinite(time)||time<0||time>Number.MAX_SAFE_INTEGER||![1,-1].includes(direction))
+    throw Error('カーソルまたは方向が不正です。')
+  if(!signal.clock){
+    const changes=signal.changes
+    let lo=0,hi=changes.length
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2),t=Number(changes[mid][0])
+      if(t<time||direction===1&&t===time)lo=mid+1;else hi=mid
+    }
+    return direction===1?(lo<changes.length?Number(changes[lo][0]):null):
+      (lo>0?Number(changes[lo-1][0]):null)
+  }
+  const {start,period,duty,phase,gates,suppressed}=signal.clock
+  let slot=Math.floor((time+phase-start)/period)
+  if(direction===1)slot=Math.max(0,slot)
+  for(let attempts=0;slot>=0&&attempts<=suppressed.size+gates.length+2;attempts++){
+    const base=start+slot*period
+    if(!Number.isSafeInteger(base))return null
+    let lo=0,hi=gates.length
+    while(lo<hi){const mid=Math.floor((lo+hi)/2);if(gates[mid][0]<=base)lo=mid+1;else hi=mid}
+    if(lo&&!gates[lo-1][1]){
+      if(direction===1){if(lo===gates.length)return null;slot=(gates[lo][0]-start)/period}
+      else {slot=(gates[lo-1][0]-start)/period-1}
+      continue
+    }
+    if(!suppressed.has(slot)){
+      const edges=[base-phase,base+period*duty-phase]
+      if(direction===-1)edges.reverse()
+      for(const edge of edges)if(edge>=0&&Number.isFinite(edge)&&
+        (direction===1?edge>time:edge<time))return edge
+    }
+    slot+=direction
+  }
+  return null
+}
+
 // The editor passes phase to WaveDrom in source-time cycles. Positive phase
 // advances the displayed lane. Gate and suppression decisions use the
 // original slot before the visual shift is applied.

@@ -1,4 +1,4 @@
-import {parseTimingChart,timingWindow,timingValueAt} from './timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange} from './timing-chart.mjs'
 import {readTimingSource} from './timing-source.mjs'
 
 export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{}},trigger=null){
@@ -18,8 +18,10 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     '<button data-more hidden>次の信号</button><div data-chosen></div></aside>'+
     '<main><form data-window><label>開始 source-time <input data-start value="0" inputmode="numeric"></label>'+
     '<label>終了 source-time <input data-end value="1" inputmode="numeric"></label><button>表示</button></form>'+
-    '<div class="wave-canvas"><canvas></canvas></div><label>カーソル source-time '+
-    '<input data-cursor type="number" min="0" step="0.5"></label><p data-values role="status"></p></main></div>'
+    '<div class="wave-canvas"><canvas></canvas></div><div class="wave-controls">'+
+    '<button type="button" data-prev-change>前の変化</button><label>カーソル source-time '+
+    '<input data-cursor type="number" min="0" step="0.5"></label>'+
+    '<button type="button" data-next-change>次の変化</button></div><p data-values role="status"></p></main></div>'
   document.body.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
   const canvas=panel.querySelector('canvas'),ctx=canvas.getContext('2d')
@@ -116,6 +118,7 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     if(!geometry)return
     const {width,height,px}=geometry
     ctx.drawImage(base,0,0,width,height)
+    updateChangeButtons()
     if(cursor===null){$('values').textContent='カーソル未選択';return}
     const x=px(cursor)
     ctx.strokeStyle='#ffdb77';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
@@ -126,6 +129,24 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
     if(!geometry||!Number.isFinite(value)||value<geometry.start||value>geometry.end)return
     cursor=value;$('cursor').value=String(value);paintCursor()
   }
+  function adjacent(direction){
+    if(!geometry||!chosen.size)return null
+    const time=cursor??(direction===1?geometry.start:geometry.end)
+    let nearest=null
+    for(const signal of chosen.values()){
+      const boundaryChange=cursor===null&&timingWindow(signal,time,time,2).changes.length>0
+      const candidate=boundaryChange?time:timingAdjacentChange(signal,time,direction)
+      if(candidate===null||candidate<geometry.start||candidate>geometry.end)continue
+      if(nearest===null||(direction===1?candidate<nearest:candidate>nearest))nearest=candidate
+    }
+    return nearest
+  }
+  function updateChangeButtons(){
+    $('prev-change').disabled=adjacent(-1)===null
+    $('next-change').disabled=adjacent(1)===null
+  }
+  $('prev-change').onclick=()=>setCursor(adjacent(-1))
+  $('next-change').onclick=()=>setCursor(adjacent(1))
   canvas.onclick=e=>{
     if(!geometry)return
     const {start,end,width,label}=geometry

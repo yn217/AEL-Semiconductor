@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {parseTimingChart,timingWindow,timingValueAt} from '../viewer/timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange} from '../viewer/timing-chart.mjs'
 
 const chart=parseTimingChart(JSON.stringify({formatVersion:2,signals:[
   {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1},{start:7,value:0}]},
@@ -58,3 +58,15 @@ const advanced=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:16
 assert.equal(timingValueAt(advanced,4),'0')
 assert.deepEqual(timingWindow(advanced,0,8).changes,[['0','1'],['4','0'],['8','1']])
 console.log('Timing chart projection: PASS')
+assert.equal(timingAdjacentChange(chart.signals[0],4,1),7)
+assert.equal(timingAdjacentChange(chart.signals[0],4,-1),0)
+assert.equal(timingAdjacentChange(chart.signals[0],0,-1),null)
+for(const signal of [...clocks.signals,shifted,advanced]){
+  const edges=timingWindow(signal,0,60,1000).changes.map(([t])=>Number(t))
+  for(let t=0;t<=40;t+=0.5){
+    const previous=edges.filter(edge=>edge<t).at(-1)??null
+    const next=edges.find(edge=>edge>t)??null
+    assert.equal(timingAdjacentChange(signal,t,-1),previous)
+    assert.equal(timingAdjacentChange(signal,t,1),next)
+  }
+}
