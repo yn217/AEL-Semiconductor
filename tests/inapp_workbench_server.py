@@ -17,11 +17,16 @@ from acceptance_audit import evidence_fingerprint
 
 
 class ProbeHandler(serve.Handler):
+    def send_header(self, keyword, value):
+        if (keyword == "Content-Security-Policy" and "layoutChild" in urlsplit(self.path).query):
+            value = value.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+        return super().send_header(keyword, value)
+
     def respond(self):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
         if path == "/__restart_probe.mjs":
             return self.send((ROOT / "tests/inapp_restart_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/api/status" and self.server.simulated_restart:

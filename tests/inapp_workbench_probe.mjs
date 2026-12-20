@@ -19,6 +19,34 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  const layoutFrame=document.createElement('iframe')
+  layoutFrame.title='Wide comparison layout probe'
+  layoutFrame.style.cssText='position:fixed;left:0;top:0;width:2560px;height:1440px;opacity:0;pointer-events:none;border:0'
+  layoutFrame.src='/?layoutChild=1';document.body.append(layoutFrame)
+  try{
+    try{
+      await waitFor(()=>layoutFrame.contentDocument?.readyState==='complete'&&layoutFrame.contentDocument.querySelector('#jump option')&&
+        layoutFrame.contentDocument.querySelector('#three-pane')?.disabled===false,'wide workspace')
+    }catch(error){
+      const child=layoutFrame.contentDocument
+      throw Error(error.message+' '+JSON.stringify({state:child?.readyState,width:layoutFrame.contentWindow?.innerWidth,
+        height:layoutFrame.contentWindow?.innerHeight,options:child?.querySelector('#jump')?.options.length,
+        disabled:child?.querySelector('#three-pane')?.disabled,notice:child?.querySelector('#notice')?.textContent}))
+    }
+    const doc=layoutFrame.contentDocument, preset=doc.querySelector('#three-pane')
+    preset.click()
+    await waitFor(()=>!doc.querySelector('#compare-patterns').hidden&&
+      doc.querySelector('#compare-patterns').parentElement.dataset.compareInline==='true'&&
+      doc.querySelector('#compare-patterns').getBoundingClientRect().width>100,'three pane layout')
+    const rects=['#spec','#rtl','#compare-patterns'].map(s=>doc.querySelector(s).getBoundingClientRect())
+    check(rects.every(r=>r.width>300&&r.height>100)&&rects[0].right<=rects[1].left&&
+      rects[1].right<=rects[2].left,'Wide preset displays three independent panes '+rects.map(r=>[r.left,r.right,r.width,r.height].map(Math.round).join(',')).join(' / '))
+    const share=rects[0].width/rects.reduce((n,r)=>n+r.width,0)
+    check(Math.abs(share-.4)<.03,'Wide preset uses 40 percent specification width')
+    doc.querySelector('#compare-pattern-toggle').click()
+    check(preset.getAttribute('aria-pressed')==='false'&&doc.querySelector('#compare-patterns').hidden,
+      'Wide preset restores two pane mode')
+  }finally{layoutFrame.remove()}
   const {renderSourceMetadataFailure}=await import('/source-window.mjs')
   const failurePane=document.createElement('div')
   let retries=0

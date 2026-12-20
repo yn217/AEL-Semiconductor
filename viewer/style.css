@@ -131,6 +131,7 @@ h2 button{font-size:13px;padding:2px 7px}
 #workspace h2 #right-kind{width:auto;max-width:120px}
 #workspace h2 #manual-requirement[hidden]{display:none}
 section>div{overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#spec,#rtl,#verification{flex:1 1 0;min-height:0}
 article{padding:15px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 article[data-id],.mapped{cursor:pointer}
 article:hover,.mapped:hover{background:var(--bar)}
@@ -285,13 +286,15 @@ section:has(> #compare-patterns:not([hidden])) > #rtl{flex:1 1 0;min-height:0}
 #compare-patterns .compare-check input{appearance:auto;writing-mode:horizontal-tb;width:auto;height:auto;cursor:pointer}
 #workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])){
     display:grid;grid-template-columns:minmax(0,60fr) minmax(0,40fr);
-    grid-template-rows:repeat(4,auto) minmax(0,1fr)
-}
-#workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])):has(> #topology:not([hidden])){
-    grid-template-rows:repeat(5,auto) minmax(0,1fr)
+    grid-template-rows:repeat(6,auto) minmax(0,1fr)
 }
 #workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])) > :not(#rtl):not(#compare-patterns){grid-column:1/-1}
+#workspace>section[data-compare-inline="true"] > #rtl{grid-column:1;grid-row:7;min-height:0}
+#workspace>section[data-compare-inline="true"] > #compare-patterns:not([hidden]){grid-column:2;grid-row:7}
 #workspace>section[data-compare-inline="true"] > #compare-patterns:not([hidden]){min-height:0;border-top:0;border-left:1px solid var(--line)}
+#workspace.three-pane>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])){
+    grid-template-columns:minmax(0,7fr) minmax(0,5fr)
+}
 #status{max-width:65%;overflow:auto;white-space:nowrap}
 #summary{min-width:0}
 #summary button{white-space:nowrap}

@@ -26,7 +26,7 @@ import {setupEda} from './eda.js'
 import {setupUvm} from './uvm.js'
 import {setupSva} from './sva.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
-import {setupSplitLayout,setupCompareLayout} from './split-layout.mjs'
+import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
@@ -2269,6 +2269,7 @@ function pattern(p){
     }).join('')+'</article>'
 }
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
+let threePane=false, priorCompare=false
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
@@ -2658,6 +2659,7 @@ aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
 const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
+  if(threePane&&rightKind!=='rtl')setThreePane(false,false)
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
   const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
@@ -3815,10 +3817,38 @@ function selectRightKind(kind,restoreComparison=false){
 }
 $('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
-setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
+const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
   'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
   $('split-orientation'))
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'))
+const threeButton=$('three-pane')
+function setThreePane(enabled,redraw=true){
+  if(enabled===threePane)return
+  threePane=enabled
+  if(enabled){
+    priorCompare=comparePatterns
+    if(rightKind!=='rtl')selectRightKind('rtl')
+    comparePatterns=true
+  }else comparePatterns=priorCompare
+  compareKey=''
+  $('workspace').classList.toggle('three-pane',enabled)
+  threeButton.setAttribute('aria-pressed',String(enabled))
+  splitLayout.setThreePane(enabled)
+  preserveSpecScroll=true;preserveRightScroll=true
+  if(redraw)render()
+}
+function updateThreePaneAvailability(){
+  const available=threePaneAvailable(window.innerWidth,window.innerHeight)
+  threeButton.disabled=!available
+  if(!available&&threePane)setThreePane(false)
+}
+threeButton.onclick=()=>setThreePane(!threePane)
+$('split-orientation').addEventListener('click',()=>setThreePane(false),true)
+compareToggle.addEventListener('click',event=>{
+  if(threePane){event.preventDefault();event.stopImmediatePropagation();setThreePane(false)}
+},true)
+window.addEventListener('resize',updateThreePaneAvailability)
+updateThreePaneAvailability()
 if(!current){
   if(snapshot.session){
     const {setupFirstRequirement}=await import('./manual-requirement.mjs')
