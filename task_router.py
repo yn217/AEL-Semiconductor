@@ -384,7 +384,8 @@ class ContextSlice:
             raise ValueError("invalid serialized text size")
         if ((self.start_line is None) != (self.end_line is None)
                 or (self.start_line is not None and
-                    (self.start_line < 1 or self.end_line < self.start_line))):
+                    (type(self.start_line) is not int or type(self.end_line) is not int
+                     or self.start_line < 1 or self.end_line < self.start_line))):
             raise ValueError("invalid context line range")
 
     @property
@@ -395,11 +396,23 @@ class ContextSlice:
     def planning_bytes(self):
         if self.json_text_bytes is None:
             return self.size_bytes
-        metadata = {"artifactId": self.artifact_id, "rangeId": self.range_id,
-                    "startByte": self.start_byte, "endByte": self.end_byte,
-                    "startLine": self.start_line, "endLine": self.end_line,
-                    "digest": self.digest, "text": ""}
-        return self.json_text_bytes + len(json.dumps(metadata, ensure_ascii=False).encode("utf8")) + 1
+        first = "null" if self.start_line is None else str(self.start_line)
+        last = "null" if self.end_line is None else str(self.end_line)
+        # All metadata fields are validated ASCII or integers. Match the
+        # default JSON separators used by the provider envelope.
+        metadata = (f'{{"artifactId": "{self.artifact_id}", "rangeId": "{self.range_id}", '
+                    f'"startByte": {self.start_byte}, "endByte": {self.end_byte}, '
+                    f'"startLine": {first}, "endLine": {last}, "digest": "{self.digest}", "text": ""}}')
+        return self.json_text_bytes + len(metadata) + 1
+
+
+def _slice_identity_bytes(ref):
+    """Canonical JSON for validated ASCII IDs, digest and integer coordinates."""
+    first = "null" if ref.start_line is None else str(ref.start_line)
+    last = "null" if ref.end_line is None else str(ref.end_line)
+    return (f'{{"artifactId":"{ref.artifact_id}","digest":"{ref.digest}",'
+            f'"endByte":{ref.end_byte},"endLine":{last},"rangeId":"{ref.range_id}",'
+            f'"startByte":{ref.start_byte},"startLine":{first}}}').encode("ascii")
 
 
 _NON_CONTROL_BYTES = bytes(range(32, 256))
@@ -506,9 +519,7 @@ class TaskRequest:
             for position, s in enumerate(self.slices):
                 if position:
                     digest.update(b",")
-                digest.update(encode({"artifactId": s.artifact_id, "rangeId": s.range_id,
-                    "startByte": s.start_byte, "endByte": s.end_byte,
-                    "startLine": s.start_line, "endLine": s.end_line, "digest": s.digest}))
+                digest.update(_slice_identity_bytes(s))
             digest.update(b"]")
         digest.update(b"}")
         return digest.hexdigest()
@@ -631,10 +642,7 @@ class TaskRouter:
         for index, s in enumerate(slices):
             if index:
                 digest.update(b",")
-            ref = {"artifactId": s.artifact_id, "rangeId": s.range_id,
-                   "startByte": s.start_byte, "endByte": s.end_byte,
-                   "startLine": s.start_line, "endLine": s.end_line, "digest": s.digest}
-            digest.update(json.dumps(ref, sort_keys=True, separators=(",", ":")).encode())
+            digest.update(_slice_identity_bytes(s))
         digest.update(b"]}")
         return Assignment(provider.provider_id, provider.model_id, tuple(slices),
                           len(preamble) + sum(s.size_bytes for s in slices),

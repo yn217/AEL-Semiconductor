@@ -1,5 +1,6 @@
 """Routing policy reserves large contexts for Astra and delegates fitting slices."""
 import unittest
+import json
 from dataclasses import replace
 from pathlib import Path
 from hashlib import sha256
@@ -17,7 +18,7 @@ from task_router import (prepare_rtl_task, rtl_context_slices, source_context_sl
                          execute_assignment, validate_rtl_response, prepare_pattern_task,
                          execute_pattern_assignment, prepare_checkpoint_link_task,
                          execute_checkpoint_link_assignment, sampled_source_context_slices)
-from task_router import _span_excerpt, _existing_rtl_anchors
+from task_router import _span_excerpt, _existing_rtl_anchors, _slice_identity_bytes
 from model_loader import load
 
 
@@ -31,6 +32,20 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_fast_range_encoding_matches_json_contract(self):
+        for first, last in ((None, None), (1, 1), (123, 100000)):
+            ref = ContextSlice("ART-RTL", "RTL-12", 123, 98765, "a" * 64,
+                               first, last, 42)
+            identity = dict(artifactId=ref.artifact_id, rangeId=ref.range_id,
+                            startByte=ref.start_byte, endByte=ref.end_byte,
+                            startLine=first, endLine=last, digest=ref.digest)
+            self.assertEqual(_slice_identity_bytes(ref),
+                             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode())
+            metadata = dict(identity, text="")
+            self.assertEqual(ref.planning_bytes, 42 + len(json.dumps(metadata, ensure_ascii=False).encode()) + 1)
+        with self.assertRaises(ValueError):
+            ContextSlice("ART-RTL", "RTL-12", 0, 1, "a" * 64, True, True)
+
     def test_routing_accounts_for_serialized_structured_preamble(self):
         import json
         preamble = json.dumps({"requirements": list(range(10_000))}, separators=(",", ":")).encode()
