@@ -90,6 +90,52 @@ class CsrModel(unittest.TestCase):
         self.assertIn("BAD_RANGE", codes(csr.check_register(8, [dict(name="R", lsb=4, msb=2, access="RW", reset=0)])))
         self.assertIn("BAD_RANGE", codes(csr.check_register(8, [dict(name="R", lsb="0", msb=2, access="RW", reset=0)])))
 
+    def test_review_boundaries(self):
+        f = lambda n, l, m, **kw: dict(name=n, lsb=l, msb=m, access="RW", reset=0, **kw)
+        c = lambda w, fs: codes(csr.check_register(w, fs))
+        self.assertNotIn("OVERLAP", c(8, [f("A", 0, 3), f("B", 4, 7)]))                    # adjacent: no overlap
+        self.assertIn("OVERLAP", c(8, [f("A", 0, 3), f("B", 3, 7)]))                       # one shared bit
+        self.assertIn("OVERLAP", c(8, [f("B", 3, 7), f("A", 0, 3)]))
+        self.assertIn("DECLARED_ALIAS", c(8, [f("A", 0, 3), f("B", 0, 3, aliasOf="A")]))
+        self.assertIn("DECLARED_ALIAS", c(8, [f("B", 0, 3, aliasOf="A"), f("A", 0, 3)]))   # either declaration order
+        self.assertIn("ALIAS_RANGE_MISMATCH", c(8, [f("A", 0, 3), f("B", 0, 7, aliasOf="A")]))
+        self.assertIn("ALIAS_TARGET_MISSING", c(8, [f("B", 0, 3, aliasOf="Z")]))
+        self.assertIn("DUPLICATE_NAME", c(8, [f("A", 0, 1), f("A", 4, 5)]))
+        self.assertIn("MISSING_NAME", c(8, [dict(lsb=0, msb=3, access="RW", reset=0), dict(lsb=2, msb=5, access="RW", reset=0)]))
+        self.assertNotIn("OUT_OF_RANGE", c(8, [f("A", 0, 7)]))                              # msb == width-1 is legal
+        self.assertIn("OUT_OF_RANGE", c(8, [f("A", 0, 8)]))                                 # msb == width is not
+        self.assertIn("RESET_UNKNOWN", c(8, [dict(name="A", lsb=0, msb=3, access="RW", reset=None)]))
+        self.assertNotIn("UNSPECIFIED_BITS", c(8, [f("A", 0, 7)]))
+        self.assertIn("ALIAS_TARGET_MISSING", c(8, [f("B", 0, 3, aliasOf=[1])]))             # unhashable target: finding, no crash
+        self.assertEqual(c(1024, [f("A", 0, 1023)]), [])
+        self.assertEqual(c(1025, []), ["BAD_WIDTH"])
+        self.assertEqual(c(True, []), ["BAD_WIDTH"])
+
+    def test_partial_lanes_for_widths_that_are_not_byte_multiples_and_rc(self):
+        w12 = [dict(name="W", lsb=4, msb=11, access="W1C", reset=0xFF)]
+        self.assertEqual(csr.sw_write(12, w12, 0xFF0, 0xFFF, 0b01)[0]["next"], 0xF0)       # lane 1 holds bits 8..11
+        self.assertEqual(csr.sw_write(12, w12, 0xFF0, 0xFFF, 0b11)[0]["next"], 0)           # 2 lanes needed for 12 bits
+        w20 = [dict(name="W", lsb=16, msb=19, access="RW", reset=0)]
+        self.assertEqual(csr.sw_write(20, w20, 0, 0xF0000, 0b100)[0]["next"], 0xF)          # lane 2 (bits 16..19)
+        rc = [dict(name="R", lsb=0, msb=3, access="RC", reset=0)]
+        self.assertEqual(csr.sw_write(8, rc, 0xF, 0)[0]["status"], "held")
+        self.assertEqual(csr.sw_write(8, rc, 0xF, 0)[0]["next"], 0xF)
+
+    def test_sw_write_refuses_inputs_it_would_otherwise_guess_at(self):
+        ok = [dict(name="A", lsb=0, msb=3, access="RW", reset=0)]
+        for kwargs in (dict(width=8, fields=[dict(name="A", lsb=4, msb=11, access="RW")], old=0, data=0),
+                       dict(width=8, fields=ok, old=0, data=-1), dict(width=8, fields=ok, old=0x1FF, data=0),
+                       dict(width=8, fields=ok, old=0, data=0, byte_enable=-1),
+                       dict(width=8, fields=ok, old=0, data=0, byte_enable=True),
+                       dict(width=8, fields=ok, old=0, data=0, byte_enable=2),
+                       dict(width=8, fields=[dict(name="A", lsb=4, msb=2, access="RW")], old=0, data=0),
+                       dict(width=1 << 20, fields=ok, old=0, data=0)):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                csr.sw_write(**kwargs)
+        for bad in ("0", 2, None):
+            with self.assertRaises(ValueError):
+                csr.sw_hw_race(bad, True, False)
+
 
 if __name__ == "__main__":
     unittest.main()
