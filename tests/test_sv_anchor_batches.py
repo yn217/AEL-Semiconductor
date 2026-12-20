@@ -23,6 +23,18 @@ def _bare_model():
     return model
 
 class SvAnchorBatchTest(unittest.TestCase):
+    def test_module_range_lookup_matches_nested_and_disjoint_spans(self):
+        from sv_adapter import Index
+        index = Index(Mock(hash='hash'))
+        index.module_spans = [((10, 1), (12, 1)), ((1, 1), (9, 1)),
+                              ((3, 1), (4, 1)), ((7, 1), (8, 1))]
+        for start in range(1, 14):
+            for stop in range(start, 15):
+                begin, end = (start, 1), (stop, 2)
+                expected = any(left <= begin < end <= right for left, right in index.module_spans)
+                self.assertEqual(index._contains_module_range(begin, end), expected)
+        self.assertFalse(index._contains_module_range((3, 1), (3, 1)))
+
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
     def test_cancel_during_parse_does_not_publish_index(self):
         import sv_adapter

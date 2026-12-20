@@ -116,6 +116,7 @@ class Index:
         self._starts = array("Q")
         self.modules = defaultdict(list)
         self.module_spans = []
+        self._module_span_lookup = None
         self._parameter_defaults = defaultdict(dict)
         self.instances = defaultdict(list)
         self.assignment_reads = []
@@ -123,6 +124,7 @@ class Index:
         self.dependency_hints_truncated = False
 
     def _build(self, tree, syntax, raw, base_offset=0, base_line=1, base_column=1):
+        self._module_span_lookup = None
         pending = []
         kind_cache = {}
         scope_cache = {}
@@ -445,6 +447,19 @@ class Index:
         with ValidationReader(self.source) as reader:
             return self._bind_ranges(anchors, reader)
 
+    def _contains_module_range(self, begin, end):
+        # Prefix maxima also handle nested modules. The nearest start alone
+        # would reject ranges spanning a nested module and its parent.
+        if self._module_span_lookup is None:
+            starts, ends = [], []
+            for left, right in sorted(self.module_spans):
+                starts.append(left)
+                ends.append(max(right, ends[-1]) if ends else right)
+            self._module_span_lookup = starts, ends
+        starts, ends = self._module_span_lookup
+        i = bisect_right(starts, begin) - 1
+        return begin < end and i >= 0 and end <= ends[i]
+
     def _bind_ranges(self, anchors, reader):
         result = {}
         digests = OrderedDict()
@@ -457,7 +472,7 @@ class Index:
             if self.parseLevel == "L1-selective":
                 begin = (span["startLine"], span["startColumn"])
                 end = (span["endLine"], span["endColumn"])
-                if not any(left <= begin < end <= right for left, right in self.module_spans):
+                if not self._contains_module_range(begin, end):
                     continue
             count = span["endLine"] - span["startLine"] + 1
             if count < 1 or count > 192:
