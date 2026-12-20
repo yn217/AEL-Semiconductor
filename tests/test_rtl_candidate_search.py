@@ -115,3 +115,21 @@ class RtlCandidateSearchTest(unittest.TestCase):
             for n in range(70):
                 search(scope='scope' + str(n))
             self.assertLessEqual(len(index._search_cache), 64)
+
+    def test_module_scope_uses_its_own_postings(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'modules.sv'
+            path.write_text('module m; assign q = a; assign r = a; endmodule\n'
+                            'module n; assign s = a; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            # Scoped searches must not walk the global posting list.
+            class NoGlobalPostings(dict):
+                def get(self, *args):
+                    raise AssertionError('global postings accessed')
+            index.by_symbol = NoGlobalPostings(index.by_symbol)
+            result = index.search(['a'], 'read', snapshot_id='S', profile_id='P', scope='m', limit=1)
+            self.assertEqual(result['total'], 2)
+            self.assertEqual(result['candidates'][0]['symbol'], 'm.q')
+            self.assertTrue(result['truncated'])
+            missing = index.search(['a'], 'read', snapshot_id='S', profile_id='P', scope='absent')
+            self.assertEqual(missing['total'], 0)

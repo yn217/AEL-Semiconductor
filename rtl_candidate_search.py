@@ -68,6 +68,15 @@ class RtlCandidateIndex:
         # Search in source order without copying every matching candidate for
         # each query. Construction happens once per immutable syntax index.
         self.by_symbol = {key: tuple(sorted(items.items())) for key, items in self.by_symbol.items()}
+        # Module-scoped postings reuse the immutable entries. A search in one
+        # module need not scan matching identifiers across the entire file.
+        by_module = defaultdict(list)
+        for (symbol, mode), entries in self.by_symbol.items():
+            for entry in entries:
+                target = entry[1]['symbol']
+                if '.' in target:
+                    by_module[(symbol, mode, target.split('.', 1)[0])].append(entry)
+        self.by_module = {key: tuple(entries) for key, entries in by_module.items()}
         self._search_cache = OrderedDict()
         self._search_lock = Lock()
 
@@ -124,13 +133,21 @@ class RtlCandidateIndex:
                     profileId=self.profile_id, evidence='syntax_only')
 
     def _select(self, symbols, mode, scope, limit):
+        def entries_for(symbol):
+            if not scope:
+                return self.by_symbol.get((symbol, mode), ())
+            module = scope.split('.', 1)[0]
+            entries = self.by_module.get((symbol, mode, module), ())
+            if scope == module:
+                return entries
+            return (entry for entry in entries if entry[1]['symbol'].startswith(scope + '.'))
+
         def postings(symbol):
-            for key, item in self.by_symbol.get((symbol, mode), ()):
-                if not scope or item['symbol'].startswith(scope + '.'):
-                    yield key, symbol, item
+            for key, item in entries_for(symbol):
+                yield key, symbol, item
         selected, total = [], 0
-        if len(symbols) == 1 and not scope:
-            entries = self.by_symbol.get((symbols[0], mode), ())
+        if len(symbols) == 1 and (not scope or '.' not in scope):
+            entries = entries_for(symbols[0])
             total = len(entries)
             selected = [dict(item, matchedSymbols=symbols[:]) for _, item in islice(entries, limit)]
         else:
