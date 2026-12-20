@@ -457,6 +457,20 @@ try{
     await waitFor(()=>[...document.querySelectorAll('#artifact-tabs button')].some(b=>
       b.textContent.includes('probe-result.log')&&!b.textContent.includes('保存中')),'log tab saved')
     check(!find('#artifact-tabs').textContent.includes('旧版保存を再試行'),'Log tab archive succeeds')
+    for(const label of ['左ペインのファイルを開く','比較ファイルを開く']){
+      const bar=label.startsWith('左')?find('#spec-tabs'):find('#artifact-tabs')
+      ;[...bar.querySelectorAll('button')].find(b=>b.textContent.includes('ファイル')).click()
+      const dialog=find('dialog[aria-label="'+label+'"]'),input=dialog.querySelector('input')
+      input.value='probe-result.log';input.dispatchEvent(new Event('input',{bubbles:true}))
+      await waitFor(()=>[...dialog.querySelectorAll('[data-results] button')].some(b=>b.textContent.includes('probe-result.log')),
+        'log search '+label)
+      check(dialog.open,'Log is searchable in '+label)
+      if(label.startsWith('左')){
+        dialog.querySelector('[data-results] button').click()
+        await waitFor(()=>find('#spec [data-source-artifact="ART-PROBE-LOG"][data-source-line="2"]'),'left log source')
+        check(find('#spec [data-source-line="2"]').textContent.includes('synthetic failure'),'Log opens in left comparison pane')
+      }else dialog.querySelector('[data-close]').click()
+    }
   }else if(new URLSearchParams(location.search).has('evidenceProbe')){
     await waitFor(()=>find('#status')?.textContent.includes('REQ-FIFO-003-A'),'initial requirement')
     const mode=find('#right-kind');mode.value='evidence';mode.dispatchEvent(new Event('change'))
