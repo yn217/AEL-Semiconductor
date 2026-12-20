@@ -116,7 +116,11 @@ function windowTargets(targets,artifact,window){
     for(const [id,rows] of index)index.set(id,createIntervalWindow(rows))
     targetIndexes.set(targets,index)
   }
-  return (index.get(artifact)?.query(window.first,window.last)||[]).map(row=>row.target)
+  const intervals=index.get(artifact)
+  return (function*(){
+    if(!intervals)return
+    for(const row of intervals.iterate(window.first,window.last))yield row.target
+  })()
 }
 
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
