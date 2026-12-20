@@ -8,7 +8,7 @@ import {createRowGeometry} from '../viewer/trace-edges.mjs'
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -23,6 +23,14 @@ assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
 assert.deepEqual(textSlice('😀x',5,6,7),{from:2,to:3})
 assert.equal(textSlice('abc',0,3,4),null)
+for(const text of ['a😀日'.repeat(1000),'😀'.repeat(1024),'ascii'.repeat(300),'\ud800x'.repeat(400)]){
+  const index=createTextColumnIndex(text)
+  assert.equal(index.length,[...text].length)
+  for(const start of [0,17])for(const first of [0,1,255,256,257,511,999,3000,4000]){
+    for(const size of [1,5,300])assert.deepEqual(index.slice(start,first,first+size),
+      textSlice(text,start,first,first+size))
+  }
+}
 
 // Markdown segments carry original code-point offsets even when syntax is hidden.
 const textNode=(data,x,hidden=false)=>({data,x,hidden,parentElement:{closest:()=>false}})

@@ -237,6 +237,44 @@ export function textSlice(text,start,first,last){
   return from<0?null:{from,to}
 }
 
+// Sparse code-point to UTF-16 checkpoints for long mixed-Unicode text nodes.
+// DOM Range offsets use UTF-16 while source columns use code points.
+export function createTextColumnIndex(text){
+  const stride=256, offsets=[0]
+  let length=0,offset=0
+  for(const ch of text){
+    offset+=ch.length;length++
+    if(length%stride===0)offsets.push(offset)
+  }
+  function offsetAt(column){
+    column=Math.max(0,Math.min(length,column))
+    const block=Math.floor(column/stride)
+    let pos=offsets[block],remaining=column-block*stride
+    while(remaining--){
+      const code=text.codePointAt(pos)
+      pos+=code>0xffff?2:1
+    }
+    return pos
+  }
+  return {length,slice(start,first,last){
+    const from=Math.max(0,first-start),to=Math.min(length,last-start)
+    return from<to?{from:offsetAt(from),to:offsetAt(to)}:null
+  }}
+}
+
+const nodeColumns=new WeakMap()
+function columnsFor(node){
+  if(node.data.length<=512)return null
+  let entry=nodeColumns.get(node)
+  if(!entry||entry.text!==node.data){
+    const text=node.data
+    const index=/[\uD800-\uDBFF]/.test(text)?createTextColumnIndex(text):null
+    entry={text,index}
+    nodeColumns.set(node,entry)
+  }
+  return entry.index
+}
+
 export function sourceRangePoint(row,span,bounds,side){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
@@ -252,7 +290,8 @@ export function sourceRangePoint(row,span,bounds,side){
       if((mapped.length?column:sequential)>=last)break
       if(node.parentElement?.closest('.num,button'))continue
       const start=mapped.length?column:sequential
-      const slice=textSlice(node.data,start,first,last)
+      const index=columnsFor(node)
+      const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
       if(slice){
         const range=document.createRange()
         range.setStart(node,slice.from);range.setEnd(node,slice.to)
@@ -264,8 +303,8 @@ export function sourceRangePoint(row,span,bounds,side){
         }
       }
       // Keep counting hidden Markdown delimiters to preserve source columns.
-      let length=node.data.length
-      if(/[\uD800-\uDBFF]/.test(node.data)){
+      let length=index?index.length:node.data.length
+      if(!index&&/[\uD800-\uDBFF]/.test(node.data)){
         length=0
         for(const _ of node.data)length++
       }

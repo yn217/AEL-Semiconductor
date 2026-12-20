@@ -20,6 +20,27 @@ async function click(selector){
 }
 try{
   await waitFor(()=>find('#jump option'),'initial workbench')
+  {
+    const {sourceRangePoint,textSlice}=await import('/trace-edges.mjs')
+    const row=document.createElement('div')
+    row.dataset.sourceLine='1'
+    row.style.cssText='position:fixed;top:0;left:0;white-space:pre;opacity:0;pointer-events:none'
+    const node=document.createTextNode('😀a'.repeat(300))
+    row.append(node);document.body.append(row)
+    try{
+      const bounds={left:0,right:100000,top:0,bottom:innerHeight}
+      const span={startLine:1,endLine:1,startColumn:257,endColumn:260}
+      function matches(){
+        const slice=textSlice(node.data,0,256,259),range=document.createRange()
+        range.setStart(node,slice.from);range.setEnd(node,slice.to)
+        const expected=range.getBoundingClientRect().right
+        return Math.abs(sourceRangePoint(row,span,bounds,'right').x-expected)<0.1
+      }
+      check(matches(),'Long Unicode trace endpoint matches DOM range')
+      node.data='日😀'.repeat(300)
+      check(matches(),'Changed Unicode node refreshes trace columns')
+    }finally{row.remove()}
+  }
   const layoutFrame=document.createElement('iframe')
   layoutFrame.title='Wide comparison layout probe'
   layoutFrame.style.cssText='position:fixed;left:0;top:0;width:2560px;height:1440px;opacity:0;pointer-events:none;border:0'
