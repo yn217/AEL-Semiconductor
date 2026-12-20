@@ -3936,7 +3936,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.search_slots.acquire(blocking=False):
                     return self.error(429, "RTL search is busy")
                 try:
-                    from rtl_candidate_search import RtlCandidateIndex
+                    from rtl_candidate_search import RtlCandidateIndex, acceptance_bundles
                     module = params["module"]
                     index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
                         RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile))
@@ -4038,10 +4038,13 @@ class Handler(BaseHTTPRequestHandler):
                                     except ValueError:
                                         result = dict(status="unknown", reason="Source range exceeds check budget")
                                     candidate["checks"].append(dict(acceptanceId=ac["id"], **result))
+                        per_acceptance = {ac["id"]: acceptance_references([ac], [description])
+                                          for ac, description in zip(acceptance, conditions)}
                         return self.send(encode(dict(requirementId=requirement["id"],
                             sourceAnchors=requirement["sourceAnchors"], sources=sources, acceptance=acceptance,
                             conditions=conditions,
-                            groups=groups, unresolvedSignals=[s for s in signals if s not in valid],
+                            groups=groups, bundles=acceptance_bundles(per_acceptance, groups, [a["id"] for a in acceptance]),
+                            unresolvedSignals=[s for s in signals if s not in valid],
                             evidence="observable_name_and_syntax_only", snapshotId=model.snapshot_id)))
                     result = index.search([params["symbol"]], params["mode"], snapshot_id=model.snapshot_id,
                                           profile_id=model.profile, scope=module)

@@ -335,10 +335,27 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
             span:source.span,search:true,relatedIds:[page.requirementId]}}))
         }))
       }
+      const bundles=new Map((page.bundles||[]).map(item=>[item.acceptanceId,item]))
       for(const ac of page.acceptance){
         const heading=document.createElement('p')
         heading.textContent=ac.id+' · '+ac.condition+' → '+ac.expected+' · '+ac.timing
         results.append(heading)
+        const bundle=bundles.get(ac.id)
+        if(bundle){
+          const details=document.createElement('details'), summary=document.createElement('summary')
+          summary.textContent='候補箇所の組合せ · '+ac.id+' · '+bundle.candidates.length+' 箇所'
+          details.append(summary)
+          const roleNames={condition:'条件',observable:'観測点',expected:'期待値の対象'}
+          const describe=roles=>roles.map(([role,symbol])=>(roleNames[role]||role)+': '+symbol).join(' / ')
+          for(const candidate of bundle.candidates){
+            details.append(addButton(candidate.symbol+' · L'+candidate.span.startLine+' · '+describe(candidate.roles),
+              ()=>comparison.show(candidate)))
+          }
+          const note=document.createElement('p')
+          note.textContent=(bundle.missing.length?'候補未取得 · '+describe(bundle.missing)+' · ':'')+
+            '構文上の候補です。意味・接続・時刻の一致は未確認です。'
+          details.append(note);results.append(details)
+        }
         const condition=(page.conditions||[]).find(c=>c.acceptanceId===ac.id)
         if(condition)results.append(conditionDetails(condition,ac.condition),outcomeDetails(condition,ac))
         if(condition&&condition.tree.kind!=='unknown'){

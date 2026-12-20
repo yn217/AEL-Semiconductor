@@ -15,6 +15,50 @@ POSTING_BITS = 256
 BITMAP_MIN_POSTINGS = 1024
 
 
+def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8):
+    """Cover explicit signal roles with bounded syntax candidates per acceptance.
+
+    A covered role means a syntax hint exists, never semantic satisfaction.
+    Groups are already limited by the caller. No candidate Cartesian product is built.
+    """
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError("Invalid bundle limit")
+    groups_by_acceptance = defaultdict(list)
+    for group in groups:
+        for aid in group["acceptanceIds"]:
+            groups_by_acceptance[aid].append(group)
+    result = []
+    for aid in acceptance_ids:
+        required = {(role, symbol) for symbol, ref in references_by_acceptance[aid].items()
+                    for role in ref["roles"]}
+        options = {}
+        for group in groups_by_acceptance[aid]:
+            mode, symbol = group["mode"], group["signal"]
+            roles = {(role, symbol) for role in group["signalRoles"]
+                     if (role == "condition" and mode in ("read", "control"))
+                     or (role in ("observable", "expected") and mode == "write")}
+            if not roles:
+                continue
+            for candidate in group["candidates"]:
+                key = (candidate["artifact"], candidate["byteStart"], candidate["byteEnd"])
+                if key not in options:
+                    options[key] = (candidate, set())
+                options[key][1].update(roles)
+        missing, selected = set(required), []
+        while missing and options and len(selected) < limit:
+            key = min(options, key=lambda k: (-len(options[k][1] & missing), k))
+            candidate, roles = options.pop(key)
+            covered = roles & missing
+            if not covered:
+                break
+            selected.append(dict(artifact=candidate["artifact"], span=candidate["span"],
+                                 symbol=candidate["symbol"], roles=sorted(covered)))
+            missing.difference_update(covered)
+        result.append(dict(acceptanceId=aid, candidates=selected, missing=sorted(missing),
+                           evidence="syntax_only"))
+    return result
+
+
 class RtlCandidateIndex:
     def __init__(self, parsed, artifact, snapshot_id, profile_id):
         self.nodes = parsed.nodes
