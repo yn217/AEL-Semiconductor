@@ -1,6 +1,6 @@
-export function setupUvm(files,snapshot){
-  const button=document.createElement('button');button.textContent='UVM 構造'
-  document.getElementById('evidence-commands').append(button)
+export function setupUvm(files,snapshot,trigger=null){
+  const button=trigger||document.createElement('button');button.textContent='UVM 構造'
+  if(!trigger)document.getElementById('evidence-commands').append(button)
   const dialog=document.createElement('dialog');dialog.className='uvm-dialog'
   dialog.setAttribute('aria-label','UVM 構造')
   dialog.innerHTML='<header><strong>UVM 構造</strong><button data-close>閉じる</button></header>'+

@@ -1,9 +1,8 @@
-import {bindLazyButton} from './lazy-action.mjs'
+import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField} from './field-pages.mjs'
-import {setupMatrix} from './matrix.js'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
@@ -20,12 +19,6 @@ import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
-import {setupWaveform} from './waveform.js'
-import {setupTimingChart} from './timing-view.js'
-import {setupDiagram} from './diagram.js'
-import {setupEda} from './eda.js'
-import {setupUvm} from './uvm.js'
-import {setupSva} from './sva.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
 import {reconcileSourceRows} from './source-window.mjs'
@@ -4126,7 +4119,7 @@ if(initial?.valid&&!initialLinked&&implementation(current).remoteId){
 }
 scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
 
-setupMatrix(worker,async(req,row)=>{
+const compareMatrixRow=async(req,row)=>{
   const target=db.get(req.id)||known.get(req.id)
   if(!target)return
   if(!row){choose(target);return}
@@ -4147,7 +4140,21 @@ setupMatrix(worker,async(req,row)=>{
   selectedCheckpoint=row.cps[0]?.cp.id||null
   matrixGap=row.cps.length?null:(row.ob?'義務 '+row.ob.id+' に対応するcheckpointがありません。':'受入条件 '+row.ac.id+' の検証義務が登録されていません。')
   scheduleRender()
-},snapshot.profileId,snapshot.snapshotId)
+}
+const featureError=error=>{$('notice').textContent='機能を読み込めませんでした。再試行できます。';console.error(error)}
+function evidenceFeature(label,initialize,id){
+  const button=document.createElement('button')
+  button.textContent=label
+  if(id)button.id=id
+  $('evidence-commands').append(button)
+  const ensure=createLazyFeature(()=>initialize(button))
+  bindLazyButton(button,ensure,featureError)
+  return ensure
+}
+evidenceFeature('検証表',async button=>{
+  const {setupMatrix}=await import('./matrix.js')
+  setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button)
+},'matrix-open')
 
 const sourceSearch=setupSourceSearch(id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
@@ -4165,24 +4172,42 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
     else $('status').textContent='要求を選択してください。'
   }
+  evidenceFeature('Timing Chart',async button=>{
+  const {setupTimingChart}=await import('./timing-view.js')
   setupTimingChart({files,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,anchor:spec(current)[0]||null}:null,
     jumpToSource:(anchor,id)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-      artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))})
+      artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))},button)
+  })
+  evidenceFeature('波形 VCD',async button=>{
+  const {setupWaveform}=await import('./waveform.js')
   setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
-      statement:current.statement,anchor:spec(current)[0]||null}:null})
-  setupEda(snapshot,()=>current?.id,files)
-  setupUvm(files,snapshot)
-  setupSva(files,snapshot,()=>mounted.get('verification')?.art)
+      statement:current.statement,anchor:spec(current)[0]||null}:null},button)
+  })
+  evidenceFeature('EDA 制約',async button=>{
+    const {setupEda}=await import('./eda.js')
+    setupEda(snapshot,()=>current?.id,files,button)
+  })
+  evidenceFeature('UVM 構造',async button=>{
+    const {setupUvm}=await import('./uvm.js')
+    setupUvm(files,snapshot,button)
+  })
+  bindLazyButton($('sva-structure'),async()=>{
+    const {setupSva}=await import('./sva.js')
+    setupSva(files,snapshot,()=>mounted.get('verification')?.art)
+  },featureError)
   setupAntecedentCoverage(files,snapshot)
-  const openDiagram=setupDiagram(files,snapshot,{requirement:()=>current?.id,chooseRequirement:async id=>{
+  const ensureDiagram=evidenceFeature('回路図',async button=>{
+  const {setupDiagram}=await import('./diagram.js')
+  return setupDiagram(files,snapshot,{requirement:()=>current?.id,chooseRequirement:async id=>{
     try{
       if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id)
       const record=db.get(id)||known.get(id)
       if(record?.kind==='Requirement')choose(record)
     }catch(error){$('status').textContent=error.message}
-  }})
+  }},button)
+  })
 for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e=>{
   const button=e.target.closest('button[data-id]')
   if(!button||!$('links').contains(button))return
@@ -4200,7 +4225,7 @@ document.addEventListener('click',event=>{
   const button=event.target.closest('[data-diagram-open]')
   if(!button)return
   event.stopPropagation()
-  openDiagram(button.dataset.diagramOpen)
+  ensureDiagram().then(open=>open(button.dataset.diagramOpen)).catch(featureError)
 },true)
 
 if(snapshot.session){

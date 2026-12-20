@@ -1,6 +1,6 @@
-export function setupEda(snapshot,requirement,files){
-  const button=document.createElement('button');button.textContent='EDA 制約'
-  document.getElementById('evidence-commands').append(button)
+export function setupEda(snapshot,requirement,files,trigger=null){
+  const button=trigger||document.createElement('button');button.textContent='EDA 制約'
+  if(!trigger)document.getElementById('evidence-commands').append(button)
   const dialog=document.createElement('dialog');dialog.className='eda-dialog'
   dialog.setAttribute('aria-label','EDA 制約比較')
   dialog.innerHTML='<header><strong>EDA 制約比較</strong><button data-close>閉じる</button></header>'+

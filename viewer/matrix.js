@@ -37,11 +37,11 @@ function rowElement(body, row, compare) {
   add(tr, 'td', gaps.join('・') || (ob?.naApproved ? '—' : '承認未確認'), 'mx-gaps')
 }
 
-export function setupMatrix(worker, choose, profile = 'default', snapshotId) {
+export function setupMatrix(worker, choose, profile = 'default', snapshotId, trigger=null) {
   const css = add(document.head, 'link')
   css.rel = 'stylesheet'
   css.href = '/matrix.css'
-  const button = add(document.getElementById('evidence-commands'), 'button', '検証表')
+  const button = trigger || add(document.getElementById('evidence-commands'), 'button', '検証表')
   button.id = 'matrix-open'
   button.setAttribute('aria-haspopup', 'dialog')
   const dialog = add(document.body, 'dialog')

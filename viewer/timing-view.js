@@ -1,10 +1,10 @@
 import {parseTimingChart,timingWindow,timingValueAt} from './timing-chart.mjs'
 import {readTimingSource} from './timing-source.mjs'
 
-export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{}}){
-  const button=document.createElement('button')
+export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null,jumpToSource=()=>{}},trigger=null){
+  const button=trigger||document.createElement('button')
   button.textContent='Timing Chart'
-  document.getElementById('evidence-commands').append(button)
+  if(!trigger)document.getElementById('evidence-commands').append(button)
   const panel=document.createElement('dialog')
   panel.className='wave-panel'
   panel.setAttribute('aria-label','Timing Chart 読み取り')

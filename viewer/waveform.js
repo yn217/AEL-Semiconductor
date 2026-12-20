@@ -3,11 +3,11 @@ import {valueAt,signalEvents,adjacentChange} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 
-export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null}){
+export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
-  const button=document.createElement('button')
+  const button=trigger||document.createElement('button')
   button.textContent='波形 VCD'
-  document.getElementById('evidence-commands').append(button)
+  if(!trigger)document.getElementById('evidence-commands').append(button)
   const panel=document.createElement('dialog')
   panel.className='wave-panel'
   panel.setAttribute('aria-label','VCD 波形')

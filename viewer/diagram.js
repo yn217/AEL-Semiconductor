@@ -1,7 +1,7 @@
-export function setupDiagram(files,snapshot,{requirement,chooseRequirement}){
+export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trigger=null){
   const diagrams=files.filter(f=>f.artifactKind==='diagram'&&/\.svg$/i.test(f.path))
-  const button=document.createElement('button');button.textContent='回路図'
-  document.getElementById('evidence-commands').append(button)
+  const button=trigger||document.createElement('button');button.textContent='回路図'
+  if(!trigger)document.getElementById('evidence-commands').append(button)
   const panel=document.createElement('dialog')
   panel.className='diagram-panel';panel.setAttribute('aria-label','回路図ビュー')
   panel.innerHTML='<header><strong>回路図</strong><span data-info></span><button data-close>閉じる</button></header>'+

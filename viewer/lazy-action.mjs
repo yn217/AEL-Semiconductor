@@ -19,3 +19,15 @@ export function bindLazyButton(button,initialize,onError=()=>{}){
   }
   button.addEventListener('click',firstClick,{capture:true})
 }
+
+// Share initialization between a command and direct navigation to the feature.
+export function createLazyFeature(initialize){
+  let pending=null
+  return ()=>{
+    if(!pending)pending=Promise.resolve().then(initialize).catch(error=>{
+      pending=null
+      throw error
+    })
+    return pending
+  }
+}
