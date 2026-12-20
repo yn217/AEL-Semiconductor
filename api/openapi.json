@@ -4932,7 +4932,113 @@
         },
         "responses": {
           "200": {
-            "description": "Preview or published draft report"
+            "description": "Preview report, or the same report after the confirmed publish of draft sidecars (planDigest supplied)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "entries",
+                        "problems",
+                        "planned",
+                        "sourceHashes",
+                        "planDigest"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$",
+                          "description": "Snapshot the preview was computed against; for a publish response this is the pre-publish snapshot, the top-level snapshotId is the new one."
+                        },
+                        "profileId": {
+                          "type": "string"
+                        },
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "path",
+                              "first",
+                              "last",
+                              "state",
+                              "rangeCount"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "first": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "last": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "state": {
+                                "enum": [
+                                  "new",
+                                  "unchanged",
+                                  "changed",
+                                  "conflict"
+                                ]
+                              },
+                              "rangeCount": {
+                                "type": "integer",
+                                "minimum": 1
+                              }
+                            }
+                          }
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "planned": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "sourceHashes": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          }
+                        },
+                        "planDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Snapshot changed"
