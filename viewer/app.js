@@ -2162,7 +2162,7 @@ window.addEventListener('resize',()=>{
 let lastResizeAt=0,keepTimer=0
 const selectionKeepers=[
   keepSelectionVisible($('spec'),()=>$('spec').querySelector('.selected'),()=>Date.now()-lastResizeAt<500),
-  keepSelectionVisible($('rtl'),()=>$('rtl').querySelector('[class*="mapped"]'),()=>Date.now()-lastResizeAt<500)]
+  keepSelectionVisible($('rtl'),()=>$('rtl').querySelector('.selected'),()=>Date.now()-lastResizeAt<500)]
 window.addEventListener('resize',()=>{
   lastResizeAt=Date.now()
   clearTimeout(keepTimer)
