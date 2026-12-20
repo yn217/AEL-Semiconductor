@@ -3,10 +3,9 @@ import codecs
 import hashlib
 import os
 from pathlib import Path
-from bisect import bisect_right
 
 from model_loader import Model, safe_path
-from source_index import Changed, STRIDE, version
+from source_index import Changed, version
 
 WINDOW = 64 * 1024
 EXTENSIONS = {".md", ".markdown"}
@@ -19,19 +18,7 @@ def indexed_line(source, offset, preview_version):
         raise Changed
     if type(offset) is not int or not 0 <= offset <= source.stamp[2]:
         raise ValueError("Invalid preview offset")
-    block = bisect_right(source.offsets, offset) - 1
-    line, start = block * STRIDE + 1, source.offsets[block]
-    with source.path.open("rb") as stream:
-        source.check(stream)
-        stream.seek(start)
-        remaining = offset - start
-        while remaining:
-            chunk = stream.read(min(remaining, 1024 * 1024))
-            if not chunk:
-                raise Changed
-            line += chunk.count(b"\n")
-            remaining -= len(chunk)
-        source.check(stream)
+    line, _ = source.coordinate_at_byte(offset)
     return min(line, source.lines)
 
 
