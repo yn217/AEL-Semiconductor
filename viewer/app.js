@@ -2529,6 +2529,7 @@ function pattern(p){
         '<span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span>'
     }).join('')+patternSectionControls('expected',expected)+'</article>'
 }
+const compareSvaOffsets=new Map()
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
 let threePane=false, priorCompare=false, priorRightKind='rtl'
 const compareSectionOffsets=new Map()
@@ -2717,7 +2718,9 @@ function renderComparePatterns(r,allPatterns){
   const offset=remote?.offset??compareOffset
   const page=remote?allPatterns:allPatterns.slice(offset,offset+patternPageSize)
   const selected=page.find(p=>p.id===selectedPattern)||page[0]
-  const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint].join('|')
+  const svaOffset=compareSvaOffsets.get(selected?.id+'/'+selectedCheckpoint)||0
+  const svaPageKey=remoteFieldKey(selected?.id,'observed',selectedCheckpoint,svaOffset)
+  const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
   if(key===compareKey)return
   comparePreviewRequest?.abort()
   compareEvidenceRequest?.abort()
@@ -2837,9 +2840,21 @@ function renderComparePatterns(r,allPatterns){
   }
   sectionNav(body,'expected',expectedPage)
   if(selectedPattern===selected.id&&selectedCheckpoint){
-    const approvedIds=new Set(approvedChecks(selected,selectedCheckpoint,['sva']).map(a=>a.id))
-    const anchors=anchorsOfKind(sva(selected,selectedCheckpoint),['sva']).filter(a=>a.valid)
-      .sort((a,b)=>Number(approvedIds.has(b.id))-Number(approvedIds.has(a.id))||compareSourceAnchors(a,b))
+    const deferred=deferredPatterns.has(selected.id)
+    let items, total, start
+    if(deferred){
+      total=deferredPatterns.get(selected.id).get('observed/'+selectedCheckpoint)?.total||0
+      start=svaOffset
+      if(total&&!fieldPageCache.has(svaPageKey))ensureRemoteField(selected.id,'observed',selectedCheckpoint,start)
+      items=(fieldPageCache.get(svaPageKey)?.items||[]).filter(
+        item=>item.anchor.valid&&db.get(item.anchor.artifact)?.artifactKind==='sva')
+    }else{
+      const approvedIds=new Set(approvedChecks(selected,selectedCheckpoint,['sva']).map(a=>a.id))
+      const anchors=anchorsOfKind(sva(selected,selectedCheckpoint),['sva']).filter(a=>a.valid)
+        .sort((a,b)=>Number(approvedIds.has(b.id))-Number(approvedIds.has(a.id))||compareSourceAnchors(a,b))
+      total=anchors.length;start=svaOffset
+      items=anchors.slice(start,start+20).map(anchor=>({anchor,approved:approvedIds.has(anchor.id)}))
+    }
     const preview=document.createElement('div')
     preview.className='compare-sva'
     const evidence=document.createElement('div')
@@ -2847,33 +2862,56 @@ function renderComparePatterns(r,allPatterns){
     preview.append(evidence)
     loadCompareEvidence(evidence,selected.id,selectedCheckpoint)
     const label=document.createElement('strong')
-    const approvedCount=anchors.filter(a=>approvedIds.has(a.id)).length
-    label.textContent='対応SVA · 承認 '+approvedCount+' / 候補 '+(anchors.length-approvedCount)+' 範囲'+
-      (deferredPatterns.has(selected.id)?'（取得済み）':'')
+    label.textContent=deferred?'対応SVA · 観測リンク '+total+' 件から表示':'対応SVA · '+total+' 範囲'
     preview.append(label)
-    if(anchors.length){
+    if(items.length){
       const picker=document.createElement('select'), code=document.createElement('div')
       picker.setAttribute('aria-label','対応SVAの範囲')
-      for(const [i,a] of anchors.slice(0,20).entries()){
+      for(const [i,{anchor:a,approved}] of items.entries()){
         const file=db.get(a.artifact)
-        picker.add(new Option((approvedIds.has(a.id)?'承認 · ':'未承認候補 · ')+
+        picker.add(new Option((approved?'承認 · ':'未承認候補 · ')+
           (file?.path||a.artifact)+' · L'+line(a),String(i)))
       }
       code.className='compare-sva-code code'
       code.setAttribute('role','region')
       code.setAttribute('aria-label','対応SVA原文')
-      picker.onchange=()=>loadCompareSva(code,anchors[Number(picker.value)])
+      picker.onchange=()=>loadCompareSva(code,items[Number(picker.value)].anchor)
       preview.append(picker,code)
-      if(anchors.length>20){
-        const more=document.createElement('small')
-        more.textContent='残りの範囲はSVA表示で確認できます。'
-        preview.append(more)
-      }
-      loadCompareSva(code,anchors[0])
+      loadCompareSva(code,items[0].anchor)
     }else{
       const empty=document.createElement('p')
-      empty.textContent='この期待結果の有効なSVAリンクはありません。'
+      empty.textContent=deferred&&total&&!fieldPageCache.has(svaPageKey)?
+        (fieldErrors.has(svaPageKey)?'リンクを取得できません。':'リンクを取得中…'):
+        'このページに有効なSVAリンクはありません。'
       preview.append(empty)
+      if(deferred&&fieldErrors.has(svaPageKey)){
+        const retry=document.createElement('button')
+        retry.textContent='再試行'
+        retry.onclick=()=>{
+          fieldErrors.delete(svaPageKey)
+          ensureRemoteField(selected.id,'observed',selectedCheckpoint,svaOffset)
+          compareKey='';renderComparePatterns(r,allPatterns)
+        }
+        preview.append(retry)
+      }
+    }
+    if(total>20){
+      const nav=document.createElement('span')
+      nav.className='pattern-section-pages';nav.dataset.section='compare-sva'
+      for(const [label,offset] of [['前へ',start-20],['次へ',start+20]]){
+        const button=document.createElement('button')
+        button.textContent=label;button.disabled=offset<0||offset>=total
+        button.onclick=()=>{
+          const key=selected.id+'/'+selectedCheckpoint
+          compareSvaOffsets.delete(key);compareSvaOffsets.set(key,offset)
+          while(compareSvaOffsets.size>256)compareSvaOffsets.delete(compareSvaOffsets.keys().next().value)
+          compareKey='';renderComparePatterns(r,allPatterns)
+        }
+        nav.append(button)
+      }
+      const count=document.createElement('small')
+      count.textContent=(start+1)+'–'+Math.min(start+20,total)+' / '+total
+      nav.append(count);preview.append(nav)
     }
     if(selectedRow)selectedRow.after(preview)
     else body.append(preview)

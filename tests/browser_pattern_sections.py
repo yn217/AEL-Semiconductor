@@ -26,6 +26,16 @@ def fixture_server():
             template = pattern[section][0]
             pattern[section].extend(dict(template, id=f'{prefix}-EXTRA-{i:03}') for i in range(45))
         path.write_text(json.dumps(pattern, ensure_ascii=False), encoding='utf8')
+        anchor_dir = project / '.sael/anchors'
+        template = json.loads((anchor_dir / 'ANC-SVA-A-FULL-REJECT.json').read_text(encoding='utf8'))
+        trace_path = project / '.sael/traces/TR-CP-003-03-CP-01.json'
+        trace = json.loads(trace_path.read_text(encoding='utf8'))
+        for i in range(45):
+            aid = f'ANC-SVA-EXTRA-{i:03}'
+            (anchor_dir / (aid + '.json')).write_text(
+                json.dumps(dict(template, id=aid, title=aid)), encoding='utf8')
+            trace['anchors'].append(dict(anchorId=aid, role='check', order=i + 1))
+        trace_path.write_text(json.dumps(trace, ensure_ascii=False), encoding='utf8')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
             server.state = serve.State(server)
@@ -75,6 +85,15 @@ def main():
             assert compare.locator('[data-compare-cp="CP-EXTRA-019"]').count() == 1
             compare.locator('[data-compare-cp="CP-EXTRA-019"]').click()
             assert compare.locator('[data-compare-cp="CP-EXTRA-019"]').get_attribute('aria-pressed') == 'true'
+            compare.locator('[data-section="expected"] button').first.click()
+            compare.locator('[data-compare-cp="CP-01"]').click()
+            sva_nav = compare.locator('[data-section="compare-sva"]')
+            sva_nav.get_by_role('button', name='次へ').click()
+            sva_nav.get_by_role('button', name='次へ').click()
+            sva_picker = compare.get_by_role('combobox', name='対応SVAの範囲')
+            assert 0 < sva_picker.locator('option').count() <= 20
+            assert sva_nav.get_by_role('button', name='次へ').is_disabled()
+            sva_picker.select_option(index=1)
             if os.environ.get('SAEL_UI_EVIDENCE'):
                 output = Path(os.environ['SAEL_UI_EVIDENCE'])
                 output.mkdir(parents=True, exist_ok=True)
@@ -85,9 +104,10 @@ def main():
             page.locator('#right-kind').select_option('evidence')
             checkpoints = page.get_by_role('combobox', name='チェックポイント')
             checkpoints.wait_for()
-            assert checkpoints.input_value() == 'CP-EXTRA-019'
+            assert checkpoints.input_value() == 'CP-01'
             assert checkpoints.locator('option').count() <= 21
             navigation = page.locator('#verification label').filter(has=checkpoints).locator('+ .pattern-section-pages')
+            navigation.get_by_role('button', name='次へ').click()
             navigation.get_by_role('button', name='次へ').click()
             checkpoints.select_option('CP-EXTRA-044')
             assert checkpoints.input_value() == 'CP-EXTRA-044'
