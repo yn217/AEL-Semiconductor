@@ -4260,7 +4260,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 import decision_rule_review
                 try:
-                    return self.send(encode(decision_rule_review.view(model, int(params.get("draft", 0)), params["rule"])))
+                    return self.send(encode(decision_rule_review.view(model, int(params.get("draft", 0)), params["rule"], excerpts=True)))
                 except decision_rule_review.RuleReviewConflict as exc:
                     return self.error(409, str(exc))
                 except (ValueError, KeyError, OSError, sqlite3.Error):

@@ -59,3 +59,14 @@ class DecisionRuleReviewTests(unittest.TestCase):
         self.model.resolved.clear()
         with self.assertRaises(ValueError):
             reviews.submit(self.model, body)
+
+    def test_excerpts_are_optional_and_source_failures_remain_visible(self):
+        source = SimpleNamespace(range_text=lambda *args: '原文')
+        self.model.sources = {'SPEC': source}
+        self.assertTrue(all('excerpt' not in a for a in reviews.view(self.model, 0, self.rule)['anchors'].values()))
+        anchors = reviews.view(self.model, 0, self.rule, excerpts=True)['anchors']
+        self.assertTrue(anchors)
+        self.assertTrue(all(a['excerpt'] == '原文' for a in anchors.values()))
+        self.model.sources.clear()
+        anchors = reviews.view(self.model, 0, self.rule, excerpts=True)['anchors']
+        self.assertTrue(all(a['excerptUnavailable'] for a in anchors.values()))

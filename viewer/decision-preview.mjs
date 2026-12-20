@@ -265,13 +265,23 @@ export function setupDecisionPreview(button,{request,snapshot}){
       ruleContext=ctx
       const pre=document.createElement('pre');pre.textContent=JSON.stringify(ctx.rule,null,2);ruleEl('rule').append(pre)
       for(const [id,anchor] of Object.entries(ctx.anchors)){
+        const item=document.createElement('div')
         const b=document.createElement('button');b.textContent=id+' · 原文へ'
         b.onclick=()=>{
           ruleDialog.close();dialog.close()
           window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
             artifact:anchor.artifact,span:anchor.span,search:true}}))
         }
-        ruleEl('anchors').append(b)
+        item.append(b)
+        if(anchor.excerpt!==undefined){
+          const pre=document.createElement('pre');pre.textContent=anchor.excerpt;item.append(pre)
+        }else if(anchor.excerptUnavailable){
+          const note=document.createElement('small');note.textContent='抜粋を取得できません。原文を確認してください。';item.append(note)
+        }
+        ruleEl('anchors').append(item)
+      }
+      if(Object.keys(ctx.anchors).length>12){
+        const note=document.createElement('p');note.textContent='抜粋は先頭12件までです。残りは原文へ移動して確認できます。';ruleEl('anchors').append(note)
       }
       ruleEl('message').textContent=ctx.review?ctx.review.decision+' · '+ctx.review.reviewer+' · '+ctx.review.reason:'未レビュー'
       if(ctx.unresolved.length)ruleEl('message').textContent+=' · 根拠未解決 '+ctx.unresolved.join(', ')

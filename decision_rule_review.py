@@ -6,6 +6,7 @@ import json
 import sqlite3
 
 import decision_drafts
+from source_index import Changed
 from model_loader import safe_path
 
 
@@ -49,7 +50,7 @@ def current(model, key):
         return {rule: dict(json.loads(payload), revision=revision) for rule, revision, payload in rows}
 
 
-def view(model, draft, rule_id):
+def view(model, draft, rule_id, excerpts=False):
     table, key = scope(model, draft)
     rule = next((r for r in table["rules"] if r["id"] == rule_id), None)
     if not rule:
@@ -58,10 +59,18 @@ def view(model, draft, rule_id):
     anchors = {}
     refs = set(rule["sourceAnchorRefs"] + rule["priorityAnchorRefs"])
     refs.update(a for value in rule["expectations"].values() for a in value["sourceAnchorRefs"])
-    for a in refs:
+    for a in sorted(refs):
         record = model.records.get(a, {})
         if record.get("kind") == "Anchor" and a in model.resolved and a in model.anchor_spans:
             anchors[a] = dict(artifact=record["artifact"], span=model.anchor_spans[a])
+            if excerpts and len(anchors) <= 12:
+                try:
+                    s = model.sources[record["artifact"]]
+                    span = model.anchor_spans[a]
+                    anchors[a]["excerpt"] = s.range_text(span["startLine"], span["startColumn"],
+                        span["endLine"], span["endColumn"], 1024)
+                except (KeyError, OSError, ValueError, Changed):
+                    anchors[a]["excerptUnavailable"] = True
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, previewDigest=key[-1],
                 draftRevision=draft, rule=rule, review=review, anchors=anchors,
                 unresolved=sorted(refs - anchors.keys()))

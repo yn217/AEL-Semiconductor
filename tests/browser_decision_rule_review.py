@@ -38,6 +38,7 @@ def main():
                         dialog.locator("[data-detail] button").first.click()
                         review = page.get_by_role("dialog", name="決定規則の候補レビュー")
                         expect(review.locator("[data-rule] pre")).to_be_visible()
+                        expect(review.locator("[data-anchors] pre").first).to_be_visible()
                         review.locator("[data-reviewer]").fill("test-reviewer")
                         review.locator("[data-reason]").fill("Fixture source comparison")
                         review.locator("[data-approve]").click()
