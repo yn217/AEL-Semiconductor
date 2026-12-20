@@ -1,5 +1,21 @@
 import {formatDecisionCsvCell} from './decision-preview.mjs'
 import {createInteractionEditor} from './interaction-editor.mjs'
+
+// CLI reports are local, untrusted files. Matching a snapshot establishes
+// compatibility only; it does not authenticate the report or approve a case.
+export function parseCombinationReport(text,snapshotId,profileId){
+  const report=JSON.parse(text)?.data
+  if(!report||!/^[a-f0-9]{64}$/.test(report.inputDigest||'')||
+    !Array.isArray(report.cases)||!Array.isArray(report.duplicateCandidates)||
+    !report.catalogErrors||typeof report.catalogErrors!=='object')throw Error('候補検証レポートの形式が無効です。')
+  if(report.snapshotId!==snapshotId||report.profileId!==profileId)throw Error('snapshot または profile が異なる旧版のレポートです。')
+  const id=v=>typeof v==='string'&&/^[A-Za-z0-9_.:-]{1,200}$/.test(v)
+  if(report.cases.some(c=>!c||!id(c.id)||!Array.isArray(c.issues)||c.issues.some(x=>!id(x))||
+    c.semanticKey!==null&&!(typeof c.semanticKey==='string'&&/^ICKEY-1:[a-f0-9]{64}$/.test(c.semanticKey)))||
+    report.duplicateCandidates.some(g=>!Array.isArray(g)||g.length<2||g.some(x=>!id(x)))||
+    Object.entries(report.catalogErrors).some(([k,v])=>!id(k)||!id(v)))throw Error('候補検証レポートの項目が無効です。')
+  return report
+}
 export function expectationValueLabel(value){
   if(value===null||value===undefined)return '(値なし)'
   if(typeof value==='string'&&!value.trim())return '(空文字)'
@@ -127,6 +143,9 @@ export function setupInteractionPreview(button,{request,snapshot}){
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
     <button data-export-cancel hidden>出力を中止</button>
     <label><input type="checkbox" data-draft-view> 保存候補を表示</label><p role="status"></p>
+    <details><summary>構造化候補の検証レポート</summary>
+      <label>CLI レポートを開く（端末内） <input type="file" accept=".json,application/json" data-report-file></label>
+      <section data-report aria-label="候補検証レポート"></section></details>
     <nav><button data-up>行の前へ</button><button data-down>行の次へ</button>
       <button data-left>列の前へ</button><button data-right>列の次へ</button></nav>
     <section data-gaplist aria-label="仕様不足の候補"></section>
@@ -135,6 +154,36 @@ export function setupInteractionPreview(button,{request,snapshot}){
   document.body.append(dialog)
   const el=key=>dialog.querySelector('[data-'+key+']')
   const status=dialog.querySelector('[role=status]'), size=12
+  let reportTicket=0
+  const reportArea=el('report'), reportFile=el('report-file')
+  function showReport(report,page=0){
+    reportArea.replaceChildren()
+    const add=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;reportArea.append(n);return n}
+    add('p','ローカルレポート · 版一致 · 承認状態は未確認 · 入力 '+report.inputDigest)
+    add('p','カタログ診断 '+Object.keys(report.catalogErrors).length+' 件 · 重複候補 '+report.duplicateCandidates.length+' 組')
+    const rows=[...Object.entries(report.catalogErrors).map(([id,issue])=>id+' · '+issue),
+      ...report.duplicateCandidates.map(ids=>'重複候補 · '+ids.join(', ')),
+      ...report.cases.map(c=>c.id+' · '+(c.issues.length?c.issues.join(', '):c.semanticKey||'手動確認'))]
+    const perPage=40, pages=Math.max(1,Math.ceil(rows.length/perPage))
+    rows.slice(page*perPage,(page+1)*perPage).forEach(row=>add('p',row))
+    const nav=add('nav','')
+    for(const [label,target] of [['前へ',page-1],['次へ',page+1]]){
+      const b=document.createElement('button');b.textContent=label;b.disabled=target<0||target>=pages
+      b.onclick=()=>showReport(report,target);nav.append(b)
+    }
+    nav.append(' '+(page+1)+' / '+pages)
+  }
+  reportFile.onchange=async()=>{
+    const file=reportFile.files[0], ticket=++reportTicket
+    reportArea.replaceChildren()
+    if(!file)return
+    try{
+      if(file.size>4*1024*1024)throw Error('レポートがサイズ上限を超えています。')
+      const report=parseCombinationReport(await file.text(),snapshot.snapshotId,snapshot.profileId)
+      if(ticket===reportTicket)showReport(report)
+    }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
+    finally{if(ticket===reportTicket)reportFile.value=''}
+  }
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
   let draftRevision=null, exportController=null
@@ -768,7 +817,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
   el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}
   el('right').onclick=()=>{col+=size;selectedPair=null;matrix()}
   el('close').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort();exportController?.abort()})
+  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort();exportController?.abort()
+    reportTicket++;reportArea.replaceChildren();reportFile.value=''})
   el('draft-view').onchange=async()=>{
     if(el('draft-view').checked){
       try{

@@ -14,6 +14,10 @@
 を実行する。各要素は候補 schema の該当 record とする。結果には入力 digest、snapshot、診断、
 重複候補を含む。診断または重複候補がある場合は終了コード1、不正入力は2となる。
 終了コード0は承認を意味しない。入力と正本は変更しない。
+JSON形式のCLI出力は Workbench の「動作組合せ候補」→「構造化候補の検証レポート」で開ける。
+ファイルはブラウザ内で読み込み、snapshot/profile が違う場合は表示しない。
+版が一致してもレポートの真正性や承認は保証しない。元の入力 digest と診断を確認する。
+`python tests/browser_combination_report.py` は版一致・不一致の表示を検査する。
 
 ## 1. DomainDefinition
 componentRef/instancePath、clock location、edge、clockKind、resetRefs、根拠。IDはprofile内の局所edge基準。同じclock名・周波数でも別domainを同一とみなさない。resetRefsは40の後続ResetDomain正本が未対応のM2では空または明示参照候補とし、非空の未解決は診断。clock locationは既存Componentと手動Observableを照合。同期関係の自動推測禁止。
