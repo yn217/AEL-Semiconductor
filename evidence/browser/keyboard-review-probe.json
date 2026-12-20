@@ -1,0 +1,153 @@
+{
+  "checks": [
+    {
+      "check": "Long Unicode trace endpoint matches DOM range",
+      "passed": true
+    },
+    {
+      "check": "Changed Unicode node refreshes trace columns",
+      "passed": true
+    },
+    {
+      "check": "Replaced syntax nodes refresh cached trace columns",
+      "passed": true
+    },
+    {
+      "check": "Horizontal trace visibility before scroll",
+      "passed": true
+    },
+    {
+      "check": "Horizontal trace visibility after scroll",
+      "passed": true
+    },
+    {
+      "check": "Wide preset displays three independent panes 15,1015,1000,1004 / 1045,1920,875,751 / 1920,2545,625,751",
+      "passed": true
+    },
+    {
+      "check": "Wide preset uses 40 percent specification width",
+      "passed": true
+    },
+    {
+      "check": "Wide preset restores two pane mode",
+      "passed": true
+    },
+    {
+      "check": "Comparison splitter supports keyboard resize",
+      "passed": true
+    },
+    {
+      "check": "Selected comparison rows remain visible after viewport resize [{\"ok\":true,\"line\":\"35\",\"pane\":[325.328125,389.765625],\"row\":[345.34375,369.4375]},{\"ok\":true,\"line\":\"27\",\"pane\":[443.125,463.125],\"row\":[443.34375,467.390625]}]",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "Interaction diagnostics open their evidence",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Keyboard review has an RTL source row",
+      "passed": true
+    },
+    {
+      "check": "Keyboard review has source text",
+      "passed": true
+    },
+    {
+      "check": "Keyboard activation retains the selected RTL range",
+      "passed": true
+    },
+    {
+      "check": "Review drawer preserves comparison area",
+      "passed": true
+    },
+    {
+      "check": "Review drawer keyboard resize",
+      "passed": true
+    },
+    {
+      "check": "Comparison remains visible while reviewing",
+      "passed": true
+    },
+    {
+      "check": "RTL source row is available",
+      "passed": true
+    },
+    {
+      "check": "RTL source text is available",
+      "passed": true
+    },
+    {
+      "check": "Review captures selected RTL range",
+      "passed": true
+    },
+    {
+      "check": "Selected RTL range survives asynchronous destination loading",
+      "passed": true
+    },
+    {
+      "check": "Captured range requires confirmation",
+      "passed": true
+    },
+    {
+      "check": "Anchor search filters existing ranges",
+      "passed": true
+    },
+    {
+      "check": "Anchor search restores available ranges",
+      "passed": true
+    },
+    {
+      "check": "Existing anchor appears in the draft preview",
+      "passed": true
+    },
+    {
+      "check": "Preview does not approve the draft",
+      "passed": true
+    },
+    {
+      "check": "Review preview offers full source navigation",
+      "passed": true
+    },
+    {
+      "check": "Review remains open during source navigation",
+      "passed": true
+    },
+    {
+      "check": "Review drawer closes",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "dca08171e5f0e30823a604a6b2bf90a4a0b2bc876e9f730077b15c5fcc3063ec",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T09:04:59.230033+00:00",
+  "baselineCommit": "680816f106c9d451919c29fc696333b4647fd5d4",
+  "browser": "Codex in-app browser",
+  "command": "python -B tests/inapp_workbench_server.py --port 0 --report .sael-cache/ui-evidence/keyboard-review-probe.json",
+  "urlQuery": "reviewDockProbe=1"
+}
