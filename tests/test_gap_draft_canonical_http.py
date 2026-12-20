@@ -1,0 +1,136 @@
+"""#174 / D20 (REM-027, GREV-AT-03/04, GREV-D01/D03/D04/D07): a Gap draft never changes the canonical project, a snapshot
+change forces an explicit re-review, and a failed save leaves the workspace as it was. Real fixture, real HTTP."""
+import hashlib
+import json
+import shutil
+import sys
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from types import SimpleNamespace
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import model_loader
+import serve
+
+CASE, EXPECTATION, ANCHOR = 'OPC-FIFO-01', 'E0', 'ANC-SPEC-003-A'
+
+
+def canonical_digest(root):
+    """sha256 over every project file except the draft workspace itself."""
+    digest = hashlib.sha256()
+    for path in sorted(p for p in root.rglob('*') if p.is_file() and '.sael-workbench' not in p.relative_to(root).parts):
+        digest.update(path.relative_to(root).as_posix().encode() + b'\0' + hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
+class GapDraftCanonical(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.project = Path(self.temp.name) / 'sync_fifo'
+        shutil.copytree(ROOT / 'examples' / 'sync_fifo', self.project)
+        self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765,
+                                                 task_providers=(), task_adapters={}, external_send_enabled=False))
+        self.state.publish(model_loader.load(self.project))
+
+        class Handler(serve.Handler):
+            def log_message(self, *_args):
+                pass
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.project, self.server.state = self.project, self.state
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.thread.join, 2)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f'http://127.0.0.1:{self.server.server_port}'
+
+    def call(self, path, body=None):
+        headers = {'X-SAEL-Session': self.state.token}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers.update({'Content-Type': 'application/json', 'Origin': self.base, 'X-SAEL-Confirm': 'yes'})
+        try:
+            with urlopen(Request(self.base + path, data=data, headers=headers, method='POST' if data else 'GET'), timeout=30) as r:
+                return r.status, json.loads(r.read())
+        except HTTPError as error:
+            return error.code, json.loads(error.read() or b'{}')
+
+    def context(self):
+        snapshot = self.state.versions[0].snapshot_id
+        return self.call('/api/v1/gap-drafts?' + urlencode(dict(snapshot=snapshot, case=CASE, expectation=EXPECTATION)))
+
+    def body(self, ctx, **changes):
+        base = dict(expectedSnapshotId=ctx['snapshotId'], profileId=ctx['profileId'], previewDigest=ctx['previewDigest'],
+                    caseId=CASE, expectationId=EXPECTATION, anchorId=ANCHOR, draftId=None, expectedRevision=0,
+                    requestId='a' * 32, replacement=ctx['anchors'][ANCHOR]['text'] + ' (draft)', reason='clarify')
+        return dict(base, **changes)
+
+    def test_saving_a_draft_changes_nothing_canonical_and_a_failed_save_changes_nothing_at_all(self):
+        status, ctx = self.context()
+        self.assertEqual(status, 200, ctx)
+        self.assertIn(ANCHOR, ctx['anchors'])
+        before, snapshot = canonical_digest(self.project), self.state.versions[0].snapshot_id
+        status, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        self.assertEqual((status, saved['status'], saved['revision']), (200, 'draft', 1), saved)
+        self.assertEqual(canonical_digest(self.project), before)                       # canonical files byte-identical
+        self.assertEqual(model_loader.load(self.project).snapshot_id, snapshot)        # and the snapshot did not move
+        self.assertTrue((self.project / '.sael-workbench' / 'review.sqlite').exists()) # the draft lives only in the workspace
+        count = self.context()[1]['draftCount']
+        self.assertEqual(count, 1)
+        failures = (
+            self.body(ctx, expectedSnapshotId='0' * 64),                               # stale base -> 409
+            self.body(ctx, previewDigest='f' * 64, requestId='b' * 32),                # changed preview -> 409
+            self.body(ctx, draftId=saved['draftId'], expectedRevision=0, requestId='c' * 32),  # stale revision -> 409
+        )
+        for bad in failures:
+            with self.subTest(bad=bad):
+                self.assertEqual(self.call('/api/v1/gap-drafts', bad)[0], 409)
+        for bad in (self.body(ctx, anchorId='ANC-NOPE', requestId='d' * 32),           # unresolved anchor
+                    self.body(ctx, replacement=ctx['anchors'][ANCHOR]['text'], requestId='e' * 32),   # no change
+                    self.body(ctx, reason='  ', requestId='f' * 32)):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.call('/api/v1/gap-drafts', bad)[0], 422)
+        self.assertEqual(canonical_digest(self.project), before)
+        self.assertEqual(self.context()[1]['draftCount'], count)                       # no half-saved revision
+        self.assertEqual(self.call('/api/v1/gap-drafts', self.body(ctx))[1], saved)    # replay is idempotent
+
+    def test_a_changed_snapshot_makes_the_old_draft_need_an_explicit_rebase(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        spec = next(p for p in (self.project / 'specs').rglob('*.md'))
+        spec.write_text(spec.read_text(encoding='utf-8') + '\n\n追記: 版変更のための段落。\n', encoding='utf-8')
+        edited = canonical_digest(self.project)
+        status, _ = self.call('/api/v1/gap-drafts', self.body(ctx, requestId='7' * 32))   # old snapshot id, new project state
+        self.assertEqual(status, 409)                                                  # the stale snapshot is refused
+        self.assertEqual(canonical_digest(self.project), edited)
+        self.assertEqual(self.context()[0], 200)
+        self.assertNotEqual(model_loader.load(self.project).snapshot_id, ctx['snapshotId'])
+        status, now_ctx = self.call('/api/v1/gap-drafts?' + urlencode(dict(
+            snapshot=model_loader.load(self.project).snapshot_id, case=CASE, expectation=EXPECTATION)))
+        if status == 200:                                                              # the new snapshot is published by a write
+            self.assertEqual(now_ctx['drafts'][0]['snapshotId'], ctx['snapshotId'])    # the draft still names its old base
+        update = self.body(ctx, draftId=saved['draftId'], expectedRevision=1, requestId='9' * 32, replacement='second')
+        update.update(expectedSnapshotId=model_loader.load(self.project).snapshot_id)
+        # The source text changed under the anchor, so the anchor is no longer resolved on the new snapshot: the draft can be
+        # neither carried over silently nor rebased onto it until the anchor is re-reviewed (rebase success is in test_gap_drafts).
+        for body in (update, dict(update, rebase=True, requestId='8' * 32)):
+            status, result = self.call('/api/v1/gap-drafts', body)
+            self.assertEqual((status, result['message']), (422, 'Resolved anchor and changed text required'), result)
+        self.assertEqual(canonical_digest(self.project), edited)                       # still nothing canonical written by drafts
+        status, listing = self.call('/api/v1/gap-drafts?' + urlencode(dict(
+            snapshot=ctx['snapshotId'], case=CASE, expectation=EXPECTATION, draft=saved['draftId'])))
+        if status == 200:                                                              # the old revision is intact, not rewritten
+            self.assertEqual([row['revision'] for row in listing['history']], [1])
+
+
+if __name__ == '__main__':
+    unittest.main()
