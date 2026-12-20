@@ -1716,7 +1716,118 @@
           {"name": "searchId", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{32}$"}}
         ],
         "responses": {
-          "200": {"description": "File metadata, matches, next cursor, catalog index and total. An empty page may have a next cursor."},
+          "200": {
+            "description": "File metadata, matches, next cursor, catalog index and total. An empty page may have a next cursor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "file",
+                    "items",
+                    "next",
+                    "index",
+                    "total"
+                  ],
+                  "properties": {
+                    "file": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "path",
+                            "hash"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "path": {
+                              "type": "string"
+                            },
+                            "hash": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "line",
+                          "column",
+                          "preview"
+                        ],
+                        "properties": {
+                          "line": {
+                            "type": "integer"
+                          },
+                          "column": {
+                            "type": "integer"
+                          },
+                          "preview": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "index",
+                            "position"
+                          ],
+                          "properties": {
+                            "index": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "position": {
+                              "type": "object",
+                              "required": [
+                                "line",
+                                "column"
+                              ],
+                              "properties": {
+                                "line": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "column": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
           "400": {"description": "Invalid query."},
           "409": {"description": "Snapshot changed or search canceled."},
           "429": {"description": "Search capacity exhausted."}
@@ -4714,7 +4825,68 @@
         ],
         "responses": {
           "200": {
-            "description": "Index job status"
+            "description": "Index job status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "state",
+                        "message"
+                      ],
+                      "properties": {
+                        "jobId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "progress": {
+                          "type": "object",
+                          "required": [
+                            "phase",
+                            "completed",
+                            "total"
+                          ],
+                          "properties": {
+                            "phase": {
+                              "type": "string"
+                            },
+                            "completed": {
+                              "type": "integer"
+                            },
+                            "total": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           },
           "409": {
             "description": "Index job has expired"
