@@ -4414,6 +4414,7 @@ evidenceFeature('検証表',async button=>{
 const sourceSearch=setupSourceSearch(id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
   const view=mounted.get(id)
+  if(id==='rtl'&&view?.file?.artifactKind!=='rtl')return null
   return view&&$(id)?.contains(view.node)?view.file:null
 },()=>snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&
   ['spec','rtl','sva','checker','coverage','test','uvm'].includes(r.artifactKind))

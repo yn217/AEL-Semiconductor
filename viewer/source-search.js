@@ -7,7 +7,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
   dialog.id='source-search'
   dialog.setAttribute('aria-label','原文を検索')
   dialog.innerHTML='<header><strong>原文を検索</strong><button data-close>閉じる</button></header>'+
-    '<form><label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
+    '<form><fieldset data-rtl-files hidden><legend>検索対象 RTL</legend><label>パスで絞り込み <input data-file-filter type="search" maxlength="128"></label>'+
+    '<label>ファイル <select data-file-select></select></label></fieldset><label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
     '<form data-structure hidden><label>モジュール <input name="module" required maxlength="256"></label>'+
     '<label>信号 <input name="symbol" required maxlength="256"></label>'+
     '<label>構文 <select name="mode"><option value="write">書込み</option><option value="read">読出し</option>'+
@@ -18,7 +19,26 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     '<label>モジュール <input name="module" required maxlength="256"></label><button>対応候補を検索</button></form>'+
     '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button></nav>'
   document.body.append(dialog)
-  const input=dialog.querySelector('input'), status=dialog.querySelector('[role=status]')
+  const input=dialog.querySelector('form input:not([data-file-filter])'), status=dialog.querySelector('[role=status]')
+  const rtlFiles=dialog.querySelector('[data-rtl-files]'), filter=dialog.querySelector('[data-file-filter]')
+  const fileSelect=dialog.querySelector('[data-file-select]')
+  let rtlCatalog=[]
+  function fillRtlFiles(){
+    const selected=file?.id, query=filter.value.toLowerCase()
+    const matches=rtlCatalog.filter(f=>(f.path||f.id).toLowerCase().includes(query))
+    fileSelect.replaceChildren(new Option('選択してください',''))
+    for(const f of matches.slice(0,100))fileSelect.add(new Option(f.path||f.id,f.id))
+    if(selected&&!matches.slice(0,100).some(f=>f.id===selected))
+      fileSelect.add(new Option(file.path||file.id,file.id))
+    if(selected&&[...fileSelect.options].some(o=>o.value===selected))fileSelect.value=selected
+    fileSelect.title=matches.length>100?'先頭100件を表示。パスで絞り込んでください。':''
+  }
+  filter.oninput=fillRtlFiles
+  fileSelect.onchange=()=>{
+    controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
+    file=rtlCatalog.find(f=>f.id===fileSelect.value)||null
+    status.textContent=file?.path||'RTLファイルを選択してください。'
+  }
   const results=dialog.querySelector('[data-results]'), next=dialog.querySelector('[data-next]')
   const prev=dialog.querySelector('[data-prev]')
   const structure=dialog.querySelector('[data-structure]')
@@ -111,6 +131,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     }finally{signal.removeEventListener('abort',cancel)}
   }
   function open(target){
+    rtlFiles.hidden=true
     globalFiles=null
     dialog.querySelector('header strong').textContent='原文を検索'
     dialog.setAttribute('aria-label','原文を検索')
@@ -125,6 +146,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     if(file){input.focus();input.select()}
   }
   function openGlobal(){
+    rtlFiles.hidden=true
     controller?.abort();globalFiles=getFiles();file=null;cursor=null;history=[]
     dialog.querySelector('header strong').textContent='全体原文検索'
     dialog.setAttribute('aria-label','全体原文検索')
@@ -498,6 +520,14 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       trace.elements.module.focus()
     },open:(target,term='')=>{
     open(target)
-    if(term&&file){input.value=term;dialog.querySelector('form').requestSubmit()}
+    if(term&&target==='rtl'){
+      rtlCatalog=getFiles().filter(f=>f.artifactKind==='rtl')
+      rtlFiles.hidden=false;filter.value='';fillRtlFiles()
+      if(!file&&rtlCatalog.length===1)file=rtlCatalog[0]
+      fillRtlFiles();dialog.querySelector('form').hidden=false;structure.hidden=true
+      input.value=term
+      if(file)dialog.querySelector('form').requestSubmit()
+      else status.textContent='検索する RTL ファイルを選択してください。'
+    }else if(term&&file){input.value=term;dialog.querySelector('form').requestSubmit()}
   }}
 }
