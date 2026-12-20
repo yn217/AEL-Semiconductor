@@ -99,7 +99,26 @@ try{
   const reference=svWindowAnalysis(dense)
   check(renderSvSlice(dense[0],transferred.tokens[0],100,130,s=>s)===
     renderSvSlice(dense[0],reference.tokens[0],100,130,s=>s),'Packed RTL tokens render identically')
-  if(new URLSearchParams(location.search).has('selectionBurstProbe')){
+  if(new URLSearchParams(location.search).has('sourceDiffNavigationProbe')){
+    await click('#diff-open')
+    await waitFor(()=>find('#source-diff-dialog')?.open,'source diff dialog')
+    const dialog=find('#source-diff-dialog'),part=key=>dialog.querySelector('[data-'+key+']')
+    await waitFor(()=>[...part('file').options].some(o=>o.value==='ART-RTL'),'RTL diff file')
+    part('file').value='ART-RTL'
+    part('form').requestSubmit()
+    await waitFor(()=>part('status').textContent.includes('範囲比較'),'initial source comparison')
+    check(!part('next-change').disabled&&part('prev-change').disabled,'Distant source change available')
+    part('next-change').click()
+    await waitFor(()=>part('rows').textContent.includes('// first changed line'),'first change jump')
+    check(!part('next-change').disabled,'Second source change available')
+    part('next-change').click()
+    await waitFor(()=>part('rows').textContent.includes('// second changed line')&&
+      part('next-change').disabled,'second change jump')
+    part('prev-change').click()
+    await waitFor(()=>part('rows').textContent.includes('// first changed line'),'previous change jump')
+    check(part('prev-change').disabled&&!part('next-change').disabled,'Change navigation returns to first change')
+    part('close').click()
+  }else if(new URLSearchParams(location.search).has('selectionBurstProbe')){
     const select=find('#jump'),ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-PROBE-'))
     check(ids.length>=2,'Burst fixture requirements available')
     const originalFetch=window.fetch,pending=[]

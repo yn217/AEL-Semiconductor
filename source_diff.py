@@ -236,6 +236,27 @@ def _compute_alignment(project, before, after):
     return segments, row
 
 
+def change_neighbors(segments, begin, end):
+    """Find changed segment starts outside the displayed aligned row window."""
+    previous = None
+    index = bisect_right(segments, begin - 1, key=lambda segment: segment[0]) - 1
+    while index >= 0:
+        offset, *_, kind = segments[index]
+        if kind != "equal":
+            previous = offset + 1
+            break
+        index -= 1
+    index = bisect_right(segments, end - 1, key=lambda segment: segment[0])
+    following = None
+    while index < len(segments):
+        offset, *_, kind = segments[index]
+        if kind != "equal":
+            following = offset + 1
+            break
+        index += 1
+    return previous, following
+
+
 def compare(model, project, artifact, revision, first=1):
     if not 1 <= first <= 10**9:
         raise ValueError("Invalid source window")
@@ -275,6 +296,8 @@ def compare(model, project, artifact, revision, first=1):
                              "newText": new_lines[i] if new else None,
                              "oldTruncated": old and a+lo+i in old_truncated,
                              "newTruncated": new and b+lo+i in new_truncated})
+    previous_change, next_change = change_neighbors(segments, begin, end)
     return {"commit": commit, "artifactId": artifact, "contentHash": source.hash,
             "first": first, "next": first + PAGE if end < total else None,
+            "previousChange": previous_change, "nextChange": next_change,
             "rows": rows}

@@ -22,11 +22,21 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     <p data-status role="status">Git のコミットと現在の登録原文を比較します。</p>
     <div data-columns class="diff-columns"><strong>Git 版</strong><strong>登録原文</strong></div>
     <div data-rows class="diff-rows"></div>
-    <nav><button data-prev disabled>前へ</button><button data-next disabled>次へ</button></nav>`
+    <nav><button data-prev disabled>前へ</button><button data-next disabled>次へ</button>
+      <button data-prev-change disabled>前の変更へ</button><button data-next-change disabled>次の変更へ</button></nav>`
   document.body.append(dialog)
   const el=name=>dialog.querySelector('[data-'+name+']')
   const select=el('file'), search=el('search')
   let first=1, next=null, pinned=null, artifact=null, request=null, ticket=0, mode='source'
+  let previousChange=null, nextChange=null
+  function setMode(value){
+    mode=value
+    for(const name of ['prev-change','next-change']){
+      el(name).hidden=value!=='source'
+      el(name).disabled=true
+    }
+    previousChange=nextChange=null
+  }
   let searchTicket=0,searchTimer=0
   function options(matches){
     const previous=select.value
@@ -67,7 +77,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   }
   async function compare(line,revision,file){
     sourceColumns()
-    mode='source'
+    setMode('source')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='比較中…'
@@ -81,6 +91,8 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       if(current!==ticket)return
       const data=result.data
       first=data.first;next=data.next;pinned=data.commit;artifact=file
+      previousChange=data.previousChange;nextChange=data.nextChange
+      el('prev-change').disabled=previousChange==null;el('next-change').disabled=nextChange==null
       const rows=document.createDocumentFragment()
       for(const row of data.rows){
         rows.append(cell(row.oldLine,row.oldText,row.oldLine===null?'empty':row.kind==='equal'?'equal':'removed',row.oldTruncated),
@@ -98,7 +110,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   }
   async function comparePattern(offset,revision,id){
     sourceColumns()
-    mode='pattern'
+    setMode('pattern')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='パタンを比較中…'
@@ -133,7 +145,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   }
   async function compareStructure(offset,revision,id){
     sourceColumns()
-    mode='structure'
+    setMode('structure')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='RTL 構文を解析中…'
@@ -168,7 +180,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   el('structure').onclick=()=>{if(select.value&&!select.disabled)compareStructure(0,el('revision').value.trim(),select.value)}
   async function compareSections(offset,revision,id){
     sourceColumns()
-    mode='sections'
+    setMode('sections')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='仕様を比較中…'
@@ -200,7 +212,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   }
   el('sections').onclick=()=>{if(select.value&&!select.disabled)compareSections(0,el('revision').value.trim(),select.value)}
   async function compareImpact(offset=0,baseline=null){
-    mode='impact'
+    setMode('impact')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='変更影響を集計中…'
@@ -263,6 +275,8 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     }
   }
   el('impact').onclick=()=>compareImpact()
+  el('prev-change').onclick=()=>{if(mode==='source'&&previousChange!==null)compare(previousChange,pinned,artifact)}
+  el('next-change').onclick=()=>{if(mode==='source'&&nextChange!==null)compare(nextChange,pinned,artifact)}
   el('form').onsubmit=event=>{
     event.preventDefault()
     if(select.value&&!select.disabled)compare(1,el('revision').value.trim(),select.value)

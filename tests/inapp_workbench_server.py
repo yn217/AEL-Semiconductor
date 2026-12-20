@@ -104,6 +104,8 @@ def main():
     parser.add_argument("--navigation-sandbox", action="store_true",
                         help="Add isolated synthetic requirements for navigation race testing")
     parser.add_argument("--definition-sandbox", action="store_true", help="Add isolated cross-file RTL navigation fixtures")
+    parser.add_argument("--source-diff-sandbox", action="store_true",
+                        help="Create an isolated Git baseline with distant RTL changes")
     args = parser.parse_args()
     if args.windowed_sandbox:
         serve.EAGER_LIMIT = 0
@@ -111,7 +113,27 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox else fixture)
+        if args.source_diff_sandbox:
+            import subprocess
+            source = server.project / "rtl/sync_fifo.sv"
+            with source.open("ab") as stream:
+                stream.write(b"\n" + b"// baseline padding\n" * 800)
+            def fixture_git(*arguments):
+                subprocess.run(["git", "-C", str(server.project), *arguments],
+                               check=True, capture_output=True)
+            fixture_git("init")
+            fixture_git("add", "--", "rtl/sync_fifo.sv")
+            fixture_git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-m", "isolated diff baseline")
+            lines = source.read_bytes().splitlines(keepends=True)
+            lines[-500] = b"// first changed line\n"
+            lines[-100] = b"// second changed line\n"
+            source.write_bytes(b"".join(lines))
+            artifact = server.project / ".sael/artifacts/ART-RTL.json"
+            record = json.loads(artifact.read_text(encoding="utf8"))
+            record["contentHash"] = sha256(source.read_bytes()).hexdigest()
+            artifact.write_text(json.dumps(record, indent=2) + "\n", encoding="utf8")
         if args.navigation_sandbox:
             template = json.loads((server.project / ".sael/requirements/REQ-FIFO-003-A.json").read_text(encoding="utf8"))
             template["parent"] = None

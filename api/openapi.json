@@ -1963,7 +1963,7 @@
     "/api/v1/source-diff": {
       "get": {
         "operationId": "compareSourceWindow",
-        "description": "Compares a registered artifact with a Git commit using Git line diff alignment. first is the one-based aligned display row, not a source line.",
+        "description": "Compares a registered artifact with a Git commit using Git line diff alignment. first and change navigation locations are one-based aligned display rows, not source lines. Change locations outside the displayed window are null when unavailable.",
         "parameters": [
           {
             "name": "snapshot",
@@ -2038,6 +2038,14 @@
                         },
                         "first": {
                           "type": "integer"
+                        },
+                        "previousChange": {
+                          "type": ["integer", "null"],
+                          "minimum": 1
+                        },
+                        "nextChange": {
+                          "type": ["integer", "null"],
+                          "minimum": 1
                         },
                         "next": {
                           "type": [

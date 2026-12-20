@@ -13,6 +13,43 @@ from source_index import open_source
 
 
 class SourceDiffTest(unittest.TestCase):
+    def test_change_navigation_skips_unchanged_windows(self):
+        segments = [(0, 400, 1, 400, 1, 400, "equal"),
+                    (400, 2, 401, 2, 401, 2, "replace"),
+                    (402, 900, 403, 900, 403, 900, "equal"),
+                    (1302, 1, 1303, 0, 1303, 1, "insert")]
+        self.assertEqual(source_diff.change_neighbors(segments, 0, 192), (None, 401))
+        self.assertEqual(source_diff.change_neighbors(segments, 400, 592), (None, 1303))
+        self.assertEqual(source_diff.change_neighbors(segments, 600, 792), (401, 1303))
+        self.assertEqual(source_diff.change_neighbors(segments, 1302, 1303), (401, None))
+        self.assertEqual(source_diff.change_neighbors([], 0, 0), (None, None))
+
+    def test_source_comparison_returns_change_locations(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            def git(*args):
+                subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True)
+            git("init")
+            path = root / "fifo.sv"
+            lines = [f"assign signal_{i} = 0;\n" for i in range(800)]
+            path.write_text("".join(lines), encoding="utf8")
+            git("add", "fifo.sv")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                "commit", "-m", "baseline")
+            lines[400] = "assign signal_400 = 1;\n"
+            lines[700] = "assign signal_700 = 1;\n"
+            path.write_text("".join(lines), encoding="utf8")
+            model = SimpleNamespace(records={"ART": {"kind": "Artifact", "path": "fifo.sv"}},
+                                    sources={"ART": open_source(path)})
+            first = source_diff.compare(model, root, "ART", "HEAD")
+            self.assertEqual(first["nextChange"], 401)
+            middle = source_diff.compare(model, root, "ART", "HEAD", first["nextChange"])
+            self.assertIsNone(middle["previousChange"])
+            self.assertEqual(middle["nextChange"], 701)
+            last = source_diff.compare(model, root, "ART", "HEAD", middle["nextChange"])
+            self.assertEqual(last["previousChange"], 401)
+            self.assertIsNone(last["nextChange"])
+
     def test_long_git_lines_are_marked_as_previews(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
