@@ -991,40 +991,43 @@ class State:
             return {"jobId": job_id, "state": "cancelling"}
 
     GENERIC_JOB_STATES = {"queued", "running", "completed", "failed", "canceled"}
+    # Kind-specific states the Job enum lacks. A job still winding down is still running for a poller.
+    GENERIC_JOB_STATE_MAP = {"cancelling": "running", "stale": "canceled"}
+
+    class NoSuchJob(Exception):
+        pass
 
     def generic_job(self, job_id, snapshot_id, profile_id):
         """Uniform progress view of any job kind (task, plan, index) for GET /api/v1/jobs/{jobId}.
 
-        Returns (snapshotId, profileId, Job). The Job enum has no "stale" state, so a job superseded by a newer
-        snapshot is reported as canceled with its own explanatory message; its kind-specific route keeps "stale"."""
+        Returns (snapshotId, profileId, Job). Fields are read straight from the job record so a restored job that
+        lacks result data is still reported; nothing is marked, persisted or revalidated by a read."""
         with self.task_lock:
             task, plan = self.task_jobs.get(job_id), self.plan_jobs.get(job_id)
+            task = dict(task) if task is not None else None
+            plan = dict(plan) if plan is not None else None
         with INIT:
             index = self.index_jobs.get(job_id)
+            index = dict(index) if index is not None else None
         if task is None and plan is None and index is None:
-            raise KeyError(job_id)
+            raise self.NoSuchJob(job_id)
         current = self.versions[0] if self.versions else None
         if current is None or current.snapshot_id != snapshot_id or current.profile != profile_id:
             raise Changed("snapshot or profile is not current")
-        if task is not None:
-            if task["snapshotId"] != snapshot_id:
-                raise Changed("job belongs to another snapshot")
-            view = self.task_job(job_id, snapshot_id, compact=True)
-            state, done, total = view["state"], view["completedUnits"], view["totalUnits"]
-            message = view["message"]
-        elif plan is not None:
-            if plan["snapshotId"] != snapshot_id:
-                raise Changed("job belongs to another snapshot")
-            with self.task_lock:
-                state, message = plan["state"], plan.get("message") or ""
+        record = task if task is not None else plan if plan is not None else index
+        if record is not index and record.get("snapshotId") != snapshot_id:
+            raise Changed("job belongs to another snapshot")
+        state, message = record.get("state"), record.get("message") or ""
+        if record is task:
+            done, total = record.get("completedUnits"), record.get("totalUnits")
+        elif record is plan:
             done, total = (1, 1) if state == "completed" else (0, None)
         else:
-            with INIT:
-                state, message = index["state"], index.get("message", "")
-                progress = index.get("progress") or {}
+            progress = record.get("progress") or {}
             done, total = progress.get("completed", 1 if state == "completed" else 0), progress.get("total")
-        if state not in self.GENERIC_JOB_STATES:                      # "stale" and any future kind-specific state
-            state = "canceled"
+        state = self.GENERIC_JOB_STATE_MAP.get(state, state)
+        if state not in self.GENERIC_JOB_STATES:
+            state, message = "failed", f"unknown job state {state!r}: {message}"
         done = done if type(done) is int and done >= 0 else 0
         total = total if type(total) is int and total >= 0 else None
         return snapshot_id, profile_id, dict(jobId=job_id, state=state, completedUnits=done,
@@ -3756,7 +3759,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     snapshot_id, profile_id, job = self.state.generic_job(generic_job_route.group(1),
                                                                           params["snapshot"], params["profile"])
-                except KeyError:
+                except self.state.NoSuchJob:
                     return self.error(404, "Unknown job")
                 except Changed:
                     return self.error(409, "Reload the snapshot")

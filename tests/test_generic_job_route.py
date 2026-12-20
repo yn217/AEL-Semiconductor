@@ -99,6 +99,32 @@ class GenericJobRoute(Base):
         validator().validate(body)
         self.assertEqual(body['data']['state'], 'canceled')
 
+    def test_a_cancelling_index_job_is_still_running_and_an_unknown_state_is_not_success(self):
+        snap = self.model.snapshot_id
+        with serve.INIT:
+            self.state.index_jobs['INDEXJOB-CANCELLING'] = {'jobId': 'INDEXJOB-CANCELLING', 'state': 'cancelling',
+                                                           'message': 'winding down'}
+            self.state.index_jobs['INDEXJOB-ODD'] = {'jobId': 'INDEXJOB-ODD', 'state': 'bogus', 'message': 'm'}
+        self.addCleanup(lambda: [self.state.index_jobs.pop(k, None) for k in ('INDEXJOB-CANCELLING', 'INDEXJOB-ODD')])
+        status, body = self.job('INDEXJOB-CANCELLING')
+        self.assertEqual((status, body['data']['state']), (200, 'running'), body)
+        validator().validate(body)
+        status, body = self.job('INDEXJOB-ODD')
+        self.assertEqual((status, body['data']['state']), (200, 'failed'), body)    # never reported as success
+        self.assertIn('bogus', body['data']['message'])
+
+    def test_a_restored_job_without_result_data_is_still_reported(self):
+        snap = self.model.snapshot_id
+        with self.state.task_lock:
+            self.state.task_jobs['TASKJOB-RESTORED'] = {'jobId': 'TASKJOB-RESTORED', 'taskId': 'TASK-R',
+                'snapshotId': snap, 'profileId': self.model.profile, 'state': 'completed',
+                'completedUnits': 2, 'totalUnits': 2, 'message': 'restored'}      # no data / diagnostics keys
+        self.addCleanup(lambda: self.state.task_jobs.pop('TASKJOB-RESTORED', None))
+        status, body = self.job('TASKJOB-RESTORED')
+        self.assertEqual(status, 200, body)
+        validator().validate(body)
+        self.assertEqual((body['data']['completedUnits'], body['data']['totalUnits']), (2, 2))
+
     def test_error_paths(self):
         snap = self.model.snapshot_id
         self.assertEqual(self.job('TASKJOB-NONE')[0], 404)
