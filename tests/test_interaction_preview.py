@@ -1,9 +1,11 @@
 from pathlib import Path
 import json
+import os
 from tempfile import TemporaryDirectory
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -14,6 +16,26 @@ class InteractionPreviewTest(unittest.TestCase):
     def setUp(self):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})
+
+    def test_preview_reuses_version_and_reloads_replaced_file(self):
+        raw = (self.model.root / 'analysis/interaction-preview.json').read_bytes()
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            path = root / 'analysis/interaction-preview.json'
+            path.write_bytes(raw)
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            first = interaction_page(model)
+            with patch.object(Path, 'open', side_effect=AssertionError('unexpected reread')):
+                self.assertEqual(interaction_page(model)['previewDigest'], first['previewDigest'])
+            data = json.loads(raw)
+            data['title'] += ' updated'
+            replacement = path.with_suffix('.tmp')
+            replacement.write_text(json.dumps(data), encoding='utf8')
+            os.replace(replacement, path)
+            second = interaction_page(model)
+            self.assertNotEqual(first['previewDigest'], second['previewDigest'])
+            self.assertEqual(second['title'], data['title'])
 
     def test_symmetric_and_directional_pairs(self):
         a = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=12)

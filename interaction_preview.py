@@ -1,9 +1,9 @@
 """Read-only, bounded manual interaction scenarios for the Workbench."""
 from functools import lru_cache
 from collections import defaultdict
-from hashlib import sha256
 import json
 from model_loader import safe_path
+from preview_file import read_preview
 from interaction_cases import validate_interaction, interaction_diagnostics
 from combination_preview import related_links
 
@@ -36,14 +36,11 @@ def _compile(raw):
 
 def load_interaction(model):
     path = safe_path(model.root, 'analysis/interaction-preview.json')
-    with path.open('rb') as stream:
-        raw = stream.read(1024 * 1024 + 1)
-    if len(raw) > 1024 * 1024:
-        raise ValueError('Interaction preview exceeds size limit')
+    raw, digest = read_preview(path)
     data, cases, pairs = _compile(raw)
     if data['profileId'] != model.profile:
         raise ValueError('Interaction preview profile differs')
-    return data, cases, pairs, sha256(raw).hexdigest()
+    return data, cases, pairs, digest
 
 
 def interaction_observation(model, case_id, expectation_id):
