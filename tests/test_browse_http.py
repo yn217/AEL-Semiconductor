@@ -149,6 +149,8 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertEqual(page['total'], len(page['gaps']))
         self.assertEqual({g['reviewState'] for g in page['gaps']} - {'candidate'}, set())
         self.assertEqual((page['confirmed'], page['resolved']), (0, 0))
+        whole = fetch(dict(start=0, size=100))
+        self.assertEqual(whole['total'], sum(whole['counts'].values()))
         self.assertEqual(sum(page['counts'].values()), sum(fetch(dict(start=0, size=1, group=g))['total']
                                                          for g in ('undefined', 'basis_unconfirmed', 'conflict')))
         for query in (dict(start=0, size=100, group='resolved'), dict(start=0, size=0), dict(start=0, size=101),
