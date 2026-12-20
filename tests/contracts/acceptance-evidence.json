@@ -212,9 +212,9 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-028": {
-    "tests": [],
-    "review": "missing",
-    "gap": "M4 対象。外部図面・波形エディタの契約試験が必要"
+    "tests": ["test_diagram.py", "test_waveform.py", "diagram_paint.mjs"],
+    "review": "partial",
+    "gap": "内部SVG要素の関連と差分強調、波形読取の試験候補。外部エディタ連携と実回路の再描画範囲の独立受入は未確認。ブラウザ確認は browser_diagram_paint.py を別途実行。"
   },
   "AT-029": {
     "tests": [

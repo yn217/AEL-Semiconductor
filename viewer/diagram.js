@@ -1,3 +1,5 @@
+import {createDiagramPaint} from './diagram-paint.mjs'
+
 export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trigger=null){
   const diagrams=files.filter(f=>f.artifactKind==='diagram'&&/\.svg$/i.test(f.path))
   const button=trigger||document.createElement('button');button.textContent='回路図'
@@ -16,7 +18,8 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
   const file=$('file'), canvas=$('canvas'), details=$('details')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   for(const f of diagrams){const opt=node('option',f.path);opt.value=f.id;file.append(opt)}
-  let svg=null, original=null, box=null, mapped=new Set(), byId=new Map(), ticket=0, selected=null
+  let svg=null, original=null, box=null, mapped=new Set(), byId=new Map(), ticket=0
+  let paint=createDiagramPaint(byId)
   const url=params=>'/api/v1/diagram/'+snapshot.snapshotId+'/'+file.value+
     (params?'?'+new URLSearchParams(params):'')
   async function get(params){
@@ -38,10 +41,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
     const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
     return [p.x,p.y]
   }
-  function highlight(ids){
-    for(const el of byId.values())el.classList.remove('diagram-match','diagram-selected')
-    for(const id of ids)byId.get(id)?.classList.add('diagram-match')
-  }
+  function highlight(ids){paint.highlight(ids)}
   async function highlightRequirement(){
     const id=requirement()
     if(!svg||!id)return
@@ -49,13 +49,13 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
     try{
       const result=await get({requirement:id})
       if(t!==ticket)return
-      highlight(result.items);selected=null
+      highlight(result.items)
       details.replaceChildren(node('p',id+' · 対応要素 '+result.items.length+' 件'))
     }catch(e){if(t===ticket)details.textContent=e.message}
   }
   async function selectElement(id){
     const t=++ticket
-    selected=id;highlight([]);byId.get(id)?.classList.add('diagram-selected')
+    highlight([]);paint.select(id)
     details.textContent='関連を取得中…'
     try{
       const result=await get({element:id})
@@ -78,7 +78,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
   }
   async function load(){
     const t=++ticket
-    svg=null;box=null;selected=null;byId=new Map();mapped=new Set()
+    svg=null;box=null;byId=new Map();mapped=new Set();paint=createDiagramPaint(byId)
     canvas.replaceChildren();details.replaceChildren()
     if(!file.value){details.textContent='登録済みSVG回路図がありません。';return}
     details.textContent='取得中…'
