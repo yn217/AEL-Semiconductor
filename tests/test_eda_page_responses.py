@@ -26,7 +26,8 @@ API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
 SDC_TEXT = ("create_clock -period 10 [get_ports {clk}]\n"
             "set_false_path -from [get_clocks a] -to [get_clocks b]\n"
             "if {$e} { set_load 1 x }\nsource o.sdc\n")
-ARTIFACTS = {'ART-WAVE': ('verif/run.vcd', 'log', VCD), 'ART-SDC': ('verif/c.sdc', 'other', SDC_TEXT),
+GAP_VCD = VCD.replace('#10\n', '#7\n$dumpoff\n$end\n#8\n$dumpon\n$end\n#10\n', 1)
+ARTIFACTS = {'ART-WAVE2': ('verif/gap.vcd', 'log', GAP_VCD), 'ART-WAVE': ('verif/run.vcd', 'log', VCD), 'ART-SDC': ('verif/c.sdc', 'other', SDC_TEXT),
              'ART-UVM': ('verif/uvm_example.sv', 'uvm', (ROOT / 'tests/fixtures/uvm_example.sv').read_text(encoding='utf8'))}
 
 
@@ -120,6 +121,19 @@ class EdaPageResponses(unittest.TestCase):
         self.assertEqual(window['signals'][0]['changes'], [['5', '1'], ['10', '0']])
         self.assertIn('truncated', window)
 
+    def test_waveform_window_from_time_zero_has_null_initial_values(self):
+        status, window = self.ready('waveform', 'ART-WAVE', '?signals=1,2,3&start=0&end=100')
+        self.assertEqual(status, 200, window)
+        validator('waveform').validate(window)
+        self.assertTrue(any(s['initial'] is None for s in window['signals']), window)
+
+    def test_waveform_dump_off_and_on_epochs_have_null_values(self):
+        status, window = self.ready('waveform', 'ART-WAVE2', '?signals=1&start=0&end=100')
+        self.assertEqual(status, 200, window)
+        validator('waveform').validate(window)
+        values = [v for _, v in window['signals'][0]['changes']]
+        self.assertIn(None, values, window)
+
     def test_error_paths(self):
         snap = self.model.snapshot_id
         for kind, artifact in (('sdc', 'ART-RTL'), ('sva', 'ART-WAVE'), ('uvm', 'ART-SVA'), ('waveform', 'ART-RTL')):
@@ -130,6 +144,12 @@ class EdaPageResponses(unittest.TestCase):
 
     def test_schemas_reject_bad_shapes(self):
         self.assertFalse(validator('sdc').is_valid({'state': 'ready'}))
+        win = {'state': 'ready', 'runs': [], 'meta': {'hash': 'h', 'scale': '1ns', 'end': '1', 'skipped': '0'},
+               'start': '0', 'end': '1', 'truncated': False,
+               'signals': [{'id': 1, 'name': 'a', 'width': 1, 'initial': None, 'changes': [['1', None]], 'validBefore': None}]}
+        self.assertTrue(validator('waveform').is_valid(win))
+        win['signals'][0]['changes'] = [[1, '0']]          # the time slot stays a decimal string
+        self.assertFalse(validator('waveform').is_valid(win))
         self.assertFalse(validator('sdc', '202').is_valid({'state': 'ready'}))
         self.assertFalse(validator('waveform').is_valid({'state': 'ready', 'runs': [], 'meta': {}, 'signals': []}))
         self.assertTrue(validator('sva').is_valid({'state': 'failed', 'message': 'boom'}))
