@@ -41,7 +41,7 @@ function createTraceYield(){
 // source lines on subsequent scroll frames.
 export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   yieldControl=createTraceYield()}={}){
-  const indexes=new WeakMap(), pending=new WeakSet(), failed=new WeakSet()
+  const indexes=new WeakMap(), targetIndexes=new WeakMap(), pending=new WeakSet(), failed=new WeakSet()
   let disposed=false, pendingCount=0, hasError=false
   function add(byArtifact,ids,ordinal){
     const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
@@ -65,6 +65,39 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     if(disposed)return
     finish(ids,byArtifact);pending.delete(ids);pendingCount--;onReady?.(pendingCount)
   }
+  async function prepareTargets(targets){
+    const index=new Map()
+    let work=0
+    await yieldControl()
+    for(const target of targets){
+      if(disposed)return
+      const refsByOwner=new Map()
+      for(const ref of target.refs||[]){
+        const id=ref.node?.id
+        if(id){
+          if(!refsByOwner.has(id))refsByOwner.set(id,[])
+          refsByOwner.get(id).push(ref)
+        }
+        if(++work>=2048){work=0;await yieldControl();if(disposed)return}
+      }
+      for(const [id,refs] of refsByOwner){
+        if(!index.has(id))index.set(id,[])
+        index.get(id).push({anchor:target.anchor,refs})
+        if(++work>=2048){work=0;await yieldControl();if(disposed)return}
+      }
+      if(++work>=2048){work=0;await yieldControl()}
+    }
+    if(disposed)return
+    targetIndexes.set(targets,index);pending.delete(targets);pendingCount--;onReady?.(pendingCount)
+  }
+  function start(key,build){
+    if(pending.has(key)||failed.has(key))return
+    pending.add(key);pendingCount++;onStart?.(pendingCount)
+    void build(key).catch(error=>{
+      if(disposed)return
+      pending.delete(key);failed.add(key);pendingCount--;hasError=true;onError?.(error,pendingCount)
+    })
+  }
   function resolve(owner,artifact,window){
     if(disposed)return []
     const ids=owner.sourceAnchors||[]
@@ -72,13 +105,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     let index=indexes.get(ids)
     if(!index){
       if(onReady){
-        if(!pending.has(ids)&&!failed.has(ids)){
-          pending.add(ids);pendingCount++;onStart?.(pendingCount)
-          void prepare(ids).catch(error=>{
-            if(disposed)return
-            pending.delete(ids);failed.add(ids);pendingCount--;hasError=true;onError?.(error,pendingCount)
-          })
-        }
+        start(ids,prepare)
         return []
       }
       const byArtifact=new Map()
@@ -89,6 +116,14 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     return intervals?(function*(){
       for(const row of intervals.iterate(window.first,window.last))yield row.anchor
     })():[]
+  }
+  resolve.targets=(targets,owner)=>{
+    if(disposed)return []
+    if(targets.length<=256||!onReady)return directTargets(targets,owner)
+    const index=targetIndexes.get(targets)
+    if(index)return index.get(owner)||[]
+    start(targets,prepareTargets)
+    return []
   }
   resolve.dispose=()=>{disposed=true}
   resolve.state=()=>({pending:pendingCount,error:hasError})
@@ -149,7 +184,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     return result
   }
   const targets=impact?.targets||[]
-  for(const target of windowTargets(directOnly?directTargets(targets,requirement.id):targets,artifact,destinationWindow)){
+  const candidates=directOnly?(sourceIndex?.targets?sourceIndex.targets(targets,requirement.id):
+    directTargets(targets,requirement.id)):targets
+  for(const target of windowTargets(candidates,artifact,destinationWindow)){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){

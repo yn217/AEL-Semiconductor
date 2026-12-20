@@ -36,4 +36,30 @@ pauses.shift()()
 await new Promise(resolve=>setImmediate(resolve))
 assert.equal(reads,ids.length)
 assert.equal(events.length,2)
-console.log('Cooperative trace source index: PASS')
+let refReads=0
+const targets=Array.from({length:10000},(_,i)=>({
+  anchor:{id:'D'+i},get refs(){refReads++;return [{node:{id:i===9999?'REQ':'OTHER'}}]}
+}))
+const targetEvents=[]
+const targetIndex=createTraceSourceIndex(lookup,{
+  yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),
+  onStart:n=>targetEvents.push(['start',n]),onReady:n=>targetEvents.push(['ready',n])
+})
+assert.deepEqual(targetIndex.targets(targets,'REQ'),[])
+assert.equal(refReads,0)
+while(pauses.length){
+  pauses.shift()()
+  await new Promise(resolve=>setImmediate(resolve))
+}
+assert.deepEqual(targetEvents,[['start',1],['ready',0]])
+assert.equal(refReads,targets.length)
+assert.equal(targetIndex.targets(targets,'REQ')[0].anchor.id,'D9999')
+assert.equal(refReads,targets.length)
+const cancelledTargets=createTraceSourceIndex(lookup,{
+  yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>targetEvents.push(['unexpected'])
+})
+cancelledTargets.targets(targets,'REQ');cancelledTargets.dispose();pauses.shift()()
+await new Promise(resolve=>setImmediate(resolve))
+assert.equal(refReads,targets.length)
+assert.equal(targetEvents.length,2)
+console.log('Cooperative trace source and target indexes: PASS')
