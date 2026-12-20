@@ -1,5 +1,7 @@
 # Workbench 内蔵ブラウザ操作記録
 
+scale-syntax-reuse.json は表示済みRTLの構文解析結果を再利用する版の生成プロジェクト計測です。1920×1080、各30回で、再選択の明示リンクからRTL表示までのp95は109.1ms、仕様表示は177.8msでした。キャッシュ常駐は保証していません。仕様表示は150msを超え、総合受入は未判定です。先読みの並行化による効果はこの選択計測では分離していません。
+
 workbench-probe.json は tests/inapp_workbench_server.py と tests/inapp_workbench_probe.mjs が収集した操作結果です。DEMO 同期 FIFO fixture を使用しました。
 
 記録の sourceFingerprint は acceptance_audit.evidence_fingerprint() で計算した対象ソースのハッシュです。このディレクトリはハッシュ対象外です。再実行時は次のコマンドでローカルに起動し、表示された URL を Codex の内蔵ブラウザで開きます。

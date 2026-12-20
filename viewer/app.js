@@ -1781,16 +1781,20 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   let syntaxAnalysis=null
   try{
     if(!['spec','log'].includes(file.artifactKind)){
-      let context=priorSyntax
-      if(!context&&first>1){
-        context=await svContextCache.read(file,first,controller.signal)
+      if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed){
+        syntaxAnalysis=prior.syntaxAnalysis
+      }else{
+        let context=priorSyntax
+        if(!context&&first>1){
+          context=await svContextCache.read(file,first,controller.signal)
+        }
+        syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
       }
-      syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
     }
   }catch(error){
     if(error.name==='AbortError')return
     $('notice').textContent=error.message+' 原文を表示します。'
-    syntaxAnalysis={tokens:rows.map(()=>[]),states:[]}
+    syntaxAnalysis={tokens:rows.map(()=>[]),states:[],failed:true}
   }
   if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
   const codeTokens=syntaxAnalysis?.tokens
@@ -1848,7 +1852,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     const button=pane.querySelector('[data-column-line="'+target+'"]')
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
-  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
   if(id==='rtl'||id==='spec')queueRemoteEdges()
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
@@ -1923,16 +1927,14 @@ function prefetchSource(view,first){
     cache.set(k,value)
   }
   ;(async()=>{
-    let rows=pages.get(url)
-    if(!rows){
-      const result=await sourceRows.warm(url)
-      rows=result?.rows
-      if(!rows||result.status===422)return
-    }
-    const last=first+rows.length-1
+    // The visible window length is known from the indexed file. Start link
+    // metadata alongside the source read so a selection can reuse both.
+    const count=Math.min(page,file.lines-first+1)
+    if(count<1)return
+    const last=first+count-1
     const params=()=>new URLSearchParams({artifact:file.id,first:String(first),last:String(last)})
-    const tasks=[]
-    const mapKey=file.id+'/'+first+'/'+rows.length
+    const tasks=[sourceRows.warm(url)]
+    const mapKey=file.id+'/'+first+'/'+count
     if(snapshot.lazyAnchors&&!sourceMaps.has(mapKey)){
       tasks.push(json(browse+'source-map?'+params()).then(lines=>save(sourceMaps,mapKey,new Set(lines),16)))
     }
