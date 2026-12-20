@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from interaction_preview import interaction_page
+from interaction_preview import interaction_page, gap_candidates
 
 
 class InteractionPreviewTest(unittest.TestCase):
@@ -137,6 +137,44 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(everything['total'], 4)
         self.assertTrue(all(c['gaps'] for c in gaps['cases']))
         self.assertLessEqual(gaps['total'], everything['total'])
+
+    def test_gap_candidates_keep_undefined_unconfirmed_basis_and_conflict_apart(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        anchor = 'ANC-TEST'
+        for case in data['cases']:
+            for e in case['expectations']:
+                e['sourceAnchorRefs'] = [anchor]
+        a, b, c, d = (x['id'] for x in data['cases'][:4])
+        data['cases'][1]['expectations'] = []
+        data['cases'][2]['expectations'][0]['value'] = ''
+        first = data['cases'][0]['expectations'][0]
+        first['value'] = '1'
+        data['cases'][0]['expectations'].append(dict(first, id='E9', value='2'))
+        data['cases'][3]['expectations'][0]['sourceAnchorRefs'] = ['ANC-MISSING']
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S',
+                                    records={anchor: dict(kind='Anchor', artifact='A')},
+                                    resolved={anchor}, anchor_spans={anchor: dict(start=0, end=1)})
+            records = gap_candidates(model)
+            again = gap_candidates(model)
+            only_conflict = gap_candidates(model, 'conflict')
+        by_case = {}
+        for r in records:
+            by_case.setdefault(r['caseRefs'][0], set()).add(r['group'])
+        self.assertEqual(by_case[a], {'conflict'})
+        self.assertEqual(by_case[b], {'undefined'})
+        self.assertEqual(by_case[c], {'undefined'})
+        self.assertEqual(by_case[d], {'basis_unconfirmed'})
+        self.assertEqual([r['id'] for r in records], [r['id'] for r in again])
+        self.assertEqual(len({r['id'] for r in records}), len(records))
+        self.assertTrue(all(r['reviewState'] == 'candidate' and r['disposition'] == 'open' and r['generated']
+                            for r in records))
+        self.assertEqual({r['group'] for r in only_conflict}, {'conflict'})
+        self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {None})
+        self.assertEqual([r['kind'] for r in only_conflict], ['conflicting_rules'])
 
 
 if __name__ == '__main__':

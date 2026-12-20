@@ -2,6 +2,7 @@
 from functools import lru_cache
 from collections import defaultdict
 import json
+from hashlib import sha256
 from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import validate_interaction, interaction_diagnostics
@@ -67,6 +68,52 @@ def case_gaps(model, case):
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = True
     return sorted({f['code'] for f in interaction_diagnostics(case['expectations'], anchors)})
+
+
+GAP_GROUPS = {
+    'no_expectation': 'undefined', 'missing_value': 'undefined',
+    'missing_basis': 'basis_unconfirmed', 'unresolved_basis': 'basis_unconfirmed',
+    'conflicting_literals': 'conflict',
+}
+# Only kinds that the GapRecord contract (docs/36 section 2) really defines are named;
+# an unconfirmed basis has no contract kind and stays None instead of being guessed.
+GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': None}
+
+
+def gap_candidates(model, group=None):
+    """Derive unreviewed GapRecord candidates from interaction cases.
+
+    The three groups stay separate: a missing statement (undefined), a stated but
+    unconfirmed source basis, and conflicting statements. Nothing here is confirmed,
+    approved or resolved; reviewState is always candidate and disposition open.
+    """
+    _, cases, _, digest = load_interaction(model)
+    records = []
+    for case_id in sorted(cases):
+        case = cases[case_id]
+        expectations = case['expectations']
+        if not expectations:
+            findings = [dict(code='no_expectation', expectationIds=[])]
+        else:
+            anchors = {}
+            for key in {a for e in expectations for a in e['sourceAnchorRefs']}:
+                record = model.records.get(key)
+                if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+                    anchors[key] = True
+            findings = interaction_diagnostics(expectations, anchors)
+        for finding in findings:
+            kind = GAP_GROUPS[finding['code']]
+            if group and kind != group:
+                continue
+            refs = sorted(finding['expectationIds'])
+            basis = sorted({a for e in expectations if e['id'] in refs for a in e['sourceAnchorRefs']})
+            seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
+            records.append(dict(
+                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, kind=GAP_KINDS[kind],
+                code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
+                snapshotId=model.snapshot_id, profileId=model.profile, interactionDigest=digest,
+                reviewState='candidate', disposition='open', generated=True))
+    return records
 
 
 def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False):
