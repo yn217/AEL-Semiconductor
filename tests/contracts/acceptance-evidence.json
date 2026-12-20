@@ -141,7 +141,8 @@
   "AT-019": {
     "tests": [
       "viewer_smoke.py",
-      "viewer_source_search.py"
+      "viewer_source_search.py",
+      "browser_search_matrix_history.py"
     ],
     "review": "required",
     "gap": "検索・行列・比較の全遷移と profile 復元の独立確認"
