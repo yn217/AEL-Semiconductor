@@ -835,10 +835,14 @@ def _offset_batches(db, items, skip=lambda key: False):
         by_path = {}
         if names:
             placeholders = ",".join("?" for _ in names)
-            sizes = db.execute("SELECT path,length(data) FROM offsets WHERE path IN ("
-                               + placeholders + ")", names)
+            sizes = dict(db.execute("SELECT path,length(data) FROM offsets WHERE path IN ("
+                                    + placeholders + ")", names))
             groups, group, size = [], [], 0
-            for name, length in sizes:
+            # Match input order so a group is normally fetched only once.
+            for name in names:
+                if name not in sizes:
+                    continue
+                length = sizes[name]
                 if group and size + length > 4 * LIMIT:
                     groups.append(group)
                     group, size = [], 0

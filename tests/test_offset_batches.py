@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 from source_index import LIMIT, _offset_batches
 
@@ -31,3 +32,15 @@ class OffsetBatchTests(unittest.TestCase):
             db.set_trace_callback(queries.append)
             self.assertIsNone(next(_offset_batches(db, [(0, "0")], lambda _: True))[2])
             self.assertEqual(queries, [])
+
+    def test_blob_groups_follow_input_order_with_reversed_sql_results(self):
+        with sqlite3.connect(":memory:") as db, patch("source_index.LIMIT", 1):
+            db.execute("CREATE TABLE offsets(path PRIMARY KEY,stamp,digest,lines,data,checksum)")
+            db.executemany("INSERT INTO offsets VALUES(?,?,?,?,?,?)",
+                           [(str(i), "s", "h", 1, b"xx", "c") for i in range(6)])
+            db.execute("PRAGMA reverse_unordered_selects=ON")
+            queries = []
+            db.set_trace_callback(queries.append)
+            rows = list(_offset_batches(db, [(i, str(i)) for i in range(6)]))
+            self.assertEqual(len(rows), 6)
+            self.assertEqual(len(queries), 4)
