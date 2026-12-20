@@ -8,6 +8,20 @@ from source_index import Source, ValidationReader, version
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_column_pages_preserve_embedded_cr_and_crlf_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes(("😀" * 4 + "\rX\r\n次\n").encode("utf8"))
+            source = Source(path, version(path.stat()))
+            first = source.columns(1, 1, 4)
+            self.assertEqual(first, dict(text="😀" * 4, next=5))
+            self.assertEqual(source.columns(1, 5, 2), dict(text="\rX", next=None))
+            self.assertEqual(source.columns(1, 7, 1), dict(text="", next=None))
+            self.assertEqual(source.columns(2, 1, 1), dict(text="次", next=None))
+            for args in ((1, 8, 1), (1, 1, 0), (1, 1, True), (True, 1, 1)):
+                with self.assertRaises(ValueError):
+                    source.columns(*args)
+
     def test_scoped_offsets_match_individual_unicode_and_crlf(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rtl.sv"

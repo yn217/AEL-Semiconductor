@@ -380,34 +380,26 @@ class Source:
 
     def columns(self, line, column=1, size=4096):
         """Read Unicode columns from one line in bounded chunks."""
-        import io
-        if not 1 <= line <= self.lines or column < 1 or not 1 <= size <= 8192:
+        if (not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 8192):
             raise ValueError("Invalid column window")
+        # Reuse the sparse UTF-8 index and its offset cache for distant columns.
+        offset = self.byte_offset(line, column)
         with self.path.open("rb") as raw:
             self.check(raw)
-            offsets = self._column_offsets
-            prior = self._prior_column(line, column)
-            if prior:
-                base_column, offset = prior
-                raw.seek(offset)
-            else:
-                self._seek_line(raw, line)
-                base_column, offset = 1, raw.tell()
-            stream = io.TextIOWrapper(raw, encoding="utf8", newline=None)
-            remaining = column - base_column
-            while remaining:
-                part = stream.readline(min(8192, remaining))
-                if not part or part.endswith("\n"):
-                    raise ValueError("Column out of range")
-                remaining -= len(part)
-                offset += len(part.encode("utf8"))
-            part = stream.readline(size + 1)
-            more = len(part) > size and not (len(part) == size + 1 and part.endswith("\n"))
-            text = part[:size].removesuffix("\n")
+            raw.seek(offset)
+            # Four bytes per code point plus CRLF is sufficient to determine
+            # whether another column exists, without reading the line tail.
+            limit = size * 4 + 2
+            data = raw.readline(limit)
+            final = data.endswith(b"\n") or len(data) < limit
+            part, consumed = codecs.utf_8_decode(data, "strict", final)
+            if final:
+                part = part.removesuffix("\n").removesuffix("\r")
+            more = len(part) > size or consumed < len(data)
+            text = part[:size]
             self.check(raw)
-            stream.detach()
             if more:
-                self._remember_column(offsets, line, column + len(text),
+                self._remember_column(self._column_offsets, line, column + len(text),
                                       offset + len(text.encode("utf8")))
             return dict(text=text, next=column + len(text) if more else None)
 
