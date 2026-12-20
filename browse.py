@@ -942,7 +942,9 @@ class BrowseIndex:
         impact = self.implementation(rid)
         with impact["_rangeLock"]:
             if "rtlSteps" not in impact:
-                positions, all_steps, proposed_steps = {}, [], []
+                # Store only target positions; anchors already live in targets.
+                # Dense arrays avoid a tuple and anchor reference per step.
+                positions, all_steps, proposed_steps = {}, array("Q"), array("Q")
                 for position, target in enumerate(impact["targets"]):
                     anchor = target["anchor"]
                     if not anchor:
@@ -951,9 +953,9 @@ class BrowseIndex:
                     if (not anchor["valid"] or
                             self.records.get(anchor["artifact"], {}).get("artifactKind") != "rtl"):
                         continue
-                    all_steps.append((position, anchor))
+                    all_steps.append(position)
                     if target["anyProposed"]:
-                        proposed_steps.append((position, anchor))
+                        proposed_steps.append(position)
                 impact["rtlSteps"] = positions, (all_steps, proposed_steps)
             positions, variants = impact["rtlSteps"]
             steps = variants[int(proposed_only)]
@@ -964,12 +966,13 @@ class BrowseIndex:
                 index = 0 if direction > 0 else len(steps) - 1
             else:
                 # The stored target position is unique and the step list is ordered.
-                index = (bisect_right(steps, position, key=lambda item: item[0]) if direction > 0
-                         else bisect_left(steps, position, key=lambda item: item[0]) - 1)
+                index = (bisect_right(steps, position) if direction > 0
+                         else bisect_left(steps, position) - 1)
             if not 0 <= index < len(steps):
                 return None
-            position, anchor = steps[index]
-            return dict(anchor=anchor, offset=position // IMPACT_PAGE * IMPACT_PAGE)
+            position = steps[index]
+            return dict(anchor=impact["targets"][position]["anchor"],
+                        offset=position // IMPACT_PAGE * IMPACT_PAGE)
 
     def trace_dock_page(self, rid, start=0, state="all"):
         """Page review records, including inactive links, without changing follow ranges."""
