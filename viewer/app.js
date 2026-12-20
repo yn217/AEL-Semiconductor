@@ -3702,7 +3702,11 @@ async function navigateRelated(step,fromStart=false){
       const response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
       if(!response.ok)throw Error('関連範囲を取得できません。')
       const result=await response.json()
-      if(!result||controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+      if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+      if(!result){
+        if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}
+        return
+      }
       if(offset!==result.offset){
         const pageResponse=await fetch(browse+'impact/'+impact.remoteId+'?start='+result.offset,{signal:controller.signal})
         if(!pageResponse.ok)throw Error('関連範囲を取得できません。')
@@ -3719,13 +3723,6 @@ async function navigateRelated(step,fromStart=false){
       else render(anchor)
       return true
     }
-    if(fromStart&&impact.remoteId&&offset>0){
-      const response=await fetch(browse+'impact/'+impact.remoteId+'?start=0',{signal:controller.signal})
-      if(!response.ok)throw Error('関連範囲を取得できません。')
-      const page=await response.json()
-      if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
-      offset=0;targets=page.targets;index=0
-    }
     while(true){
       if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
       // Large fan-out graphs can contain many unresolved anchors. Let a new
@@ -3735,20 +3732,13 @@ async function navigateRelated(step,fromStart=false){
         if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
       }
       if(index<0||index>=targets.length){
-        if(!impact.remoteId){if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}return}
-        const next=offset+(index<0?-100:100)
-        if(next<0||next>=total){if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}return}
-        const response=await fetch(browse+'impact/'+impact.remoteId+'?start='+next,{signal:controller.signal})
-        if(!response.ok)throw Error('関連範囲を取得できません。')
-        const page=await response.json()
-        offset=next;targets=page.targets;index=step>0?0:targets.length-1
-        continue
+        if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}
+        return
       }
       const target=targets[index],anchor=target?.anchor
       const eligible=!candidateMode||target?.refs.some(ref=>ref.t?.reviewState==='proposed')
       if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
-        if(impact.remoteId){impact.targets=targets;impact.offset=offset}
-        linkOffset=impact.remoteId?offset:Math.floor(index/100)*100
+        linkOffset=Math.floor(index/100)*100
         $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
         follow=true;preserveSpecScroll=true;setMobilePane('right')
         if(candidateMode){candidateFocus={owner,anchor};render()}
