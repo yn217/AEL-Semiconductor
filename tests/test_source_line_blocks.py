@@ -1,0 +1,42 @@
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from source_index import LIMIT, LINE_BLOCK_CACHE_COUNT, Source, version
+import source_index
+
+
+class SourceLineBlockTests(unittest.TestCase):
+    def test_random_jumps_and_version_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'sample.sv'
+            rows = [f'信号😀 {i}' for i in range(2000)]
+            path.write_bytes(('\r\n'.join(rows) + '\r\n').encode())
+            source = Source(path, version(path.stat()))
+            order = random.Random(17).sample(range(len(rows)), 200)
+            for i in order:
+                self.assertEqual(source.read(i + 1, 1), [rows[i]])
+            for first in (17, 250, 256, 511, 1800, 1999):
+                self.assertEqual(source.read(first, 5), rows[first - 1:first + 4] +
+                                 ([''] if first + 4 > len(rows) else []))
+            self.assertTrue(any(key[0] == path for key in source_index._line_blocks))
+            self.assertLessEqual(len(source_index._line_blocks), LINE_BLOCK_CACHE_COUNT)
+            path.write_bytes(b'changed\n')
+            from source_index import Changed
+            with self.assertRaises(Changed):
+                source.read(100, 1)
+
+    def test_large_block_uses_sparse_fallback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'wide.sv'
+            path.write_bytes(b'x' * (LIMIT + 10) + b'\n' + b'row\n' * 300)
+            source = Source(path, version(path.stat()))
+            self.assertEqual(source.read(100, 1), ['row'])
+            self.assertNotIn((path, source.stamp, 0), source_index._line_blocks)
+
+
+if __name__ == '__main__':
+    unittest.main()
