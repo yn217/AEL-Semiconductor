@@ -83,6 +83,59 @@ def draft_history(model, case_id, expectation_id, draft_id, before=None):
     return [json.loads(row[1]) for row in rows[:20]], rows[19][0] if len(rows) > 20 else None
 
 
+def review_reference(model, gap, reference):
+    """Resolve an immutable local draft revision for a gap action."""
+    match = re.fullmatch(r'(GDR-[A-F0-9]{32}):([1-9][0-9]{0,14})', reference)
+    if not match:
+        raise ValueError('Invalid draft reference')
+    path = _path(model.root)
+    if not path.exists():
+        raise ValueError('Draft workspace unavailable')
+    with closing(_connect_read(path)) as db:
+        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise DraftConflict('Unsupported draft workspace version')
+        row = db.execute('SELECT payload FROM draft_revision WHERE draft_id=? ORDER BY revision DESC LIMIT 1',
+                         (match[1],)).fetchone()
+    if not row:
+        raise ValueError('Draft unavailable')
+    draft = json.loads(row[0])
+    _validate_review_draft(model, gap, draft, int(match[2]))
+    return draft
+
+
+def _validate_review_draft(model, gap, draft, revision):
+    if (draft['revision'] != revision or draft['snapshotId'] != model.snapshot_id
+            or draft['profileId'] != model.profile or draft['previewDigest'] != gap['interactionDigest']
+            or draft['caseId'] not in gap['caseRefs'] or draft['expectationId'] not in gap['expectationRefs']
+            or draft['anchorId'] not in gap['sourceAnchorRefs'] or draft['anchorId'] not in model.resolved):
+        raise DraftConflict('Draft revision or gap basis changed')
+
+
+def review_choices(model, gap):
+    """Return a bounded set of current draft references for the review form."""
+    path = _path(model.root)
+    if not path.exists():
+        return []
+    choices = []
+    with closing(_connect_read(path)) as db:
+        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise DraftConflict('Unsupported draft workspace version')
+        for case_id in gap['caseRefs']:
+            rows = db.execute('''SELECT d.payload FROM draft_revision d WHERE d.case_id=?
+                AND d.revision=(SELECT MAX(x.revision) FROM draft_revision x WHERE x.draft_id=d.draft_id)
+                ORDER BY d.draft_id''', (case_id,))
+            for row in rows:
+                draft = json.loads(row[0])
+                try:
+                    _validate_review_draft(model, gap, draft, draft['revision'])
+                except (ValueError, DraftConflict):
+                    continue
+                choices.append(draft['draftId'] + ':' + str(draft['revision']))
+                if len(choices) == 40:
+                    return choices
+    return choices
+
+
 def save(model, body):
     required = {'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
                 'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}

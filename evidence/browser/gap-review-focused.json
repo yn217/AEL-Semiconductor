@@ -21,6 +21,14 @@
       "passed": true
     },
     {
+      "check": "Draft link form",
+      "passed": true
+    },
+    {
+      "check": "Draft linked",
+      "passed": true
+    },
+    {
       "check": "Follow-up action available",
       "passed": true
     },
@@ -47,7 +55,7 @@
     797
   ],
   "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
-  "sourceFingerprint": "8f7051b097b3ac637c08f51ee5cf4eb42ac31ed18be5d2970e00ea878515296a",
+  "sourceFingerprint": "c161b35fd349c6c7869bc186776012c36725070ba98661eb0eef30aef96edabd",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-20T05:20:55.877030+00:00"
+  "receivedAt": "2026-12-20T05:27:48.153980+00:00"
 }

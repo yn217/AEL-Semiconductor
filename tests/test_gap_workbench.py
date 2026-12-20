@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gap_workbench
+import gap_drafts
 from gap_review import GapConflict
 
 
@@ -123,3 +124,28 @@ class GapWorkbenchTest(unittest.TestCase):
                 self.assertTrue(evaluation.evaluate(first)[1])
             self.assertEqual(load.call_count, 1)
             self.assertEqual(diagnostics.call_count, 1)
+
+    def test_local_draft_must_match_current_gap_and_revision(self):
+        self.gap['interactionDigest'] = 'D'
+        ctx = dict(snapshotId='S', profileId='P', previewDigest='D',
+                   anchors={'A': dict(text='old', textDigest='hash')})
+        with patch.object(gap_drafts, 'context', return_value=ctx):
+            draft = gap_drafts.save(self.model, dict(expectedSnapshotId='S', profileId='P',
+                previewDigest='D', caseId='C', expectationId='E', anchorId='A', draftId=None,
+                expectedRevision=0, requestId='a'*32, replacement='new', reason='reason'))
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        confirmed = gap_workbench.view(self.model, self.gap['id'])
+        reference = draft['draftId'] + ':1'
+        self.assertEqual(confirmed['drafts'], [reference])
+        body = dict(self.body(confirmed), id='GA-'+'B'*32, action='draft_ready', relatedRefs=[reference])
+        result = gap_workbench.submit(self.model, body)
+        self.assertEqual(result['state']['disposition'], 'draft_ready')
+        with self.assertRaises(ValueError):
+            gap_drafts.review_reference(self.model, dict(self.gap, caseRefs=['OTHER']), reference)
+        with patch.object(gap_drafts, 'context', return_value=ctx):
+            gap_drafts.save(self.model, dict(expectedSnapshotId='S', profileId='P', previewDigest='D',
+                caseId='C', expectationId='E', anchorId='A', draftId=draft['draftId'],
+                expectedRevision=1, requestId='b'*32, replacement='newer', reason='reason'))
+        with self.assertRaises(ValueError):
+            gap_drafts.review_reference(self.model, self.gap, reference)

@@ -27,6 +27,30 @@ try{
   for(const box of form.querySelectorAll('input[type=checkbox]'))box.checked=true
   form.querySelector('[type=submit]').click()
   await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('記録済み'),'Review recorded')
+  const snapshot=await (await fetch('/api/snapshot')).json()
+  const headers={'Content-Type':'application/json','X-SAEL-Session':snapshot.session,'X-SAEL-Confirm':'yes'}
+  const gapId=find(dialog+' [data-detail] strong').textContent.match(/GAP-[A-F0-9]{16}/)[0]
+  const info=await (await fetch('/api/v1/gap-review?'+new URLSearchParams({snapshot:snapshot.snapshotId,gap:gapId}),
+    {headers})).json()
+  const caseId=info.gap.caseRefs[0], expectationId=info.gap.expectationRefs[0], anchorId=info.gap.sourceAnchorRefs[0]
+  const ctx=await (await fetch('/api/v1/gap-drafts?'+new URLSearchParams({snapshot:snapshot.snapshotId,
+    case:caseId,expectation:expectationId}),{headers})).json()
+  const savedResponse=await fetch('/api/v1/gap-drafts',{method:'POST',headers,body:JSON.stringify({
+    expectedSnapshotId:snapshot.snapshotId,profileId:snapshot.profileId,previewDigest:ctx.previewDigest,
+    caseId,expectationId,anchorId,draftId:null,expectedRevision:0,requestId:crypto.randomUUID().replaceAll('-',''),
+    replacement:ctx.anchors[anchorId].text+'（隔離試験）',reason:'隔離試験の修正案'})})
+  if(!savedResponse.ok)throw Error('Local draft save failed')
+  const draft=await savedResponse.json()
+  ;[...document.querySelectorAll(dialog+' [data-detail] button')].find(b=>b.textContent==='次のレビュー操作').click()
+  const draftForm=await wait(()=>find(dialog+' [data-detail] form'),'Draft link form')
+  const draftAction=draftForm.querySelector('select');draftAction.value='draft_ready'
+  draftAction.dispatchEvent(new Event('change'))
+  draftForm.querySelector('input[required]').value='isolated reviewer'
+  draftForm.querySelector('input[list]').value=draft.draftId+':'+draft.revision
+  draftForm.querySelector('textarea').value='修正下書きを確認'
+  for(const box of draftForm.querySelectorAll('input[type=checkbox]'))box.checked=true
+  draftForm.querySelector('[type=submit]').click()
+  await wait(()=>find(dialog+' [data-detail]')?.textContent.includes('draft_ready · 記録済み'),'Draft linked')
   const next=await wait(()=>[...document.querySelectorAll(dialog+' [data-detail] button')]
     .find(b=>b.textContent==='次のレビュー操作'),'Follow-up action available')
   const fix=await fetch('/__probe/gap-fix',{method:'POST',headers:{'X-SAEL-Confirm':'yes'}})

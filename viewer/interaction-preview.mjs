@@ -232,7 +232,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const stale=state.review==='stale'
       const labels={reassess:'現行版で候補を再評価',confirm:'不足を確認',reject:'反証により却下',
         request_input:'追加情報を依頼',accept_risk:'理由を記録してリスクを受容',reopen:'レビューを再開',
-        awaiting_change:'変更待ちにする',recheck:'現行版で再確認',resolve:'診断解消を記録'}
+        awaiting_change:'変更待ちにする',draft_ready:'修正下書きを関連付け',
+        recheck:'現行版で再確認',resolve:'診断解消を記録'}
       for(const value of data.actions){
         const label=labels[value]||value
         const o=node('option',label);o.value=value;decision.append(o)
@@ -262,10 +263,19 @@ export function setupInteractionPreview(button,{request,snapshot}){
       actor.required=true;actor.maxLength=100;reason.required=true;reason.maxLength=2000
       const submit=node('button','レビューを記録');submit.type='submit'
       const riskNotice=node('p','リスク受容は仕様や検証の合格を示しません。')
-      const showRisk=()=>{riskNotice.hidden=decision.value!=='accept_risk'}
+      const draftRef=document.createElement('input'), choices=document.createElement('datalist')
+      choices.id='gap-draft-references';draftRef.setAttribute('list',choices.id)
+      draftRef.placeholder='GDR-…:revision'
+      for(const value of data.drafts||[]){const option=document.createElement('option');option.value=value;choices.append(option)}
+      const draftLabel=label('保存済み下書きの ID と版',draftRef)
+      const showRisk=()=>{
+        riskNotice.hidden=decision.value!=='accept_risk'
+        draftLabel.hidden=decision.value!=='draft_ready'
+        draftRef.required=!draftLabel.hidden
+      }
       decision.onchange=showRisk;showRisk()
       form.append(label('担当者名',actor),label('判断',decision),label('関連根拠',ref),label('理由',reason),
-        riskNotice,label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
+        riskNotice,draftLabel,choices,label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
       let pending=null
       form.onsubmit=async event=>{
         event.preventDefault()
@@ -273,7 +283,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
         const fields={gapId:id,expectedRevision:state.revision,expectedDigest:state.digest,
           previousActionId:state.head,snapshotId:data.snapshotId,profileId:data.profileId,
           action:decision.value,reason:reason.value,actorId:actor.value,
-          relatedRefs:ref.value?[ref.value]:[],limitedScopeAcknowledged:limited.checked,confirmedByUser:consent.checked,
+          relatedRefs:decision.value==='draft_ready'?[draftRef.value.trim()]:(ref.value?[ref.value]:[]),
+          limitedScopeAcknowledged:limited.checked,confirmedByUser:consent.checked,
           ...(stale?{expectedCurrentDigest:data.currentDigest}:
             data.recheck?{expectedCurrentDigest:data.recheck.digest}:{})}
         const signature=JSON.stringify(fields)

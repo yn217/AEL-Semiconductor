@@ -11,6 +11,7 @@ from gap_review import GapConflict, GapState, current_view
 from interaction_preview import gap_candidates, load_interaction
 from interaction_cases import interaction_diagnostics
 from model_loader import safe_path
+import gap_drafts
 
 
 def _journal(root):
@@ -88,6 +89,8 @@ def available_actions(state):
         actions = ['accept_risk']
         if state.disposition == 'open':
             actions.append('request_input')
+        if state.disposition in ('open', 'needs_input'):
+            actions.append('draft_ready')
         if state.disposition in ('open', 'draft_ready'):
             actions.append('awaiting_change')
         return actions
@@ -199,8 +202,10 @@ def view(model, gap_id):
         record = model.records.get(key)
         if record and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
-    return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=available_actions(state),
-                snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors)
+    actions = available_actions(state)
+    drafts = gap_drafts.review_choices(model, gap) if 'draft_ready' in actions else []
+    return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=actions,
+                snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts)
 
 
 def submit(model, body):
@@ -218,7 +223,7 @@ def submit(model, body):
             or not isinstance(body['relatedRefs'], list)
             or not all(isinstance(x, str) for x in body['relatedRefs'])
             or body['action'] not in ('confirm', 'reject', 'request_input', 'reassess',
-                                      'accept_risk', 'reopen', 'awaiting_change', 'recheck', 'resolve')):
+                                      'accept_risk', 'reopen', 'awaiting_change', 'draft_ready', 'recheck', 'resolve')):
         raise ValueError('Invalid review fields')
     if (body['snapshotId'], body['profileId']) != (model.snapshot_id, model.profile):
         raise GapConflict('Snapshot or profile changed')
@@ -266,6 +271,12 @@ def submit(model, body):
     refs = {key: model.records[key]['kind'] for key in gap['sourceAnchorRefs']
             if key in model.resolved and key in model.records}
     refs.update({key: 'Case' for key in gap['caseRefs']})
+    if body['action'] == 'draft_ready':
+        if len(body['relatedRefs']) != 1:
+            raise ValueError('One current local draft revision is required')
+        reference = body['relatedRefs'][0]
+        gap_drafts.review_reference(model, gap, reference)
+        refs[reference] = 'LocalDraft'
     action = dict(id=body['id'], gapRef=body['gapId'], gapRevision=body['expectedRevision'],
         gapDigest=body['expectedDigest'], profileId=body['profileId'],
         previousActionId=body['previousActionId'], action=body['action'], reason=body['reason'],
