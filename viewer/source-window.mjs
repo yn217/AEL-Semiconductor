@@ -99,6 +99,18 @@ export function reusableWindowRow(previousFirst,previousRows,first,rows,index){
     ?oldIndex:-1
 }
 
+// Sliding a window usually retains most rows in their existing order.
+// Leave those nodes attached so focus, selection and layout survive scrolling.
+export function reconcileSourceRows(pane,nodes){
+  const wanted=new Set(nodes)
+  for(const child of Array.from(pane.children))if(!wanted.has(child))child.remove()
+  let cursor=pane.firstElementChild
+  for(const node of nodes){
+    if(node===cursor)cursor=cursor.nextElementSibling
+    else pane.insertBefore(node,cursor)
+  }
+}
+
 // Group changed source lines into half-open runs for a single HTML parse per
 // run. Unchanged rows retain their DOM identity and keyboard focus.
 export function dirtyRowRuns(lines,first,count){
@@ -115,17 +127,23 @@ export function dirtyRowRuns(lines,first,count){
 // Compare paint coverage only in the mounted window. Indexes may contain
 // millions of spans, while the window contains only a few hundred rows.
 export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidateLines=null){
-  const signature=(index,line,columns)=>visibleHighlights(index,line,columns).map(({snapshot:{span:s}})=>
-    [s.startLine===line?s.startColumn:0,s.endLine===line?s.endColumn:columns+1].join(':')).join('|')
   const dirty=new Set()
-  const indexes=candidateLines?Array.from(candidateLines,line=>line-first):
-    Array.from({length:rows.length},(_,i)=>i)
-  for(const i of indexes){
-    if(i<0||i>=rows.length)continue
+  if(before===after)return dirty
+  function compare(i){
+    if(i<0||i>=rows.length)return
     const line=first+i, columns=truncated?.has(line)?Number.MAX_SAFE_INTEGER:
       Math.min(sourceColumnLength(rows[i]),4096)
-    if(signature(before,line,columns)!==signature(after,line,columns))dirty.add(line)
+    const a=visibleHighlights(before,line,columns), b=visibleHighlights(after,line,columns)
+    if(a.length!==b.length){dirty.add(line);return}
+    for(let j=0;j<a.length;j++){
+      const x=a[j].snapshot.span, y=b[j].snapshot.span
+      const startX=x.startLine===line?x.startColumn:0, startY=y.startLine===line?y.startColumn:0
+      const endX=x.endLine===line?x.endColumn:columns+1, endY=y.endLine===line?y.endColumn:columns+1
+      if(startX!==startY||endX!==endY){dirty.add(line);return}
+    }
   }
+  if(candidateLines){for(const line of candidateLines)compare(line-first)}
+  else for(let i=0;i<rows.length;i++)compare(i)
   return dirty
 }
 

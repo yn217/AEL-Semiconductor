@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
+
+// Identical immutable paint indexes need no per-row queries.
+{
+  const index={}
+  assert.deepEqual([...changedHighlightRows(index,index,1,['abc'],null,()=>{throw Error('unexpected query')})],[])
+}
 import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/span-index.js'
 import {visibleSourcePosition} from '../viewer/source-window.mjs'
 

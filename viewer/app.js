@@ -28,6 +28,7 @@ import {setupUvm} from './uvm.js'
 import {setupSva} from './sva.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
+import {reconcileSourceRows} from './source-window.mjs'
 import {comparePresets,comparisonPreset} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
@@ -2002,7 +2003,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       i=end
     }
     const focused=pane.contains(document.activeElement)?document.activeElement:null
-    pane.replaceChildren(...nodes)
+    reconcileSourceRows(pane,nodes)
     if(focused&&pane.contains(focused))focused.focus({preventScroll:true})
   }else if(cachedNodes)pane.replaceChildren(...cachedNodes)
   else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables)
