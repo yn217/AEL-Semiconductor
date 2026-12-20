@@ -25,7 +25,7 @@ def load_map():
     for case, entry in entries.items():
         for name in entry["tests"]:
             path = ROOT / "tests" / name
-            if path.parent != ROOT / "tests" or not path.is_file() or path.suffix not in {".py", ".mjs"}:
+            if path.parent != ROOT / "tests" or not path.is_file() or path.suffix not in {".py", ".mjs", ".cjs"}:
                 raise ValueError(f"{case}: invalid test reference {name}")
             if name.startswith("test_"):
                 tree = ast.parse(path.read_text("utf8"))
@@ -38,7 +38,7 @@ def load_map():
 def command(name):
     if name.startswith("test_") and name.endswith(".py"):
         return [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", name]
-    if name.endswith(".mjs"):
+    if name.endswith((".mjs", ".cjs")):
         return ["node", str(ROOT / "tests" / name)]
     return [sys.executable, str(ROOT / "tests" / name)]
 
@@ -51,7 +51,7 @@ def evidence_fingerprint():
         files.extend(p for p in (ROOT / folder).rglob("*") if p.is_file()
                      and not any(part in {"__pycache__", ".sael-cache", "benchmarks", "node_modules"}
                                  for part in p.relative_to(ROOT).parts)
-                     and p.suffix.lower() in {".py", ".js", ".mjs", ".css", ".html", ".json",
+                     and p.suffix.lower() in {".py", ".js", ".mjs", ".cjs", ".css", ".html", ".json",
                                              ".yaml", ".yml", ".sv", ".svh", ".md", ".sql",
                                              ".cpp", ".c", ".h", ".hpp", ".txt", ".ps1", ".sh",
                                              ".png", ".svg", ".jpg", ".webp", ".markdown",

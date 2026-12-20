@@ -41,7 +41,8 @@
   "AT-006": {
     "tests": [
       "viewer_smoke.py",
-      "viewer_selection_burst.py"
+      "viewer_selection_burst.py",
+      "workbench_follow_pin_browser.cjs"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
@@ -130,7 +131,8 @@
   "AT-018": {
     "tests": [
       "test_reviews.py",
-      "viewer_review.py"
+      "viewer_review.py",
+      "workbench_review_conflict_browser.cjs"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
@@ -245,7 +247,8 @@
   },
   "UIA-03": {
     "tests": [
-      "viewer_artifact_tabs.py"
+      "viewer_artifact_tabs.py",
+      "workbench_follow_pin_browser.cjs"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
