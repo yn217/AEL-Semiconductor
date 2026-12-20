@@ -92,11 +92,14 @@ Windows / Edge、1920×1080、10,000 要求・50,000 Trace・100 万 RTL 行の�
 
 [準備完了後の再測定](../evidence/browser/scale-approved-ready-current.json)では、両ペイン再選択 p95 は 84.3 ms、初回選択 p95 は 138.1 ms、初回の最大は 525.4 ms。選択対象は承認を付けた先頭 32 要求内の 30 件。
 
+[10,000 行ソースの表示測定](../evidence/browser/scale-file-open-current.json)では、ファイル選択から表示まで p50 126.3 ms、p95 162.5 ms、最大 553.2 ms。各回で新規 iframe を使用し、サーバー・OS キャッシュは温まる可能性がある。ファイル検索操作は計測外。
+
 ```sh
 python -B tests/generate_scale_project.py .sael-cache/scale-repro --bundle-size 500
 python -B tests/add_scale_reviews.py .sael-cache/scale-repro --count 32
 python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-follow --warm-selection --channel msedge --samples 30
 python -B tests/browser_scale.py .sael-cache/scale-repro --allow-bundles --auto-follow --channel msedge --samples 2 --startup-samples 30
+python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel msedge
 ```
 ## 関連付け一覧と Inspector
 

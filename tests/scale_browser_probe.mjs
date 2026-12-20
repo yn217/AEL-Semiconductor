@@ -32,7 +32,8 @@ async function openBenchmark(){
     frame.src='/?metrics=1'
     await loaded
     const win=frame.contentWindow, doc=frame.contentDocument, deadline=Date.now()+60000
-    while(!doc.querySelector('#spec .raw')||!doc.querySelector('#spec-tabs button')){
+    while(!win.performance.getEntriesByName('sael-interactive-ready','mark').length||
+      !doc.querySelector('#spec .raw')||!doc.querySelector('#spec-tabs button')){
       if(Date.now()>deadline)throw Error('Workbench readiness timeout')
       await wait(50)
     }
