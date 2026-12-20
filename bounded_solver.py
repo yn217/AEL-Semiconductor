@@ -146,8 +146,9 @@ def reach(model):
     """
     states, inputs = model.get('states') or {}, model.get('inputs') or {}
     bound = model.get('bound')
-    if type(bound) is not int or not 0 <= bound <= 64 or not states or set(states) & set(inputs):
-        raise ValueError('Invalid reachability model')
+    if (type(bound) is not int or not 0 <= bound <= 64 or not states or set(states) & set(inputs)
+            or any(str(n).startswith('next_') for n in (*states, *inputs))):
+        raise ValueError('Invalid reachability model')  # next_* is reserved for next-state names
     names, in_names = sorted(states), sorted(inputs)
     sizes = [_size(states[n]) for n in names]
     in_sizes = [_size(inputs[n]) for n in in_names]
@@ -158,7 +159,8 @@ def reach(model):
     for size in in_sizes:
         input_count *= size
     limit = model.get('maxAssignments', 100000)
-    cost = state_count * state_count * input_count * bound  # worst case transition evaluations
+    # Worst case evaluations. The initial scan alone visits every state, so the limit applies even at bound 0.
+    cost = state_count + state_count * state_count * input_count * bound
     approved = [a for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
     diagnostics = [dict(code='ASSUMPTION_UNAPPROVED', assumption=a.get('id'))
                    for a in model.get('assumptions', []) if a.get('reviewState') != 'approved']
@@ -169,7 +171,7 @@ def reach(model):
     def finish(status, **extra):
         return dict(base, status=status, diagnostics=diagnostics, **extra)
 
-    if cost > limit and bound > 0:
+    if cost > limit:
         diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=cost, limit=limit))
         return finish('timeout', witness=None)
     deadline = time.monotonic() + model.get('timeoutMs', 5000) / 1000

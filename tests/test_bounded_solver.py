@@ -177,6 +177,19 @@ class BoundedReachabilityTests(unittest.TestCase):
                 reach(dict(chain(3), **bad))
         with self.assertRaises(ValueError):
             reach(dict(chain(3), inputs={'n': dict(type='Bool')}))  # names must not collide
+        for reserved in ({'states': {'n': dict(type='Int', min=0, max=1), 'next_n': dict(type='Int', min=0, max=1)}},
+                         {'inputs': {'next_n': dict(type='Bool')}}):
+            with self.assertRaises(ValueError):
+                reach(dict(chain(3), **reserved))  # next_* would be overwritten by the next-state binding
+
+    def test_a_huge_state_space_is_limited_even_at_bound_zero(self):
+        wide = dict(id='R', states={'a': dict(type='Int', min=0, max=3000), 'b': dict(type='Int', min=0, max=3000)},
+                    initial=['a == 0'], transition=['a == 0'], target='a == 1', bound=0, timeoutMs=500)
+        with patch.object(bounded_solver, '_values', side_effect=AssertionError('materialized')):
+            got = reach(wide)
+        self.assertEqual(got['status'], 'timeout')
+        self.assertIn('SEARCH_SPACE_LIMIT', [d['code'] for d in got['diagnostics']])
+        self.assertEqual(got['stateSpace'], 3001 * 3001)
 
 
 if __name__ == '__main__':
