@@ -24,6 +24,8 @@ _line_blocks = OrderedDict()
 _line_block_seen = OrderedDict()
 _line_block_lock = threading.Lock()
 _line_block_bytes = 0
+_verification_lock = threading.Lock()
+_verification_builds = {}
 INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
 
@@ -1206,6 +1208,46 @@ def cache_dir(project):
 
 
 def _verified_source(path, stamp, previous, cancel_event):
+    """Share simultaneous verification of the same immutable source version."""
+    from concurrent.futures import Future, TimeoutError
+    key = (path, stamp, previous.hash if previous and previous.path == path and previous.stamp == stamp else None)
+    while True:
+        if cancel_event.is_set():
+            raise IndexCancelled("source indexing canceled")
+        with _verification_lock:
+            future = _verification_builds.get(key)
+            owner = future is None
+            if owner:
+                future = _verification_builds[key] = Future()
+        if owner:
+            try:
+                result = _build_verified_source(path, stamp, previous, cancel_event)
+            except BaseException as error:
+                with _verification_lock:
+                    _verification_builds.pop(key, None)
+                    future.set_exception(error)
+                raise
+            with _verification_lock:
+                _verification_builds.pop(key, None)
+                future.set_result(result)
+            return result
+        try:
+            result = future.result(timeout=.05)
+        except TimeoutError:
+            if future.done():
+                raise
+            continue
+        except IndexCancelled:
+            # The owner stopped. A live caller may still need the result.
+            continue
+        if cancel_event.is_set():
+            raise IndexCancelled("source indexing canceled")
+        with path.open("rb") as stream:
+            result.check(stream)
+        return result
+
+
+def _build_verified_source(path, stamp, previous, cancel_event):
     """Verify raw bytes before reusing an immutable sparse line index."""
     if previous is not None and previous.path == path and previous.stamp == stamp:
         digest = hashlib.sha256()
