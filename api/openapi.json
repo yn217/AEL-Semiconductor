@@ -2600,6 +2600,163 @@
         }
       }
     },
+    "/api/v1/ai-question-preview": {
+      "post": {
+        "operationId": "previewAiQuestion",
+        "description": "Builds a bounded local question bundle from registered source anchors of one requirement and its approved or proposed implemented_by traces. Nothing is sent externally; the quotes are for the user to review before sharing.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "snapshotId": {
+                    "type": "string"
+                  },
+                  "profileId": {
+                    "type": "string"
+                  },
+                  "requirementId": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "targetRefs": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 128
+                    }
+                  },
+                  "question": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "snapshotId",
+                  "profileId",
+                  "requirementId",
+                  "targetRefs",
+                  "question"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request plus up to 40 citations and a provenance note"
+          },
+          "400": {
+            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
+          },
+          "403": {
+            "description": "Session or origin rejected"
+          },
+          "409": {
+            "description": "snapshotId is no longer current"
+          }
+        }
+      }
+    },
+    "/api/v1/ai-answer-preview": {
+      "post": {
+        "operationId": "previewAiAnswer",
+        "description": "Validates a manually pasted AI answer against local source anchors (every quoted text must equal the registered anchor text) and returns it as a candidate_review item. The result is not an approval or verification.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "snapshotId": {
+                    "type": "string"
+                  },
+                  "profileId": {
+                    "type": "string"
+                  },
+                  "requirementId": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "targetRefs": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 128
+                    }
+                  },
+                  "modelLabel": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "verdict": {
+                    "type": "string",
+                    "enum": [
+                      "supported",
+                      "contradicted",
+                      "insufficient"
+                    ]
+                  },
+                  "summary": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "findings": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "object",
+                      "description": "Exactly anchorId, quote (must equal the registered anchor text), category, severity (low|medium|high), issue, impact; duplicate anchors are rejected."
+                    }
+                  },
+                  "limitations": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  }
+                },
+                "required": [
+                  "snapshotId",
+                  "profileId",
+                  "requirementId",
+                  "targetRefs",
+                  "modelLabel",
+                  "verdict",
+                  "summary",
+                  "findings",
+                  "limitations"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The validated answer with status candidate_review and an inputDigest"
+          },
+          "400": {
+            "description": "Invalid fields, scope or content (also snapshot/profile mismatch)"
+          },
+          "403": {
+            "description": "Session or origin rejected"
+          },
+          "409": {
+            "description": "snapshotId is no longer current"
+          }
+        }
+      }
+    },
     "/api/v1/index/cancel": {
       "post": {
         "operationId": "cancelIndexRefresh",
