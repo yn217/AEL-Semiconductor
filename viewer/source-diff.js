@@ -33,20 +33,21 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     <form data-jump><label>開始列 <input data-column type="number" min="1" max="9999999999" step="1" required></label>
       <button>列へ移動</button></form>
     <p data-status role="status"></p><pre data-text style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></pre>
-    <nav><button data-prev>前の列</button><button data-next>次の列</button></nav>`
+    <nav><button data-prev>前の列</button><button data-next>次の列</button>
+      <button data-retry hidden>再取得</button></nav>`
   document.body.append(columnsDialog)
   const columnPart=name=>columnsDialog.querySelector('[data-'+name+']')
-  let columnRequest=null, columnContext=null, columnHistory=[], currentColumn=1
+  let columnRequest=null, columnContext=null, columnHistory=[], currentColumn=null, followingColumn=null
   function rememberColumn(){
     columnHistory.push(currentColumn)
     if(columnHistory.length>128)columnHistory.shift()
   }
-  async function readColumns(column){
+  async function readColumns(column,direction='replace'){
     columnRequest?.abort();columnRequest=new AbortController()
     const signal=columnRequest.signal, context=columnContext
     columnPart('prev').disabled=columnPart('next').disabled=true
     columnPart('status').textContent='取得中…'
-    columnPart('text').textContent=''
+    columnPart('retry').hidden=true
     try{
       const params=new URLSearchParams({snapshot:snapshot.snapshotId,...context,column:String(column)})
       const response=await fetch('/api/v1/source-diff-columns?'+params,{
@@ -55,7 +56,13 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       if(!response.ok)throw Error(result.message||'原文を取得できません。')
       if(signal.aborted||!columnsDialog.open)return
       const data=result.data
+      if(result.snapshotId!==snapshot.snapshotId||data.commit!==context.revision||
+        data.side!==context.side||String(data.line)!==context.line||data.column!==column)
+        throw Error('原文の版または表示位置が一致しません。比較を開き直してください。')
+      if(direction==='forward'&&currentColumn!==null)rememberColumn()
+      if(direction==='back')columnHistory.pop()
       currentColumn=column
+      followingColumn=data.next
       columnPart('column').value=String(column)
       columnPart('next').textContent='次の列'
       columnPart('text').textContent=data.text
@@ -63,20 +70,22 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
         ' · 列 '+column+' から · '+data.commit.slice(0,12)
       columnPart('prev').disabled=!columnHistory.length
       columnPart('next').disabled=data.next===null
-      columnPart('next').onclick=()=>{if(data.next!==null){rememberColumn();readColumns(data.next)}}
-      columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.pop())}
+      columnPart('next').onclick=()=>{if(followingColumn!==null)readColumns(followingColumn,'forward')}
+      columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.at(-1),'back')}
     }catch(error){
       if(!signal.aborted){
-        columnPart('status').textContent=error.message
+        columnPart('status').textContent=error.message+(currentColumn===null?'':' · 表示中の列 '+currentColumn+' を保持')
         columnPart('prev').disabled=!columnHistory.length
-        columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.pop())}
-        columnPart('next').textContent='再取得';columnPart('next').disabled=false
-        columnPart('next').onclick=()=>readColumns(column)
+        columnPart('next').disabled=followingColumn===null
+        columnPart('retry').hidden=false
+        columnPart('retry').onclick=()=>readColumns(column,direction)
       }
     }
   }
   function showColumns(side,line,revision,file){
-    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[];currentColumn=1
+    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[]
+    currentColumn=followingColumn=null
+    columnPart('column').value='1';columnPart('text').textContent=''
     columnPart('next').textContent='次の列'
     columnsDialog.showModal();readColumns(1)
   }
@@ -84,7 +93,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     event.preventDefault()
     const column=Number(columnPart('column').value)
     if(!Number.isSafeInteger(column)||column<1||column>9999999999||column===currentColumn)return
-    rememberColumn();readColumns(column)
+    readColumns(column,'forward')
   }
   function cancelColumns(){columnRequest?.abort();columnContext=null}
   columnPart('close').onclick=()=>{cancelColumns();columnsDialog.close()}

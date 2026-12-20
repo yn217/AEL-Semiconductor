@@ -133,6 +133,31 @@ try{
       await waitFor(()=>columnPart('status').textContent.includes('列 9001 から'),'direct Unicode column jump')
       check(columnPart('text').textContent===Array.from('// '+(character+'😀').repeat(5000)).slice(9000).join(''),
         'Direct column jump preserves Unicode')
+      if(kind==='removed'){
+        const displayed=columnPart('text').textContent
+        columnPart('column').value='999999'
+        columnPart('jump').requestSubmit()
+        await waitFor(()=>columnPart('status').textContent.includes('表示中の列 9001'),'invalid column rejected')
+        check(columnPart('text').textContent===displayed&&!columnPart('retry').hidden,
+          'Invalid column preserves the displayed source and offers retry')
+        const nativeFetch=window.fetch
+        try{
+          window.fetch=async(input,options)=>{
+            const response=await nativeFetch(input,options)
+            if(!String(input).includes('/api/v1/source-diff-columns')||!response.ok)return response
+            const data=await response.json();data.snapshotId='different-snapshot'
+            return new Response(JSON.stringify(data),{status:200,headers:{'Content-Type':'application/json'}})
+          }
+          columnPart('column').value='8001';columnPart('jump').requestSubmit()
+          await waitFor(()=>columnPart('status').textContent.includes('版または表示位置が一致しません'),
+            'mismatched column snapshot rejected')
+          check(columnPart('text').textContent===displayed,'Mismatched snapshot cannot replace displayed source')
+        }finally{window.fetch=nativeFetch}
+        columnPart('retry').click()
+        await waitFor(()=>columnPart('status').textContent.includes('列 8001 から'),'column retry succeeds')
+        columnPart('prev').click()
+        await waitFor(()=>columnPart('status').textContent.includes('列 9001 から'),'retry preserves history')
+      }
       columnPart('prev').click()
       await waitFor(()=>columnPart('status').textContent.includes('列 1 から'),'column jump history')
       columnPart('close').click()
