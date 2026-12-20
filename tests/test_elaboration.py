@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+import unittest.mock
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
@@ -214,12 +215,27 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertEqual([(u["kind"], u["name"]) for u in partial["unresolved"]], [("package", "nopkg")])
         self.assertEqual(partial["errorCount"], 1)
         self.assertTrue(partial["diagnostics"])
+        self.assertTrue(partial["partial"])
+        two = run("module top; import p1::*; import p2::*; endmodule\n")
+        self.assertEqual((two["status"], two["errorCount"]), ("partial", 2))
+        self.assertEqual({u["name"] for u in two["unresolved"]}, {"p1", "p2"})
         for text in ("module top; import nopkg::*; missing_mod u(); endmodule\n",
                      "module leaf; endmodule\nmodule top; import nopkg::*; leaf u(); wire w = 1'b0 +; endmodule\n"):
             with self.subTest(text=text):
                 failed = run(text)
                 self.assertEqual(failed["status"], "error")
                 self.assertEqual(failed["items"], [])
+
+    def test_partial_marker_survives_a_node_limit(self):
+        text = "module leaf; endmodule\nmodule top; import nopkg::*; leaf a(); leaf b(); leaf c(); endmodule\n"
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), {"rtl/top.sv": text}, self.PROFILE)
+            data = elaboration.payload(model)
+            with unittest.mock.patch.object(elaboration, "MAX_NODES", 2):
+                result = elaboration.compile_profile(data)
+        self.assertEqual(result["status"], "limit")
+        self.assertTrue(result["truncated"] and result["partial"])
+        self.assertEqual([u["name"] for u in result["unresolved"]], ["nopkg"])
 
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:

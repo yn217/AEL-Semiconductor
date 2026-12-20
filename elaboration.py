@@ -134,6 +134,8 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     items=[], truncated=False, unresolved=unresolved,
                     errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
     rows, port_count, unselected, unselected_truncated = [], 0, [], False
+    # A partial result stays marked partial even when a limit also stops the walk.
+    carried = dict(partial=True, unresolved=unresolved, errorCount=len(errors), errorsTruncated=False) if partial else {}
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
     def descendants(scope, depth, parent):
@@ -142,7 +144,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     while pending and len(rows) < MAX_NODES:
         symbol, depth, parent = pending.pop()
         if depth > 32:
-            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True)
+            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True, **carried)
         if isinstance(symbol, slang.ast.InstanceSymbol):
             path = symbol.hierarchicalPath
             definition = symbol.definition
@@ -150,7 +152,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
             port_count += min(len(ports), 100)
             if port_count > 100000:
-                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True)
+                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True, **carried)
             filename = str(manager.getFileName(loc))
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, module=definition.name,
@@ -180,8 +182,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                   diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",
                   items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
                   unselectedTruncated=unselected_truncated)
-    if partial:
-        result.update(unresolved=unresolved, errorCount=len(errors), errorsTruncated=False)
+    result.update(carried)
     return result
 
 
