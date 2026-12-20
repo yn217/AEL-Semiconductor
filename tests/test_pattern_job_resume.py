@@ -105,13 +105,13 @@ class PatternJobResume(unittest.TestCase):
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls)):
             state._run_pattern_task("JOB", model, task, plan, ranges)
             self.assertEqual(state.task_jobs["JOB"]["state"], "completed")
-            with self.assertRaises(ValueError):
+            with self.assertRaises(Changed):
                 state.resume_pattern_job("JOB", "snap")                              # completed jobs are not resumed
             with self.assertRaises(Changed):
                 state.resume_pattern_job("JOB", "other")                             # wrong snapshot
             with self.assertRaises(Changed):
                 state.cancel_pattern_job("NOPE", "snap")
-            state.task_jobs["JOB"]["state"] = "canceled"
+            state.task_jobs["JOB"].update(state="canceled", _pat={"plan": plan, "task": task})
             state.versions = (SimpleNamespace(snapshot_id="newer"),)
             with self.assertRaises(Changed):
                 state.resume_pattern_job("JOB", "snap")                              # expired: snapshot changed
@@ -121,23 +121,26 @@ class PatternJobResume(unittest.TestCase):
     def test_failed_assignment_is_retried_by_resume_not_counted_as_done(self):
         state, model, task, plan, ranges = make()
         calls = []
-        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls, fail={"OB-100"})):
+        first = self.provider(calls, fail={"OB-100"})
+        def execute(*args, **kwargs):
+            try:
+                return first(*args, **kwargs)
+            finally:
+                if calls and calls[-1] == "OB-100":
+                    state.cancel_pattern_job("JOB", "snap")                             # cancel while the failure is in flight
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
             state._run_pattern_task("JOB", model, task, plan, ranges)
-            job = state.task_jobs["JOB"]
-            self.assertEqual(job["data"]["status"], "incomplete_search")
-            self.assertEqual(len(job["data"]["unprocessedRanges"]), 1)
-            self.assertEqual(job["data"]["obligationCoverage"]["uncoveredObligationIds"][0], "OB-100")
-            self.assertNotIn("provider down", json.dumps(job["data"]))
-            job["state"] = "canceled"
+        job = state.task_jobs["JOB"]
+        self.assertEqual(job["state"], "canceled")
+        self.assertNotIn("OB-100", " ".join(c["id"] for c in job["data"]["proposals"]))
+        self.assertNotIn("provider down", json.dumps(job["data"]))
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls)):
-            state.task_slots.acquire(blocking=False)
-            state.task_slots.release()
             state.resume_pattern_job("JOB", "snap")
             self.wait(state, {"completed", "failed"})
         job = state.task_jobs["JOB"]
         self.assertEqual(job["data"]["status"], "proposed")
-        self.assertEqual(calls.count("OB-100"), 2)                                   # only the failed one ran again
-        self.assertEqual(calls.count("OB-000"), 1)
+        self.assertEqual(calls.count("OB-100"), 2)                                   # the failed one ran again
+        self.assertEqual(calls.count("OB-000"), 1)                                   # finished ones did not
 
     def test_the_same_candidate_returned_by_two_assignments_is_kept_once(self):
         state, model, task, plan, ranges = make()
@@ -149,6 +152,30 @@ class PatternJobResume(unittest.TestCase):
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
             state._run_pattern_task("JOB", model, task, plan, ranges)
         self.assertEqual([c["id"] for c in state.task_jobs["JOB"]["data"]["proposals"]], ["CAND-SAME"])
+
+    def test_a_cancel_requested_while_queued_is_not_lost_when_the_worker_starts(self):
+        state, model, task, plan, ranges = make()
+        state.task_jobs["JOB"]["_pat"] = {"model": model, "task": task, "plan": plan, "context": ranges,
+            "candidates": [], "unresolved": {}, "searched": set(), "finished": set(), "failed": set(), "truncated": False}
+        state.cancel_pattern_job("JOB", "snap")                                       # job is still 'queued'
+        calls = []
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls)):
+            state._run_pattern_task("JOB")
+        self.assertEqual(state.task_jobs["JOB"]["state"], "canceled")
+        self.assertEqual(calls, [])
+
+    def test_terminal_jobs_release_their_context_and_canceled_ones_keep_it(self):
+        state, model, task, plan, ranges = make()
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider([])):
+            state._run_pattern_task("JOB", model, task, plan, ranges)
+        self.assertNotIn("_pat", state.task_jobs["JOB"])
+        state2, model, task, plan, ranges = make()
+        gate = {"started": Event(), "release": Event(), "count": []}
+        state2.task_jobs["JOB"]["_cancelRequested"] = True
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider([])):
+            state2._run_pattern_task("JOB", model, task, plan, ranges)
+        self.assertEqual(state2.task_jobs["JOB"]["state"], "canceled")
+        self.assertIn("_pat", state2.task_jobs["JOB"])
 
     def test_an_rtl_job_cannot_be_resumed_as_a_pattern_job(self):
         state, *_ = make()

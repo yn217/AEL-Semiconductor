@@ -74,10 +74,12 @@ class PatternJobHttp(unittest.TestCase):
         status, plan = self.post("/api/v1/tasks/patterns/plan",
             {"snapshotId": self.model.snapshot_id, "requirementIds": ["REQ-FIFO-001"], "externalAllowed": False})
         self.assertEqual(status, 200, plan)
+        entry = self.state.task_plans[plan["data"]["taskId"]]
         status, job = self.post("/api/v1/tasks/patterns/execute",
             {"taskId": plan["data"]["taskId"], "snapshotId": self.model.snapshot_id})
         self.assertEqual(status, 202, job)
         job_id = job["data"]["jobId"]
+        self.entry = entry
         end = time.monotonic() + 10
         while self.state.task_jobs[job_id]["state"] not in {"completed", "failed"}:
             self.assertLess(time.monotonic(), end)
@@ -94,8 +96,11 @@ class PatternJobHttp(unittest.TestCase):
         self.assertEqual(body["data"]["state"], "completed")                           # cancel after completion changes nothing
         resume = f"/api/v1/tasks/patterns/jobs/{job_id}/resume"
         status, body = self.post(resume, {"snapshotId": snap})
-        self.assertEqual(status, 422, body)                                            # a completed job is not resumed
-        self.state.task_jobs[job_id]["state"] = "canceled"                              # a canceled one is: nothing left to run
+        self.assertEqual(status, 409, body)                                            # a completed job released its context
+        model, task, plan, ranges = self.entry
+        self.state.task_jobs[job_id].update(state="canceled", _pat={"model": model, "task": task, "plan": plan,
+            "context": ranges, "candidates": [], "unresolved": {}, "searched": set(), "finished": set(),
+            "failed": set(), "truncated": False})                                      # a canceled job keeps its context
         status, body = self.post(resume, {"snapshotId": snap})
         self.assertEqual(status, 202, body)
         self.assertEqual(list(validator("/api/v1/tasks/patterns/jobs/{jobId}/resume", 202).iter_errors(body)), [])

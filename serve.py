@@ -2024,7 +2024,8 @@ class State:
             self.task_plans.pop(task_id, None)
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
-                                  if value["state"] not in {"queued", "running"}), None)
+                                  if value["state"] not in {"queued", "running"}
+                                  and not (value["state"] == "canceled" and "_pat" in value)), None)
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)
@@ -2069,7 +2070,8 @@ class State:
             self.task_plans.pop(task_id, None)
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
-                                  if value["state"] not in {"queued", "running"}), None)
+                                  if value["state"] not in {"queued", "running"}
+                                  and not (value["state"] == "canceled" and "_pat" in value)), None)
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)
@@ -2098,7 +2100,6 @@ class State:
             state = job["_pat"]
             model, task, plan, context_ranges = state["model"], state["task"], state["plan"], state["context"]
             job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
-            job["_cancelRequested"] = False
             remaining = [i for i in range(len(plan.assignments)) if i not in state["finished"]]
             state["failed"] = set()                    # failed assignments are retried by a resume, never kept as done
         diagnostics = list(plan.diagnostics)
@@ -2197,6 +2198,10 @@ class State:
                                    diagnostics=["pattern task failed"])
         finally:
             self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current and current.get("state") != "canceled":
+                    current.pop("_pat", None)             # only a canceled job can resume; free its context bytes
             self.task_slots.release()
 
     @staticmethod
@@ -2214,7 +2219,11 @@ class State:
     def cancel_pattern_job(self, job_id, snapshot_id):
         with self.task_lock:
             job = self.task_jobs.get(job_id)
-            if not job or job["snapshotId"] != snapshot_id or "_pat" not in job:
+            if not job or job["snapshotId"] != snapshot_id or "_task" in job:        # RTL jobs are not pattern jobs
+                raise Changed("pattern job is unavailable for this snapshot")
+            if job["state"] not in {"queued", "running", "canceled"}:
+                return self._public_task_job(job)                                    # already terminal: nothing to cancel
+            if "_pat" not in job:
                 raise Changed("pattern job is unavailable for this snapshot")
             if job["state"] in {"queued", "running"}:
                 job["_cancelRequested"] = True
