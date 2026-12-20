@@ -31,6 +31,44 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _journal(db):
+    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assessment'").fetchone())
+
+
+def _summary(db, scope, registered, total):
+    counts = dict(queued=registered, proposed=0, approved=0, rejected=0, needs_input=0)
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tally'").fetchone():
+        for state, count in db.execute("SELECT state,count FROM tally WHERE scope=?", (scope,)):
+            counts[state] = count
+            counts["queued"] -= count
+    enumerated = registered == total
+    return dict(counts=counts, enumerationComplete=enumerated,
+                evaluationComplete=enumerated and counts["proposed"] + counts["approved"] == total,
+                reviewComplete=enumerated and counts["approved"] == total)
+
+
+def _latest(db, scope, ordinal):
+    row = db.execute("SELECT revision,payload FROM assessment WHERE scope=? AND ordinal=? "
+                     "ORDER BY revision DESC LIMIT 1", (scope, ordinal)).fetchone()
+    return (row[0], json.loads(row[1])) if row else (0, None)
+
+
+def _context(db, model, scope):
+    if not isinstance(scope, str) or not re.fullmatch(r"[a-f0-9]{64}", scope):
+        raise ValueError("Invalid frontier scope")
+    row = db.execute("SELECT context,total,next,budget FROM frontier WHERE scope=? AND snapshot=?",
+                     (scope, model.snapshot_id)).fetchone()
+    if not row:
+        raise Conflict("Frontier missing for this snapshot")
+    context, total, registered, budget = row
+    context = json.loads(context)
+    expected = digest([model.snapshot_id, model.profile, context["requirementId"], context["acceptanceId"],
+                       context["viewpoint"], context["scopeDigests"]])
+    if expected != scope:
+        raise Conflict("Frontier profile changed")
+    return context, total, registered, budget
+
+
 def targets(model, scope, start, limit):
     if not isinstance(scope, str) or not re.fullmatch(r"[a-f0-9]{64}", scope):
         raise ValueError("Invalid frontier scope")
@@ -41,25 +79,86 @@ def targets(model, scope, start, limit):
     if not path.exists():
         raise Conflict("Frontier missing")
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
-        row = db.execute("SELECT context,total,next,budget FROM frontier WHERE scope=? AND snapshot=?",
-                         (scope, model.snapshot_id)).fetchone()
-        if not row:
-            raise Conflict("Frontier missing for this snapshot")
-        context, total, registered, budget = row
-        if page(model, dict(json.loads(context), start="0", limit=1))["scopeDigest"] != scope:
-            raise Conflict("Frontier profile changed")
+        context, total, registered, budget = _context(db, model, scope)
         if offset > int(registered):
             raise ValueError("Cursor exceeds registered targets")
         end = min(int(registered), offset + limit)
-        rows = []
+        rows, has_journal = [], _journal(db)
         for ordinal in range(offset, end):
             item = db.execute("SELECT target_key,payload,state FROM target WHERE scope=? AND ordinal=?",
                               (scope, str(ordinal))).fetchone()
             if not item:
                 raise Conflict("Frontier target missing")
-            rows.append(dict(targetKey=item[0], state=item[2], **json.loads(item[1])))
+            revision, assessment = _latest(db, scope, str(ordinal)) if has_journal else (0, None)
+            rows.append(dict(targetKey=item[0], state=assessment["state"] if assessment else item[2],
+                             revision=revision, assessment=assessment, **json.loads(item[1])))
         return dict(scopeDigest=scope, total=total, registered=registered, budget=budget,
-                    rows=rows, next=str(end) if end < int(registered) else None)
+                    rows=rows, next=str(end) if end < int(registered) else None,
+                    **_summary(db, scope, int(registered), int(total)))
+
+
+def assess(model, body):
+    common = {"snapshotId", "scopeDigest", "ordinal", "revision", "action", "actor", "reason"}
+    action = body.get("action")
+    extra = {"expected", "sourceAnchorRefs"} if action == "propose" else {"decision"} if action == "review" else set()
+    if action not in ("propose", "needs_input", "review") or set(body) != common | extra:
+        raise ValueError("Invalid target assessment")
+    if body["snapshotId"] != model.snapshot_id:
+        raise Conflict("Snapshot changed")
+    ordinal = _number(body["ordinal"])
+    if (type(body["revision"]) is not int or body["revision"] < 0 or
+            any(not isinstance(body[k], str) or not 1 <= len(body[k].strip()) <= n
+                for k, n in (("actor", 100), ("reason", 2000)))):
+        raise ValueError("Invalid revision, actor or reason")
+    path = _path(model.root)
+    if not path.exists():
+        raise Conflict("Frontier missing")
+    scope = body["scopeDigest"]
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        context, _, registered, _ = _context(db, model, scope)
+        if ordinal >= int(registered):
+            raise Conflict("Target not registered")
+        target = db.execute("SELECT target_key FROM target WHERE scope=? AND ordinal=?",
+                            (scope, str(ordinal))).fetchone()
+        if not target:
+            raise Conflict("Target missing")
+        db.execute("CREATE TABLE IF NOT EXISTS assessment (scope TEXT, ordinal TEXT, revision INTEGER, "
+                   "payload TEXT NOT NULL, PRIMARY KEY(scope,ordinal,revision))")
+        db.execute("CREATE TABLE IF NOT EXISTS tally (scope TEXT, state TEXT, count INTEGER NOT NULL, "
+                   "PRIMARY KEY(scope,state))")
+        revision, previous = _latest(db, scope, str(ordinal))
+        if revision != body["revision"]:
+            raise Conflict("Target assessment revision changed")
+        actor, reason = body["actor"].strip(), body["reason"].strip()
+        if action == "review":
+            if not previous or previous["state"] != "proposed":
+                raise Conflict("A proposal is required")
+            if actor.casefold() == previous["actor"].casefold():
+                raise ValueError("A different reviewer is required")
+            if body["decision"] not in ("approved", "rejected"):
+                raise ValueError("Invalid review decision")
+            result = dict(previous, state=body["decision"], reviewer=actor, reviewReason=reason)
+        elif action == "propose":
+            expected, refs = body["expected"], body["sourceAnchorRefs"]
+            req = model.records[context["requirementId"]]
+            allowed = set(req["sourceAnchors"]) & set(model.resolved)
+            if (not isinstance(expected, str) or not 1 <= len(expected.strip()) <= 4000 or
+                    not isinstance(refs, list) or not refs or
+                    any(not isinstance(r, str) or r not in allowed for r in refs) or len(set(refs)) != len(refs)):
+                raise ValueError("Expected behavior and resolved specification anchors are required")
+            result = dict(state="proposed", expected=expected.strip(), sourceAnchorRefs=refs, actor=actor, reason=reason)
+        else:
+            result = dict(state="needs_input", actor=actor, reason=reason)
+        result.update(revision=revision + 1, targetKey=target[0], createdAt=_now())
+        db.execute("INSERT INTO assessment VALUES (?,?,?,?)", (scope, str(ordinal), revision + 1,
+                   json.dumps(result, ensure_ascii=False, sort_keys=True)))
+        old_state = previous["state"] if previous else "queued"
+        if old_state != "queued":
+            db.execute("UPDATE tally SET count=count-1 WHERE scope=? AND state=?", (scope, old_state))
+        db.execute("INSERT INTO tally VALUES (?,?,1) ON CONFLICT(scope,state) DO UPDATE SET count=count+1",
+                   (scope, result["state"]))
+    return result
 
 
 def update(model, body, *, fail_after_items=False):
@@ -119,6 +218,5 @@ def update(model, body, *, fail_after_items=False):
             db.execute("UPDATE frontier SET next=?,budget=?,updated=? WHERE scope=?",
                        (str(position), str(saved_budget), _now(), scope))
         return dict(scopeDigest=scope, total=str(total), next=str(position), budget=str(saved_budget),
-                    enumerationComplete=position == total, state="enumerated" if position == total else
-                    "budget_stopped" if position >= saved_budget else "partial",
-                    evaluationComplete=False, reviewComplete=False)
+                    state="enumerated" if position == total else "budget_stopped" if position >= saved_budget else "partial",
+                    **_summary(db, scope, position, total))

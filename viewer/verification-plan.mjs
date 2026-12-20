@@ -282,7 +282,7 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       if(signal.aborted||ticket!==frontierTicket)return
       frontier=payload.data
       target.textContent='登録 '+frontier.next+' / '+frontier.total+' · 予算 '+frontier.budget+
-        ' · '+frontier.state+' · 評価・レビュー未完了'
+        ' · '+frontier.state+' · '+summary(frontier)
       q('[data-advance]').disabled=frontier.enumerationComplete
       q('[data-queue]').disabled=false
     }catch(error){if(!signal.aborted&&ticket===frontierTicket){frontier=null;target.textContent=error.message+'。台帳を開き直してください。'}}
@@ -290,6 +290,11 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
   }
   q('[data-open-frontier]').onclick=()=>updateFrontier('open')
   q('[data-advance]').onclick=()=>updateFrontier('advance')
+  function summary(data){
+    const names={queued:'未評価',proposed:'候補',approved:'承認',rejected:'却下',needs_input:'要仕様確認'}
+    return Object.entries(data.counts).map(([k,n])=>(names[k]||k)+' '+n).join(' / ')+
+      ' · 評価完了 '+(data.evaluationComplete?'済':'未')+' · レビュー完了 '+(data.reviewComplete?'済':'未')
+  }
   async function queuePage(start){
     if(!frontier)return
     const ticket=++queueTicket, target=q('[data-queue-list]')
@@ -303,10 +308,53 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       if(!response.ok)throw Error(payload.message||'登録一覧を取得できません')
       if(signal.aborted||ticket!==queueTicket)return
       const data=payload.data
-      target.textContent='登録済み '+data.registered+' / '+data.total+' · 開始 '+start
+      target.textContent='登録済み '+data.registered+' / '+data.total+' · 開始 '+start+' · '+summary(data)
       for(const row of data.rows){
-        const line=document.createElement('p')
-        line.textContent=row.ordinal+' · '+row.state+' · '+row.selections.map(s=>s.axis+' ['+s.lower+','+s.upper+']').join(' × ')
+        const line=document.createElement('details'), title=document.createElement('summary')
+        title.textContent=row.ordinal+' · '+row.state+' · '+row.selections.map(s=>s.axis+' ['+s.lower+','+s.upper+']').join(' × ')
+        line.append(title)
+        if(row.assessment){
+          const evidence=document.createElement('p'), a=row.assessment
+          evidence.textContent=[a.expected,a.sourceAnchorRefs?.join(', '),a.actor,a.reason,a.reviewer,a.reviewReason].filter(Boolean).join(' · ')
+          line.append(evidence)
+        }
+        const send=async(action,fields)=>{
+          const response=await request('/api/v1/partition-target-assessment',{method:'POST',signal,
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,scopeDigest:data.scopeDigest,ordinal:row.ordinal,
+              revision:row.revision,action,...fields})})
+          const payload=await response.json()
+          if(!response.ok)throw Error(payload.message||'評価を保存できません')
+          if(!signal.aborted)queuePage(start)
+        }
+        const form=document.createElement('form')
+        form.innerHTML='<p>上の要求根拠アンカーを選択して期待動作を記録します。</p>'+
+          '<label>期待動作 <input type="text" data-expected maxlength="4000"></label>'+
+          '<label>評価者 <input type="text" data-actor required maxlength="100"></label>'+
+          '<label>理由 <input type="text" data-reason required maxlength="2000"></label>'+
+          '<button type="submit" value="propose">候補を保存</button>'+
+          '<button type="submit" value="needs_input">要仕様確認</button>'
+        const field=s=>form.querySelector(s).value
+        form.onsubmit=async event=>{
+          event.preventDefault()
+          const action=event.submitter.value, fields={actor:field('[data-actor]'),reason:field('[data-reason]')}
+          if(action==='propose'){fields.expected=field('[data-expected]');fields.sourceAnchorRefs=anchors()}
+          try{await send(action,fields)}catch(error){if(!signal.aborted)line.append(document.createTextNode(error.message))}
+        }
+        line.append(form)
+        if(row.state==='proposed'){
+          const review=document.createElement('form')
+          review.innerHTML='<label>確認者 <input type="text" required maxlength="100"></label>'+
+            '<label>理由 <input type="text" required maxlength="2000"></label>'+
+            '<button type="submit" value="approved">承認</button><button type="submit" value="rejected">却下</button>'
+          review.onsubmit=async event=>{
+            event.preventDefault()
+            const [actor,reason]=review.querySelectorAll('input')
+            try{await send('review',{actor:actor.value,reason:reason.value,decision:event.submitter.value})}
+            catch(error){if(!signal.aborted)line.append(document.createTextNode(error.message))}
+          }
+          line.append(review)
+        }
         target.append(line)
       }
       queueNext=data.next;q('[data-queue-next]').disabled=!queueNext

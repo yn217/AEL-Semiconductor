@@ -123,3 +123,32 @@ class PartitionTests(unittest.TestCase):
             self.assertEqual([r["state"] for r in queue["rows"]], ["queued", "queued"])
             self.assertEqual(len({r["targetKey"] for r in queue["rows"]}), 2)
             self.assertIsNone(partition_frontier.targets(local, finished["scopeDigest"], "2", 100)["next"])
+            assessment = dict(snapshotId=local.snapshot_id, scopeDigest=finished["scopeDigest"], ordinal="0",
+                              revision=0, action="propose", actor="engineer", reason="Read is inhibited",
+                              expected="Read pointer remains unchanged", sourceAnchorRefs=body["sourceAnchorRefs"])
+            with self.assertRaises(ValueError):
+                partition_frontier.assess(local, dict(assessment, sourceAnchorRefs=["UNKNOWN"]))
+            candidate = partition_frontier.assess(local, assessment)
+            self.assertEqual(candidate["state"], "proposed")
+            with self.assertRaises(Conflict):
+                partition_frontier.assess(local, assessment)
+            review = {k: v for k, v in assessment.items() if k not in ("expected", "sourceAnchorRefs")}
+            review.update(action="review", revision=1, decision="approved")
+            with self.assertRaises(ValueError):
+                partition_frontier.assess(local, review)
+            approved = partition_frontier.assess(local, dict(review, actor="reviewer"))
+            self.assertEqual(approved["state"], "approved")
+            summary = partition_frontier.targets(local, finished["scopeDigest"], "0", 1)
+            self.assertEqual(summary["rows"][0]["revision"], 2)
+            self.assertEqual((summary["counts"]["approved"], summary["counts"]["queued"]), (1, 5))
+            self.assertFalse(summary["evaluationComplete"])
+            self.assertFalse(summary["reviewComplete"])
+            self.assertEqual(partition_frontier.targets(local, finished["scopeDigest"], "1", 1)["rows"][0]["state"], "queued")
+            for ordinal in range(1, 6):
+                partition_frontier.assess(local, dict(assessment, ordinal=str(ordinal)))
+            summary = partition_frontier.targets(local, finished["scopeDigest"], "0", 1)
+            self.assertTrue(summary["evaluationComplete"])
+            self.assertFalse(summary["reviewComplete"])
+            for ordinal in range(1, 6):
+                partition_frontier.assess(local, dict(review, ordinal=str(ordinal), actor="reviewer"))
+            self.assertTrue(partition_frontier.targets(local, finished["scopeDigest"], "0", 1)["reviewComplete"])
