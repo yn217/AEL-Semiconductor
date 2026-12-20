@@ -13,6 +13,28 @@ from rtl_candidate_search import RtlCandidateIndex
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_sparse_union_matches_postings_across_blocks_and_scopes(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'blocks.sv'
+            body = ''.join(f'assign q{i} = a & b{i % 3} | c{i % 5};\n' for i in range(900))
+            path.write_text('module m;\n' + body + 'endmodule\nmodule n; assign z = a; endmodule\n',
+                            encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            for scope in (None, 'm', 'n', 'missing'):
+                symbols = ('a', 'b1', 'c3')
+                expected = {}
+                for symbol in symbols:
+                    for key, item in index.by_symbol.get((symbol, 'read'), ()):
+                        if scope and item['symbol'].split('.')[0] != scope:
+                            continue
+                        expected.setdefault(key, []).append(symbol)
+                selected, total = index._select(symbols, 'read', scope, 17)
+                self.assertEqual(total, len(expected))
+                self.assertEqual([x['matchedSymbols'] for x in selected],
+                                 [expected[key] for key in sorted(expected)[:17]])
+                self.assertEqual([(x['byteStart'], x['byteEnd']) for x in selected],
+                                 [(key[0], key[1]) for key in sorted(expected)[:17]])
+
     def test_multiple_assignments_keep_distinct_targets_and_reads(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'multi.sv'

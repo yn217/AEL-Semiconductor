@@ -11,6 +11,8 @@ from time import perf_counter
 from rtl_candidate_ranking import rank
 
 ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
+POSTING_BITS = 256
+BITMAP_MIN_POSTINGS = 1024
 
 
 class RtlCandidateIndex:
@@ -88,6 +90,62 @@ class RtlCandidateIndex:
         self.by_module = {key: tuple(entries) for key, entries in by_module.items()}
         self._search_cache = OrderedDict()
         self._search_lock = Lock()
+        self._bitmap_lock = Lock()
+        self._bitmap_modes = {}
+
+    def _bitmap_mode(self, mode):
+        """Build sparse blocks lazily for exact unions of multi-symbol searches."""
+        with self._bitmap_lock:
+            if mode in self._bitmap_modes:
+                return self._bitmap_modes[mode]
+            items = {}
+            for (symbol, entry_mode), entries in self.by_symbol.items():
+                if entry_mode == mode:
+                    for key, item in entries:
+                        items[key] = item
+            keys = sorted(items)
+            ordered = [items[key] for key in keys]
+            ordinal = {key: i for i, key in enumerate(keys)}
+            postings, modules = {}, {}
+            for (symbol, entry_mode), entries in self.by_symbol.items():
+                if entry_mode != mode:
+                    continue
+                blocks = {}
+                for key, item in entries:
+                    block, bit = divmod(ordinal[key], POSTING_BITS)
+                    blocks[block] = blocks.get(block, 0) | (1 << bit)
+                    target = item['symbol']
+                    if '.' in target:
+                        module = target.split('.', 1)[0]
+                        mask = modules.setdefault(module, {})
+                        mask[block] = mask.get(block, 0) | (1 << bit)
+                postings[symbol] = blocks
+            result = ordered, postings, modules
+            self._bitmap_modes[mode] = result
+            return result
+
+    def _select_bitmap(self, symbols, mode, scope, limit):
+        ordered, postings, modules = self._bitmap_mode(mode)
+        union = {}
+        for symbol in symbols:
+            for block, bits in postings.get(symbol, {}).items():
+                if scope:
+                    bits &= modules.get(scope, {}).get(block, 0)
+                if bits:
+                    union[block] = union.get(block, 0) | bits
+        total = sum(bits.bit_count() for bits in union.values())
+        selected = []
+        for block in sorted(union):
+            bits = union[block]
+            while bits and len(selected) < limit:
+                lowest = bits & -bits
+                bit = lowest.bit_length() - 1
+                matched = [symbol for symbol in symbols if postings.get(symbol, {}).get(block, 0) & lowest]
+                selected.append(dict(ordered[block * POSTING_BITS + bit], matchedSymbols=matched))
+                bits ^= lowest
+            if len(selected) == limit:
+                break
+        return selected, total
 
     def _add(self, symbol, mode, node):
         key = (node['startByte'], node['endByte'], mode)
@@ -142,6 +200,12 @@ class RtlCandidateIndex:
                     profileId=self.profile_id, evidence='syntax_only')
 
     def _select(self, symbols, mode, scope, limit):
+        if len(symbols) > 1 and (not scope or '.' not in scope):
+            entries = (self.by_module.get((symbol, mode, scope), ()) if scope else
+                       self.by_symbol.get((symbol, mode), ()) for symbol in symbols)
+            # Small unions are cheaper to merge than to index for the first time.
+            if sum(map(len, entries)) >= BITMAP_MIN_POSTINGS:
+                return self._select_bitmap(symbols, mode, scope, limit)
         def entries_for(symbol):
             if not scope:
                 return self.by_symbol.get((symbol, mode), ())
