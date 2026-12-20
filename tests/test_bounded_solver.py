@@ -228,6 +228,18 @@ class SolverCacheTests(unittest.TestCase):
         self.assertIsNone(cache.get(self.task))
         self.assertIsNotNone(cache.get(dict(self.task, snapshotId='S2')))
 
+    def test_callers_cannot_corrupt_stored_results(self):
+        cache = SolverCache()
+        first = cache.solve(self.task)
+        first['witness']['evil'] = 1
+        first['diagnostics'].append('X')
+        first['usedAssumptions'].append('X')
+        second = cache.solve(self.task)
+        self.assertEqual(second['witness'], dict(x=3))
+        self.assertEqual((second['diagnostics'], second['usedAssumptions']), ([], []))
+        second['witness']['evil'] = 2
+        self.assertEqual(cache.get(self.task)['witness'], dict(x=3))
+
     def test_tasks_without_snapshot_or_profile_are_refused_and_the_cache_is_bounded(self):
         cache = SolverCache(max_entries=2)
         with self.assertRaises(ValueError):

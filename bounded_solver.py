@@ -8,6 +8,7 @@ Not SAT/SMT: it enumerates the declared finite domains. Consequently
   timeout  - the enumeration budget ran out; never reported or cached as unsat.
 Only approved assumptions are used. Nothing here is verified evidence or a requirement exclusion.
 """
+from copy import deepcopy
 from hashlib import sha256
 from itertools import product
 import json
@@ -250,14 +251,15 @@ class SolverCache:
     def get(self, task):
         """Return the stored result for exactly this task, or None. Never solves."""
         probe = dict(solverVersion=SOLVER_VERSION, inputDigest=_digest(task))
-        return self._items.get(self.key(task, probe))
+        found = self._items.get(self.key(task, probe))
+        return deepcopy(found) if found is not None else None
 
     def put(self, task, result):
         if result['status'] not in ('sat', 'unsat'):
             return False
         if len(self._items) >= self.max_entries:
             self._items.pop(next(iter(self._items)))
-        self._items[self.key(task, result)] = result
+        self._items[self.key(task, result)] = deepcopy(result)  # callers must not alias the stored entry
         return True
 
     def invalidate(self, snapshot_id=None, profile_id=None):
@@ -270,7 +272,7 @@ class SolverCache:
     def solve(self, task, solver=None):
         cached = self.get(task)
         if cached is not None:
-            return dict(cached, cached=True)
+            return dict(cached, cached=True)  # get() already returned a private copy
         result = (solver or solve)(task)
         self.put(task, result)
-        return dict(result, cached=False)
+        return dict(deepcopy(result), cached=False)
