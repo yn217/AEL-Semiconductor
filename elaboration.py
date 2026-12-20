@@ -123,9 +123,15 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     root = compilation.getRoot()
     diagnostics = list(compilation.getAllDiagnostics())
     errors = [d for d in diagnostics if d.isError()]
-    if errors:
+    unresolved = _unresolved(slang, manager, errors, file_ids) if errors else []
+    # ELAB-D06: only an unresolved package keeps the rest of the hierarchy usable (partial).
+    # An unknown module (ELAB-D07: no invented blackbox ports), any other error, or reaching the
+    # error limit still fails the whole run.
+    partial = (bool(errors) and len(unresolved) == len(errors) and len(errors) < opts.errorLimit
+               and all(u["kind"] == "package" for u in unresolved))
+    if errors and not partial:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
-                    items=[], truncated=False, unresolved=_unresolved(slang, manager, errors, file_ids),
+                    items=[], truncated=False, unresolved=unresolved,
                     errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
     rows, port_count, unselected, unselected_truncated = [], 0, [], False
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
@@ -170,9 +176,13 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     line=manager.getLineNumber(loc)))
         elif isinstance(symbol, slang.ast.InstanceArraySymbol):
             pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
-    return dict(status="elaborated" if not pending else "limit", diagnostics="",
-                items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
-                unselectedTruncated=unselected_truncated)
+    result = dict(status=("partial" if partial else "elaborated") if not pending else "limit",
+                  diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",
+                  items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
+                  unselectedTruncated=unselected_truncated)
+    if partial:
+        result.update(unresolved=unresolved, errorCount=len(errors), errorsTruncated=False)
+    return result
 
 
 _UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",

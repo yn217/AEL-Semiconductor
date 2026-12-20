@@ -203,6 +203,24 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertFalse(result["unselectedTruncated"])
         self.assertIn("top.g[0].z.a", {i["path"] for i in result["items"]})
 
+    def test_unresolved_package_gives_a_partial_hierarchy_but_unknown_module_does_not(self):
+        def run(text):
+            with TemporaryDirectory() as tmp:
+                model = _model(Path(tmp), {"rtl/top.sv": text}, self.PROFILE)
+                return elaboration.compile_profile(elaboration.payload(model))
+        partial = run("module leaf; endmodule\nmodule top; import nopkg::*; leaf u(); endmodule\n")
+        self.assertEqual(partial["status"], "partial")
+        self.assertEqual({i["path"] for i in partial["items"]}, {"top", "top.u"})
+        self.assertEqual([(u["kind"], u["name"]) for u in partial["unresolved"]], [("package", "nopkg")])
+        self.assertEqual(partial["errorCount"], 1)
+        self.assertTrue(partial["diagnostics"])
+        for text in ("module top; import nopkg::*; missing_mod u(); endmodule\n",
+                     "module leaf; endmodule\nmodule top; import nopkg::*; leaf u(); wire w = 1'b0 +; endmodule\n"):
+            with self.subTest(text=text):
+                failed = run(text)
+                self.assertEqual(failed["status"], "error")
+                self.assertEqual(failed["items"], [])
+
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:
             model = _model(Path(tmp), {"rtl/top.sv": "module top; endmodule\n"}, self.PROFILE)
