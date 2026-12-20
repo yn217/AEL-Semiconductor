@@ -2039,7 +2039,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   }
   notifyRendered(first,hasHighlights)
   if(id==='spec'||id==='rtl')requestAnimationFrame(()=>{
-    if(sourceLoadTickets.get(id)===loadTicket&&Date.now()-lastResizeAt>=500)
+    if(sourceLoadTickets.get(id)===loadTicket&&(!windowMove&&requested||Date.now()-lastResizeAt>=500))
       selectionKeepers[id==='spec'?0:1].remember()
   })
   workGuide.capture()
@@ -2167,6 +2167,13 @@ let lastResizeAt=0,keepTimer=0
 const selectionKeepers=[
   keepSelectionVisible($('spec'),()=>findVisibleSelection($('spec')),()=>Date.now()-lastResizeAt<500),
   keepSelectionVisible($('rtl'),()=>findVisibleSelection($('rtl')),()=>Date.now()-lastResizeAt<500)]
+window.addEventListener('sael:split-start',()=>{
+  for(const keeper of selectionKeepers)keeper.remember()
+})
+window.addEventListener('sael:split-settled',()=>{
+  lastResizeAt=Date.now()
+  requestAnimationFrame(()=>{for(const keeper of selectionKeepers)keeper.restore()})
+})
 window.addEventListener('resize',()=>{
   lastResizeAt=Date.now()
   clearTimeout(keepTimer)

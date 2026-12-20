@@ -45,6 +45,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   let preferred=45
   let stacked=false
   let beforePreset=null
+  let drag=null, dragFrame=0
   try{
     const stored=localStorage.getItem(key)
     if(stored!==null&&Number.isFinite(Number(stored))&&Number(stored)>0&&Number(stored)<100)
@@ -72,6 +73,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     try{localStorage.setItem(key+':orientation',stacked?'stacked':'side')}catch{}
     restoreRatio()
     applyOrientation();render()
+    window.dispatchEvent(new Event('sael:split-settled'))
   })
   function measure(){
     const style=getComputedStyle(workspace)
@@ -84,7 +86,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     return {rect:workspace.getBoundingClientRect(),left,right,divider}
   }
   function render(){
-    const {rect,left,right,divider}=measure()
+    const {rect,left,right,divider}=drag?.geometry||measure()
     if(orientationButton)orientationButton.disabled=!stacked&&rect.height<272
     const geometry=stacked?stackedGeometry(rect.height,left,right,divider,preferred):
       splitGeometry(rect.width,left,right,divider,preferred)
@@ -98,24 +100,43 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   }
   function set(value,save=false){
     preferred=Math.max(1,Math.min(99,Number(value)||45))
-    const {rect,left,right,divider}=measure()
+    const {rect,left,right,divider}=drag?.geometry||measure()
     const geometry=stacked?stackedGeometry(rect.height,left,right,divider,preferred):
       splitGeometry(rect.width,left,right,divider,preferred)
     if(geometry.pixels!==null)preferred=geometry.ratio
     render()
     if(save&&!beforePreset)try{localStorage.setItem(stacked?key+':stacked-ratio':key,String(preferred))}catch{}
+    if(save)window.dispatchEvent(new Event('sael:split-settled'))
   }
   splitter.addEventListener('pointerdown',event=>{
+    window.dispatchEvent(new Event('sael:split-start'))
     event.preventDefault();splitter.setPointerCapture(event.pointerId)
+    drag={id:event.pointerId,geometry:measure(),swapped:workspace.classList.contains('swapped'),position:null}
   })
+  function applyDrag(){
+    dragFrame=0
+    if(!drag||drag.position===null)return
+    const {rect,left,right,divider}=drag.geometry
+    const position=drag.position
+    drag.position=null
+    set(stacked?stackedPointerRatio(rect,left,right,divider,position,drag.swapped):
+      pointerRatio(rect,left,right,divider,position,drag.swapped))
+  }
   splitter.addEventListener('pointermove',event=>{
-    if(!splitter.hasPointerCapture(event.pointerId))return
-    const {rect,left,right,divider}=measure()
-    set(stacked?stackedPointerRatio(rect,left,right,divider,event.clientY,workspace.classList.contains('swapped')):
-      pointerRatio(rect,left,right,divider,event.clientX,workspace.classList.contains('swapped')))
+    if(!drag||drag.id!==event.pointerId||!splitter.hasPointerCapture(event.pointerId))return
+    drag.position=stacked?event.clientY:event.clientX
+    if(!dragFrame)dragFrame=requestAnimationFrame(applyDrag)
   })
-  splitter.addEventListener('pointerup',()=>set(preferred,true))
-  splitter.addEventListener('pointercancel',()=>set(preferred,true))
+  function finishDrag(event){
+    if(!drag||drag.id!==event.pointerId)return
+    if(dragFrame)cancelAnimationFrame(dragFrame)
+    applyDrag()
+    drag=null
+    set(preferred,true)
+  }
+  splitter.addEventListener('pointerup',finishDrag)
+  splitter.addEventListener('pointercancel',finishDrag)
+  splitter.addEventListener('lostpointercapture',finishDrag)
   splitter.addEventListener('dblclick',()=>set(50,true))
   splitter.addEventListener('keydown',event=>{
     if(!(stacked?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight']).includes(event.key))return
@@ -124,9 +145,15 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     set(preferred+direction,true)
   })
   splitter.addEventListener('input',()=>set(splitter.value,true))
-  const observer=new ResizeObserver(render)
+  const observer=new ResizeObserver(()=>{
+    if(drag)drag.geometry=measure()
+    render()
+  })
   observer.observe(workspace)
-  window.addEventListener?.('sael:split-measure',render)
+  window.addEventListener?.('sael:split-measure',()=>{
+    if(drag)drag.geometry=measure()
+    render()
+  })
   applyOrientation()
   render()
   return {
@@ -139,6 +166,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
         beforePreset=null
       }else return
       applyOrientation();render()
+      window.dispatchEvent(new Event('sael:split-settled'))
     }
   }
 }

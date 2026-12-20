@@ -20,6 +20,13 @@ assert.equal(stackedPointerRatio({top:0,bottom:640,height:640},0,12,20,162,false
 assert.equal(stackedPointerRatio({top:0,bottom:640,height:640},0,12,20,466,true),25)
 const storage=new Map(), handlers=new Map(), properties=new Map()
 let swapped=false, captured=null, width=1920, resize, stacked=false
+let nextFrame=0
+const frames=new Map()
+globalThis.requestAnimationFrame=fn=>{frames.set(++nextFrame,fn);return nextFrame}
+globalThis.cancelAnimationFrame=id=>frames.delete(id)
+function flushFrames(){
+  for(const [id,fn] of [...frames]){frames.delete(id);fn()}
+}
 globalThis.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)}
 globalThis.window={dispatchEvent(){}}
 globalThis.getComputedStyle=()=>({paddingLeft:'14px',paddingRight:'14px',paddingTop:'0px',paddingBottom:'12px'})
@@ -49,8 +56,13 @@ fire('dblclick')
 assert.equal(storage.get('test'),'50')
 swapped=true
 fire('pointerdown',{pointerId:1})
+fire('pointermove',{pointerId:1,clientX:1500})
 fire('pointermove',{pointerId:1,clientX:1426})
-fire('pointerup')
+assert.equal(frames.size,1)
+assert.equal(storage.get('test'),'50')
+fire('pointerup',{pointerId:1})
+assert.equal(frames.size,0)
+flushFrames()
 assert.ok(Math.abs(Number(storage.get('test'))-25)<1e-9)
 fire('keydown',{key:'ArrowRight'})
 assert.ok(Math.abs(Number(storage.get('test'))-24)<1e-9)
@@ -64,7 +76,8 @@ assert.equal(stacked,true)
 assert.equal(storage.get('test:orientation'),'stacked')
 fire('pointerdown',{pointerId:1})
 fire('pointermove',{pointerId:1,clientY:466})
-fire('pointerup')
+flushFrames()
+fire('pointerup',{pointerId:1})
 assert.equal(storage.get('test:stacked-ratio'),'25')
 fire('keydown',{key:'ArrowDown'})
 assert.equal(storage.get('test:stacked-ratio'),'24')

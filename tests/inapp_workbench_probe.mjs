@@ -93,6 +93,11 @@ try{
     doc.querySelector('#compare-pattern-toggle').click()
     check(preset.getAttribute('aria-pressed')==='false'&&doc.querySelector('#compare-patterns').hidden,
       'Wide preset restores two pane mode')
+    const splitter=doc.querySelector('#workspace > input'), ratio=splitter.value
+    splitter.dispatchEvent(new layoutFrame.contentWindow.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
+    check(splitter.value!==ratio,'Comparison splitter supports keyboard resize')
+    splitter.value=ratio
+    splitter.dispatchEvent(new layoutFrame.contentWindow.Event('input',{bubbles:true}))
     const jump=doc.querySelector('#jump')
     jump.value='REQ-FIFO-002'
     jump.dispatchEvent(new layoutFrame.contentWindow.Event('change',{bubbles:true}))
@@ -110,6 +115,8 @@ try{
       const row=findVisibleSelection(p)
       return row&&isVisible(p.getBoundingClientRect(),row.getBoundingClientRect())
     }),'selected rows visible before resize '+panes.map(p=>p.querySelectorAll('.selected').length).join('/'),10000)
+    await new Promise(resolve=>layoutFrame.contentWindow.requestAnimationFrame(()=>
+      layoutFrame.contentWindow.requestAnimationFrame(resolve)))
     const selected=panes.map(p=>({...findVisibleSelection(p).dataset}))
     layoutFrame.style.height='500px'
     await pause(900)
