@@ -681,6 +681,14 @@ try{
   check(!!forward&&!forward.disabled&&forward.textContent===reverse?.textContent,'Symmetric interaction matrix')
   forward.click()
   await waitFor(()=>find(interaction+' [data-cases] button'),'interaction cases')
+  const gapFilter=find(interaction+' [data-gaps]')
+  gapFilter.click()
+  await waitFor(()=>find(interaction+' [data-cases] h3')?.textContent.includes('READ / WRITE'),
+    'filtered interaction pair restored')
+  check(find(interaction+' [data-left=READ][data-right=WRITE]').getAttribute('aria-pressed')==='true',
+    'Gap filter preserves selected operation pair')
+  gapFilter.click()
+  await waitFor(()=>find(interaction+' [data-cases] button'),'unfiltered interaction pair restored')
   find(interaction+' [data-cases] button').click()
   await waitFor(()=>find(interaction+' .timing-grid button'),'interaction timeline')
   check(!!find(interaction+' [data-timeline] table'),'Interaction timeline')
@@ -808,7 +816,9 @@ try{
   check(!!find('#rtl [data-source-line="1"] mark'),'AI finding opens its cited source')
   ai.querySelector('header button:last-child').click()
   const requirementId=find('#jump').value
-  const hint=context.records.find(r=>r.id===requirementId)?.sourcePreview
+  const requirement=context.records.find(r=>r.id===requirementId)
+  const hint=requirement?.sourcePreview||requirement?.sourceAnchors
+    ?.map(id=>context.records.find(r=>r.id===id)).find(anchor=>anchor?.valid)
   check(!!hint,'Manual answer probe has a registered source anchor')
   if(hint){
     const file=context.records.find(r=>r.id===hint.artifact), span=hint.snapshot.span

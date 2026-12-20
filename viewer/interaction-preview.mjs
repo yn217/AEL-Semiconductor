@@ -96,7 +96,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
   const el=key=>dialog.querySelector('[data-'+key+']')
   const status=dialog.querySelector('[role=status]'), size=12
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
-  let controller=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false
+  let controller=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   function action(text,fn){const b=node('button',text);b.onclick=fn;return b}
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
@@ -135,18 +135,22 @@ export function setupInteractionPreview(button,{request,snapshot}){
         const tr=node('tr','');tr.append(node('th',left))
         for(const right of data.columns){
           const td=node('td',''), count=counts.get(left+'|'+right)||0
-          td.append(action(count?String(count):'—',()=>cases(left,right,0)))
+          td.append(action(count?String(count):'—',()=>{selectedPair=[left,right];cases(left,right,0)}))
           td.firstChild.dataset.left=left;td.firstChild.dataset.right=right
           td.firstChild.setAttribute('aria-label',left+' / '+right+' · '+count+' 件')
+          td.firstChild.setAttribute('aria-pressed',String(selectedPair?.[0]===left&&selectedPair?.[1]===right))
           td.firstChild.disabled=!count;tr.append(td)
         }
         table.append(tr)
       }
       el('matrix').append(table)
+      if(selectedPair)return cases(...selectedPair,0)
     }catch(error){fail(error,signal)}
   }
   async function cases(left,right,start){
     const signal=begin()
+    for(const cell of el('matrix').querySelectorAll('button[data-left]'))
+      cell.setAttribute('aria-pressed',String(cell.dataset.left===left&&cell.dataset.right===right))
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{})},signal)
@@ -474,12 +478,12 @@ export function setupInteractionPreview(button,{request,snapshot}){
       if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
     }catch(error){fail(error,signal)}
   }
-  el('kind').onchange=()=>{kind=el('kind').value;row=col=0;matrix()}
-  el('up').onclick=()=>{row=Math.max(0,row-size);matrix()}
-  el('down').onclick=()=>{row+=size;matrix()}
-  el('left').onclick=()=>{col=Math.max(0,col-size);matrix()}
-  el('right').onclick=()=>{col+=size;matrix()}
+  el('kind').onchange=()=>{kind=el('kind').value;row=col=0;selectedPair=null;matrix()}
+  el('up').onclick=()=>{row=Math.max(0,row-size);selectedPair=null;matrix()}
+  el('down').onclick=()=>{row+=size;selectedPair=null;matrix()}
+  el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}
+  el('right').onclick=()=>{col+=size;selectedPair=null;matrix()}
   el('close').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>controller?.abort())
-  button.onclick=()=>{row=col=0;kind='same_edge';digest=null;dialog.showModal();matrix()}
+  button.onclick=()=>{row=col=0;kind='same_edge';digest=null;selectedPair=null;dialog.showModal();matrix()}
 }
