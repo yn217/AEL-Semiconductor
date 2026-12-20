@@ -62,15 +62,28 @@ class ReviewExportResponse(unittest.TestCase):
     def body(self, **changes):
         return dict({'snapshotId': self.model.snapshot_id, 'requirements': ['REQ-FIFO-003'], 'kind': 'json'}, **changes)
 
-    def test_every_kind_returns_the_documented_shape(self):
-        for kind in ('json', 'csv', 'markdown', 'html'):
+    def test_every_kind_returns_the_documented_shape_and_its_own_format(self):
+        def is_json(text):
+            self.assertIn('requirements', json.loads(text))
+
+        markers = {'json': is_json,
+                   'csv': lambda text: self.assertTrue(text.startswith('snapshotId,profileId,recordType,requirementId')),
+                   'markdown': lambda text: self.assertTrue(text.startswith('# SAEL レビュー')),
+                   'html': lambda text: self.assertTrue(text.startswith('<!doctype html>'))}
+        texts = {}
+        for kind, check in markers.items():
             with self.subTest(kind):
                 status, body = self.post(self.body(kind=kind))
                 self.assertEqual(status, 200, body)
                 SUCCESS.validate(body)
                 self.assertEqual(body['data']['snapshotId'], self.model.snapshot_id)
-                # Markdown escapes the hyphens of the identifier, so look for the requirement's title there.
-                self.assertIn('Full書き込み禁止' if kind == 'markdown' else 'REQ-FIFO-003', body['data']['text'])
+                check(body['data']['text'])
+                texts[kind] = body['data']['text']
+        self.assertEqual(len(set(texts.values())), 4, 'each kind must render differently')
+
+    def test_run_id_is_forwarded_and_validated(self):
+        self.assertEqual(self.post(self.body(runId='NO-SUCH-RUN'))[0], 422)
+        self.assertEqual(self.post(self.body(runId=5))[0], 400)
 
     def test_documented_error_statuses(self):
         self.assertEqual(self.post(self.body(kind='pdf'))[0], 400)

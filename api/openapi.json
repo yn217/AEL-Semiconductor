@@ -2697,10 +2697,16 @@
             "description": "Session, origin or X-SAEL-Confirm rejected"
           },
           "409": {
-            "description": "Snapshot is no longer retained"
+            "description": "Snapshot is no longer retained, or a changed/OSError conflict while reading evidence"
           },
           "422": {
-            "description": "Invalid requirement or run"
+            "description": "Invalid requirement or run (unknown or not current for this profile)"
+          },
+          "429": {
+            "description": "RuntimeError from the common handler (busy limit)"
+          },
+          "503": {
+            "description": "Storage unavailable (sqlite3.Error)"
           }
         }
       }
