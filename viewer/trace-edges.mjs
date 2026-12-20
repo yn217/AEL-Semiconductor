@@ -195,6 +195,18 @@ export function createRowGeometry(){
   }
 }
 
+// Rows are mounted in source order. Index once per mounted window so repeated
+// endpoint checks do not rescan every row for each artifact and anchor.
+export function groupSourceRows(rows){
+  const groups=new Map()
+  for(const row of rows){
+    const id=row.dataset.sourceArtifact
+    if(!groups.has(id))groups.set(id,[])
+    groups.get(id).push(row)
+  }
+  return groups
+}
+
 export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect()){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length

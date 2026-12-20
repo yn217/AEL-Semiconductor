@@ -17,7 +17,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,groupSourceRows,createRowGeometry} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupWaveform} from './waveform.js'
@@ -43,11 +43,18 @@ function emitEdges(rtl,edges,resolve=null,pattern=null){
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
-  if(!remoteEdgeContext||remoteEdgeTimer||remoteEdgeRequest)return
+  // A new viewport must be able to supersede an in-flight request. Waiting
+  // for all overflow pages of the old viewport stalls links during scrolling.
+  if(!remoteEdgeContext||remoteEdgeTimer)return
   remoteEdgeTimer=setTimeout(async()=>{
     remoteEdgeTimer=0;remoteEdgeDirty=false
     const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
-    if(!context||!view||view.art!==context.artifact||view.archiveFile)return
+    function clearViewport(){
+      if(remoteEdgeKey){
+        remoteEdgeRequest?.abort();remoteEdgeRequest=null;remoteEdgeKey='';emitEdges(true,[])
+      }
+    }
+    if(!context||!view||view.art!==context.artifact||view.archiveFile){clearViewport();return}
     function visibleWindow(id,source){
       if(!source||source.archiveFile)return null
       const element=$(id)
@@ -56,7 +63,7 @@ function queueRemoteEdges(){
       return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect())
     }
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
-    if(!rtl||!spec)return
+    if(!rtl||!spec){clearViewport();return}
     const {first,last}=rtl
     const specPane=$('spec')
     const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last,
@@ -70,15 +77,19 @@ function queueRemoteEdges(){
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const excludedSource=new Set(),excludedDest=new Set()
-      const panes=[specPane,pane].map(element=>({element,rows:[...element.querySelectorAll('[data-source-line]')],
-        bounds:element.getBoundingClientRect()}))
+      const measure=createRowGeometry()
+      const panes=[specPane,pane].map(element=>({
+        rows:groupSourceRows(element.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')),
+        bounds:element.getBoundingClientRect(),visibility:new Map()}))
       function visible(anchor,index){
-        const {rows,bounds}=panes[index]
-        const matching=rows.filter(row=>row.dataset.sourceArtifact===anchor.artifact)
-        for(const row of visibleSpanElements(matching,anchor.snapshot.span,bounds)){
-          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right'))return true
+        const {rows,bounds,visibility}=panes[index]
+        if(visibility.has(anchor.id))return visibility.get(anchor.id)
+        let result=false
+        for(const row of visibleSpanElements(rows.get(anchor.artifact)||[],anchor.snapshot.span,bounds,measure)){
+          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right')){result=true;break}
         }
-        return false
+        visibility.set(anchor.id,result)
+        return result
       }
       let edges
       // A bounded server window may contain anchors clipped by horizontal

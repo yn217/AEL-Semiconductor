@@ -55,6 +55,46 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  if(params.has('edgeScrollProbe')){
+    const jump=document.querySelector('#jump')
+    jump.value='REQ-FIFO-003-A';jump.dispatchEvent(new Event('change'))
+    await wait(()=>document.querySelector('#status')?.textContent.includes('REQ-FIFO-003-A'),'Trace requirement selected')
+    const pane=document.querySelector('#rtl'),originalFetch=window.fetch
+    const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
+    if(narrow)document.querySelector('#mobile-split').click()
+    const kind=document.querySelector('#right-kind')
+    if(kind.value!=='rtl'){kind.value='rtl';kind.dispatchEvent(new Event('change'))}
+    const candidate=document.querySelector('#candidate-preview')
+    await wait(()=>!candidate.hidden,'RTL candidate action available')
+    candidate.click()
+    const originalStyle=pane.getAttribute('style')
+    pane.style.cssText+=';height:160px;max-height:160px;overflow:auto;'
+    await wait(()=>pane.querySelector('[data-source-line]')&&pane.clientHeight>0,'RTL pane visible')
+    let held=false,aborted=false,replaced=false
+    window.fetch=(input,options={})=>{
+      if(!String(input).includes('/impact-edges/'))return originalFetch(input,options)
+      if(!held){
+        held=true
+        return new Promise((resolve,reject)=>{
+          const stop=()=>{aborted=true;reject(new DOMException('Aborted','AbortError'))}
+          if(options.signal?.aborted)stop();else options.signal?.addEventListener('abort',stop,{once:true})
+        })
+      }
+      replaced=true;return originalFetch(input,options)
+    }
+    try{
+      const max=pane.scrollHeight-pane.clientHeight
+      if(max<40)throw Error('RTL scroll range unavailable')
+      pane.scrollTop=max;pane.dispatchEvent(new Event('scroll'))
+      await wait(()=>held,'Previous trace request held')
+      pane.scrollTop=0;pane.dispatchEvent(new Event('scroll'))
+      await wait(()=>aborted&&replaced,'Scrolled viewport supersedes trace request')
+    }finally{
+      window.fetch=originalFetch
+      if(originalStyle===null)pane.removeAttribute('style');else pane.setAttribute('style',originalStyle)
+      if(narrow)document.querySelector('#mobile-split').click()
+    }
+  }
   if(params.has('diagramProbe')){
     const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='回路図')
     if(!button)throw Error('Diagram command unavailable')

@@ -1,4 +1,4 @@
-import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -160,12 +160,7 @@ export function setupLinkOverlay(){
   function sourceRows(pane,artifact){
     let entry=sourceCache.get(pane)
     if(!entry){
-      entry=new Map()
-      for(const row of pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')){
-        const id=row.dataset.sourceArtifact
-        if(!entry.has(id))entry.set(id,[])
-        entry.get(id).push(row)
-      }
+      entry=groupSourceRows(pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)'))
       sourceCache.set(pane,entry)
     }
     return entry.get(artifact)||[]
