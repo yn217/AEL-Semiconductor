@@ -1,4 +1,4 @@
-export function setupSourceDiff(snapshot,worker){
+export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
   const filesById=new Map(files.map(f=>[f.id,f]))
   const dialog=document.createElement('dialog')
@@ -22,11 +22,93 @@ export function setupSourceDiff(snapshot,worker){
     <p data-status role="status">Git のコミットと現在の登録原文を比較します。</p>
     <div data-columns class="diff-columns"><strong>Git 版</strong><strong>登録原文</strong></div>
     <div data-rows class="diff-rows"></div>
-    <nav><button data-prev disabled>前へ</button><button data-next disabled>次へ</button></nav>`
+    <nav><button data-prev disabled>前へ</button><button data-next disabled>次へ</button>
+      <button data-prev-change disabled>前の変更へ</button><button data-next-change disabled>次の変更へ</button></nav>`
   document.body.append(dialog)
   const el=name=>dialog.querySelector('[data-'+name+']')
+  const columnsDialog=document.createElement('dialog')
+  columnsDialog.id='source-diff-columns-dialog'
+  columnsDialog.setAttribute('aria-label','長い行の原文')
+  columnsDialog.innerHTML=`<header><strong>長い行の原文</strong><button data-close>閉じる</button></header>
+    <form data-jump><label>開始列 <input data-column type="number" min="1" max="9999999999" step="1" required></label>
+      <button>列へ移動</button></form>
+    <p data-status role="status"></p><pre data-text style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></pre>
+    <nav><button data-prev>前の列</button><button data-next>次の列</button>
+      <button data-retry hidden>再取得</button></nav>`
+  document.body.append(columnsDialog)
+  const columnPart=name=>columnsDialog.querySelector('[data-'+name+']')
+  let columnRequest=null, columnContext=null, columnHistory=[], currentColumn=null, followingColumn=null
+  function rememberColumn(){
+    columnHistory.push(currentColumn)
+    if(columnHistory.length>128)columnHistory.shift()
+  }
+  async function readColumns(column,direction='replace'){
+    columnRequest?.abort();columnRequest=new AbortController()
+    const signal=columnRequest.signal, context=columnContext
+    columnPart('prev').disabled=columnPart('next').disabled=true
+    columnPart('status').textContent='取得中…'
+    columnPart('retry').hidden=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,...context,column:String(column)})
+      const response=await fetch('/api/v1/source-diff-columns?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'原文を取得できません。')
+      if(signal.aborted||!columnsDialog.open)return
+      const data=result.data
+      if(result.snapshotId!==snapshot.snapshotId||data.commit!==context.revision||
+        data.side!==context.side||String(data.line)!==context.line||data.column!==column)
+        throw Error('原文の版または表示位置が一致しません。比較を開き直してください。')
+      if(direction==='forward'&&currentColumn!==null)rememberColumn()
+      if(direction==='back')columnHistory.pop()
+      currentColumn=column
+      followingColumn=data.next
+      columnPart('column').value=String(column)
+      columnPart('next').textContent='次の列'
+      columnPart('text').textContent=data.text
+      columnPart('status').textContent=(context.side==='old'?'Git 版':'登録原文')+' · L'+context.line+
+        ' · 列 '+column+' から · '+data.commit.slice(0,12)
+      columnPart('prev').disabled=!columnHistory.length
+      columnPart('next').disabled=data.next===null
+      columnPart('next').onclick=()=>{if(followingColumn!==null)readColumns(followingColumn,'forward')}
+      columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.at(-1),'back')}
+    }catch(error){
+      if(!signal.aborted){
+        columnPart('status').textContent=error.message+(currentColumn===null?'':' · 表示中の列 '+currentColumn+' を保持')
+        columnPart('prev').disabled=!columnHistory.length
+        columnPart('next').disabled=followingColumn===null
+        columnPart('retry').hidden=false
+        columnPart('retry').onclick=()=>readColumns(column,direction)
+      }
+    }
+  }
+  function showColumns(side,line,revision,file){
+    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[]
+    currentColumn=followingColumn=null
+    columnPart('column').value='1';columnPart('text').textContent=''
+    columnPart('next').textContent='次の列'
+    columnsDialog.showModal();readColumns(1)
+  }
+  columnPart('jump').onsubmit=event=>{
+    event.preventDefault()
+    const column=Number(columnPart('column').value)
+    if(!Number.isSafeInteger(column)||column<1||column>9999999999||column===currentColumn)return
+    readColumns(column,'forward')
+  }
+  function cancelColumns(){columnRequest?.abort();columnContext=null}
+  columnPart('close').onclick=()=>{cancelColumns();columnsDialog.close()}
+  columnsDialog.onclose=()=>{if(!columnsDialog.open)cancelColumns()}
   const select=el('file'), search=el('search')
   let first=1, next=null, pinned=null, artifact=null, request=null, ticket=0, mode='source'
+  let previousChange=null, nextChange=null
+  function setMode(value){
+    mode=value
+    for(const name of ['prev-change','next-change']){
+      el(name).hidden=value!=='source'
+      el(name).disabled=true
+    }
+    previousChange=nextChange=null
+  }
   let searchTicket=0,searchTimer=0
   function options(matches){
     const previous=select.value
@@ -51,15 +133,20 @@ export function setupSourceDiff(snapshot,worker){
   el('close').onclick=()=>dialog.close()
   dialog.onclose=()=>{request?.abort();ticket++;cancelSearch();select.disabled=false}
   document.getElementById('diff-open').onclick=()=>dialog.showModal()
-  function cell(line,text,kind,truncated=false){
+  function cell(line,text,kind,truncated=false,openFull=null){
     const node=document.createElement('div')
     node.className='diff-cell '+kind
     const number=document.createElement('span'), content=document.createElement('code')
     number.textContent=line??'';content.textContent=(text??'')+(truncated?' …':'')
-    if(truncated)content.title='長い行の先頭4096バイトを表示しています。原文ビューで全文を確認できます。'
+    if(truncated)content.title='長い行の先頭4096バイトを表示しています。'
     if(text?.length>60)content.tabIndex=0
     node.append(number,content)
-    if(truncated){const badge=document.createElement('small');badge.textContent='長行省略';badge.title=content.title;node.append(badge)}
+    if(truncated){
+      const badge=document.createElement(openFull?'button':'small')
+      badge.textContent=openFull?'長行の続きを表示':'長行省略';badge.title=content.title
+      if(openFull)badge.onclick=openFull
+      node.append(badge)
+    }
     return node
   }
   function sourceColumns(){
@@ -67,7 +154,7 @@ export function setupSourceDiff(snapshot,worker){
   }
   async function compare(line,revision,file){
     sourceColumns()
-    mode='source'
+    setMode('source')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='比較中…'
@@ -80,11 +167,19 @@ export function setupSourceDiff(snapshot,worker){
       if(!response.ok)throw Error(result.message||'比較できません。Git版と原文を確認してください。')
       if(current!==ticket)return
       const data=result.data
+      if(result.snapshotId!==snapshot.snapshotId||!data||data.artifactId!==file||data.first!==line||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data.commit)||
+        (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)&&data.commit!==revision))
+        throw Error('比較の版または表示位置が一致しません。比較を開き直してください。')
       first=data.first;next=data.next;pinned=data.commit;artifact=file
+      previousChange=data.previousChange;nextChange=data.nextChange
+      el('prev-change').disabled=previousChange==null;el('next-change').disabled=nextChange==null
       const rows=document.createDocumentFragment()
       for(const row of data.rows){
-        rows.append(cell(row.oldLine,row.oldText,row.oldLine===null?'empty':row.kind==='equal'?'equal':'removed',row.oldTruncated),
-          cell(row.newLine,row.newText,row.newLine===null?'empty':row.kind==='equal'?'equal':'added',row.newTruncated))
+        rows.append(cell(row.oldLine,row.oldText,row.oldLine===null?'empty':row.kind==='equal'?'equal':'removed',row.oldTruncated,
+          ()=>showColumns('old',row.oldLine,data.commit,file)),
+          cell(row.newLine,row.newText,row.newLine===null?'empty':row.kind==='equal'?'equal':'added',row.newTruncated,
+          ()=>showColumns('new',row.newLine,data.commit,file)))
       }
       el('rows').replaceChildren(rows);el('rows').scrollTop=0
       el('status').textContent=pinned.slice(0,12)+' → '+data.contentHash.slice(0,12)+
@@ -98,7 +193,7 @@ export function setupSourceDiff(snapshot,worker){
   }
   async function comparePattern(offset,revision,id){
     sourceColumns()
-    mode='pattern'
+    setMode('pattern')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='パタンを比較中…'
@@ -133,7 +228,7 @@ export function setupSourceDiff(snapshot,worker){
   }
   async function compareStructure(offset,revision,id){
     sourceColumns()
-    mode='structure'
+    setMode('structure')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='RTL 構文を解析中…'
@@ -168,7 +263,7 @@ export function setupSourceDiff(snapshot,worker){
   el('structure').onclick=()=>{if(select.value&&!select.disabled)compareStructure(0,el('revision').value.trim(),select.value)}
   async function compareSections(offset,revision,id){
     sourceColumns()
-    mode='sections'
+    setMode('sections')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='仕様を比較中…'
@@ -200,7 +295,7 @@ export function setupSourceDiff(snapshot,worker){
   }
   el('sections').onclick=()=>{if(select.value&&!select.disabled)compareSections(0,el('revision').value.trim(),select.value)}
   async function compareImpact(offset=0,baseline=null){
-    mode='impact'
+    setMode('impact')
     request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='変更影響を集計中…'
@@ -215,7 +310,7 @@ export function setupSourceDiff(snapshot,worker){
       if(current!==ticket)return
       first=data.start;next=data.next;pinned=data.baselineSnapshotId
       const rows=document.createDocumentFragment()
-      const reasons={source_anchor:'原文のアンカー',requirement_source:'仕様の根拠',
+      const reasons={source_anchor:'原文のアンカー',source_context:'範囲の登録文言は一致・周辺の影響は要確認',requirement_source:'仕様の根拠',
         child_requirement:'子要求',trace_anchor:'関連範囲',outgoing_trace:'関連付け',
         trace_owner:'関連元',trace_target:'関連先',verification_pattern:'検証パタン',
         obligation_pattern:'検証義務のパタン',verification_obligation:'検証義務',
@@ -223,8 +318,33 @@ export function setupSourceDiff(snapshot,worker){
       for(const item of data.items){
         const detail=item.reason?item.root+' → '+item.via+' → '+item.id+' · '+(reasons[item.reason]||item.reason):
           '変更元 · '+(item.beforeDigest||'なし').slice(0,12)+' → '+(item.afterDigest||'なし').slice(0,12)
-        rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),
-          cell(item.via,detail,'equal'))
+        const anchorStates={unchanged:'登録文言一致',changed:'登録文言変更',unresolved:'範囲未解決',
+          unknown:'文言比較不能',added:'範囲追加',removed:'範囲削除'}
+        const cp=item.checkpointReview
+        const checks=cp?' · 再確認候補 '+cp.total+' CP: '+cp.items.map(c=>
+          c.id+' ('+({pattern:'パタン範囲',linked:'義務リンク',unmapped:'対応未確定'}[c.scope])+')'+
+          (c.evidenceCount?' 旧新版の関連証跡 '+c.evidenceCount+'件 '+c.evidenceRunIds.join(', '):' 関連証跡なし')).join(' / ')+
+          (cp.total>cp.items.length?' / 以降省略':''):''
+        const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+checks,'equal')
+        if(cp&&item.present&&cp.items.length){
+          const list=document.createElement('details'), summary=document.createElement('summary')
+          summary.textContent='比較画面で確認';list.append(summary)
+          for(const checkpoint of cp.items){
+            if(!checkpoint.requirementIds?.length)continue
+            const row=document.createElement('div'), select=document.createElement('select')
+            select.setAttribute('aria-label',checkpoint.id+' の要求')
+            for(const id of checkpoint.requirementIds)select.add(new Option(id,id))
+            const open=document.createElement('button');open.type='button'
+            open.textContent=checkpoint.id+' を開く'
+            open.onclick=()=>{
+              dialog.close()
+              openImpactCheckpoint({patternId:item.id,requirementId:select.value,checkpointId:checkpoint.id})
+            }
+            row.append(select,open);list.append(row)
+          }
+          explanation.append(list)
+        }
+        rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),explanation)
       }
       el('columns').innerHTML='<strong>対象 / 変更</strong><strong>影響の根拠</strong>'
       el('rows').replaceChildren(rows);el('rows').scrollTop=0
@@ -238,6 +358,8 @@ export function setupSourceDiff(snapshot,worker){
     }
   }
   el('impact').onclick=()=>compareImpact()
+  el('prev-change').onclick=()=>{if(mode==='source'&&previousChange!==null)compare(previousChange,pinned,artifact)}
+  el('next-change').onclick=()=>{if(mode==='source'&&nextChange!==null)compare(nextChange,pinned,artifact)}
   el('form').onsubmit=event=>{
     event.preventDefault()
     if(select.value&&!select.disabled)compare(1,el('revision').value.trim(),select.value)

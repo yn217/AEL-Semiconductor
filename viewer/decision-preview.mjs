@@ -1,6 +1,33 @@
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const CSV_ROW_LIMIT=200n
 const CSV_PAGE_SIZE=100n
+const CSV_GAP_PAGES=10
+
+// Gap pages can be empty while their cursor still advances. The server bounds
+// each gap scan to 1,000 source rows; stop after ten pages or 200 results.
+export async function collectDecisionExport(fetchPage,gapsOnly,signal){
+  const rows=[]
+  let cursor=0n,total=0n,axes=[],outputs=[],complete=false,pages=0
+  while(rows.length<Number(CSV_ROW_LIMIT)&&pages<(gapsOnly?CSV_GAP_PAGES:2)){
+    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    const size=CSV_ROW_LIMIT-BigInt(rows.length)<CSV_PAGE_SIZE?
+      CSV_ROW_LIMIT-BigInt(rows.length):CSV_PAGE_SIZE
+    const data=await fetchPage(cursor,size,gapsOnly)
+    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    axes=data.axes;outputs=data.outputs
+    const count=BigInt(data.total)
+    if((pages&&count!==total)||count<cursor||data.rows.length>Number(size))
+      throw Error('CSV 出力のページ位置が無効です。')
+    total=count
+    rows.push(...data.rows);pages++
+    if(data.next===null){cursor=total;complete=true;break}
+    const next=BigInt(data.next)
+    if(next<=cursor||next>total)
+      throw Error('CSV 出力のページ位置が無効です。')
+    cursor=next
+  }
+  return {rows,axes,outputs,total,scanned:cursor,complete}
+}
 function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
@@ -33,6 +60,39 @@ export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
   }
   return {rowValues,colValues,cells}
 }
+
+// Aggregate bounded server pages without retaining every row. Keep the first
+// evidence reference per cell so it can still open its original source.
+export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,signal,start=0n}){
+  const cells=new Map(),rowValues=new Set(),colValues=new Set()
+  let cursor=start,total=0n,complete=false
+  for(let page=0;page<100&&cursor-start<10000n;page++){
+    if(signal.aborted)throw Error('マトリクス集計を中止しました。')
+    const data=await fetchPage(cursor)
+    if(signal.aborted)throw Error('マトリクス集計を中止しました。')
+    const count=BigInt(data.total)
+    if((page&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
+    total=count
+    for(const row of data.rows){
+      const r=row.selections[rowAxis]??'',c=row.selections[colAxis]??''
+      rowValues.add(r);colValues.add(c)
+      const key=r+'\0'+c
+      if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},first:null,anchors:null,relatedLinks:null})
+      const bucket=cells.get(key),cell=row.cells.find(item=>item.outputId===outputId)
+      const state=cell?.specificationState??'unknown'
+      bucket.count++;bucket.gapCount+=state==='defined'?0:1
+      bucket.states[state]=(bucket.states[state]||0)+1
+      if(!bucket.first&&cell){
+        bucket.first=cell;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
+      }
+    }
+    if(data.next===null){cursor=total;complete=true;break}
+    const next=BigInt(data.next)
+    if(next<=cursor||next>total)throw Error('マトリクスのページ位置が無効です。')
+    cursor=next
+  }
+  return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete}
+}
 export function buildDecisionCsv(axes,outputs,rows){
   const header=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
   const lines=[header.map(formatDecisionCsvCell).join(',')]
@@ -59,15 +119,18 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<div class="decision-filters"><label>条件軸 <select data-axis></select></label>'+
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
     '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
-    '<label><input type="checkbox" data-gaps-only> このページ内の不足のみ表示</label>'+
+    '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
     '<button data-export-csv>CSV 出力</button><span data-filters></span></div>'+
-    '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス（このページ内）</label>'+
+    '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス</label>'+
     '<label>行軸 <select data-matrix-row></select></label>'+
     '<label>列軸 <select data-matrix-col></select></label>'+
     '<label>出力 <select data-matrix-output></select></label></div>'+
     '<p>Ctrl で複数選択、Shift で範囲選択できます。列境界はドラッグまたは矢印キーで調整します。</p>'+
     '<div class="decision-scroll"><table role="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'+
+    '<nav data-matrix-nav hidden><button data-matrix-prev>前の集計範囲</button><button data-matrix-next>次の集計範囲</button></nav>'+
+    '<nav data-axis-nav hidden><button data-row-prev>行軸 −</button><button data-row-next>行軸 ＋</button>'+
+    '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
     '<section data-detail aria-label="セルの根拠"></section>'
   document.body.append(dialog)
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
@@ -78,7 +141,20 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const matrixRow=dialog.querySelector('[data-matrix-row]')
   const matrixCol=dialog.querySelector('[data-matrix-col]')
   const matrixOutput=dialog.querySelector('[data-matrix-output]')
-  let controller=null, exportController=null, offset=0n, following=null, digest=null, lastData=null
+  let controller=null, exportController=null, matrixController=null, matrixData=null
+  let offset=0n, following=null, digest=null, lastData=null
+  const matrixHistory=[]
+  let matrixStart=0n
+  const matrixNav=dialog.querySelector('[data-matrix-nav]')
+  const matrixPrev=dialog.querySelector('[data-matrix-prev]'),matrixNext=dialog.querySelector('[data-matrix-next]')
+  const axisNav=dialog.querySelector('[data-axis-nav]')
+  let rowOffset=0,colOffset=0
+  for(const [name,dr,dc] of [['row-prev',-32,0],['row-next',32,0],['col-prev',0,-32],['col-next',0,32]]){
+    dialog.querySelector('[data-'+name+']').onclick=()=>{
+      rowOffset=Math.max(0,rowOffset+dr);colOffset=Math.max(0,colOffset+dc)
+      if(lastData&&matrixData)renderRows(lastData,offset)
+    }
+  }
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
   let partitions={}, pivot=null
@@ -208,17 +284,31 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   function renderRows(data,start){
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
+    axisNav.hidden=true
     selected.clear();pivot=null
-    const visible=gapsOnly.checked?data.rows.filter(rowHasGap):data.rows
+    const visible=data.rows
     const range=data.rows.length?(start+1n)+'–'+(start+BigInt(data.rows.length)):'0'
     status.textContent=gapsOnly.checked?
-      data.title+' · 不足のみ表示 '+visible.length+' / このページ '+data.rows.length+' 行（全 '+data.total+' 件中）':
+      data.title+' · 不足 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
       data.title+' · '+range+' / '+data.total
     if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
+      if(!matrixData){status.textContent='フィルタ範囲を集計中…';return}
       const rAxis=matrixRow.value||data.axes[0]
       const cAxis=matrixCol.value||data.axes[1]
       const out=matrixOutput.value||data.outputs[0]
-      const {rowValues,colValues,cells}=buildTwoAxisMatrix(visible,rAxis,cAxis,out)
+      const {cells,start:matrixFrom,scanned,total,complete}=matrixData
+      // Bound the DOM even when an axis has thousands of partitions.
+      const rowValues=matrixData.rowValues.slice(rowOffset,rowOffset+32)
+      const colValues=matrixData.colValues.slice(colOffset,colOffset+32)
+      axisNav.hidden=matrixData.rowValues.length<=32&&matrixData.colValues.length<=32
+      dialog.querySelector('[data-row-prev]').disabled=rowOffset===0
+      dialog.querySelector('[data-col-prev]').disabled=colOffset===0
+      dialog.querySelector('[data-row-next]').disabled=rowOffset+32>=matrixData.rowValues.length
+      dialog.querySelector('[data-col-next]').disabled=colOffset+32>=matrixData.colValues.length
+      status.textContent='集計範囲 '+matrixFrom+'–'+scanned+' / '+total+' 行'+
+        (matrixFrom===0n&&complete?'':' · 部分集計')+
+        (!axisNav.hidden?' · 行軸 '+(rowOffset+1)+'–'+(rowOffset+rowValues.length)+' / '+matrixData.rowValues.length+
+          '、列軸 '+(colOffset+1)+'–'+(colOffset+colValues.length)+' / '+matrixData.colValues.length:'')
       const header=document.createElement('tr')
       const corner=document.createElement('th');corner.textContent=rAxis+' \\ '+cAxis;corner.scope='col'
       cols.append(document.createElement('col'));header.append(corner)
@@ -244,10 +334,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
             const summary=document.createElement('p')
             summary.textContent=Object.entries(bucket.states).map(([k,v])=>(stateLabels[k]||k)+': '+v).join(' / ')
             detail.append(summary)
-            const first=bucket.items[0]?.cell
+            const first=bucket.first
             if(first){
               const open=document.createElement('button');open.textContent='先頭セルの根拠を表示'
-              open.onclick=()=>inspect(first,data.anchors,data.relatedLinks)
+              open.onclick=()=>inspect(first,bucket.anchors,bucket.relatedLinks)
               detail.append(open)
             }
           }
@@ -302,8 +392,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
       }
     }
   }
+  const history=[]
   async function page(start){
+    if(start===0n)history.length=0
     controller?.abort()
+    matrixController?.abort();matrixData=null
+    matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
+    matrixNav.hidden=!matrixToggle.checked
     const active=controller=new AbortController()
     status.textContent='候補を読み込み中…'
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
@@ -312,6 +407,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     try{
       const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
       if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
+      if(gapsOnly.checked)query.set('gaps','1')
       const response=await request('/api/v1/decision-preview?'+query,{
         signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
@@ -334,48 +430,84 @@ export function setupDecisionPreview(button,{request,snapshot}){
       filterLabels()
       offset=start;following=data.next
       renderRows(data,start)
-      prev.disabled=start===0n;next.disabled=following===null
+      prev.disabled=matrixToggle.checked||!history.length;next.disabled=matrixToggle.checked||following===null
+      if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length)loadMatrix(data,active)
     }catch(error){if(!active.signal.aborted)status.textContent=error.message}
   }
-  gapsOnly.onchange=()=>{if(lastData)renderRows(lastData,offset)}
-  matrixToggle.onchange=matrixRow.onchange=matrixCol.onchange=matrixOutput.onchange=()=>{if(lastData)renderRows(lastData,offset)}
+  async function loadMatrix(data,pageController){
+    matrixController?.abort()
+    matrixPrev.disabled=matrixNext.disabled=true
+    const active=matrixController=new AbortController()
+    const rowAxis=matrixRow.value||data.axes[0],colAxis=matrixCol.value||data.axes[1]
+    const outputId=matrixOutput.value||data.outputs[0]
+    const selectedFilters=new Map(filters),gaps=gapsOnly.checked,expectedDigest=digest
+    try{
+      const result=await collectDecisionMatrix(async cursor=>{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
+        if(selectedFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(selectedFilters)))
+        if(gaps)query.set('gaps','1')
+        const response=await request('/api/v1/decision-preview?'+query,{
+          signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('マトリクスを取得できません。')
+        const result=await response.json()
+        if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest)
+          throw Error('候補の版が変わりました。閉じて開き直してください。')
+        return result
+      },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart})
+      if(active.signal.aborted||pageController.signal.aborted)return
+      matrixData=result;renderRows(data,offset)
+      matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete
+    }catch(error){if(!active.signal.aborted&&!pageController.signal.aborted)status.textContent=error.message}
+  }
+  function moveMatrix(start){
+    if(!lastData||!controller||controller.signal.aborted)return
+    matrixStart=start;matrixData=null;rowOffset=colOffset=0;renderRows(lastData,offset);loadMatrix(lastData,controller)
+  }
+  matrixPrev.onclick=()=>{if(matrixHistory.length)moveMatrix(matrixHistory.pop())}
+  matrixNext.onclick=()=>{
+    if(matrixData&&!matrixData.complete){matrixHistory.push(matrixStart);moveMatrix(matrixData.scanned)}
+  }
+  gapsOnly.onchange=()=>page(0n)
+  matrixToggle.onchange=()=>page(0n)
+  matrixRow.onchange=()=>{
+    if(matrixRow.value===matrixCol.value)matrixCol.value=[...matrixCol.options].find(o=>o.value!==matrixRow.value)?.value||''
+    page(0n)
+  }
+  matrixCol.onchange=()=>{
+    if(matrixRow.value===matrixCol.value)matrixRow.value=[...matrixRow.options].find(o=>o.value!==matrixCol.value)?.value||''
+    page(0n)
+  }
+  matrixOutput.onchange=()=>page(0n)
   exportCsv.onclick=async()=>{
     exportController?.abort()
     const active=exportController=new AbortController()
     exportCsv.disabled=true
+    const exportFilters=new Map(filters), exportGaps=gapsOnly.checked
     try{
-      const rows=[]
-      let cursor=0n, total=0n, axes=[], outputs=[]
-      while(cursor<CSV_ROW_LIMIT){
-        const batch=cursor+CSV_PAGE_SIZE<=CSV_ROW_LIMIT?CSV_PAGE_SIZE:CSV_ROW_LIMIT-cursor
+      const {rows,axes,outputs,total,scanned,complete}=await collectDecisionExport(async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
-        if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
+        if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
+        if(gaps)query.set('gaps','1')
         const response=await request('/api/v1/decision-preview?'+query,{
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
         const data=await response.json()
-        if(active.signal.aborted)return
         if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         digest=data.previewDigest
-        axes=data.axes;outputs=data.outputs;total=BigInt(data.total)
-        rows.push(...data.rows)
-        if(data.next===null||!data.rows.length)break
-        cursor=BigInt(data.next)
-      }
-      const scanned=BigInt(rows.length)
-      const filtered=gapsOnly.checked?rows.filter(rowHasGap):rows
-      const partial=scanned<total
-      const csv=buildDecisionCsv(axes,outputs,filtered)
+        return data
+      },exportGaps,active.signal)
+      if(active.signal.aborted)return
+      const csv=buildDecisionCsv(axes,outputs,rows)
       const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
       const url=URL.createObjectURL(blob)
       const link=document.createElement('a')
       link.href=url;link.download='decision-preview.csv'
       document.body.append(link);link.click();link.remove()
       setTimeout(()=>URL.revokeObjectURL(url),0)
-      status.textContent=partial?
-        'CSV を部分出力しました（全 '+total+' 件中、先頭 '+scanned+' 行を対象 / 出力 '+filtered.length+' 行）。':
-        'CSV を出力しました（'+filtered.length+' / '+total+' 行）。'
+      status.textContent=complete?
+        'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
+        'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
     }catch(error){if(!active.signal.aborted)status.textContent=error.message}
     finally{if(exportController===active)exportCsv.disabled=false}
   }
@@ -389,7 +521,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     }
   })
-  dialog.addEventListener('close',()=>{controller?.abort();exportController?.abort();exportCsv.disabled=false})
-  prev.onclick=()=>page(offset>size?offset-size:0n)
-  next.onclick=()=>{if(following!==null)page(BigInt(following))}
+  dialog.addEventListener('close',()=>{controller?.abort();matrixController?.abort();exportController?.abort();exportCsv.disabled=false})
+  prev.onclick=()=>{if(history.length)page(history.pop())}
+  next.onclick=()=>{if(following!==null){history.push(offset);page(BigInt(following))}}
 }

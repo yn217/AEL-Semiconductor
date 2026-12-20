@@ -1,4 +1,17 @@
 // Row bottoms are monotonic even when Markdown rows wrap.
+export function renderSourceMetadataFailure(pane, rows, first, retryAction) {
+  const status=document.createElement('small'), preview=document.createElement('pre')
+  const retry=document.createElement('button')
+  status.className='source-preview-status'
+  status.setAttribute('role','status')
+  status.textContent='原文を表示中 · 紐付け・表示位置の取得に失敗しました。強調表示は未確認です。'
+  preview.className='source-loading-preview'
+  preview.textContent=rows.map((text,index)=>String(first+index).padStart(6,'0')+'  '+text).join('\n')
+  retry.textContent='紐付けを再取得'
+  retry.onclick=retryAction
+  pane.replaceChildren(status,retry,preview)
+}
+
 export function createSelectionLookup(){
   let current=null
   return {
@@ -101,11 +114,14 @@ export function dirtyRowRuns(lines,first,count){
 
 // Compare paint coverage only in the mounted window. Indexes may contain
 // millions of spans, while the window contains only a few hundred rows.
-export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights){
+export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidateLines=null){
   const signature=(index,line,columns)=>visibleHighlights(index,line,columns).map(({snapshot:{span:s}})=>
     [s.startLine===line?s.startColumn:0,s.endLine===line?s.endColumn:columns+1].join(':')).join('|')
   const dirty=new Set()
-  for(let i=0;i<rows.length;i++){
+  const indexes=candidateLines?Array.from(candidateLines,line=>line-first):
+    Array.from({length:rows.length},(_,i)=>i)
+  for(const i of indexes){
+    if(i<0||i>=rows.length)continue
     const line=first+i, columns=truncated?.has(line)?Number.MAX_SAFE_INTEGER:
       Math.min(sourceColumnLength(rows[i]),4096)
     if(signature(before,line,columns)!==signature(after,line,columns))dirty.add(line)

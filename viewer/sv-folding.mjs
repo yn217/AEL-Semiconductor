@@ -1,0 +1,132 @@
+// Fold only design units whose boundaries were resolved by the Core index.
+export function setupSvFolding({button,getView,request,session,jump}){
+  const folded=new Map(),pages=new Map(),details=new Map()
+  let controller=null, generation=0,enabled=false
+  button.onclick=()=>{
+    enabled=!enabled
+    button.setAttribute('aria-pressed',String(enabled))
+    if(!enabled){folded.clear();details.clear()}
+    refresh(getView(),null)
+  }
+  const fileKey=view=>view.art+'/'+view.hash
+  function reveal(view,line){
+    const ranges=folded.get(fileKey(view))
+    if(!ranges||!line)return
+    for(const [start,end] of ranges)if(start<line&&line<=end)ranges.delete(start)
+  }
+  function refresh(view,requested){
+    const ticket=++generation
+    controller?.abort()
+    const pane=document.getElementById('rtl')
+    pane.classList.toggle('sv-fold-enabled',enabled&&!!view&&view.file.artifactKind==='rtl'&&!view.archiveFile)
+    for(const row of pane.querySelectorAll('.sv-fold-hidden'))row.classList.remove('sv-fold-hidden')
+    for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+    if(!enabled||!view||view.archiveFile||view.file.artifactKind!=='rtl')return
+    reveal(view,requested)
+    const key=fileKey(view), first=view.first,last=first+view.rows.length-1
+    if(last<first)return
+    const pageKey=key+'/'+first+'/'+last
+    function apply(items,detailItems=[]){
+      if(ticket!==generation||getView()!==view)return
+      for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+      let ranges=folded.get(key)
+      if(!ranges){ranges=new Map();folded.set(key,ranges)}
+      const rows=[...pane.querySelectorAll('[data-source-line]')]
+      const byLine=new Map(rows.map(row=>[Number(row.dataset.sourceLine),row]))
+      function paint(){
+        const ordered=[...ranges].sort((a,b)=>a[0]-b[0])
+        let next=0, end=0
+        for(const row of rows){
+          const line=Number(row.dataset.sourceLine)
+          while(next<ordered.length&&ordered[next][0]<line)end=Math.max(end,ordered[next++][1])
+          row.classList.toggle('sv-fold-hidden',line<=end)
+        }
+        for(const button of pane.querySelectorAll('.sv-fold-toggle')){
+          const start=Number(button.dataset.foldLine), closed=ranges.has(start)
+          button.textContent=closed?'▸':'▾';button.setAttribute('aria-expanded',String(!closed))
+          button.title=closed?'設計単位を展開':'設計単位を折り畳む'
+        }
+        for(const skip of pane.querySelectorAll('.sv-fold-skip'))skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
+        pane.dispatchEvent(new Event('sv-fold-changed',{bubbles:true}))
+      }
+      const used=new Set()
+      for(const item of [...items,...detailItems]){
+        if(used.has(item.line))continue
+        used.add(item.line)
+        const row=byLine.get(item.line)
+        if(!row)continue
+        const button=document.createElement('button')
+        button.type='button';button.className='sv-fold-control sv-fold-toggle';button.dataset.foldLine=item.line
+        button.setAttribute('aria-label',item.name+' の折り畳み')
+        button.onclick=event=>{
+          event.stopPropagation()
+          if(ranges.has(item.line))ranges.delete(item.line);else ranges.set(item.line,item.endLine)
+          paint()
+        }
+        row.prepend(button)
+        if(items.includes(item)){
+          const detail=document.createElement('button'), selected=details.get(key)?.line===item.line
+          detail.type='button';detail.className='sv-fold-control sv-fold-detail'
+          detail.textContent=selected?'内部折り畳みを解除':'内部を解析'
+          detail.onclick=event=>{
+            event.stopPropagation()
+            const previous=details.get(key)
+            if(previous)for(const start of ranges.keys())
+              if(start>previous.line&&start<=previous.end)ranges.delete(start)
+            if(selected)details.delete(key)
+            else details.set(key,{line:item.line,end:item.endLine})
+            refresh(view,null)
+          }
+          row.append(detail)
+        }
+        if(item.endLine>last&&item.endLine<view.file.lines){
+          const skip=document.createElement('button')
+          skip.type='button';skip.className='sv-fold-control sv-fold-skip';skip.textContent='単位の次へ'
+          skip.dataset.foldLine=item.line
+          skip.onclick=event=>{event.stopPropagation();jump(item.endLine+1)}
+          row.append(skip)
+        }
+      }
+      paint()
+    }
+    const active=controller=new AbortController()
+    async function readWindow(from,to,moduleLine=null){
+      const tasks=[]
+      for(let start=from;start<=to;start+=192){
+        const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(start),last:String(Math.min(to,start+191))})
+        if(moduleLine!==null)query.set('moduleLine',String(moduleLine))
+        tasks.push(request('/api/v1/sv-fold-window?'+query,{signal:active.signal,headers:{'X-SAEL-Session':session()||''}})
+          .then(r=>{if(!r.ok)throw Error('Fold boundaries unavailable');return r.json()}))
+      }
+      return (await Promise.all(tasks)).flatMap(page=>page.items)
+    }
+    ;(async()=>{
+      const items=pages.get(pageKey)??await readWindow(first,last)
+      if(active.signal.aborted)return
+      if(!pages.has(pageKey)){
+        pages.set(pageKey,items)
+        while(pages.size>32)pages.delete(pages.keys().next().value)
+      }
+      apply(items)
+      const selected=details.get(key)
+      if(!selected||selected.end<first||selected.line>last)return
+      const detailKey=pageKey+'/module/'+selected.line
+      try{
+        const nested=pages.get(detailKey)??await readWindow(first,last,selected.line)
+        if(active.signal.aborted)return
+        pages.set(detailKey,nested)
+        while(pages.size>32)pages.delete(pages.keys().next().value)
+        apply(items,nested)
+      }catch{
+        if(!active.signal.aborted){
+          const row=pane.querySelector('[data-source-line="'+selected.line+'"] .sv-fold-detail')
+          if(row){
+            row.textContent='内部解析不可・再試行'
+            row.onclick=event=>{event.stopPropagation();refresh(view,null)}
+          }
+        }
+      }
+    })().catch(()=>{})
+  }
+  return {refresh}
+}

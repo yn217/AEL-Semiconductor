@@ -1,0 +1,151 @@
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gap_workbench
+import gap_drafts
+from gap_review import GapConflict
+
+
+class GapWorkbenchTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='P',
+            resolved={'A'}, records={'A': {'kind': 'Anchor', 'artifact': 'SPEC'}},
+            anchor_spans={'A': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
+        self.gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'],
+            expectationRefs=['E'], sourceAnchorRefs=['A'], snapshotId='S', profileId='P')
+        p = patch.object(gap_workbench, 'gap_candidates', side_effect=lambda _: [self.gap])
+        p.start()
+        self.addCleanup(p.stop)
+
+    def body(self, view):
+        return dict(id='GA-'+'A'*32, gapId=self.gap['id'], expectedRevision=view['state']['revision'],
+            expectedDigest=view['state']['digest'], previousActionId=view['state']['head'],
+            snapshotId='S', profileId='P', action='confirm', reason='Inspected source',
+            relatedRefs=[], actorId='reviewer', limitedScopeAcknowledged=True, confirmedByUser=True)
+
+    def test_review_and_replay_are_local_and_counted(self):
+        view = gap_workbench.view(self.model, self.gap['id'])
+        self.assertFalse((self.model.root / '.sael-workbench').exists())
+        body = self.body(view)
+        with self.assertRaises(ValueError):
+            gap_workbench.submit(self.model, dict(body, confirmedByUser=False))
+        result = gap_workbench.submit(self.model, body)
+        self.assertTrue(result['applied'])
+        self.assertEqual(gap_workbench.submit(self.model, body), result)
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 1)
+        with self.assertRaises(GapConflict):
+            gap_workbench.submit(self.model, dict(body, id='GA-'+'B'*32))
+
+    def test_changed_basis_requires_explicit_reassessment(self):
+        view = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(view))
+        self.gap['snapshotId'] = 'S2'
+        self.model.snapshot_id = 'S2'
+        stale = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual(stale['state']['review'], 'stale')
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 0)
+        body = dict(self.body(stale), id='GA-'+'B'*32, snapshotId='S2', action='reassess',
+                    expectedCurrentDigest=stale['currentDigest'])
+        result = gap_workbench.submit(self.model, body)
+        self.assertEqual((result['state']['revision'], result['state']['review']), (2, 'candidate'))
+        self.assertEqual(gap_workbench.submit(self.model, body), result)
+
+    def test_risk_acceptance_and_reopen_are_not_resolution(self):
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        confirmed = gap_workbench.view(self.model, self.gap['id'])
+        self.assertIn('accept_risk', confirmed['actions'])
+        risk = dict(self.body(confirmed), id='GA-'+'B'*32, action='accept_risk',
+                    reason='Reviewed residual risk')
+        gap_workbench.submit(self.model, risk)
+        accepted = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual(accepted['actions'], ['reopen'])
+        counts = gap_workbench.review_counts(self.model, [self.gap])
+        self.assertEqual((counts['acceptedRisk'], counts['resolved']), (1, 0))
+        gap_workbench.submit(self.model, dict(self.body(accepted), id='GA-'+'C'*32, action='reopen'))
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['acceptedRisk'], 0)
+        with self.assertRaises(ValueError):
+            gap_workbench.submit(self.model, dict(self.body(initial), id='GA-'+'D'*32, action='accept_risk'))
+
+    def test_resolution_requires_current_cleared_diagnostic(self):
+        self.gap.update(code='missing_value')
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
+                           value=None, sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        with patch.object(gap_workbench, 'gap_candidates', return_value=[]), patch.object(
+                gap_workbench, 'load_interaction', side_effect=lambda _: ({}, cases, {}, 'preview')):
+            self.assertEqual(len(gap_workbench.archived_gaps(self.model, [])), 1)
+            archived = gap_workbench.view(self.model, self.gap['id'])
+            self.assertTrue(archived['recheck']['diagnosticPresent'])
+            recheck = dict(self.body(archived), id='GA-'+'B'*32, action='recheck',
+                           expectedCurrentDigest=archived['recheck']['digest'])
+            gap_workbench.submit(self.model, recheck)
+            with self.assertRaises(GapConflict):
+                gap_workbench.submit(self.model, dict(recheck, id='GA-'+'C'*32, action='resolve'))
+            expectation['value'] = '1'
+            cleared = gap_workbench.view(self.model, self.gap['id'])
+            self.assertNotIn('resolve', cleared['actions'])
+            fresh = dict(self.body(cleared), id='GA-'+'D'*32, action='recheck',
+                         expectedCurrentDigest=cleared['recheck']['digest'])
+            gap_workbench.submit(self.model, fresh)
+            ready = gap_workbench.view(self.model, self.gap['id'])
+            self.assertIn('resolve', ready['actions'])
+            gap_workbench.submit(self.model, dict(self.body(ready), id='GA-'+'E'*32, action='resolve',
+                expectedCurrentDigest=ready['recheck']['digest']))
+            archived_rows = gap_workbench.archived_gaps(self.model, [])
+            self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 1)
+            self.model.snapshot_id = 'S2'
+            self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 0)
+
+    def test_evaluation_shares_preview_and_case_diagnostics(self):
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
+                           value=None, sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        with (
+            patch.object(gap_workbench, 'load_interaction', return_value=({}, cases, {}, 'preview')) as load,
+            patch.object(gap_workbench, 'interaction_diagnostics',
+                         wraps=gap_workbench.interaction_diagnostics) as diagnostics,
+        ):
+            evaluation = gap_workbench.GapEvaluation(self.model)
+            first = dict(self.gap, code='missing_value')
+            second = dict(self.gap, code='missing_basis')
+            self.assertTrue(evaluation.evaluate(first)[1])
+            self.assertFalse(evaluation.evaluate(second)[1])
+            for _ in range(100):
+                self.assertTrue(evaluation.evaluate(first)[1])
+            self.assertEqual(load.call_count, 1)
+            self.assertEqual(diagnostics.call_count, 1)
+
+    def test_local_draft_must_match_current_gap_and_revision(self):
+        self.gap['interactionDigest'] = 'D'
+        ctx = dict(snapshotId='S', profileId='P', previewDigest='D',
+                   anchors={'A': dict(text='old', textDigest='hash')})
+        with patch.object(gap_drafts, 'context', return_value=ctx):
+            draft = gap_drafts.save(self.model, dict(expectedSnapshotId='S', profileId='P',
+                previewDigest='D', caseId='C', expectationId='E', anchorId='A', draftId=None,
+                expectedRevision=0, requestId='a'*32, replacement='new', reason='reason'))
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        confirmed = gap_workbench.view(self.model, self.gap['id'])
+        reference = draft['draftId'] + ':1'
+        self.assertEqual(confirmed['drafts'], [reference])
+        body = dict(self.body(confirmed), id='GA-'+'B'*32, action='draft_ready', relatedRefs=[reference])
+        result = gap_workbench.submit(self.model, body)
+        self.assertEqual(result['state']['disposition'], 'draft_ready')
+        with self.assertRaises(ValueError):
+            gap_drafts.review_reference(self.model, dict(self.gap, caseRefs=['OTHER']), reference)
+        with patch.object(gap_drafts, 'context', return_value=ctx):
+            gap_drafts.save(self.model, dict(expectedSnapshotId='S', profileId='P', previewDigest='D',
+                caseId='C', expectationId='E', anchorId='A', draftId=draft['draftId'],
+                expectedRevision=1, requestId='b'*32, replacement='newer', reason='reason'))
+        with self.assertRaises(ValueError):
+            gap_drafts.review_reference(self.model, self.gap, reference)

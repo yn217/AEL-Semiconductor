@@ -46,6 +46,14 @@ def parse(argv):
     inspect.add_argument("--limit", type=int, default=100)
     trace = commands.add_parser("trace")
     trace.add_argument("location", metavar="PATH:LINE[:COLUMN]")
+    relocate = commands.add_parser("relocate-anchor", help="find exact-text candidates using a verified old source")
+    relocate.add_argument("anchor")
+    relocate.add_argument("--baseline", dest="baseline_source", required=True, type=Path,
+                          help="old source file matching the anchor snapshot")
+    refresh = commands.add_parser("refresh-artifact", help="preview or apply a source hash registration update")
+    refresh.add_argument("artifact")
+    refresh.add_argument("--reason", required=True)
+    refresh.add_argument("--apply", metavar="PLAN-DIGEST")
     contract = commands.add_parser("contract")
     contract.add_argument("path")
     contract.add_argument("--line", type=int)
@@ -246,6 +254,19 @@ def execute(args):
         result["data"] = inspect(m, args.entity, args.field, args.depth, args.limit)
     elif args.command == "trace":
         result["data"] = at_source(m, *location(args.location))
+    elif args.command == "relocate-anchor":
+        from resolver import relocate_from_baseline
+        from source_index import open_source
+        anchor = m.records.get(args.anchor)
+        if not anchor or anchor["kind"] != "Anchor" or anchor["artifact"] not in m.sources:
+            raise ValueError("Unknown anchor or source")
+        data = relocate_from_baseline(m.sources[anchor["artifact"]], anchor, open_source(args.baseline_source))
+        result["data"] = dict(anchorId=args.anchor, artifactId=anchor["artifact"], **data)
+        return result, 0 if data["status"] == "candidate" else 1
+    elif args.command == "refresh-artifact":
+        import artifact_refresh
+        result["data"] = (artifact_refresh.apply(m, args.artifact, args.reason, args.apply)
+                          if args.apply else artifact_refresh.plan(m, args.artifact, args.reason)[0])
     elif args.command == "contract":
         result["data"] = contract(m, at_source(m, args.path, args.line))
     elif args.command == "coverage":

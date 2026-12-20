@@ -83,6 +83,71 @@ def draft_history(model, case_id, expectation_id, draft_id, before=None):
     return [json.loads(row[1]) for row in rows[:20]], rows[19][0] if len(rows) > 20 else None
 
 
+def review_reference(model, gap, reference):
+    """Resolve an immutable local draft revision for a gap action."""
+    match = re.fullmatch(r'(GDR-[A-F0-9]{32}):([1-9][0-9]{0,14})', reference)
+    if not match:
+        raise ValueError('Invalid draft reference')
+    path = _path(model.root)
+    if not path.exists():
+        raise ValueError('Draft workspace unavailable')
+    with closing(_connect_read(path)) as db:
+        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise DraftConflict('Unsupported draft workspace version')
+        row = db.execute('SELECT payload FROM draft_revision WHERE draft_id=? ORDER BY revision DESC LIMIT 1',
+                         (match[1],)).fetchone()
+    if not row:
+        raise ValueError('Draft unavailable')
+    draft = json.loads(row[0])
+    _validate_review_draft(model, gap, draft, int(match[2]))
+    return draft
+
+
+def _validate_review_draft(model, gap, draft, revision):
+    if (draft['revision'] != revision or draft['snapshotId'] != model.snapshot_id
+            or draft['profileId'] != model.profile or draft['previewDigest'] != gap['interactionDigest']
+            or draft['caseId'] not in gap['caseRefs'] or draft['expectationId'] not in gap['expectationRefs']
+            or draft['anchorId'] not in gap['sourceAnchorRefs'] or draft['anchorId'] not in model.resolved):
+        raise DraftConflict('Draft revision or gap basis changed')
+
+
+def review_choices(model, gap):
+    """Return a bounded set of current draft references for the review form."""
+    path = _path(model.root)
+    if not path.exists():
+        return []
+    choices = []
+    with closing(_connect_read(path)) as db:
+        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+            raise DraftConflict('Unsupported draft workspace version')
+        if not gap['expectationRefs'] or not gap['sourceAnchorRefs']:
+            return []
+        expectations = ','.join('?' for _ in gap['expectationRefs'])
+        anchors = ','.join('?' for _ in gap['sourceAnchorRefs'])
+        for case_id in gap['caseRefs']:
+            rows = db.execute(f'''SELECT d.payload FROM draft_revision d WHERE d.case_id=?
+                AND d.expectation_id IN ({expectations})
+                AND json_extract(d.payload, '$.snapshotId')=?
+                AND json_extract(d.payload, '$.profileId')=?
+                AND json_extract(d.payload, '$.previewDigest')=?
+                AND json_extract(d.payload, '$.anchorId') IN ({anchors})
+                AND NOT EXISTS (SELECT 1 FROM draft_revision x
+                    WHERE x.draft_id=d.draft_id AND x.revision>d.revision)
+                ORDER BY d.draft_id LIMIT ?''',
+                (case_id, *gap['expectationRefs'], model.snapshot_id, model.profile,
+                 gap['interactionDigest'], *gap['sourceAnchorRefs'], 40-len(choices)))
+            for row in rows:
+                draft = json.loads(row[0])
+                try:
+                    _validate_review_draft(model, gap, draft, draft['revision'])
+                except (ValueError, DraftConflict):
+                    continue
+                choices.append(draft['draftId'] + ':' + str(draft['revision']))
+                if len(choices) == 40:
+                    return choices
+    return choices
+
+
 def save(model, body):
     required = {'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
                 'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}
@@ -125,6 +190,12 @@ def save(model, body):
             request_digest TEXT NOT NULL, case_id TEXT NOT NULL, expectation_id TEXT NOT NULL,
             payload TEXT NOT NULL, PRIMARY KEY(draft_id, revision))''')
         db.execute('CREATE INDEX IF NOT EXISTS draft_context ON draft_revision(case_id, expectation_id, draft_id, revision)')
+        # Metadata is indexed independently of the potentially large replacement text.
+        # Existing workspaces acquire the index on their next write.
+        db.execute("""CREATE INDEX IF NOT EXISTS draft_review_context ON draft_revision(
+            case_id, expectation_id, json_extract(payload, '$.snapshotId'),
+            json_extract(payload, '$.profileId'), json_extract(payload, '$.previewDigest'),
+            json_extract(payload, '$.anchorId'), draft_id, revision)""")
         db.execute('PRAGMA user_version=1')
         previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
                               (body['requestId'],)).fetchone()

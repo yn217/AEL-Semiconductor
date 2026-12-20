@@ -10,6 +10,11 @@ assert.equal(catalog.length,100000)
 const allArtifacts=fileCatalog([{kind:'Artifact',artifactKind:'log',id:'LOG-1',path:'run.log',hash:'abc'},
   {kind:'Artifact',artifactKind:'rtl',id:'MISSING',path:'missing.sv'}],true)
 assert.deepEqual(allArtifacts.map(f=>f.id),['LOG-1'])
+const comparisonLogs=fileCatalog([
+  {kind:'Artifact',artifactKind:'log',id:'LOG-1',path:'run.LOG'},
+  {kind:'Artifact',artifactKind:'log',id:'LOG-2',path:'wave.vcd'},
+  {kind:'Requirement',artifactKind:'log',id:'NOT-ART',path:'other.log'}])
+assert.deepEqual(await searchFiles(comparisonLogs,'run.log'),{ids:['LOG-1'],total:1})
 const all=await searchFiles(catalog,'')
 assert.equal(all.total,100000)
 assert.equal(all.ids.length,100)

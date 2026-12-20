@@ -123,10 +123,19 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     root = compilation.getRoot()
     diagnostics = list(compilation.getAllDiagnostics())
     errors = [d for d in diagnostics if d.isError()]
-    if errors:
+    unresolved = _unresolved(slang, manager, errors, file_ids) if errors else []
+    # ELAB-D06: only an unresolved package keeps the rest of the hierarchy usable (partial).
+    # An unknown module (ELAB-D07: no invented blackbox ports), any other error, or reaching the
+    # error limit still fails the whole run.
+    partial = (bool(errors) and len(unresolved) == len(errors) and len(errors) < opts.errorLimit
+               and all(u["kind"] == "package" for u in unresolved))
+    if errors and not partial:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
-                    items=[], truncated=False)
-    rows, port_count = [], 0
+                    items=[], truncated=False, unresolved=unresolved,
+                    errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
+    rows, port_count, unselected, unselected_truncated = [], 0, [], False
+    # A partial result stays marked partial even when a limit also stops the walk.
+    carried = dict(partial=True, unresolved=unresolved, errorCount=len(errors), errorsTruncated=False) if partial else {}
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
     def descendants(scope, depth, parent):
@@ -135,7 +144,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     while pending and len(rows) < MAX_NODES:
         symbol, depth, parent = pending.pop()
         if depth > 32:
-            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True)
+            return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True, **carried)
         if isinstance(symbol, slang.ast.InstanceSymbol):
             path = symbol.hierarchicalPath
             definition = symbol.definition
@@ -143,7 +152,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
             port_count += min(len(ports), 100)
             if port_count > 100000:
-                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True)
+                return dict(status="limit", diagnostics="Port budget exceeded", items=rows, truncated=True, **carried)
             filename = str(manager.getFileName(loc))
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, module=definition.name,
@@ -157,10 +166,95 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         elif isinstance(symbol, slang.ast.GenerateBlockSymbol):
             if not symbol.isUninstantiated:
                 pending.extend(reversed(descendants(symbol, depth + 1, parent)))
+            elif len(unselected) >= MAX_NODES:
+                unselected_truncated = True
+            else:
+                # A branch the selected parameters/defines did not elaborate. It is listed apart
+                # and never gets instances, so it cannot be mistaken for selected hierarchy.
+                loc = symbol.location
+                filename = str(manager.getFileName(loc))
+                unselected.append(dict(path=symbol.hierarchicalPath, parent=parent, name=symbol.name or None,
+                    artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
+                    line=manager.getLineNumber(loc)))
         elif isinstance(symbol, slang.ast.InstanceArraySymbol):
             pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
-    return dict(status="elaborated" if not pending else "limit", diagnostics="",
-                items=rows, truncated=bool(pending), warnings=len(diagnostics))
+    result = dict(status=("partial" if partial else "elaborated") if not pending else "limit",
+                  diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",
+                  items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
+                  unselectedTruncated=unselected_truncated)
+    result.update(carried)
+    return result
+
+
+_UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",
+               "UnknownClass": "class", "UnknownMember": "member", "UndeclaredIdentifier": "identifier",
+               "UnknownSystemName": "system_name"}
+
+
+def _unresolved(slang, manager, errors, file_ids=None):
+    """Structured list of unresolved references; other errors stay in the text and errorCount."""
+    rows = []
+    for diagnostic in errors[:200]:
+        match = re.fullmatch(r"DiagCode\((\w+)\)", str(diagnostic.code))
+        kind = _UNRESOLVED.get(match[1]) if match else None
+        if kind is None:
+            continue
+        message = slang.DiagnosticEngine.reportAll(manager, [diagnostic])
+        name = re.search(r"'([^']+)'", message.splitlines()[0] if message else "")
+        filename = str(manager.getFileName(diagnostic.location))
+        # Staged include builds report temp paths; expose only the registered source ID.
+        file = (file_ids or {}).get(_key(filename), None if file_ids else filename)
+        rows.append(dict(code=match[1], kind=kind, name=name[1] if name else None, file=file,
+                         line=manager.getLineNumber(diagnostic.location)))
+    return rows
+
+
+def config_digest(data):
+    """Digest of everything that selects the elaborated design: tops, defines, parameters,
+    include dirs and the ordered/included source contents. A change to any of them changes it."""
+    import hashlib
+    try:
+        from importlib.metadata import version
+        parser = version("pyslang")
+    except Exception:
+        parser = None
+    canonical = dict(
+        tops=list(data["tops"]), defines=dict(sorted(data["defines"].items())),
+        parameters=dict(sorted(data["parameters"].items())), includeDirs=list(data["includeDirs"]),
+        sources=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["sources"]],
+        includes=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["includes"]],
+        parser=parser)
+    raw = json.dumps(canonical, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def config_parts(data):
+    """Per-part digests of the configuration, stored with a result so a later change can be named."""
+    import hashlib
+
+    def part(value):
+        raw = json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+        return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+    def files(rows):
+        return [[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in rows]
+    return dict(tops=part(list(data["tops"])), defines=part(dict(sorted(data["defines"].items()))),
+                parameters=part(dict(sorted(data["parameters"].items()))), includeDirs=part(list(data["includeDirs"])),
+                sources=part(files(data["sources"])), includes=part(files(data["includes"])))
+
+
+def invalidated_by(stored, data):
+    """Names of the configuration parts that differ from a stored result; [] means the result is still current.
+    A stored result without a digest (or without parts) can never be shown as current."""
+    if not isinstance(stored, dict) or not isinstance(stored.get("configDigest"), str):
+        return ["unknown"]
+    if stored["configDigest"] == config_digest(data):
+        return []
+    parts, now = stored.get("configParts"), config_parts(data)
+    if not isinstance(parts, dict):
+        return ["unknown"]
+    changed = sorted(key for key in now if parts.get(key) != now[key])
+    return changed or ["parser"]      # digest differs but no listed part does: the parser version changed
 
 
 def run(model):
@@ -169,7 +263,10 @@ def run(model):
         input=json.dumps(data), capture_output=True, text=True, encoding="utf-8", timeout=20)
     if process.returncode:
         raise ValueError("Elaboration worker failed")
-    return json.loads(process.stdout)
+    result = json.loads(process.stdout)
+    result["configDigest"] = config_digest(data)
+    result["configParts"] = config_parts(data)
+    return result
 
 
 def main():

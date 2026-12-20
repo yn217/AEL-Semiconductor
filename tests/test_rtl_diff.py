@@ -15,6 +15,17 @@ import source_index
 
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt for L1")
 class RtlDiffTest(unittest.TestCase):
+    def test_partition_iterator_defers_later_units(self):
+        index = SimpleNamespace(parseLevel="L1-selective")
+        with patch.object(rtl_diff.sv_adapter, "named_design_units", return_value={"a": [1], "b": [2]}), \
+             patch.object(rtl_diff.sv_adapter, "parse_module", return_value=index) as parse, \
+             patch.object(rtl_diff, "compare_nodes", return_value=[{"kind": "replace"}]):
+            changes = rtl_diff.compare_partitioned(object(), object())
+            self.assertEqual(next(changes), {"kind": "replace"})
+            self.assertEqual(parse.call_count, 2)
+            self.assertEqual(list(changes), [{"kind": "replace"}])
+            self.assertEqual(parse.call_count, 4)
+
     def test_partitioned_comparison_detects_changed_added_and_removed_units(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

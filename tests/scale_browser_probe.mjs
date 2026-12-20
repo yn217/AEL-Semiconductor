@@ -83,8 +83,26 @@ async function run(){
   const order=Array.from({length:30},(_,i)=>ids[i%ids.length])
   const firstPass={selectionToSpec:[],explicitLinkToRtl:[],total:[]}
   const repeatPass={selectionToSpec:[],explicitLinkToRtl:[],total:[]}
+  const phases={first:{},repeat:{}}
+  let samplePhase=null, requests=0, routes={}
+  const originalFetch=win.fetch
+  win.fetch=(...args)=>{
+    requests++
+    const url=new URL(typeof args[0]==='string'?args[0]:args[0].url,win.location.href)
+    const route=url.pathname.startsWith('/api/lines/')?'lines':
+      url.pathname.includes('/source-map')?'source-map':
+      url.pathname.includes('/impact-ranges/')?'impact-ranges':
+      url.pathname.includes('/markdown-context')?'markdown-context':
+      url.pathname.includes('/window/')?'window':'other'
+    routes[route]=(routes[route]||0)+1
+    return originalFetch.apply(win,args)
+  }
+  win.addEventListener('sael:render-phase',({detail})=>{
+    if(samplePhase)samplePhase[detail.phase]=(samplePhase[detail.phase]||0)+detail.ms
+  })
   for(let i=0;i<63;i++){
     const id=order[i<3?i:(i-3)%30]
+    samplePhase={};requests=0;routes={}
     const sample=await new Promise((resolve,reject)=>{
       const start=performance.now();let specMs,clickStart
       const timeout=setTimeout(()=>{win.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+id))},60000)
@@ -93,6 +111,13 @@ async function run(){
         if(detail.pane==='spec'&&clickStart===undefined){
           const links=doc.querySelector('#links'), link=links?.dataset.owner===id?links.querySelector('button[data-id]'):null
           if(!link){clearTimeout(timeout);win.removeEventListener('sael:pane-rendered',on);reject(Error('Missing link '+id));return}
+          samplePhase.fetchCount=requests
+          for(const [route,count] of Object.entries(routes))samplePhase['requests:'+route]=count
+          if(i>=3){
+            const group=i<33?phases.first:phases.repeat
+            for(const [key,value] of Object.entries(samplePhase))(group[key]||=[]).push(value)
+          }
+          samplePhase=null
           specMs=performance.now()-start;clickStart=performance.now();link.click()
         }else if(detail.pane==='rtl'&&clickStart!==undefined){
           const end=performance.now();clearTimeout(timeout);win.removeEventListener('sael:pane-rendered',on)
@@ -109,10 +134,15 @@ async function run(){
   }
   const status=await (await fetch('/api/status')).json()
   const summarize=pass=>Object.fromEntries(Object.entries(pass).map(([key,values])=>[key,summarizeSamples(values)]))
+  const summarizePhases=group=>Object.fromEntries(Object.entries(group).map(([key,values])=>{
+    const summary=summarizeSamples(values)
+    return [key,key==='fetchCount'||key.startsWith('requests:')?{samples:summary.samples,p50:summary.p50Ms,p95:summary.p95Ms,max:summary.maxMs}:summary]
+  }))
   return {snapshotScope:'generated scale fixture; iframe, local HTTP, explicit link',snapshotId:status.snapshotId,
     viewport:[frame.clientWidth,frame.clientHeight],devicePixelRatio:win.devicePixelRatio,
     userAgent:navigator.userAgent,warmupSamples:3,cacheMode:'first and repeated selection in same session; cache residency not guaranteed',
-    readyMs,firstPass:summarize(firstPass),repeatPass:summarize(repeatPass),rawMs:{firstPass,repeatPass}}
+    readyMs,firstPass:summarize(firstPass),repeatPass:summarize(repeatPass),
+    phases:{first:summarizePhases(phases.first),repeat:summarizePhases(phases.repeat)},rawMs:{firstPass,repeatPass}}
 }
 try{
   const result=await (location.pathname==='/startup-benchmark'?startupBenchmark():

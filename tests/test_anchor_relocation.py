@@ -1,0 +1,62 @@
+from hashlib import sha256
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from resolver import relocate_from_baseline
+from source_index import IndexCancelled, open_source
+
+
+class AnchorRelocationTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.old = self.root / 'old.md'
+        self.old.write_bytes('前\r\n要件😀\r\n次行\r\n後'.encode())
+        self.baseline = open_source(self.old)
+        self.anchor = dict(locator=dict(type='range', textHash=sha256('要件😀\n次行'.encode()).hexdigest()),
+            snapshot=dict(contentHash=self.baseline.hash,
+                span=dict(startLine=2, startColumn=1, endLine=3, endColumn=3)))
+        self.new = self.root / 'new.md'
+
+    def test_moved_multiline_unicode_and_crlf(self):
+        self.new.write_bytes(('x'*262143 + '\r\n先頭要件😀\r\n次行末').encode())
+        result = relocate_from_baseline(open_source(self.new), self.anchor, self.baseline)
+        self.assertEqual(result['status'], 'candidate')
+        self.assertEqual(result['candidates'], [dict(startLine=2, startColumn=3, endLine=3, endColumn=3)])
+        self.assertTrue(result['candidateOnly'])
+
+    def test_duplicates_missing_and_wrong_baseline(self):
+        self.new.write_text('要件😀\n次行\n要件😀\n次行', encoding='utf8')
+        result = relocate_from_baseline(open_source(self.new), self.anchor, self.baseline)
+        self.assertEqual(result['status'], 'ambiguous')
+        self.assertEqual(len(result['candidates']), 2)
+        self.new.write_text('変更', encoding='utf8')
+        self.assertEqual(relocate_from_baseline(open_source(self.new), self.anchor, self.baseline)['status'], 'missing')
+        with self.assertRaises(ValueError):
+            relocate_from_baseline(open_source(self.new), self.anchor, open_source(self.new))
+
+    def test_cancellation_and_candidate_limit(self):
+        self.new.write_text(('要件😀\n次行\n')*20, encoding='utf8')
+        source = open_source(self.new)
+        canceled = Event()
+        canceled.set()
+        with self.assertRaises(IndexCancelled):
+            relocate_from_baseline(source, self.anchor, self.baseline, canceled)
+        result = relocate_from_baseline(source, self.anchor, self.baseline)
+        self.assertTrue(result['truncated'])
+        self.assertEqual(len(result['candidates']), 16)
+
+    def test_cli_baseline_does_not_override_waiver_baseline(self):
+        from sael import parse
+        args = parse(['relocate-anchor', 'ANC-ONE', '--baseline', str(self.old)])
+        self.assertFalse(hasattr(args, 'baseline'))
+        self.assertEqual(args.baseline_source, self.old)
+
+
+if __name__ == '__main__':
+    unittest.main()

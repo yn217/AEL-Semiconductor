@@ -1,5 +1,6 @@
 """Routing policy reserves large contexts for Astra and delegates fitting slices."""
 import unittest
+import json
 from dataclasses import replace
 from pathlib import Path
 from hashlib import sha256
@@ -17,7 +18,7 @@ from task_router import (prepare_rtl_task, rtl_context_slices, source_context_sl
                          execute_assignment, validate_rtl_response, prepare_pattern_task,
                          execute_pattern_assignment, prepare_checkpoint_link_task,
                          execute_checkpoint_link_assignment, sampled_source_context_slices)
-from task_router import _span_excerpt, _existing_rtl_anchors
+from task_router import _span_excerpt, _existing_rtl_anchors, _slice_identity_bytes
 from model_loader import load
 
 
@@ -31,6 +32,39 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_range_identity_hash_does_not_accept_changed_content(self):
+        ref = part("RTL-1", 100)
+        changed = replace(ref, digest="b" * 64)
+        self.assertEqual(hash(ref), hash(changed))
+        self.assertNotEqual(ref, changed)
+        self.assertNotIn(changed, frozenset({ref}))
+
+    def test_range_uniqueness_is_scoped_to_artifact(self):
+        first = part("RTL-1", 100)
+        second = replace(first, artifact_id="ART-OTHER")
+        task = TaskRequest("TASK-A", "propose_rtl_links", "IP-A", "snap", "default", (first, second))
+        self.assertEqual(len(task.slices), 2)
+        with self.assertRaises(ValueError):
+            replace(task, slices=(first, replace(first, digest="b" * 64)))
+        with self.assertRaises(ValueError):
+            replace(task, heavy_ranges=frozenset({1}))
+        with self.assertRaises(ValueError):
+            replace(task, heavy_ranges=frozenset({("ART-OTHER", "UNKNOWN")}))
+
+    def test_fast_range_encoding_matches_json_contract(self):
+        for first, last in ((None, None), (1, 1), (123, 100000)):
+            ref = ContextSlice("ART-RTL", "RTL-12", 123, 98765, "a" * 64,
+                               first, last, 42)
+            identity = dict(artifactId=ref.artifact_id, rangeId=ref.range_id,
+                            startByte=ref.start_byte, endByte=ref.end_byte,
+                            startLine=first, endLine=last, digest=ref.digest)
+            self.assertEqual(_slice_identity_bytes(ref),
+                             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode())
+            metadata = dict(identity, text="")
+            self.assertEqual(ref.planning_bytes, 42 + len(json.dumps(metadata, ensure_ascii=False).encode()) + 1)
+        with self.assertRaises(ValueError):
+            ContextSlice("ART-RTL", "RTL-12", 0, 1, "a" * 64, True, True)
+
     def test_routing_accounts_for_serialized_structured_preamble(self):
         import json
         preamble = json.dumps({"requirements": list(range(10_000))}, separators=(",", ":")).encode()
@@ -379,15 +413,30 @@ class RouterTests(unittest.TestCase):
                 },
                 sources={"ART-RTL": source}, sv_indexes={"ART-RTL": ast_index},
                 config={"projectId": "DEMO-FIFO"}, snapshot_id="snap-001", profile="default")
-            request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1"],
-                                                max_slice_bytes=32)
+            spec_path = Path(folder) / "spec.md"
+            spec_path.write_text("first\nsecond\n", encoding="utf8")
+            model.sources["ART-SPEC"] = open_source(spec_path)
+            model.records["REQ-FIFO-1"]["sourceAnchors"] = ["ANC-1", "ANC-2"]
+            model.resolved = {"ANC-1", "ANC-2"}
+            model.anchor_spans = {}
+            for i in (1, 2):
+                anchor = f"ANC-{i}"
+                model.records[anchor] = {"kind": "Anchor", "artifact": "ART-SPEC"}
+                model.anchor_spans[anchor] = dict(startLine=i, startColumn=1, endLine=i, endColumn=4)
+            with patch("task_router._span_excerpt", wraps=_span_excerpt) as excerpts:
+                request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1"],
+                                                    max_slice_bytes=32)
+            self.assertEqual(excerpts.call_count, 2)
+            self.assertIs(excerpts.call_args_list[0].args[0], excerpts.call_args_list[1].args[0])
+            self.assertIn(b"fir", request.preamble)
+            self.assertIn(b"sec", request.preamble)
             self.assertEqual(request.project_id, "DEMO-FIFO")
             self.assertEqual(request.snapshot_id, "snap-001")
             self.assertEqual(request.profile_id, "default")
             self.assertIn(b"full blocks write", request.preamble)
             self.assertEqual(request.slices, context.slices)
             provider = ProviderSpec("LOCAL-MODEL", "Local", frozenset({"propose_rtl_links"}),
-                                    1024, frozenset({"internal"}), is_local=True)
+                                    4096, frozenset({"internal"}), is_local=True)
             plan = self.router.plan(request, [provider])
             self.assertEqual(plan.status, "queued")
             self.assertEqual(plan.snapshot_id, model.snapshot_id)

@@ -1,0 +1,77 @@
+{
+  "checks": [
+    {
+      "check": "Wide preset displays three independent panes 15,1015,1000,1004 / 1045,1920,875,751 / 1920,2545,625,751",
+      "passed": true
+    },
+    {
+      "check": "Wide preset uses 40 percent specification width",
+      "passed": true
+    },
+    {
+      "check": "Wide preset restores two pane mode",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "Interaction diagnostics open their evidence",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Evidence lists linked patterns",
+      "passed": true
+    },
+    {
+      "check": "Evidence lists checkpoints",
+      "passed": true
+    },
+    {
+      "check": "Evidence API result shown",
+      "passed": true
+    },
+    {
+      "check": "Displayed evidence state matches selected checkpoint API",
+      "passed": true
+    },
+    {
+      "check": "Evidence remains in comparison pane",
+      "passed": true
+    },
+    {
+      "check": "Pattern view preserves evidence comparison mode",
+      "passed": true
+    },
+    {
+      "check": "Left pattern checkpoint opens matching evidence",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "c73f009bf7d4a2bae9b74b3bdbd96c7a96e77a83adf8d0d5a2ad5b276988aa2f",
+  "sourceFingerprint": "4c1ce03714d9a274f11f7ebc69a5e8909cd2ef933ae32e17983b8f0a2300a21d",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T02:19:09.342737+00:00"
+}

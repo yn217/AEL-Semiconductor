@@ -1,0 +1,278 @@
+"""Bounded finite-domain solver over expr_eval (L04 / REM-034, docs/91 §8.1-8.3).
+
+Not SAT/SMT: it enumerates the declared finite domains. Consequently
+  sat      - a witness was found and re-evaluated,
+  unsat    - the whole declared domain was enumerated, every evaluation was decided; scope is
+             always "bounded" and never an unbounded proof,
+  unknown  - some evaluation was unknown/unsupported/error (4-state, unobserved, unsupported syntax),
+  timeout  - the enumeration budget ran out; never reported or cached as unsat.
+Only approved assumptions are used. Nothing here is verified evidence or a requirement exclusion.
+"""
+from copy import deepcopy
+from hashlib import sha256
+from itertools import product
+import json
+import time
+
+from expr_eval import evaluate_condition
+
+SOLVER_VERSION = 'enum-1'
+KINDS = ('satisfiability', 'overlap', 'gap', 'inclusion', 'equivalence')
+
+
+def _size(variable):
+    """Validate a domain and return its size without materializing any value."""
+    kind = variable.get('type')
+    if kind == 'Bool':
+        return 2
+    if kind == 'Int':
+        low, high = variable.get('min'), variable.get('max')
+        if type(low) is not int or type(high) is not int or high < low:
+            raise ValueError('Invalid Int range')
+        return high - low + 1
+    if kind == 'Bits':
+        width = variable.get('width')
+        if type(width) is not int or not 1 <= width <= 16:
+            raise ValueError('Bits width must be 1..16 for enumeration')
+        return 1 << width
+    raise ValueError('Unsupported variable type')
+
+
+def _digest(task):
+    return sha256(json.dumps(task, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
+
+
+def _values(variable):
+    kind = variable.get('type')
+    if kind == 'Bool':
+        return [dict(type='Bool', value=v) for v in (False, True)]
+    if kind == 'Int':
+        low, high = variable['min'], variable['max']
+        if type(low) is not int or type(high) is not int or high < low:
+            raise ValueError('Invalid Int range')
+        return [dict(type='Int', value=v) for v in range(low, high + 1)]
+    if kind == 'Bits':
+        width = variable['width']
+        if type(width) is not int or not 1 <= width <= 16:
+            raise ValueError('Bits width must be 1..16 for enumeration')
+        return [dict(type='Bits', width=width, signed=bool(variable.get('signed')), bits=format(n, f'0{width}b'))
+                for n in range(1 << width)]
+    raise ValueError('Unsupported variable type')
+
+
+def _truth(text, bindings, diagnostics):
+    result = evaluate_condition(text, bindings)
+    if result['status'] != 'value' or result['value']['type'] != 'Bool':
+        diagnostics.append(dict(code='UNDECIDED', expression=text, status=result['status'],
+                                detail=result['diagnostics'][:3]))
+        return None
+    return result['value']['value']
+
+
+def _show(value):
+    return value['value'] if value['type'] != 'Bits' else value['bits']
+
+
+def solve(task):
+    """task: dict(id, kind, variables{name: domain}, domain?[conditions], assumptions[{id, expr, reviewState}],
+    queries[exprs], maxAssignments?, timeoutMs?)."""
+    if task.get('kind') not in KINDS:
+        raise ValueError('Unknown task kind')
+    variables = task.get('variables') or {}
+    queries = list(task.get('queries') or [])
+    need = {'satisfiability': 1, 'gap': 1, 'inclusion': 2, 'equivalence': 2, 'overlap': 2}[task['kind']]
+    if len(queries) < need or (task['kind'] in ('inclusion', 'equivalence') and len(queries) != 2):
+        raise ValueError('Wrong number of queries')
+    names = sorted(variables)
+    size = 1
+    for name in names:
+        size *= _size(variables[name])
+    limit = task.get('maxAssignments', 100000)
+    deadline = time.monotonic() + task.get('timeoutMs', 5000) / 1000
+    digest = _digest(task)
+    approved = [a for a in task.get('assumptions', []) if a.get('reviewState') == 'approved']
+    diagnostics = [dict(code='ASSUMPTION_UNAPPROVED', assumption=a.get('id'))
+                   for a in task.get('assumptions', []) if a.get('reviewState') != 'approved']
+    legal = list(task.get('domain', [])) + [a['expr'] for a in approved]
+    base = dict(taskId=task.get('id'), kind=task['kind'], scope='bounded', solverVersion=SOLVER_VERSION,
+                inputDigest=digest, usedAssumptions=[a.get('id') for a in approved], searchSpace=size)
+
+    def finish(status, assumption_status, witness=None, scanned=0):
+        return dict(base, status=status, assumptionStatus=assumption_status, witness=witness,
+                    diagnostics=diagnostics, scanned=scanned)
+
+    if size > limit:
+        diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=size, limit=limit))
+        return finish('timeout', 'unknown')
+
+    domains = [_values(variables[name]) for name in names]  # only after the size limit has been checked
+    legal_seen, undecided, scanned, found = False, False, 0, None
+    for combo in product(*domains):
+        if time.monotonic() > deadline:
+            diagnostics.append(dict(code='TIMEOUT', scanned=scanned))
+            return finish('timeout', 'consistent' if legal_seen else 'unknown', scanned=scanned)
+        scanned += 1
+        bindings = dict(zip(names, combo))
+        flags = [_truth(text, bindings, diagnostics) for text in legal]
+        if any(flag is None for flag in flags):
+            undecided = True
+            continue
+        if not all(flags):
+            continue
+        legal_seen = True
+        values = [_truth(text, bindings, diagnostics) for text in queries]
+        if any(v is None for v in values):
+            undecided = True
+            continue
+        kind = task['kind']
+        hit = {'satisfiability': lambda: values[0], 'overlap': lambda: all(values), 'gap': lambda: not any(values),
+               'inclusion': lambda: values[0] and not values[1],
+               'equivalence': lambda: values[0] != values[1]}[kind]()
+        if hit:
+            found = {n: _show(v) for n, v in bindings.items()}
+            break
+    if found is not None:
+        return finish('sat', 'consistent', found, scanned)
+    if not legal_seen:
+        status = 'unknown' if undecided else 'unsat'
+        diagnostics.append(dict(code='EMPTY_LEGAL_REGION' if not undecided else 'LEGAL_REGION_UNDECIDED'))
+        return finish(status, 'unknown' if undecided else 'inconsistent', scanned=scanned)
+    return finish('unknown' if undecided else 'unsat', 'consistent', scanned=scanned)
+
+
+def reach(model):
+    """Bounded reachability by layers (docs/91 §8.4): each length j in 0..k is examined, so a path
+    that reaches the target earlier than k is found. unsat means no state satisfying the target is
+    reachable within k steps *in this finite model* (scope=bounded); it never excludes a requirement.
+
+    model: dict(id, states{name: domain}, inputs{name: domain}?, initial[expr], transition[expr] over the
+    current names, the input names and `next_<state>` names, target expr, bound k, maxAssignments?, timeoutMs?).
+    Only approved assumptions (reviewState=approved) restrict transitions.
+    """
+    states, inputs = model.get('states') or {}, model.get('inputs') or {}
+    bound = model.get('bound')
+    if (type(bound) is not int or not 0 <= bound <= 64 or not states or set(states) & set(inputs)
+            or any(str(n).startswith('next_') for n in (*states, *inputs))):
+        raise ValueError('Invalid reachability model')  # next_* is reserved for next-state names
+    names, in_names = sorted(states), sorted(inputs)
+    sizes = [_size(states[n]) for n in names]
+    in_sizes = [_size(inputs[n]) for n in in_names]
+    state_count = 1
+    for size in sizes:
+        state_count *= size
+    input_count = 1
+    for size in in_sizes:
+        input_count *= size
+    limit = model.get('maxAssignments', 100000)
+    # Worst case evaluations. The initial scan alone visits every state, so the limit applies even at bound 0.
+    cost = state_count + state_count * state_count * input_count * bound
+    approved = [a for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
+    diagnostics = [dict(code='ASSUMPTION_UNAPPROVED', assumption=a.get('id'))
+                   for a in model.get('assumptions', []) if a.get('reviewState') != 'approved']
+    digest = sha256(json.dumps(model, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
+    base = dict(taskId=model.get('id'), kind='reachability', scope='bounded', bound=bound,
+                solverVersion=SOLVER_VERSION, inputDigest=digest, stateSpace=state_count)
+
+    def finish(status, **extra):
+        return dict(base, status=status, diagnostics=diagnostics, **extra)
+
+    if cost > limit:
+        diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=cost, limit=limit))
+        return finish('timeout', witness=None)
+    deadline = time.monotonic() + model.get('timeoutMs', 5000) / 1000
+    state_domains = [_values(states[n]) for n in names]
+    input_domains = [_values(inputs[n]) for n in in_names]
+    undecided = False
+
+    def bind(values, extra=None):
+        return dict(zip(names, values), **(extra or {}))
+
+    layer = {}
+    for combo in product(*state_domains):
+        decisions = [_truth(t, bind(combo), diagnostics) for t in model.get('initial', [])]
+        if any(d is None for d in decisions):
+            undecided = True
+        elif all(decisions):
+            layer[tuple(_show(v) for v in combo)] = [tuple(_show(v) for v in combo)]
+    lookup = {tuple(_show(v) for v in combo): combo for combo in product(*state_domains)}
+    seen = set(layer)
+    for step in range(bound + 1):
+        for key, path in layer.items():
+            hit = _truth(model['target'], bind(lookup[key]), diagnostics)
+            if hit is None:
+                undecided = True
+            elif hit:
+                return finish('sat', witness=[dict(zip(names, s)) for s in path], length=step)
+        if step == bound:
+            break
+        following = {}
+        for key, path in layer.items():
+            for in_combo in product(*input_domains):
+                for next_combo in product(*state_domains):
+                    if time.monotonic() > deadline:
+                        diagnostics.append(dict(code='TIMEOUT', step=step))
+                        return finish('timeout', witness=None)
+                    nxt = tuple(_show(v) for v in next_combo)
+                    if nxt in seen:
+                        continue
+                    env = bind(lookup[key], dict(zip(in_names, in_combo)))
+                    env.update({'next_' + n: v for n, v in zip(names, next_combo)})
+                    decisions = [_truth(t, env, diagnostics) for t in list(model.get('transition', [])) +
+                                 [a['expr'] for a in approved]]
+                    if any(d is None for d in decisions):
+                        undecided = True
+                    elif all(decisions):
+                        following.setdefault(nxt, path + [nxt])
+        seen |= set(following)
+        layer = following
+        if not layer:
+            break
+    return finish('unknown' if undecided else 'unsat', witness=None)
+
+
+class SolverCache:
+    """Result cache keyed by snapshot, profile, solver version and the digest of the whole task (SOL-D08).
+
+    Only decided results (sat/unsat) are stored: a timeout or unknown is never remembered as an answer.
+    A result computed for another snapshot/profile/solver version is never returned; stale entries of a
+    replaced snapshot can be dropped explicitly.
+    """
+
+    def __init__(self, max_entries=256):
+        self.max_entries, self._items = max_entries, {}
+
+    @staticmethod
+    def key(task, result):
+        snapshot, profile = task.get('snapshotId'), task.get('profileId')
+        if not snapshot or not profile:
+            raise ValueError('Task needs snapshotId and profileId to be cached')
+        return snapshot, profile, result['solverVersion'], result['inputDigest']
+
+    def get(self, task):
+        """Return the stored result for exactly this task, or None. Never solves."""
+        probe = dict(solverVersion=SOLVER_VERSION, inputDigest=_digest(task))
+        found = self._items.get(self.key(task, probe))
+        return deepcopy(found) if found is not None else None
+
+    def put(self, task, result):
+        if result['status'] not in ('sat', 'unsat'):
+            return False
+        if len(self._items) >= self.max_entries:
+            self._items.pop(next(iter(self._items)))
+        self._items[self.key(task, result)] = deepcopy(result)  # callers must not alias the stored entry
+        return True
+
+    def invalidate(self, snapshot_id=None, profile_id=None):
+        stale = [k for k in self._items if (snapshot_id is None or k[0] == snapshot_id)
+                 and (profile_id is None or k[1] == profile_id)]
+        for key in stale:
+            del self._items[key]
+        return len(stale)
+
+    def solve(self, task, solver=None):
+        cached = self.get(task)
+        if cached is not None:
+            return dict(cached, cached=True)  # get() already returned a private copy
+        result = (solver or solve)(task)
+        self.put(task, result)
+        return dict(deepcopy(result), cached=False)

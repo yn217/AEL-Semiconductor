@@ -13,6 +13,22 @@ from source_archive import SourceArchive
 
 
 class SourceArchiveTest(unittest.TestCase):
+    def test_normalized_identity_survives_restart_and_checks_target(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "spec.md"
+            path.write_bytes("仕様\r\n次行\r\n".encode())
+            source = source_index.open_source(path)
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                archive = SourceArchive(root)
+                archive.pin("ART-SPEC", source)
+                restarted = SourceArchive(root)
+                restored = restarted.get_normalized("ART-SPEC", source.lf_hash)
+                self.assertEqual(restored.hash, source.hash)
+                alias = restarted.path("ART-SPEC", source.lf_hash).with_suffix(".lfref")
+                alias.write_text("0"*64, encoding="ascii")
+                self.assertIsNone(restarted.get_normalized("ART-SPEC", source.lf_hash))
+
     def test_concurrent_pin_shares_copy_and_failure_can_retry(self):
         for fail in (False, True):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as folder:

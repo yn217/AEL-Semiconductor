@@ -1,6 +1,7 @@
 import {request as fetch} from './connection.mjs'
 import {visibleSourcePosition} from './source-window.mjs'
 import {createSourcePinQueue} from './source-pin-queue.mjs'
+import {isComparableArtifact} from './file-search.mjs'
 const archiveQueue=createSourcePinQueue(2)
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
@@ -13,8 +14,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     '<input type="search" aria-label="ファイル名で検索" placeholder="ファイル名で検索"><div data-results></div>'
   document.body.append(dialog)
   const input=dialog.querySelector('input'), results=dialog.querySelector('[data-results]')
-  const eligible=files.filter(f=>['spec','rtl','test','uvm','sva','checker','coverage'].includes(f.artifactKind)||
-    f.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(f.path))
+  const eligible=files.filter(isComparableArtifact)
   const byId=new Map(eligible.map(file=>[file.id,file]))
   const tabs=new Map()
   const closed=new Map() // Retain view state for the bounded comparison history.

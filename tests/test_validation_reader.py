@@ -22,6 +22,20 @@ class ValidationReaderTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     reader.range_text(1, 1, 1, 99)
 
+    def test_cached_offsets_variable_utf8_and_block_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            rows = [("信😀" * (i % 7) + str(i)).encode("utf8") for i in range(800)]
+            path.write_bytes(b"\r\n".join(rows))
+            source = Source(path, version(path.stat()))
+            with ValidationReader(source) as reader:
+                for line in (800, 256, 257, 512, 513, 1, 799, 255):
+                    prefix = sum(len(row) + 2 for row in rows[:line - 1])
+                    self.assertEqual(reader.byte_offset(line), prefix)
+                    first = rows[line - 1].decode("utf8")[:1]
+                    self.assertEqual(reader.byte_offset(line, 2), prefix + len(first.encode("utf8")))
+                    self.assertEqual(reader.range_text(line, 1, line, 2), first)
+
     def test_changed_source_rejected_on_exit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"

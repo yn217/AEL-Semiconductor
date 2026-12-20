@@ -3,6 +3,7 @@
 Checks do not establish behavioral correctness or approve a scenario.
 """
 from decision_table import _unique
+import re
 
 
 def validate_interaction(case, operations):
@@ -21,6 +22,9 @@ def validate_interaction(case, operations):
             raise ValueError("Duplicate domain edge")
         edges.add(identity)
     for occurrence in occurrences.values():
+        ref = occurrence.get("transactionRef")
+        if ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", ref)):
+            raise ValueError("Invalid transaction reference")
         op, phase, step = occurrence["operationId"], occurrence["phaseId"], occurrence["stepRef"]
         if op not in phases or phase not in phases[op] or step not in steps:
             raise ValueError("Unknown occurrence reference")
@@ -43,6 +47,7 @@ def validate_interaction(case, operations):
             if not 1 <= low <= delta <= high:
                 raise ValueError("Invalid before offset")
         elif kind in ("during", "overlap", "interrupted_by"):
+            ends = []
             for field, begin in (("fromEnd", left), ("toEnd", right)):
                 end = occurrences.get(relation[field])
                 if not end:
@@ -50,6 +55,13 @@ def validate_interaction(case, operations):
                 end_step = steps[end["stepRef"]]
                 if end_step["domainRef"] != begin["domainRef"] or end_step["edge"] < begin["edge"]:
                     raise ValueError("Invalid interval end")
+                ends.append(end_step["edge"])
+            # Check interval geometry only. Whether these phases actually
+            # represent a running or interrupted operation remains a review.
+            if kind in ("during", "interrupted_by") and not left["edge"] <= right["edge"] <= ends[0]:
+                raise ValueError("Second occurrence is outside the first interval")
+            if kind == "overlap" and max(left["edge"], right["edge"]) > min(ends):
+                raise ValueError("Intervals do not overlap")
         else:
             raise ValueError("Unsupported temporal relation")
     labels = {binding["label"] for binding in case.get("resourceBindings", [])}
@@ -67,7 +79,31 @@ def validate_interaction(case, operations):
     for relation in case["resourceRelations"]:
         if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
             raise ValueError("Conflicting resource relations")
-    for expectation in case["expectations"]:
+    for expectation in _unique(case["expectations"], "expectation").values():
         if expectation["stepRef"] not in steps:
             raise ValueError("Unknown expectation step")
     return {"status": "structurally_valid", "behaviorVerified": False}
+
+
+def interaction_diagnostics(expectations, resolved_anchors):
+    """Report candidate gaps without deriving behavior from RTL or prose."""
+    findings, literals = [], {}
+    for expectation in expectations:
+        key = expectation['id']
+        value = expectation.get('value')
+        if value is None or isinstance(value, str) and not value.strip():
+            findings.append(dict(code='missing_value', expectationIds=[key]))
+        refs = expectation.get('sourceAnchorRefs', [])
+        if not refs:
+            findings.append(dict(code='missing_basis', expectationIds=[key]))
+        elif any(ref not in resolved_anchors for ref in refs):
+            findings.append(dict(code='unresolved_basis', expectationIds=[key]))
+        # Free text and expressions require human interpretation. Compare only
+        # explicit integer literals at the same observation point.
+        if isinstance(value, str) and re.fullmatch(r'[+-]?[0-9]{1,64}', value.strip()):
+            point = (expectation['stepRef'], expectation['phase'], expectation['observable'])
+            literals.setdefault(point, []).append((key, int(value)))
+    for entries in literals.values():
+        if len({value for _, value in entries}) > 1:
+            findings.append(dict(code='conflicting_literals', expectationIds=[key for key, _ in entries]))
+    return findings

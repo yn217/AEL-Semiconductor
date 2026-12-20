@@ -9,6 +9,11 @@ const grid=timelineGrid({
     {id:'E2',stepRef:'S1',phase:'pre',observable:'count',value:'1'}]
 })
 assert.deepEqual(grid.steps.map(s=>s.edge),[3,9])
+assert.deepEqual([...grid.gaps],[[1,{first:4,last:8}]])
+assert.equal(timelineGrid({steps:[
+  {id:'A',edge:1,domainRef:'CLK'},{id:'B',edge:2,domainRef:'CLK'},
+  {id:'C',edge:10,domainRef:'OTHER'}
+]}).gaps.size,0)
 assert.deepEqual(grid.columns,['input','pre','sample','post'])
 const input=grid.rows.find(r=>r.kind==='input')
 assert.deepEqual(input.cells.get(0),[{value:'1'}])
@@ -24,3 +29,13 @@ assert.equal(waves.find(w=>w.phase==='post').points[0].expectation.id,'E1')
 input.cells.get(0).push({value:'0'})
 assert.deepEqual(timelineWaves(grid).find(w=>w.kind==='input').points.map(p=>p.edge),[9])
 console.log('Interaction timeline: PASS')
+
+// The same operation in two transactions must stay distinguishable in the operation row.
+const stacked=timelineGrid({steps:[{id:'S0',edge:0,domainRef:'CLK'}],
+  occurrences:[{stepRef:'S0',operationId:'WRITE',phaseId:'request',transactionRef:'T1'},
+    {stepRef:'S0',operationId:'WRITE',phaseId:'request',transactionRef:'T2'},
+    {stepRef:'S0',operationId:'READ',phaseId:'request'}],expectations:[]})
+assert.deepEqual(stacked.rows.find(r=>r.kind==='operation').cells.get(2).map(c=>c.value),
+  ['WRITE · request · T1','WRITE · request · T2','READ · request'])
+console.log('Interaction timeline transactions: PASS')
+

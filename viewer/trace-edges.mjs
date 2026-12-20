@@ -1,3 +1,4 @@
+import {createIntervalWindow} from './interval-window.mjs'
 // A trace relates a requirement's source anchors to implementation anchors.
 // These edges describe that relationship, without asserting a finer pairing.
 export function candidateRanges(impact,artifact){
@@ -16,6 +17,33 @@ export function candidateRanges(impact,artifact){
 }
 
 const targetIndexes=new WeakMap()
+const directTargetIndexes=new WeakMap()
+
+// Direct links are the normal comparison view. Index by owner once so a
+// visible line shared by many requirements cannot force a scan of all links
+// on every scroll. The input array belongs to a fixed impact snapshot.
+function directTargets(targets,owner){
+  if(targets.length<=256)return targets
+  let index=directTargetIndexes.get(targets)
+  if(!index){
+    index=new Map()
+    for(const target of targets){
+      const refsByOwner=new Map()
+      for(const ref of target.refs||[]){
+        const id=ref.node?.id
+        if(!id)continue
+        if(!refsByOwner.has(id))refsByOwner.set(id,[])
+        refsByOwner.get(id).push(ref)
+      }
+      for(const [id,refs] of refsByOwner){
+        if(!index.has(id))index.set(id,[])
+        index.get(id).push({anchor:target.anchor,refs})
+      }
+    }
+    directTargetIndexes.set(targets,index)
+  }
+  return index.get(owner)||[]
+}
 
 // A trace connects a requirement to a set of implementation ranges.
 // The contract does not establish a pairwise mapping between source anchors.
@@ -33,7 +61,7 @@ export function groupTraceEndpoints(edges){
 
 // Resolve each trace as endpoint sets, avoiding a source × destination product.
 export function traceEndpointGroups(impact,requirement,lookup,options={}){
-  const {artifact,onlyAnchor,includeProposed=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
+  const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
   let sourceCount=0,destCount=0
   function inSubtree(id){
@@ -43,10 +71,12 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     for(const part of path)belongs.set(part,result)
     return result
   }
-  for(const target of windowTargets(impact?.targets||[],artifact,destinationWindow)){
+  const targets=impact?.targets||[]
+  for(const target of windowTargets(directOnly?directTargets(targets,requirement.id):targets,artifact,destinationWindow)){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
     for(const {t,node} of target.refs||[]){
+      if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       const owner=node.id===requirement.id?requirement:lookup(node.id)
       if(!owner)continue
@@ -63,6 +93,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!sources.length)continue
       const key=owner.id+'|'+t.id
       if(!groups.has(key)){
+        if(directOnly&&groups.size>=3)return {groups:[...groups.values()],overflow:true}
         if(sourceCount>=8||destCount>=8)return {groups:[...groups.values()],overflow:true}
         const visible=sources.slice(0,8-sourceCount)
         groups.set(key,{owner:owner.id,trace:t.id,state:t.reviewState,sources:visible,destinations:[]})
@@ -110,20 +141,14 @@ function windowTargets(targets,artifact,window){
       if(!index.has(id))index.set(id,[])
       index.get(id).push({target,ordinal:i,start:span.startLine,end:span.endLine})
     }
-    for(const rows of index.values()){
-      rows.sort((a,b)=>a.start-b.start||a.ordinal-b.ordinal)
-      let max=0
-      for(const row of rows){max=Math.max(max,row.end);row.maxEnd=max}
-    }
+    for(const [id,rows] of index)index.set(id,createIntervalWindow(rows))
     targetIndexes.set(targets,index)
   }
-  const rows=index.get(artifact)||[]
-  let lo=0,hi=rows.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].maxEnd<window.first)lo=mid+1;else hi=mid}
-  const matches=[]
-  for(let i=lo;i<rows.length&&rows[i].start<=window.last;i++)
-    if(rows[i].end>=window.first)matches.push(rows[i])
-  return matches.sort((a,b)=>a.ordinal-b.ordinal).map(row=>row.target)
+  const intervals=index.get(artifact)
+  return (function*(){
+    if(!intervals)return
+    for(const row of intervals.iterate(window.first,window.last))yield row.target
+  })()
 }
 
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
@@ -160,41 +185,51 @@ export function traceEdges(impact, requirement, lookup, options={}, limit=8){
 }
 
 // Find visible source lines with logarithmic geometry reads on mounted rows.
-export function visibleSourceLines(rows,bounds){
+// Geometry is valid for one drawing pass. Reuse row measurements across
+// visibility searches and endpoint resolution during that pass only.
+export function createRowGeometry(){
+  const rects=new WeakMap()
+  return row=>{
+    if(!rects.has(row))rects.set(row,row.getBoundingClientRect())
+    return rects.get(row)
+  }
+}
+
+export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect()){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1;else hi=mid}
+  while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1;else hi=mid}
   const first=lo
   hi=rows.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].getBoundingClientRect().top<bounds.bottom)lo=mid+1;else hi=mid}
+  while(lo<hi){const mid=(lo+hi)>>>1;if(measure(rows[mid]).top<bounds.bottom)lo=mid+1;else hi=mid}
   if(first>=lo)return null
   return {first:Number(rows[first].dataset.sourceLine),last:Number(rows[lo-1].dataset.sourceLine)}
 }
 
 // Mounted source rows are ordered by line. Seek the first visible row and
 // intersect with the anchor, including multiline anchors.
-export function* visibleSpanElements(rows,span,bounds){
+export function* visibleSpanElements(rows,span,bounds,measure=row=>row.getBoundingClientRect()){
   if(!bounds.width||!bounds.height)return
   let lo=0,hi=rows.length
   while(lo<hi){
     const mid=(lo+hi)>>>1
-    if(rows[mid].getBoundingClientRect().bottom<=bounds.top)lo=mid+1
+    if(measure(rows[mid]).bottom<=bounds.top)lo=mid+1
     else hi=mid
   }
   for(let i=lo;i<rows.length;i++){
     const row=rows[i], line=Number(row.dataset.sourceLine)
     if(line>span.endLine)break
     if(line<span.startLine)continue
-    const r=row.getBoundingClientRect(), top=Math.max(r.top,bounds.top), bottom=Math.min(r.bottom,bounds.bottom)
+    const r=measure(row), top=Math.max(r.top,bounds.top), bottom=Math.min(r.bottom,bounds.bottom)
     if(top>=bounds.bottom)break
     if(bottom>top)yield row
   }
 }
 
-export function visibleSpanRow(rows,span,bounds){
-  const row=visibleSpanElements(rows,span,bounds).next().value
+export function visibleSpanRow(rows,span,bounds,measure=row=>row.getBoundingClientRect()){
+  const row=visibleSpanElements(rows,span,bounds,measure).next().value
   if(!row)return null
-  const r=row.getBoundingClientRect()
+  const r=measure(row)
   return {y:(Math.max(r.top,bounds.top)+Math.min(r.bottom,bounds.bottom))/2}
 }
 
@@ -234,44 +269,100 @@ export function textSlice(text,start,first,last){
   return from<0?null:{from,to}
 }
 
-export function sourceRangePoint(row,span,bounds,side){
-  const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
-  const last=line===span.endLine?span.endColumn-1:Infinity
-  const mapped=[...row.querySelectorAll('[data-source-start]')]
-  const groups=mapped.length?mapped:[row]
-  let best=null
-  let sequential=0
-  for(const group of groups){
-    if(mapped.length&&Number(group.dataset.sourceStart)>=last)break
+// Sparse code-point to UTF-16 checkpoints for long mixed-Unicode text nodes.
+// DOM Range offsets use UTF-16 while source columns use code points.
+export function createTextColumnIndex(text){
+  const stride=256, offsets=[0]
+  let length=0,offset=0
+  for(const ch of text){
+    offset+=ch.length;length++
+    if(length%stride===0)offsets.push(offset)
+  }
+  function offsetAt(column){
+    column=Math.max(0,Math.min(length,column))
+    const block=Math.floor(column/stride)
+    let pos=offsets[block],remaining=column-block*stride
+    while(remaining--){
+      const code=text.codePointAt(pos)
+      pos+=code>0xffff?2:1
+    }
+    return pos
+  }
+  return {length,slice(start,first,last){
+    const from=Math.max(0,first-start),to=Math.min(length,last-start)
+    return from<to?{from:offsetAt(from),to:offsetAt(to)}:null
+  }}
+}
+
+const nodeColumns=new WeakMap()
+const rowTextIndexes=new WeakMap()
+export function invalidateSourceRange(row){
+  const entry=rowTextIndexes.get(row)
+  if(!entry)return false
+  entry.observer.disconnect()
+  return rowTextIndexes.delete(row)
+}
+
+function cachedRowTextIndex(row){
+  const entry=rowTextIndexes.get(row)
+  // takeRecords also catches edits made earlier in the current task, before
+  // the observer callback runs. No full-line textContent copy is needed.
+  if(entry?.observer.takeRecords().length){invalidateSourceRange(row);return null}
+  return entry
+}
+
+function rowTextIndex(row){
+  const cached=cachedRowTextIndex(row)
+  if(cached)return cached.nodes
+  const nodes=[], mapped=[...row.querySelectorAll('[data-source-start]')]
+  for(const group of mapped.length?mapped:[row]){
     const walker=document.createTreeWalker(group,NodeFilter.SHOW_TEXT)
     let node, column=mapped.length?Number(group.dataset.sourceStart):0
     while((node=walker.nextNode())){
-      if((mapped.length?column:sequential)>=last)break
       if(node.parentElement?.closest('.num,button'))continue
-      const start=mapped.length?column:sequential
-      const slice=textSlice(node.data,start,first,last)
-      if(slice){
-        const range=document.createRange()
-        range.setStart(node,slice.from);range.setEnd(node,slice.to)
-        for(const r of range.getClientRects()){
-          const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
-          const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
-          if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))
-            best={left,right,top,bottom}
-        }
-      }
-      // Keep counting hidden Markdown delimiters to preserve source columns.
-      let length=node.data.length
-      if(/[\uD800-\uDBFF]/.test(node.data)){
-        length=0
-        for(const _ of node.data)length++
-      }
+      const index=columnsFor(node)
+      let length=index?index.length:node.data.length
+      if(!index&&/[\uD800-\uDBFF]/.test(node.data)){length=0;for(const _ of node.data)length++}
+      if(length)nodes.push({node,start:column,end:column+length,index})
       column+=length
-      if(!mapped.length)sequential+=length
     }
-    if(!mapped.length&&sequential>=last)break
   }
-  if(!best)return null
-  const r=best
-  return {x:side==='right'?r.right:r.left,y:(r.top+r.bottom)/2}
+  const observer=new MutationObserver(()=>invalidateSourceRange(row))
+  observer.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,
+    attributeFilter:['data-source-start','class']})
+  rowTextIndexes.set(row,{nodes,observer})
+  return nodes
+}
+
+function columnsFor(node){
+  if(node.data.length<=512)return null
+  let entry=nodeColumns.get(node)
+  if(!entry||entry.text!==node.data){
+    const text=node.data
+    const index=/[\uD800-\uDBFF]/.test(text)?createTextColumnIndex(text):null
+    entry={text,index}
+    nodeColumns.set(node,entry)
+  }
+  return entry.index
+}
+
+export function sourceRangePoint(row,span,bounds,side){
+  const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
+  const last=line===span.endLine?span.endColumn-1:Infinity
+  const nodes=rowTextIndex(row)
+  let lo=0,hi=nodes.length,best=null
+  while(lo<hi){const mid=(lo+hi)>>>1;if(nodes[mid].end<=first)lo=mid+1;else hi=mid}
+  for(let i=lo;i<nodes.length&&nodes[i].start<last;i++){
+    const {node,start,index}=nodes[i]
+    const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
+    if(!slice)continue
+    const range=document.createRange()
+    range.setStart(node,slice.from);range.setEnd(node,slice.to)
+    for(const r of range.getClientRects()){
+      const left=Math.max(r.left,bounds.left),right=Math.min(r.right,bounds.right)
+      const top=Math.max(r.top,bounds.top),bottom=Math.min(r.bottom,bounds.bottom)
+      if(right>left&&bottom>top&&(!best||(side==='right'?right>best.right:left<best.left)))best={left,right,top,bottom}
+    }
+  }
+  return best?{x:side==='right'?best.right:best.left,y:(best.top+best.bottom)/2}:null
 }

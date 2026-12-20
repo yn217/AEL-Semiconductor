@@ -17,11 +17,22 @@ from acceptance_audit import evidence_fingerprint
 
 
 class ProbeHandler(serve.Handler):
+    def send_header(self, keyword, value):
+        if (keyword == "Content-Security-Policy" and "layoutChild" in urlsplit(self.path).query):
+            value = value.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+        return super().send_header(keyword, value)
+
     def respond(self):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+        if path == "/__link_probe.mjs":
+            return self.send((ROOT / "tests/inapp_link_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/__relocation_probe.mjs":
+            return self.send((ROOT / "tests/inapp_relocation_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/__gap_probe.mjs":
+            return self.send((ROOT / "tests/inapp_gap_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__restart_probe.mjs":
             return self.send((ROOT / "tests/inapp_restart_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/api/status" and self.server.simulated_restart:
@@ -37,12 +48,24 @@ class ProbeHandler(serve.Handler):
         return super().respond()
 
     def do_POST(self):
+        if self.server.relocation_sandbox and self.path == "/api/v1/artifact-refresh":
+            return super().do_POST()
+        if self.path == "/__probe/gap-fix" and self.server.gap_sandbox:
+            if not self.authorize(write=True) or self.headers.get("X-SAEL-Confirm") != "yes":
+                return
+            preview = self.server.project / "analysis/interaction-preview.json"
+            data = json.loads(preview.read_text(encoding="utf8"))
+            data["cases"][0]["expectations"][0]["value"] = self.server.gap_original_value
+            preview.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+            return self.send(b'{"fixed":true}')
+        if self.path in ("/api/v1/ai-answer-preview", "/api/v1/ai-question-preview"):
+            return super().do_POST()  # Validation only, no writes or provider calls.
         if self.path == "/__probe/restart" and self.server.restart_sandbox:
             if self.authorize(write=True):
                 self.server.simulated_restart = True
                 self.send(b'{"simulated":true}')
             return
-        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts"):
+        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts", "/api/v1/gap-review"):
             return super().do_POST()
         if self.server.evidence_sandbox and self.path == "/api/v1/source-pin":
             return super().do_POST()
@@ -57,7 +80,7 @@ class ProbeHandler(serve.Handler):
             result = json.loads(self.rfile.read(size))
             if (not isinstance(result, dict) or type(result.get("passed")) is not bool
                     or not isinstance(result.get("checks"), list)
-                    or len(result["checks"]) > 64):
+                    or len(result["checks"]) > 128):
                 raise ValueError("Invalid probe report")
             current_fingerprint = evidence_fingerprint()
             result["sourceFingerprint"] = self.server.source_fingerprint
@@ -80,8 +103,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8892)
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
+    parser.add_argument("--relocation-sandbox", action="store_true", help="Pin and edit an isolated specification for relocation review")
+    parser.add_argument("--rtl-range-sandbox", action="store_true", help="Seed an isolated RTL range result for browser inspection")
     parser.add_argument("--review-sandbox", action="store_true",
                         help="Permit review writes only in a temporary fixture copy")
+    parser.add_argument("--gap-sandbox", action="store_true",
+                        help="Add a missing expectation to the isolated review fixture")
     parser.add_argument("--impact-sandbox", action="store_true",
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
@@ -94,7 +121,11 @@ def main():
                         help="Simulate a new Core instance in status responses")
     parser.add_argument("--windowed-sandbox", action="store_true",
                         help="Exercise server-side catalog and source range paging on the fixture")
+    parser.add_argument("--navigation-sandbox", action="store_true",
+                        help="Add isolated synthetic requirements for navigation race testing")
     parser.add_argument("--definition-sandbox", action="store_true", help="Add isolated cross-file RTL navigation fixtures")
+    parser.add_argument("--source-diff-sandbox", action="store_true",
+                        help="Create an isolated Git baseline with distant RTL changes")
     args = parser.parse_args()
     if args.windowed_sandbox:
         serve.EAGER_LIMIT = 0
@@ -102,7 +133,43 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
+        if args.gap_sandbox:
+            preview = server.project / "analysis/interaction-preview.json"
+            data = json.loads(preview.read_text(encoding="utf8"))
+            server.gap_original_value = data["cases"][0]["expectations"][0]["value"]
+            data["cases"][0]["expectations"][0]["value"] = None
+            preview.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+        if args.source_diff_sandbox:
+            import subprocess
+            source = server.project / "rtl/sync_fifo.sv"
+            with source.open("ab") as stream:
+                stream.write(b"\n" + b"// baseline padding\n" * 800)
+                stream.write(("// " + "界😀" * 5000 + "\n").encode("utf8"))
+            def fixture_git(*arguments):
+                subprocess.run(["git", "-C", str(server.project), *arguments],
+                               check=True, capture_output=True)
+            fixture_git("init")
+            fixture_git("add", "--", "rtl/sync_fifo.sv")
+            fixture_git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "commit", "-m", "isolated diff baseline")
+            lines = source.read_bytes().splitlines(keepends=True)
+            lines[-500] = b"// first changed line\n"
+            lines[-100] = b"// second changed line\n"
+            lines[-1] = ("// " + "新😀" * 5000 + "\n").encode("utf8")
+            source.write_bytes(b"".join(lines))
+            artifact = server.project / ".sael/artifacts/ART-RTL.json"
+            record = json.loads(artifact.read_text(encoding="utf8"))
+            record["contentHash"] = sha256(source.read_bytes()).hexdigest()
+            artifact.write_text(json.dumps(record, indent=2) + "\n", encoding="utf8")
+        if args.navigation_sandbox:
+            template = json.loads((server.project / ".sael/requirements/REQ-FIFO-003-A.json").read_text(encoding="utf8"))
+            template["parent"] = None
+            for i in range(40):
+                rid = f"REQ-PROBE-{i:03}"
+                item = dict(template, id=rid, title=f"Synthetic navigation {i}")
+                (server.project / (".sael/requirements/" + rid + ".json")).write_text(
+                    json.dumps(item, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
         if args.definition_sandbox:
             from project_init import record, encode
             config_path = server.project / "sael.project.yaml"
@@ -167,13 +234,39 @@ def main():
             artifact.write_text(json.dumps(record, indent=2) + '\n', encoding='utf8')
         server.profile = None
         server.report = args.report
-        server.review_sandbox = args.review_sandbox
+        server.review_sandbox = args.review_sandbox or args.gap_sandbox
+        server.relocation_sandbox = args.relocation_sandbox
+        server.gap_sandbox = args.gap_sandbox
         server.evidence_sandbox = args.evidence_sandbox
         server.restart_sandbox = args.restart_sandbox
         server.simulated_restart = False
         server.source_fingerprint = evidence_fingerprint()
         server.state = serve.State(server)
         server.state.refresh()
+        if args.rtl_range_sandbox:
+            from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
+            model = server.state.versions[0]
+            refs = tuple(ContextSlice('ART-RTL', f'RANGE-{i}', i * 100, (i + 1) * 100, 'a' * 64)
+                         for i in range(123))
+            task = TaskRequest('TASK-RANGE-PROBE', 'propose_rtl_links', model.config['projectId'],
+                               model.snapshot_id, model.profile, refs)
+            provider = ProviderSpec('ASTRA', 'Synthetic', frozenset({task.kind}), 16384,
+                                    frozenset({'internal'}), is_local=True)
+            plan = TaskRouter(envelope_reserve=0).plan(task, [provider])
+            server.state.task_jobs['JOB-RANGE-PROBE'] = dict(jobId='JOB-RANGE-PROBE', taskId=task.task_id,
+                snapshotId=model.snapshot_id, profileId=model.profile, state='completed', completedUnits=0,
+                totalUnits=len(plan.assignments), message='Synthetic range probe', diagnostics=[],
+                data=dict(status='incomplete_search', proposals=[]), _task=task, _plan=plan,
+                _finishedAssignments=set(), _unprocessedRefs=refs)
+        if args.relocation_sandbox:
+            original = server.state.versions[0].sources["ART-SPEC"]
+            server.state.archive.pin("ART-SPEC", original)
+            server.state.archive.pin("ART-RTL", server.state.versions[0].sources["ART-RTL"])
+            source = server.project / "specs/fifo.md"
+            source.write_bytes(b"<!-- relocation probe -->\n" + source.read_bytes())
+            rtl = server.project / "rtl/sync_fifo.sv"
+            rtl.write_bytes(b"// relocation probe\n" + rtl.read_bytes())
+            server.state.refresh(verify=True)
         if args.impact_sandbox:
             source = server.project / "verif/fifo_sva.sv"
             source.write_text(source.read_text("utf8") + "\n// isolated impact probe\n", encoding="utf8")

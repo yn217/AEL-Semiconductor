@@ -1,0 +1,69 @@
+{
+  "checks": [
+    {
+      "check": "Long Unicode trace endpoint matches DOM range",
+      "passed": true
+    },
+    {
+      "check": "Changed Unicode node refreshes trace columns",
+      "passed": true
+    },
+    {
+      "check": "Wide preset displays three independent panes 269,1167,898,976 / 1197,1983,786,734 / 1983,2545,562,734",
+      "passed": true
+    },
+    {
+      "check": "Wide preset uses 40 percent specification width",
+      "passed": true
+    },
+    {
+      "check": "Wide preset restores two pane mode",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "Interaction diagnostics open their evidence",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Distant source change available",
+      "passed": true
+    },
+    {
+      "check": "Second source change available",
+      "passed": true
+    },
+    {
+      "check": "Change navigation returns to first change",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "cf5ad886501a634bf5bd541a0110ee5f8ed10a9464b2fb178408b96a5ac3b064",
+  "sourceFingerprint": "22638df136fcb08be031256120a0e8b86ca1bfb0857873d3e8c413d6ecae607c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T03:37:09.707950+00:00"
+}

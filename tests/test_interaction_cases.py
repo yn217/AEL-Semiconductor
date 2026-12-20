@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from interaction_cases import validate_interaction
+from interaction_cases import validate_interaction, interaction_diagnostics
 
 
 class InteractionTest(unittest.TestCase):
@@ -18,7 +18,7 @@ class InteractionTest(unittest.TestCase):
             relations=[dict(kind="before", domainRef="CLK", **{"from": "A", "to": "B"},
                             minOffset=1, maxOffset=1)],
             resourceBindings=[dict(label=x) for x in ("a", "b", "c")],
-            resourceRelations=[], expectations=[dict(stepRef="S1")])
+            resourceRelations=[], expectations=[dict(id="E1", stepRef="S1")])
 
     def test_read_then_write(self):
         self.assertFalse(validate_interaction(self.case, self.ops)["behaviorVerified"])
@@ -32,10 +32,79 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_interaction(self.case, self.ops)
 
+    def test_edges_of_different_domains_are_never_treated_as_simultaneous(self):
+        """OPC-D03 / OPC-AT-09: equal edge numbers in different clock domains say nothing about timing."""
+        ops = {"WRITE": {"phases": [dict(id="accept", domainRef="WCLK")]},
+               "READ": {"phases": [dict(id="accept", domainRef="RCLK")]}}
+        case = dict(steps=[dict(id="S0", edge=0, domainRef="RCLK"), dict(id="S1", edge=0, domainRef="WCLK")],
+                    occurrences=[dict(id="A", operationId="READ", phaseId="accept", stepRef="S0"),
+                                 dict(id="B", operationId="WRITE", phaseId="accept", stepRef="S1")],
+                    relations=[], resourceBindings=[], resourceRelations=[], expectations=[])
+        # Without a relation the two occurrences are merely unrelated: structurally valid, nothing implied.
+        self.assertFalse(validate_interaction(case, ops)["behaviorVerified"])
+        # Each shape is otherwise valid (before: S1 is one edge later), so only the domain can be at fault.
+        shapes = (("same_edge", 0, dict(minOffset=0, maxOffset=0)), ("before", 1, dict(minOffset=1, maxOffset=1)))
+        for kind, second_edge, extra in shapes:
+            steps = [dict(id="S0", edge=0, domainRef="RCLK"), dict(id="S1", edge=second_edge, domainRef="WCLK")]
+            for domain in ("RCLK", "WCLK"):
+                relation = dict(kind=kind, domainRef=domain, **{"from": "A", "to": "B"}, **extra)
+                with self.subTest(kind=kind, domain=domain), self.assertRaisesRegex(ValueError, "shared domain"):
+                    validate_interaction(dict(case, steps=steps, relations=[relation]), ops)
+        # Control: the same `before` shape inside one domain is accepted.
+        ops["WRITE"]["phases"][0]["domainRef"] = "RCLK"
+        same = [dict(id="S0", edge=0, domainRef="RCLK"), dict(id="S1", edge=1, domainRef="RCLK")]
+        relation = dict(kind="before", domainRef="RCLK", **{"from": "A", "to": "B"}, minOffset=1, maxOffset=1)
+        self.assertEqual(validate_interaction(dict(case, steps=same, relations=[relation]), ops)["status"],
+                         "structurally_valid")
+
     def test_resource_contradiction_is_transitive(self):
         self.case["resourceRelations"] = [
             dict(leftLabel="a", rightLabel="b", kind="same"),
             dict(leftLabel="b", rightLabel="c", kind="same"),
             dict(leftLabel="a", rightLabel="c", kind="distinct")]
+        with self.assertRaises(ValueError):
+            validate_interaction(self.case, self.ops)
+
+    def test_interval_geometry_rejects_disjoint_and_reversed_events(self):
+        case = deepcopy(self.case)
+        case["steps"] += [dict(id="S2", edge=2, domainRef="CLK"),
+                          dict(id="S3", edge=3, domainRef="CLK")]
+        case["occurrences"] += [dict(id="AE", operationId="READ", phaseId="accept", stepRef="S2"),
+                                dict(id="BE", operationId="WRITE", phaseId="accept", stepRef="S3")]
+        relation = dict(kind="during", domainRef="CLK", **{"from": "A", "to": "B"},
+                        fromEnd="AE", toEnd="BE")
+        case["relations"] = [relation]
+        for kind in ("during", "overlap", "interrupted_by"):
+            relation["kind"] = kind
+            self.assertFalse(validate_interaction(case, self.ops)["behaviorVerified"])
+        case["occurrences"][1]["stepRef"] = "S3"
+        for kind in ("during", "overlap", "interrupted_by"):
+            relation["kind"] = kind
+            with self.assertRaises(ValueError):
+                validate_interaction(case, self.ops)
+        # Overlap is symmetric; during and interruption are directional.
+        case["occurrences"][1]["stepRef"] = "S1"
+        relation.update(kind="overlap", **{"from": "B", "to": "A"}, fromEnd="BE", toEnd="AE")
+        validate_interaction(case, self.ops)
+        relation["kind"] = "during"
+        with self.assertRaises(ValueError):
+            validate_interaction(case, self.ops)
+
+    def test_diagnostics_distinguish_missing_basis_and_literal_conflict(self):
+        def observation(key, value, refs, phase='sample'):
+            return dict(id=key, stepRef='S0', phase=phase, observable='accept',
+                        value=value, sourceAnchorRefs=refs)
+        rows = [observation('A', '0', ['ANC']), observation('B', '1', ['OLD']),
+                observation('C', '', []), observation('D', '1', ['ANC'], 'post'),
+                observation('E', '保持', ['ANC'])]
+        findings = interaction_diagnostics(rows, {'ANC'})
+        self.assertIn(dict(code='missing_value', expectationIds=['C']), findings)
+        self.assertIn(dict(code='missing_basis', expectationIds=['C']), findings)
+        self.assertIn(dict(code='unresolved_basis', expectationIds=['B']), findings)
+        self.assertIn(dict(code='conflicting_literals', expectationIds=['A', 'B']), findings)
+        self.assertEqual(len(findings), 4)
+
+    def test_duplicate_expectation_ids_are_rejected(self):
+        self.case['expectations'].append(dict(self.case['expectations'][0]))
         with self.assertRaises(ValueError):
             validate_interaction(self.case, self.ops)

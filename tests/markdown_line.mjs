@@ -1,5 +1,18 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference} from '../viewer/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../viewer/markdown-line.js'
 function check(ok,message){if(!ok)throw Error(message)}
+for(const text of ['', '通常の仕様 😀 & <信号>', '  plain text', '123 value', 'a > b',
+  '## 見出し', '- item', '1. item', '| a | b |', '**strong**', '`signal`']){
+  const fast=markdownLine(text), full=markdownLine(text,[[0,0]])
+  check(JSON.stringify(fast)===JSON.stringify(full),'plain path parity: '+text)
+}
+const cache=createMarkdownRenderCache({maxEntries:2,maxChars:6})
+cache.set('a',{html:'aaa'});cache.set('b',{html:'bb'});cache.get('a')
+cache.set('c',{html:'ccc'})
+check(!cache.get('b')&&cache.get('a')&&cache.get('c'),'bounded Markdown cache uses LRU')
+cache.set('large',{html:'1234567'})
+check(!cache.get('large')&&cache.get('a'),'oversized Markdown does not evict cache')
+cache.set('a',{html:'x'});cache.set('d',{html:'yy'})
+check(cache.get('a')?.html==='x'&&!cache.get('c'),'cache replacement tracks size')
 const heading=markdownLine('### 要求 **受付**',[[7,9]])
 check(heading.className.includes('md-h3')&&heading.html.includes('<strong>'),'heading')
 check(heading.html.includes('<mark>'),'heading highlight')

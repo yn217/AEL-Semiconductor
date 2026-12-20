@@ -8,6 +8,7 @@ class Element {
   replaceChildren(...nodes){this.children=nodes}
   setAttribute(key,value){this.attributes[key]=value}
   querySelector(key){return this.elements[key]??=(new Element())}
+  querySelectorAll(){return []}
 }
 
 test('dock requests global state pages and discards obsolete responses',async()=>{

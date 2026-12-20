@@ -1,0 +1,73 @@
+{
+  "checks": [
+    {
+      "check": "Long Unicode trace endpoint matches DOM range",
+      "passed": true
+    },
+    {
+      "check": "Changed Unicode node refreshes trace columns",
+      "passed": true
+    },
+    {
+      "check": "Wide preset displays three independent panes 15,1015,1000,1004 / 1045,1920,875,934 / 1920,2545,625,934",
+      "passed": true
+    },
+    {
+      "check": "Wide preset uses 40 percent specification width",
+      "passed": true
+    },
+    {
+      "check": "Wide preset restores two pane mode",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "Interaction diagnostics open their evidence",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Burst fixture requirements available",
+      "passed": true
+    },
+    {
+      "check": "100 selections include delayed responses · 39 requests",
+      "passed": true
+    },
+    {
+      "check": "Reverse responses preserve final selection",
+      "passed": true
+    },
+    {
+      "check": "Final specification highlight remains visible",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "0f8229feb9320371226d7d91c9a8e48acbc54438c6ab26c2558a93622069b091",
+  "sourceFingerprint": "1d33bc0c3d73c829a02f1e96ef66927243b7c74269e9bd88fc1e28003724af6a",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T03:17:17.892522+00:00"
+}

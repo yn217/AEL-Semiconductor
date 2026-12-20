@@ -30,6 +30,7 @@ export function stackedPointerRatio(rect,top,bottom,divider,y,swapped){
 // Use the actual comparison pane width, including navigator and splitter
 // changes, to keep both RTL and verification readable.
 export function compareInline(width){return width>=620}
+export function threePaneAvailable(width,height){return width>=2560&&height>=1440}
 
 export function setupCompareLayout(pane){
   const observer=new ResizeObserver(entries=>{
@@ -43,6 +44,7 @@ export function setupCompareLayout(pane){
 export function setupSplitLayout(workspace, splitter, key, orientationButton=null){
   let preferred=45
   let stacked=false
+  let beforePreset=null
   try{
     const stored=localStorage.getItem(key)
     if(stored!==null&&Number.isFinite(Number(stored))&&Number(stored)>0&&Number(stored)<100)
@@ -101,7 +103,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
       splitGeometry(rect.width,left,right,divider,preferred)
     if(geometry.pixels!==null)preferred=geometry.ratio
     render()
-    if(save)try{localStorage.setItem(stacked?key+':stacked-ratio':key,String(preferred))}catch{}
+    if(save&&!beforePreset)try{localStorage.setItem(stacked?key+':stacked-ratio':key,String(preferred))}catch{}
   }
   splitter.addEventListener('pointerdown',event=>{
     event.preventDefault();splitter.setPointerCapture(event.pointerId)
@@ -127,4 +129,16 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   window.addEventListener?.('sael:split-measure',render)
   applyOrientation()
   render()
+  return {
+    setThreePane(enabled){
+      if(enabled&&!beforePreset){
+        beforePreset={stacked,preferred}
+        stacked=false;preferred=40
+      }else if(!enabled&&beforePreset){
+        ;({stacked,preferred}=beforePreset)
+        beforePreset=null
+      }else return
+      applyOrientation();render()
+    }
+  }
 }

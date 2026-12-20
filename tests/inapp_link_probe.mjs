@@ -1,0 +1,97 @@
+const checks=[]
+const params=new URLSearchParams(location.search)
+if(params.has('rtlRangeProbe')&&!params.has('seeded')){
+  const snapshot=await (await fetch('/api/snapshot')).json()
+  localStorage.setItem(`sael:last-rtl-job:${snapshot.projectId}:${snapshot.profileId}`,
+    JSON.stringify({jobId:'JOB-RANGE-PROBE',snapshotId:snapshot.snapshotId}))
+  params.set('seeded','1')
+  location.replace(location.pathname+'?'+params.toString())
+  await new Promise(()=>{})
+}
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function wait(test,label){
+  const end=performance.now()+30000
+  while(performance.now()<end){if(test()){checks.push({check:label,passed:true});return}await pause(50)}
+  throw Error(label)
+}
+try{
+  await wait(()=>document.querySelector('#jump option'),'Workbench ready')
+  const {createIntervalWindow}=await import('/interval-window.mjs')
+  let reads=0
+  const index=createIntervalWindow(Array.from({length:100000},(_,ordinal)=>({
+    get start(){reads++;return 100000-ordinal},end:100001,ordinal
+  })))
+  reads=0
+  const visible=[]
+  for(const row of index.iterate(100000,100000)){
+    visible.push(row.ordinal)
+    if(visible.length===8)break
+  }
+  if(reads>=500||visible.join()!=='0,1,2,3,4,5,6,7')throw Error('Dense interval lookup')
+  checks.push({check:'Dense interval lookup',passed:true})
+  const {sourceRangePoint,invalidateSourceRange}=await import('/trace-edges.mjs')
+  const row=document.createElement('div')
+  row.dataset.sourceLine='1'
+  row.style.cssText='position:fixed;top:10px;left:10px;white-space:pre;pointer-events:none'
+  const segment=document.createElement('span')
+  segment.dataset.sourceStart='2';segment.textContent='日😀x';row.append(segment)
+  document.body.append(row)
+  let scans=0
+  const query=row.querySelectorAll.bind(row)
+  row.querySelectorAll=(...args)=>{scans++;return query(...args)}
+  const span={startLine:1,startColumn:4,endLine:1,endColumn:5}
+  const bounds={left:0,top:0,right:innerWidth,bottom:innerHeight}
+  const first=sourceRangePoint(row,span,bounds,'right')
+  const second=sourceRangePoint(row,span,bounds,'right')
+  if(!first||first.x!==second?.x||scans!==1)throw Error('Mapped geometry reused')
+  checks.push({check:'Mapped geometry reused',passed:true})
+  segment.textContent='日😀xyz'
+  sourceRangePoint(row,span,bounds,'right')
+  if(scans!==2)throw Error('Mapped geometry invalidated')
+  checks.push({check:'Mapped geometry invalidated',passed:true})
+  invalidateSourceRange(row);row.remove()
+  const theme=document.querySelector('#theme'), original=document.body.classList.contains('light')
+  theme.click()
+  await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
+  theme.click()
+  await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  if(params.has('diagramProbe')){
+    const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='回路図')
+    if(!button)throw Error('Diagram command unavailable')
+    button.click()
+    await wait(()=>document.querySelector('.diagram-panel[open] [data-canvas] svg'),'Diagram SVG displayed')
+    await wait(()=>document.querySelector('.diagram-panel [data-info]')?.textContent.includes('rev '),'Diagram revision displayed')
+    document.querySelector('.diagram-panel [data-close]').click()
+  }
+  if(params.has('timingProbe')){
+    const button=[...document.querySelectorAll('#evidence-commands button')].find(b=>b.textContent==='Timing Chart')
+    if(!button)throw Error('Timing command unavailable')
+    button.click()
+    const panel=document.querySelector('.wave-panel[open][aria-label="Timing Chart 読み取り"]')
+    if(!panel)throw Error('Timing panel unavailable')
+    const input=panel.querySelector('[data-file]'), files=new DataTransfer()
+    files.items.add(new File([JSON.stringify({formatVersion:2,signals:[
+      {id:'req',name:'req',type:'binary',values:[{start:0,value:0},{start:4,value:1}]}
+    ]})],'probe.tcd',{type:'application/json'}))
+    input.files=files.files;input.dispatchEvent(new Event('change'))
+    await wait(()=>panel.querySelector('[data-list] button'),'Timing signal loaded')
+    panel.querySelector('[data-list] button').click()
+    await wait(()=>panel.querySelector('[data-chosen] button'),'Timing signal selected')
+    panel.querySelector('[data-close]').click()
+  }
+  if(params.has('rtlRangeProbe')){
+    document.querySelector('#ai-open').click()
+    const section=()=>[...document.querySelectorAll('#task-dialog details')]
+      .find(el=>el.querySelector('summary')?.textContent.includes('未処理範囲 123'))
+    await wait(section,'Unprocessed range section restored')
+    section().open=true
+    await wait(()=>section()?.textContent.includes('RANGE-0 · bytes'),'First range page displayed')
+    const next=[...section().querySelectorAll('button')].find(b=>b.textContent==='次へ')
+    if(!next||next.disabled)throw Error('Range next page unavailable')
+    next.click()
+    await wait(()=>section()?.textContent.includes('RANGE-50 · bytes'),'Next range page displayed')
+  }
+}catch(error){checks.push({check:error.message,passed:false})}
+const snapshot=await (await fetch('/api/snapshot')).json()
+await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({checks,passed:checks.every(c=>c.passed),viewport:[innerWidth,innerHeight],snapshotId:snapshot.snapshotId})})

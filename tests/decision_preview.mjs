@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap} from '../viewer/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix} from '../viewer/decision-preview.mjs'
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')
@@ -48,3 +48,46 @@ assert.equal(matrix.cells.get('1\x00=bad').gapCount,1)
 assert.deepEqual(matrix.cells.get('1\x00=bad').states,{needs_review:1})
 
 console.log('Decision preview: PASS')
+const signal=new AbortController().signal
+const cursors=[]
+const sparse=await collectDecisionExport(async(cursor,size,gaps)=>{
+  cursors.push(cursor);assert.equal(gaps,true);assert.ok(size<=100n)
+  return {axes:['rst'],outputs:['wr'],total:'1500',rows:cursor===0n?[]:[gapRow],
+    next:cursor===0n?'1000':null}
+},true,signal)
+assert.deepEqual(cursors,[0n,1000n])
+assert.deepEqual(sparse.rows,[gapRow])
+assert.equal(sparse.complete,true)
+assert.equal(sparse.scanned,1500n)
+const partial=await collectDecisionExport(async cursor=>({
+  axes:[],outputs:[],total:'20000',rows:[],next:String(cursor+1000n)
+}),true,signal)
+assert.equal(partial.complete,false)
+assert.equal(partial.scanned,10000n)
+await assert.rejects(()=>collectDecisionExport(async()=>({
+  axes:[],outputs:[],total:'5',rows:[],next:'0'
+}),true,signal))
+const canceled=new AbortController();canceled.abort()
+await assert.rejects(()=>collectDecisionExport(()=>{throw Error('unexpected fetch')},true,canceled.signal))
+const aggregate=await collectDecisionMatrix(async cursor=>({
+  total:'3',rows:cursor===0n?[definedRow]:[gapRow,{...definedRow,id:'DC-3'}],
+  next:cursor===0n?'1':null,anchors:{source:'page-'+cursor}
+}),{rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal})
+assert.deepEqual(aggregate.colValues,['1','=bad'])
+assert.equal(aggregate.cells.get('1\x001').count,2)
+assert.equal(aggregate.cells.get('1\x00=bad').gapCount,1)
+assert.equal(aggregate.cells.get('1\x00=bad').anchors.source,'page-1')
+assert.equal(aggregate.complete,true)
+const bounded=await collectDecisionMatrix(async cursor=>({
+  total:'20000',rows:[],next:String(cursor+1000n)
+}),{rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal})
+assert.equal(bounded.complete,false)
+assert.equal(bounded.scanned,10000n)
+const resumed=await collectDecisionMatrix(async cursor=>({
+  total:'20000',rows:[],next:cursor+1000n===20000n?null:String(cursor+1000n)
+}),{rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal,start:10000n})
+assert.equal(resumed.start,10000n)
+assert.equal(resumed.scanned,20000n)
+assert.equal(resumed.complete,true)
+await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next:'0'}),
+  {rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal}))

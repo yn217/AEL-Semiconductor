@@ -1,0 +1,69 @@
+{
+  "checks": [
+    {
+      "check": "Long Unicode trace endpoint matches DOM range",
+      "passed": true
+    },
+    {
+      "check": "Changed Unicode node refreshes trace columns",
+      "passed": true
+    },
+    {
+      "check": "Horizontal trace visibility before scroll",
+      "passed": true
+    },
+    {
+      "check": "Horizontal trace visibility after scroll",
+      "passed": true
+    },
+    {
+      "check": "Wide preset displays three independent panes 15,1015,1000,1004 / 1045,1920,875,934 / 1920,2545,625,934",
+      "passed": true
+    },
+    {
+      "check": "Wide preset uses 40 percent specification width",
+      "passed": true
+    },
+    {
+      "check": "Wide preset restores two pane mode",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "Interaction diagnostics open their evidence",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Indexed trace lookup continues past a clipped endpoint",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "9089bbc14816301973dc5ed9f2928a4e7348fed867a97fe27ac4e175c0d40c95",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T04:14:00.954549+00:00"
+}

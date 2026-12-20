@@ -1,5 +1,11 @@
 # Workbench 内蔵ブラウザ操作記録
 
+scale-selection-phases.json と scale-window-cache.json は選択処理の段階別計測です。後者は原文キャッシュを最大64窓・8MiB、原文対応情報を128窓に拡張した版です。1920×1080の生成データで再選択の仕様表示p95は163.2ms、明示リンクからRTL表示は109.3msでした。仕様表示は150ms目標を超えています。経路別の要求数は当該経路が発生した標本のみの集計です。各段階の時間は並行処理を含み、合算できません。
+
+scale-markdown-cache.json は未選択Markdown行の描画キャッシュと関連範囲の疎な比較を追加した版の計測です。1920×1080の生成データで再選択の仕様表示p95は252.3msでした。150ms目標は未達で、前回計測より遅い結果でした。実ブラウザの改善効果は確認できていません。CPU単体の比較は tests/markdown_render_scale.mjs と evidence/core/markdown-render-scale.json を参照してください。DOM・通信時間は単体比較に含みません。
+
+scale-syntax-reuse.json は表示済みRTLの構文解析結果を再利用する版の生成プロジェクト計測です。1920×1080、各30回で、再選択の明示リンクからRTL表示までのp95は109.1ms、仕様表示は177.8msでした。キャッシュ常駐は保証していません。仕様表示は150msを超え、総合受入は未判定です。先読みの並行化による効果はこの選択計測では分離していません。
+
 workbench-probe.json は tests/inapp_workbench_server.py と tests/inapp_workbench_probe.mjs が収集した操作結果です。DEMO 同期 FIFO fixture を使用しました。
 
 記録の sourceFingerprint は acceptance_audit.evidence_fingerprint() で計算した対象ソースのハッシュです。このディレクトリはハッシュ対象外です。再実行時は次のコマンドでローカルに起動し、表示された URL を Codex の内蔵ブラウザで開きます。
@@ -73,3 +79,9 @@ scale-context-run1.json と scale-context-run2.json は構文前後状態の版�
 - 別の要求（REQ-FIFO-001）を選ぶと履歴が1件増え、ブラウザの戻るで REQ-FIFO-003-A と Follow OFF の状態に戻り、進むで REQ-FIFO-001 に戻りました。作業タブの選択は保持されました。
 - 観察: Follow を ON に戻しただけではURLに `follow=1` は反映されず、次の選択で反映されます（app.js の「次の選択で再開」の意図どおり）。その間に再読込すると Follow は OFF に戻ります。仕様判断が必要なため、変更していません。
 - 未実施: 検索→マトリクス→戻る→再開の全経路、profile 切替、Edge、独立受入。AT-006 / AT-019 は未受入のままです。
+
+## 動作組合せ候補ダイアログ（#167 / D14, キーボードとライト/ダーク）
+- 実ブラウザ（built-in browser, 2560x1440 エミュレーション）で確認。キーボードのみ: ツールメニューの summary で Enter → Tab Tab Enter でダイアログを開く → Tab 順は 閉じる → 時間関係 → 仕様不足のみ → CSV → JSON → …、Space でチェック切替（表が再描画）、Escape で閉じてメニューへフォーカス復帰。
+- 欠陥を発見・修正: 全体の `input{writing-mode:vertical-lr;height:100%}`（分割ハンドル用）がダイアログの checkbox に及び、高さ 1440px でレイアウトが崩れ、本体が空白に見えた。`.decision-preview` / `.interaction-preview` の input/select をフォームコントロールへ戻した（修正後 13x13px、決定表ダイアログも同様に確認）。
+- `interaction-preview-dark-2560x1440.jpg`（ダーク）、`interaction-preview-light-2560x1440-gaps-checked.jpg`（ライト、Space で「仕様不足のみ」ON）。
+- 未確認: CSV/JSON のダウンロード実行（ボタンまでの Tab 移動のみ）。

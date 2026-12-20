@@ -14,7 +14,7 @@ class GapDraftTest(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='default')
+        self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='default', resolved={'A'})
         self.ctx = dict(snapshotId='S', profileId='default', previewDigest='D',
                         anchors={'A': dict(text='original', textDigest='hash')})
         self.patch = patch.object(gap_drafts, 'context', return_value=self.ctx)
@@ -37,6 +37,20 @@ class GapDraftTest(unittest.TestCase):
         drafts, count = gap_drafts.list_drafts(self.model, 'C', 'E')
         self.assertEqual((count, drafts[0]['revision']), (1, 2))
         self.assertEqual(list(self.model.root.glob('*.md')), [])
+
+    def test_review_choices_filter_before_limit_and_use_current_heads(self):
+        gap = dict(caseRefs=['C'], expectationRefs=['E'], sourceAnchorRefs=['A'], interactionDigest='D')
+        old = gap_drafts.save(self.model, self.body)
+        self.ctx.update(snapshotId='old')
+        for i in range(1, 46):
+            gap_drafts.save(self.model, dict(self.body, expectedSnapshotId='old', requestId=f'{i:032x}'))
+        self.ctx.update(snapshotId='S')
+        current = gap_drafts.save(self.model, dict(self.body, requestId='f'*32))
+        gap_drafts.save(self.model, dict(self.body, draftId=old['draftId'], expectedRevision=1,
+            requestId='e'*32, replacement='changed'))
+        self.assertCountEqual(gap_drafts.review_choices(self.model, gap),
+            [current['draftId'] + ':1', old['draftId'] + ':2'])
+        self.assertEqual(gap_drafts.review_choices(self.model, dict(gap, expectationRefs=['other'])), [])
 
     def test_stale_or_unresolved_never_creates_workspace(self):
         with self.assertRaises(gap_drafts.DraftConflict):

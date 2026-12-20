@@ -5,6 +5,7 @@ from threading import Lock
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from combination_preview import _compile_preview, decision_page, related_links
@@ -45,7 +46,8 @@ class CombinationPreviewTest(unittest.TestCase):
                                     resolved={"A"}, anchor_spans={"A": dict(startLine=1)}, by_kind={},
                                     valid_traces=set(), reviews={}, preview_link_lock=Lock(), preview_link_index=None)
             first = decision_page(model, 0, 20)
-            second = decision_page(model, 0, 20)
+            with patch.object(Path, "open", side_effect=AssertionError("unexpected reread")):
+                second = decision_page(model, 0, 20)
             self.assertEqual(first["anchors"], {"A": dict(artifact="DOC", span=dict(startLine=1))})
             self.assertEqual(first["rows"][0]["cells"][0]["specificationState"], "needs_review")
             self.assertEqual(first["previewDigest"], second["previewDigest"])
