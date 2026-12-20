@@ -1,3 +1,4 @@
+import {createIntervalWindow} from './interval-window.mjs'
 // A trace relates a requirement's source anchors to implementation anchors.
 // These edges describe that relationship, without asserting a finer pairing.
 export function candidateRanges(impact,artifact){
@@ -110,20 +111,10 @@ function windowTargets(targets,artifact,window){
       if(!index.has(id))index.set(id,[])
       index.get(id).push({target,ordinal:i,start:span.startLine,end:span.endLine})
     }
-    for(const rows of index.values()){
-      rows.sort((a,b)=>a.start-b.start||a.ordinal-b.ordinal)
-      let max=0
-      for(const row of rows){max=Math.max(max,row.end);row.maxEnd=max}
-    }
+    for(const [id,rows] of index)index.set(id,createIntervalWindow(rows))
     targetIndexes.set(targets,index)
   }
-  const rows=index.get(artifact)||[]
-  let lo=0,hi=rows.length
-  while(lo<hi){const mid=(lo+hi)>>>1;if(rows[mid].maxEnd<window.first)lo=mid+1;else hi=mid}
-  const matches=[]
-  for(let i=lo;i<rows.length&&rows[i].start<=window.last;i++)
-    if(rows[i].end>=window.first)matches.push(rows[i])
-  return matches.sort((a,b)=>a.ordinal-b.ordinal).map(row=>row.target)
+  return (index.get(artifact)?.query(window.first,window.last)||[]).map(row=>row.target)
 }
 
 export function traceEdges(impact, requirement, lookup, options={}, limit=8){
