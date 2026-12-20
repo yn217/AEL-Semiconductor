@@ -128,6 +128,10 @@ STATIC.add("/source-pin-queue.mjs")
 INIT = threading.Lock()
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
 MAX_PARALLEL_ASSIGNMENTS_PER_JOB = 2
+
+
+class _PatternCanceled(Exception):
+    pass
 PLAN_CHUNK_BYTES = 256 * 1024
 MAX_PLAN_BYTES = 512 * 1024 * 1024
 MAX_CHECKPOINT_BYTES = 16 * 1024 * 1024
@@ -2022,7 +2026,8 @@ class State:
             self.task_plans.pop(task_id, None)
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
-                                  if value["state"] not in {"queued", "running"}), None)
+                                  if value["state"] not in {"queued", "running"}
+                                  and not (value["state"] == "canceled" and "_pat" in value)), None)
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)
@@ -2067,7 +2072,8 @@ class State:
             self.task_plans.pop(task_id, None)
             while len(self.task_jobs) > 32:
                 removable = next((key for key, value in self.task_jobs.items()
-                                  if value["state"] not in {"queued", "running"}), None)
+                                  if value["state"] not in {"queued", "running"}
+                                  and not (value["state"] == "canceled" and "_pat" in value)), None)
                 if removable is None:
                     break
                 self.task_jobs.pop(removable)
@@ -2083,18 +2089,33 @@ class State:
         return {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
                                           "state", "completedUnits", "totalUnits", "message")}
 
-    def _run_pattern_task(self, job_id, model, task, plan, context_ranges):
+    def _run_pattern_task(self, job_id, model=None, task=None, plan=None, context_ranges=None):
         with self.task_lock:
             job = self.task_jobs.get(job_id)
             if not job:
                 self.task_slots.release()
                 return
+            if model is not None:                      # first run: keep the inputs so a canceled job can resume
+                job["_pat"] = {"model": model, "task": task, "plan": plan, "context": context_ranges,
+                               "candidates": [], "unresolved": {}, "searched": set(), "finished": set(),
+                               "failed": set(), "truncated": False}
+            state = job["_pat"]
+            model, task, plan, context_ranges = state["model"], state["task"], state["plan"], state["context"]
             job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
-        candidates, unresolved, searched, failed = [], {}, set(), []
-        truncated = False
+            remaining = [i for i in range(len(plan.assignments)) if i not in state["finished"]]
+            state["failed"] = set()                    # failed assignments are retried by a resume, never kept as done
         diagnostics = list(plan.diagnostics)
+        canceled = False
+
+        def stop_if_canceled():
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current is None or current.get("_cancelRequested"):
+                    raise _PatternCanceled()
+
         try:
             def execute_one(assignment):
+                stop_if_canceled()                    # only an assignment that has not started is skipped
                 def read_range(ref):
                     payload = context_ranges.get(ref.range_id)
                     if payload is None or len(payload) != ref.size_bytes:
@@ -2108,25 +2129,46 @@ class State:
                     return task_router.execute_pattern_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
 
-            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
-                                    thread_name_prefix="sael-pattern") as pool:
-                for end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
-                    for index, future in batch:
-                        try:
-                            result = future.result()
-                            available = 100 - len(candidates)
-                            truncated |= len(result["proposals"]) > available
-                            candidates.extend(result["proposals"][:available])
-                            unresolved.update({item["requirementId"]: item for item in result["unresolved"]})
-                            searched.update(result["searchedArtifactIds"])
-                        except Exception:
-                            failed.extend(plan.assignments[index].slices)
-                            diagnostics.append(f"assignment {index + 1} failed validation or transport")
-                    with self.task_lock:
-                        current = self.task_jobs.get(job_id)
-                        if current:
-                            current["completedUnits"] = end
+            try:
+                with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+                                        thread_name_prefix="sael-pattern") as pool:
+                    for end, batch in ordered_assignment_batches(pool, execute_one,
+                            [plan.assignments[i] for i in remaining],
+                            before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        with self.task_lock:
+                            for index, future in batch:
+                                real = remaining[index]
+                                try:
+                                    result = future.result()
+                                    known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
+                                    fresh = [item for item in result["proposals"]
+                                             if item.get("id") is None or item["id"] not in known]
+                                    available = 100 - len(state["candidates"])
+                                    state["truncated"] |= len(fresh) > available
+                                    state["candidates"].extend(fresh[:available])
+                                    state["unresolved"].update({item["requirementId"]: item for item in result["unresolved"]})
+                                    state["searched"].update(result["searchedArtifactIds"])
+                                    state["finished"].add(real)
+                                except _PatternCanceled:
+                                    canceled = True       # never started: neither done nor failed, resume runs it
+                                except Exception:
+                                    state["failed"].add(real)
+                                    diagnostics.append(f"assignment {real + 1} failed validation or transport")
+                            current = self.task_jobs.get(job_id)
+                            if current:
+                                current["completedUnits"] = len(state["finished"])
+                                current["data"] = self._pattern_partial(current, diagnostics)
+            except _PatternCanceled:
+                canceled = True
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if canceled and current:
+                    current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません",
+                                   diagnostics=diagnostics, data=self._pattern_partial(current, diagnostics))
+                    return
+            failed = [ref for i in sorted(state["failed"]) for ref in plan.assignments[i].slices]
+            candidates, unresolved, searched = state["candidates"], state["unresolved"], state["searched"]
+            truncated = state["truncated"]
             coverage = task_router.pattern_obligation_coverage(context_ranges, candidates)
             metadata = json.loads(task.preamble)
             coverage["unplannedRequirementIds"] = metadata.get("unplannedRequirementIds", [])
@@ -2158,7 +2200,67 @@ class State:
                                    diagnostics=["pattern task failed"])
         finally:
             self._mark_task_snapshot_stale(job_id, task.snapshot_id)
+            with self.task_lock:
+                current = self.task_jobs.get(job_id)
+                if current and current.get("state") != "canceled":
+                    current.pop("_pat", None)             # only a canceled job can resume; free its context bytes
             self.task_slots.release()
+
+    @staticmethod
+    def _pattern_partial(job, diagnostics):
+        state, plan = job["_pat"], job["_pat"]["plan"]
+        task = state["task"]
+        return {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "status": "in_progress", "proposals": list(state["candidates"][:100]),
+                "unresolved": list(state["unresolved"].values())[:500],
+                "searchedArtifactIds": sorted(state["searched"]),
+                "finishedAssignmentCount": len(state["finished"]),
+                "remainingAssignmentCount": len(plan.assignments) - len(state["finished"]),
+                "diagnostics": list(diagnostics)}
+
+    def cancel_pattern_job(self, job_id, snapshot_id):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job or job["snapshotId"] != snapshot_id or "_task" in job:        # RTL jobs are not pattern jobs
+                raise Changed("pattern job is unavailable for this snapshot")
+            if job["state"] not in {"queued", "running", "canceled"}:
+                return self._public_task_job(job)                                    # already terminal: nothing to cancel
+            if "_pat" not in job:
+                raise Changed("pattern job is unavailable for this snapshot")
+            if job["state"] in {"queued", "running"}:
+                job["_cancelRequested"] = True
+                job["message"] = "現在の割当を終えて中断します"
+            return self._public_task_job(job)
+
+    def resume_pattern_job(self, job_id, snapshot_id):
+        with self.task_lock:
+            job = self.task_jobs.get(job_id)
+            if not job or job["snapshotId"] != snapshot_id or "_pat" not in job:
+                raise Changed("pattern job is unavailable for this snapshot")
+            if job["state"] != "canceled":
+                raise ValueError("only a canceled pattern job can be resumed")
+            if not self.versions or self.versions[0].snapshot_id != snapshot_id:
+                job.update(state="stale", message="snapshotが変わりました。最新版で新しいタスクを作成してください")
+                raise Changed("snapshot changed; plan a new task for the current snapshot")
+            plan = job["_pat"]["plan"]
+            missing = sorted({item.provider_id for item in plan.assignments} - set(self.task_adapters))
+            if missing:
+                raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+            if any(not item.is_local for item in plan.assignments) and not (
+                    self.external_send_enabled and job["_pat"]["task"].external_allowed):
+                raise PermissionError("external context delivery is disabled")
+            if not self.task_slots.acquire(blocking=False):
+                raise RuntimeError("task execution capacity is full")
+            job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)
+        worker = threading.Thread(target=self._run_pattern_task, args=(job_id,), daemon=True)
+        try:
+            worker.start()
+        except RuntimeError:
+            with self.task_lock:
+                job.update(state="canceled", message="再開に失敗しました")
+                self.task_slots.release()
+            raise
+        return self.task_job(job_id, snapshot_id)
 
     def save_pattern_candidate(self, body):
         if (not isinstance(body, dict) or set(body) != {"taskId", "snapshotId", "patternId", "reason"}
@@ -2193,7 +2295,7 @@ class State:
     def cancel_rtl_job(self, job_id, snapshot_id):
         with self.task_lock:
             job = self.task_jobs.get(job_id)
-            if not job or job["snapshotId"] != snapshot_id:
+            if not job or job["snapshotId"] != snapshot_id or "_task" not in job:
                 raise Changed("task job is unavailable for this snapshot")
             if job["state"] not in {"queued", "running"}:
                 return self._public_task_job(job)
@@ -2205,7 +2307,7 @@ class State:
     def resume_rtl_job(self, job_id, snapshot_id):
         with self.task_lock:
             job = self.task_jobs.get(job_id)
-            if not job or job["snapshotId"] != snapshot_id:
+            if not job or job["snapshotId"] != snapshot_id or "_task" not in job:
                 raise Changed("task job is unavailable for this snapshot")
             if job["state"] != "canceled":
                 raise ValueError("only a canceled RTL job can be resumed")
@@ -4057,7 +4159,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute") and not re.fullmatch(
-                                 r"/api/v1/tasks/(?:rtl/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
+                                 r"/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -4342,13 +4444,16 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("index cancellation requires jobId")
                 result = self.state.cancel_index_job(body["jobId"])
                 return self.send(encode(dict(data=result)), 202)
-            job_action = re.fullmatch(r"/api/v1/tasks/rtl/jobs/([A-Z][A-Z0-9_-]*)/(cancel|resume)", self.path)
+            job_action = re.fullmatch(r"/api/v1/tasks/(rtl|patterns)/jobs/([A-Z][A-Z0-9_-]*)/(cancel|resume)", self.path)
             if job_action:
                 if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
                     raise ValueError("job action requires snapshotId")
-                action = self.state.cancel_rtl_job if job_action.group(2) == "cancel" else self.state.resume_rtl_job
-                result = action(job_action.group(1), body["snapshotId"])
-                status = 202 if job_action.group(2) == "resume" else 200
+                actions = {("rtl", "cancel"): self.state.cancel_rtl_job, ("rtl", "resume"): self.state.resume_rtl_job,
+                           ("patterns", "cancel"): self.state.cancel_pattern_job,
+                           ("patterns", "resume"): self.state.resume_pattern_job}
+                action = actions[job_action.group(1), job_action.group(3)]
+                result = action(job_action.group(2), body["snapshotId"])
+                status = 202 if job_action.group(3) == "resume" else 200
                 return self.send(encode(dict(snapshotId=result["snapshotId"],
                     profileId=result["profileId"], data=result, diagnostics=[], nextCursor=None)), status)
             if self.path == "/api/v1/tasks/rtl/plan":
