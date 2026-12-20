@@ -59,3 +59,16 @@ TR-AT-07: 間接関係やAI候補を直接承認済みと誤表示しない。
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+## 旧原文を使った範囲の再探索
+
+範囲アンカーの旧原文を用意し、次のコマンドで現行原文の一致候補を確認できる。
+
+```powershell
+python sael.py --project examples/sync_fifo --format json relocate-anchor ANC-SPEC-002 --baseline examples/sync_fifo/specs/fifo.md
+```
+
+旧原文の内容ハッシュと対象範囲のハッシュを照合する。改行を正規化し、
+Unicode の文字位置で一致範囲を返す。複数一致は ambiguous、該当なしは missing。
+最大16候補で打ち切り、truncated を表示する。コメント内の一致も候補に含むため、
+原文の文脈を確認する。アンカー、承認、正本は変更しない。終了コードは一意候補で0、
+複数または欠落で1、入力エラーで2。

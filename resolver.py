@@ -172,3 +172,74 @@ def resolve(source, anchor, search=True):
     if matches:
         return _result("resolved", matches)
     return _result("changed" if changed else "missing")
+
+
+def relocate_from_baseline(source, anchor, baseline, cancel_event=None):
+    """Find exact text in a new source using an explicitly verified old source.
+
+    Results are candidates for review, including occurrences in comments.
+    They never update the anchor or authorize a trace.
+    """
+    import source_index
+    if anchor["locator"]["type"] != "range":
+        raise ValueError("A range anchor is required")
+    snap = anchor["snapshot"]
+    if snap["contentHash"] not in (baseline.hash, baseline.lf_hash):
+        raise ValueError("Baseline source does not match the anchor snapshot")
+    span = snap["span"]
+    if not 1 <= span["endLine"] - span["startLine"] + 1 <= PAGE:
+        raise ValueError("Unsupported anchor line range")
+    needle = baseline.range_text(span["startLine"], span["startColumn"], span["endLine"],
+                                 span["endColumn"], max_bytes=65536)
+    if not needle or sha256(needle.encode()).hexdigest() != anchor["locator"]["textHash"]:
+        raise ValueError("Baseline anchor text does not match its digest")
+
+    def advance(point, text):
+        line, column = point
+        count = text.count("\n")
+        return (line + count, len(text) - text.rfind("\n")) if count else (line, column + len(text))
+
+    candidates = []
+    carry, origin, parts, size = "", (1, 1), [], 0
+
+    def consume(chunk):
+        nonlocal carry, origin
+        data = carry + chunk
+        pos = data.find(needle)
+        while pos >= 0:
+            start = advance(origin, data[:pos])
+            end = advance(start, needle)
+            candidates.append(_span(*start, *end))
+            if len(candidates) >= 16:
+                return True
+            pos = data.find(needle, pos + 1)
+        cut = max(0, len(data) - len(needle) + 1)
+        origin = advance(origin, data[:cut])
+        carry = data[cut:]
+        return False
+
+    truncated = False
+    with source.path.open("rb") as stream:
+        source.check(stream)
+        for _ in range(source.lines):
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("Anchor relocation canceled")
+            raw = stream.readline(LIMIT + 1)
+            if len(raw) > LIMIT:
+                raise ValueError("Source line exceeds 1 MiB")
+            text = raw.removesuffix(b"\n").removesuffix(b"\r").decode("utf8")
+            if raw.endswith(b"\n"):
+                text += "\n"
+            parts.append(text)
+            size += len(text)
+            if size >= 262144:
+                truncated = consume("".join(parts))
+                parts, size = [], 0
+                if truncated:
+                    break
+        if not truncated and parts:
+            truncated = consume("".join(parts))
+        source.check(stream)
+    return dict(status="ambiguous" if len(candidates) > 1 else "candidate" if candidates else "missing",
+                candidates=candidates, truncated=truncated, candidateOnly=True,
+                baselineHash=baseline.hash, contentHash=source.hash)
