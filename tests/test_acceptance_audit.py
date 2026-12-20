@@ -62,6 +62,19 @@ class AcceptanceAuditTest(unittest.TestCase):
                 rtl.write_text("module changed; endmodule", encoding="utf8")
                 self.assertNotEqual(first, audit.evidence_fingerprint())
 
+    def test_fingerprint_tracks_supported_source_formats(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture = root / "examples/project"
+            fixture.mkdir(parents=True)
+            with patch.object(audit, "ROOT", root):
+                previous = audit.evidence_fingerprint()
+                for suffix in (".markdown", ".v", ".vh", ".vcd", ".svg", ".sdc", ".pdf", ".docx"):
+                    (fixture / ("source" + suffix)).write_bytes(b"source")
+                    current = audit.evidence_fingerprint()
+                    self.assertNotEqual(previous, current, suffix)
+                    previous = current
+
 
 if __name__ == "__main__":
     unittest.main()

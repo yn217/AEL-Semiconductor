@@ -54,7 +54,9 @@ def evidence_fingerprint():
                      and p.suffix.lower() in {".py", ".js", ".mjs", ".css", ".html", ".json",
                                              ".yaml", ".yml", ".sv", ".svh", ".md", ".sql",
                                              ".cpp", ".c", ".h", ".hpp", ".txt", ".ps1", ".sh",
-                                             ".png", ".svg", ".jpg", ".webp"})
+                                             ".png", ".svg", ".jpg", ".webp", ".markdown",
+                                             ".v", ".vh", ".vcd", ".sdc", ".xdc", ".f",
+                                             ".vhd", ".vhdl", ".pdf", ".docx", ".xml", ".tcl"})
     digest = hashlib.sha256()
     for path in sorted(set(files)):
         digest.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
