@@ -1,6 +1,6 @@
 """Candidate-only SystemVerilog syntax changes between Git and a snapshot."""
 from collections import Counter, defaultdict
-from comparison_cache import ComparisonCache
+from comparison_cache import ComparisonCache, PagedResults
 
 import source_diff
 import sv_adapter
@@ -58,12 +58,12 @@ def compare_nodes(before, after):
 
 
 def compare_partitioned(before, after):
-    """Compare named design units independently to bound live AST memory."""
+    """Yield changes per design unit without retaining the complete diff."""
     left = sv_adapter.named_design_units(before)
     right = sv_adapter.named_design_units(after)
     if not left and not right:
         raise ValueError("No named design units available for RTL comparison")
-    changes = []
+    count = 0
     for name in sorted(left.keys() | right.keys()):
         indexes = []
         for source, units in ((before, left), (after, right)):
@@ -76,10 +76,11 @@ def compare_partitioned(before, after):
                 raise ValueError("Complete syntax index required for " + name + ": " +
                                  "; ".join(index.diagnostics or ["partial index"]))
             indexes.append(index)
-        changes.extend(compare_nodes(*indexes))
-        if len(changes) > 100_000:
-            raise ValueError("RTL diff exceeds 100000 changes")
-    return changes
+        for change in compare_nodes(*indexes):
+            count += 1
+            if count > 100_000:
+                raise ValueError("RTL diff exceeds 100000 changes")
+            yield change
 
 
 def compare(model, project, artifact, revision, start=0):
@@ -94,7 +95,10 @@ def compare(model, project, artifact, revision, start=0):
         # Retain the Git source lease throughout parsing.
         with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
             if max(old.stamp[2], model.sources[artifact].stamp[2]) > sv_adapter.MAX_BYTES:
-                return compare_partitioned(old, model.sources[artifact]), "named_design_units"
+                # Consume while the Git source lease is open. The temporary index
+                # supports bounded page reads without materializing the whole diff.
+                return PagedResults(compare_partitioned(old, model.sources[artifact]),
+                                    256 * 1024 * 1024), "named_design_units"
             before, after = sv_adapter.parse(old), sv_adapter.parse(model.sources[artifact])
         if before.parseLevel != "L1" or after.parseLevel != "L1":
             raise ValueError("Complete syntax indexes are required: " +
