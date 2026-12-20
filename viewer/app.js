@@ -1845,6 +1845,12 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   controller.jumpArt=art;controller.jumpLine=target;controller.jumpOwner=current?.id
   requests.set(id,controller)
   const expectedRows=Math.min(page,file.lines-first+1)
+  // The lexical state depends on the file and first line, not on the source
+  // response. Fetch it alongside rows and link metadata.
+  const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
+  const contextTask=!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
+    !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)?
+    svContextCache.read(file,first,controller.signal).then(value=>({value}),error=>({error})):null
   const measureTask=(phase,task)=>{
     if(!renderMetrics)return task
     const begin=performance.now()
@@ -1913,9 +1919,10 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(controller.signal.aborted)return null
     return remember(fenceContexts,key,state,128)
   }
+  let metadataSettled=false
   const metadataTask=Promise.all([measureTask('map',mapTask()),measureTask('ranges',rangeTask()),
     measureTask('fence',fenceTask())])
-    .then(value=>({value}),error=>({error}))
+    .then(value=>{metadataSettled=true;return {value}},error=>{metadataSettled=true;return {error}})
   // Only split small inline artifacts. Large sources must stay windowed even
   // when a caller supplied text in the snapshot payload.
   let rows=keep?prior.rows:(file.text!==undefined&&file.lines<=page&&file.text.length<=65536&&
@@ -1954,6 +1961,19 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     }
   }
   if(rows.length>page)rows=rows.slice(0,page)
+  // Lexing needs rows and lexical context, but not link metadata. Start it
+  // while the independent metadata requests are still in flight.
+  const syntaxTask=(async()=>{
+    if(['spec','log'].includes(file.artifactKind))return null
+    if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)return prior.syntaxAnalysis
+    let context=priorSyntax
+    if(!context&&contextTask){
+      const result=await contextTask
+      if(result.error)throw result.error
+      context=result.value
+    }
+    return prepareSyntaxForWindow(rows,context||{},controller.signal)
+  })().then(value=>({value}),error=>({error}))
   // A table header may be the final row of this source window. Read the
   // following window only when its first row can establish a table.
   let markdownNextRow=''
@@ -1967,7 +1987,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   }
   // Show the fetched original while independent link metadata is pending.
   // Keep the existing window during scrolling and preserve-scroll updates.
-  if(!keep&&!windowMove&&!savedScroll&&!controller.signal.aborted&&
+  if(!metadataSettled&&!keep&&!windowMove&&!savedScroll&&!controller.signal.aborted&&
     epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
     rememberDetachedWindow(id,prior,pane)
     const status=document.createElement('small'), preview=document.createElement('pre')
@@ -2023,28 +2043,19 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       cache.delete(windowKey)
     }
   }
-  const domStarted=renderMetrics?performance.now():0
   const controls=file.lines>page?'<form class="paging"><button type="button" data-step="-1">‹</button><input type="number" aria-label="行番号" min="1" max="'+file.lines+'" value="'+target+'"> / '+file.lines+' <button>移動</button><button type="button" data-step="1">›</button></form>':''
-  const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
   let syntaxAnalysis=null
   try{
-    if(!['spec','log'].includes(file.artifactKind)){
-      if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed){
-        syntaxAnalysis=prior.syntaxAnalysis
-      }else{
-        let context=priorSyntax
-        if(!context&&first>1){
-          context=await svContextCache.read(file,first,controller.signal)
-        }
-        syntaxAnalysis=await prepareSyntaxForWindow(rows,context||{},controller.signal)
-      }
-    }
+    const result=await syntaxTask
+    if(result.error)throw result.error
+    syntaxAnalysis=result.value
   }catch(error){
     if(error.name==='AbortError')return
     $('notice').textContent=error.message+' 原文を表示します。'
     syntaxAnalysis={tokens:rows.map(()=>[]),states:[],failed:true}
   }
   if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+  const domStarted=renderMetrics?performance.now():0
   const codeTokens=syntaxAnalysis?.tokens
   if(keep){
     let dirty=new Set()
