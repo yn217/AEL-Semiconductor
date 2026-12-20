@@ -3937,6 +3937,29 @@ class Handler(BaseHTTPRequestHandler):
                             if len(symbols) > 32:
                                 return self.error(409, "Condition exceeds signal search budget")
                             pages = [index.related_conditions(symbols, mode, module) for mode in ("read", "control")] if symbols else []
+                            from boolean_trace_check import check_hypothetical_assignment
+                            checked = four_checked = 0
+                            for page in pages:
+                                for candidate in page["candidates"]:
+                                    if candidate["assignmentForm"] not in ("continuous_statement", "continuous_expression"):
+                                        continue
+                                    if checked >= 20:
+                                        candidate["hypothesis"] = dict(status="unknown", reason="Boolean check budget exceeded")
+                                        continue
+                                    checked += 1
+                                    span = candidate["span"]
+                                    try:
+                                        quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
+                                            span["endLine"], span["endColumn"], 4096)
+                                        result = check_hypothetical_assignment(ac["condition"], ac["expected"], quote,
+                                            candidate["assignmentForm"], four_state=four_checked < 8)
+                                        if "fourState" in result:
+                                            four_checked += 1
+                                        elif result["status"] == "consistent_two_state":
+                                            result["fourState"] = dict(status="unknown", reason="Four-state check budget exceeded")
+                                    except ValueError:
+                                        result = dict(status="unknown", reason="Source range exceeds check budget")
+                                    candidate["hypothesis"] = result
                             return self.send(encode(dict(requirementId=requirement["id"], acceptanceId=ac["id"],
                                 snapshotId=model.snapshot_id, symbols=symbols, pages=pages,
                                 evidence="syntax_identifier_overlap")))

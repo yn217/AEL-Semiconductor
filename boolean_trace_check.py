@@ -17,6 +17,24 @@ def assignment_source(quote, form):
     return 'assign ' + quote.strip() + ';' if form == 'continuous_expression' else quote
 
 
+def check_hypothetical_assignment(condition, expected, quote, form, four_state=False):
+    """Compare a candidate output under an explicit, unapproved target mapping."""
+    outcome = parse_expected(expected)
+    source = assignment_source(quote, form)
+    assignment = re.fullmatch(r"\s*assign\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+?)\s*;\s*",
+                              source, re.DOTALL)
+    if (form not in ('continuous_statement', 'continuous_expression') or not assignment
+            or outcome['kind'] != 'observed_equality'):
+        return dict(status='unknown', reason='Simple continuous assignment and observed equality required')
+    target = outcome['target']['text']
+    hypothetical = assignment[1] + '=' + outcome['value']['text']
+    result = check_assignment(condition, hypothetical, source)
+    result['assumedTarget'] = dict(spec=target, rtl=assignment[1])
+    if four_state and result['status'] == 'consistent_two_state':
+        result['fourState'] = check_four_state(condition, hypothetical, source)
+    return result
+
+
 def _literal(text):
     if text in ('0', "1'b0", "1'B0"):
         return False

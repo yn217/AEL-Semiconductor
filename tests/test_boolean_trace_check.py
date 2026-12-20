@@ -3,10 +3,25 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from boolean_trace_check import check_assignment, check_four_state
+from boolean_trace_check import check_assignment, check_four_state, check_hypothetical_assignment
 
 
 class BooleanTraceCheckTest(unittest.TestCase):
+    def test_hypothetical_target_mapping_and_negative_conditions(self):
+        good = check_hypothetical_assignment('empty && rd_en', 'rd_accept=0',
+                                             'ready = rd_en && !empty', 'continuous_expression', True)
+        self.assertEqual(good['assumedTarget'], dict(spec='rd_accept', rtl='ready'))
+        self.assertEqual(good['status'], 'consistent_two_state')
+        self.assertEqual(good['fourState']['status'], 'consistent_when_guard_true')
+        bad = check_hypothetical_assignment('empty && rd_en', 'rd_accept=0',
+                                            'assign ready = rd_en;', 'continuous_statement')
+        self.assertEqual(bad['status'], 'counterexample_two_state')
+        unknown = check_hypothetical_assignment('1', 'q=1', 'ready <= a', 'other')
+        self.assertEqual(unknown['status'], 'unknown')
+        four = check_hypothetical_assignment('1', 'q=1', 'assign ready = a || !a;',
+                                             'continuous_statement', True)
+        self.assertEqual(four['fourState']['status'], 'counterexample_four_state')
+
     def test_fifo_guard_and_counterexample(self):
         guard = 'empty && rd_en && rst_n'
         good = check_assignment(guard, 'rd_accept=0', 'assign rd_accept = rst_n && rd_en && !empty;')

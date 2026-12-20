@@ -340,6 +340,13 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
                     dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
                       detail:{artifact:candidate.artifact,hash:file.hash,span:candidate.span,search:true}}))
                   }))
+                  if(candidate.hypothesis){
+                    const check=candidate.hypothesis, mapping=document.createElement('small')
+                    mapping.textContent=check.assumedTarget
+                      ?'仮の対応 · '+check.assumedTarget.spec+' ↔ '+check.assumedTarget.rtl+'（未承認）'
+                      :'仮の対応は未判定'
+                    output.append(mapping,booleanDetails([{...check,acceptanceId:ac.id}]))
+                  }
                 }
               }
               output.append(document.createTextNode('識別子の一致数順です。意味・階層接続・承認は未確認です。'))

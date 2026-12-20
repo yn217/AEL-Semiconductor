@@ -294,6 +294,12 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertEqual(related["symbols"], ["empty", "rd_en", "rst_n"])
         self.assertTrue(any("empty" in c["matchedSymbols"] for p in related["pages"] for c in p["candidates"]))
         query["requirement"] = "REQ-FIFO-003-A"
+        request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(dict(query, condition="AC-01")),
+                          headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            related = json.loads(response.read())
+        hypotheses = [c["hypothesis"] for p in related["pages"] for c in p["candidates"] if "hypothesis" in c]
+        self.assertTrue(any(h.get("assumedTarget", {}).get("spec") == "wr_accept" for h in hypotheses))
         request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(query),
                           headers={"X-SAEL-Session": self.state.token})
         with urlopen(request, timeout=5) as response:
