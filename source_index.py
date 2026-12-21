@@ -109,11 +109,16 @@ class ColumnOffsets(OrderedDict):
     def __init__(self):
         super().__init__()
         self.columns = {}
+        self.byte_positions = []
 
     def __setitem__(self, key, value):
         if key not in self:
             line, column = key
             insort(self.columns.setdefault(line, []), column)
+        else:
+            old = (self[key], *key)
+            self.byte_positions.pop(bisect_left(self.byte_positions, old))
+        insort(self.byte_positions, (value, *key))
         super().__setitem__(key, value)
 
     def popitem(self, last=True):
@@ -123,11 +128,13 @@ class ColumnOffsets(OrderedDict):
         columns.pop(bisect_left(columns, column))
         if not columns:
             del self.columns[line]
+        self.byte_positions.pop(bisect_left(self.byte_positions, (value, *key)))
         return key, value
 
     def clear(self):
         super().clear()
         self.columns.clear()
+        self.byte_positions.clear()
 
     def predecessor(self, line, column):
         columns = self.columns.get(line, ())
@@ -135,6 +142,13 @@ class ColumnOffsets(OrderedDict):
         if index:
             col = columns[index - 1]
             return col, self[line, col]
+        return None
+
+    def byte_predecessor(self, offset):
+        index = bisect_right(self.byte_positions, offset, key=itemgetter(0))
+        if index:
+            pos, line, column = self.byte_positions[index - 1]
+            return line, column, pos
         return None
 
 
@@ -461,6 +475,10 @@ class Source:
         index = bisect_right(self._checkpoints, offset, key=itemgetter(2))
         if index and self._checkpoints[index - 1][2] > start:
             line, column, start = self._checkpoints[index - 1]
+        with self._cache_lock:
+            cached = self._column_offsets.byte_predecessor(offset)
+        if cached and cached[2] > start:
+            line, column, start = cached
         with self.path.open("rb") as stream:
             self.check(stream)
             stream.seek(start)
@@ -472,7 +490,11 @@ class Source:
             prefix = prefix[prefix.rfind(b"\n") + 1:]
         if column == INVALID_COLUMN:
             raise ValueError("Invalid source encoding")
-        return line + newlines, column + len(prefix.removesuffix(b"\r").decode("utf8"))
+        result = line + newlines, column + len(prefix.removesuffix(b"\r").decode("utf8"))
+        # An offset between CR and LF is not a canonical source coordinate.
+        if offset - start >= 4096 and not prefix.endswith(b"\r"):
+            self._remember_column(self._column_offsets, *result, offset)
+        return result
 
     def byte_offset(self, line, column=1):
         """Translate a 1-based Unicode column to a raw byte offset without loading the file."""
