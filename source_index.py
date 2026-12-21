@@ -322,6 +322,8 @@ def index_size(lines, size):
 
 class Source:
     _lazy_cache_factories = {
+        "_cache_lock": threading.Lock,
+        "_search_slots": lambda: threading.BoundedSemaphore(2),
         "_sv_scan_lock": threading.Lock, "_fence_scan_lock": threading.Lock,
         "_search_builds": dict, "_preview_builds": dict,
         "_preview_pages": OrderedDict, "_column_offsets": ColumnOffsets,
@@ -341,10 +343,8 @@ class Source:
             return self.__dict__[name]
 
     def _init_caches(self):
-        self._cache_lock = threading.Lock()
-        # Limit independent searches on one immutable source. Identical keys
-        # still share a future and do not consume additional scan slots.
-        self._search_slots = threading.BoundedSemaphore(2)
+        # Most indexed files are never searched. Allocate their locks and
+        # search slots on first use, together with the other lazy caches.
         self._preview_bytes = 0
 
     def _init_lex_state(self, name):
