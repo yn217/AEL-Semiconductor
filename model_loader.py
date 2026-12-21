@@ -388,6 +388,7 @@ class Model:
         self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self.sv_module_names = {}
         self._profile_module_sources = {}
+        self._profile_module_builds = {}
         self._hdl_paths = None
         from sv_unit_cache import UnitBoundaryCache, DerivedUnitCache
         self.sv_unit_ranges = UnitBoundaryCache()
@@ -1274,8 +1275,31 @@ class Model:
 
     def profile_module_sources(self, profile_id):
         """Build the ordered HDL module catalog once per immutable model/profile."""
-        if profile_id in self._profile_module_sources:
-            return self._profile_module_sources[profile_id]
+        with self._sv_unit_lock:
+            cached = self._profile_module_sources.get(profile_id)
+            if cached is not None:
+                return cached
+            builds = self._profile_module_builds
+            future = builds.get(profile_id)
+            owner = future is None
+            if owner:
+                future = builds[profile_id] = Future()
+        if not owner:
+            return future.result()
+        try:
+            result = self._build_profile_module_sources(profile_id)
+        except BaseException as error:
+            with self._sv_unit_lock:
+                builds.pop(profile_id, None)
+                future.set_exception(error)
+            raise
+        with self._sv_unit_lock:
+            self._profile_module_sources[profile_id] = result
+            builds.pop(profile_id, None)
+            future.set_result(result)
+        return result
+
+    def _build_profile_module_sources(self, profile_id):
         with self._sv_unit_lock:
             by_path = getattr(self, "_hdl_paths", None)
         if by_path is None:
@@ -1313,9 +1337,7 @@ class Model:
             except (OSError, UnicodeError, ValueError) as exc:
                 error = "bounded module scan failed for " + normalized + ": " + str(exc)
                 break
-        result = ({name: tuple(ids) for name, ids in modules.items()}, error)
-        self._profile_module_sources[profile_id] = result
-        return result
+        return ({name: tuple(ids) for name, ids in modules.items()}, error)
 
     def checks(self, cancel_event=None):
         # Legacy fixture hashes describe the Git LF checkout. Preserve raw

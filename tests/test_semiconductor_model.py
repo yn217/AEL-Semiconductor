@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from pathlib import Path
 from jsonschema import Draft202012Validator
@@ -17,6 +18,32 @@ from semiconductor_model import evaluate_width
 
 
 class SemiconductorModelTest(unittest.TestCase):
+    def test_concurrent_profile_catalog_build_is_shared_and_failure_retries(self):
+        model = model_loader.Model.__new__(model_loader.Model)
+        model._sv_unit_lock = threading.Lock()
+        model._profile_module_sources, model._profile_module_builds = {}, {}
+        entered, release = threading.Event(), threading.Event()
+        result = ({"top": ("ART-RTL",)}, None)
+
+        def build(profile):
+            entered.set()
+            self.assertTrue(release.wait(3))
+            return result
+
+        with patch.object(model, "_build_profile_module_sources", side_effect=build) as scan, ThreadPoolExecutor(4) as pool:
+            first = pool.submit(model.profile_module_sources, "default")
+            try:
+                self.assertTrue(entered.wait(3))
+                others = [pool.submit(model.profile_module_sources, "default") for _ in range(3)]
+            finally:
+                release.set()
+            self.assertTrue(all(f.result(timeout=3) is result for f in [first, *others]))
+            self.assertEqual(scan.call_count, 1)
+        with patch.object(model, "_build_profile_module_sources", side_effect=[OSError("failed"), result]):
+            with self.assertRaises(OSError):
+                model.profile_module_sources("other")
+            self.assertIs(model.profile_module_sources("other"), result)
+
     def test_hdl_path_catalog_is_reused_across_profiles(self):
         class Records(dict):
             scans = 0
@@ -28,6 +55,7 @@ class SemiconductorModelTest(unittest.TestCase):
         model = model_loader.Model.__new__(model_loader.Model)
         model._sv_unit_lock = threading.Lock()
         model._profile_module_sources = {}
+        model._profile_module_builds = {}
         model.records = Records({"A": {"kind": "Artifact", "artifactKind": "rtl", "path": "rtl/a.sv"}})
         model.profiles = {"one": {"orderedSources": []}, "two": {"orderedSources": []}}
         model.sources = {}
@@ -44,6 +72,7 @@ class SemiconductorModelTest(unittest.TestCase):
             path.write_text("module a; endmodule\nmodule b; endmodule\n", encoding="utf8")
             model = model_loader.Model.__new__(model_loader.Model)
             model._profile_module_sources, model.sv_module_names = {}, {}
+            model._profile_module_builds = {}
             model.sv_unit_ranges, model._sv_unit_builds = {}, {}
             model.sv_unit_lookup = {}
             model._sv_unit_lock = threading.Lock()
@@ -63,6 +92,7 @@ class SemiconductorModelTest(unittest.TestCase):
         model = model_loader.Model.__new__(model_loader.Model)
         model._sv_unit_lock = threading.Lock()
         model._profile_module_sources = {}
+        model._profile_module_builds = {}
         model.sv_module_names = {}
         model.profiles = {"default": {"orderedSources": ["rtl/a.sv", "rtl/b.sv"]}}
         model.records = {
