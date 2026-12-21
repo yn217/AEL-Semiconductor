@@ -192,10 +192,14 @@ class CombinationCatalog:
         domain = record["domainRef"]
         if not self.get(domain, "DomainDefinition"):
             issues.append("unresolved_domain")
-        operations = {key: self.get(key, "OperationDefinition") for key in self.records}
-        operations = {key: value for key, value in operations.items() if value}
-        resources = {key: self.get(key, "ResourceDefinition") for key in self.records}
-        resources = {key: value for key, value in resources.items() if value}
+        # Only referenced definitions participate in this case. Scanning the
+        # entire catalog per case makes batch review quadratic in catalog size.
+        operation_ids = {item['operationId'] for item in record['occurrences']}
+        resource_ids = {item['resourceRef'] for item in record['resourceBindings']}
+        operations = {key: value for key in operation_ids
+                      if (value := self.get(key, 'OperationDefinition')) is not None}
+        resources = {key: value for key in resource_ids
+                     if (value := self.get(key, 'ResourceDefinition')) is not None}
         try:
             validate_interaction(record, operations)
             bindings = {b["label"]: b for b in record["resourceBindings"]}

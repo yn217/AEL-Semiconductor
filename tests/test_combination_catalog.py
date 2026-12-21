@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -33,6 +34,15 @@ def fixture():
 
 
 class CombinationCatalogTests(unittest.TestCase):
+    def test_identity_resolves_only_case_references(self):
+        model, entries, record, expected = fixture()
+        operation = next(e for e in entries if e['kind'] == 'OperationDefinition')
+        entries.extend(dict(deepcopy(operation), id=f'UNUSED-OP-{i}') for i in range(30))
+        catalog = CombinationCatalog(model, entries)
+        with patch.object(catalog, 'get', wraps=catalog.get) as lookup:
+            self.assertEqual(catalog.interaction_identity(model, record), (expected, []))
+        self.assertFalse(any(call.args[0].startswith('UNUSED-OP-') for call in lookup.call_args_list))
+
     def test_resolved_identity_matches_fixed_vector(self):
         model, entries, record, expected = fixture()
         catalog = CombinationCatalog(model, entries)
