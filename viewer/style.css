@@ -527,6 +527,8 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .sv-comment{color:var(--muted);font-style:italic}
 .sv-string{color:var(--a)}
 .sv-number,.sv-system{color:var(--warn)}
+.sv-type{color:var(--c)}
+.sv-macro{color:var(--warn);text-decoration:underline dotted;text-underline-offset:3px}
 .candidate-state:not([hidden]){display:inline-block;color:var(--text,#e8b45e);border:1px solid currentColor;border-radius:4px;padding:1px 5px;font-size:11px}
 #candidate-preview[aria-pressed="true"]{border-color:#c58a38}
 #candidate-preview[hidden]{display:none}

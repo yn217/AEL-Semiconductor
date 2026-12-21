@@ -1,13 +1,16 @@
 const keywords=new Set(('module endmodule interface endinterface package endpackage import export ' +
   'assign logic wire reg input output inout parameter localparam always always_ff always_comb always_latch ' +
   'if else begin end case endcase default for generate endgenerate function endfunction task endtask ' +
-  'assert assume cover property endproperty sequence endsequence posedge negedge disable iff typedef struct enum').split(' '))
+  'assert assume cover property endproperty sequence endsequence posedge negedge disable iff typedef struct enum ' +
+  'class endclass extends virtual task endtask rand constraint endgroup covergroup coverpoint cross').split(' '))
+const builtinTypes=new Set(('logic wire reg bit byte shortint int longint integer time realtime real shortreal '+
+  'string chandle event void signed unsigned').split(' '))
 
 // Display-only lexical coloring. Offsets are UTF-16 offsets for DOM slicing.
 // This lexer does not resolve symbols or establish source anchors.
 export function svLineTokens(text,state={block:false}){
   const tokens=[]
-  const lex=/\\[^\s]+|\/\/|\/\*|"|[A-Za-z_$][A-Za-z0-9_$]*|\b[0-9]+(?:'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+)?/g
+  const lex=/\\[^\s]+|`[A-Za-z_$][A-Za-z0-9_$]*|\/\/|\/\*|"|(?:\b[0-9][0-9_]*)?'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+|'[01xXzZ]|[A-Za-z_$][A-Za-z0-9_$]*|\b[0-9][0-9_]*/g
   let pos=0
   function add(start,end,kind){if(end>start)tokens.push({start,end,kind})}
   function stringEnd(start){
@@ -42,8 +45,10 @@ export function svLineTokens(text,state={block:false}){
       const end=stringEnd(pos)
       add(start,end,'string');pos=end;continue
     }
-    if(keywords.has(token))add(start,pos,'keyword')
-    else if(/^[0-9]/.test(token))add(start,pos,'number')
+    if(token.startsWith('`'))add(start,pos,'macro')
+    else if(builtinTypes.has(token))add(start,pos,'type')
+    else if(keywords.has(token))add(start,pos,'keyword')
+    else if(/^[0-9']/.test(token))add(start,pos,'number')
     else if(token.startsWith('$'))add(start,pos,'system')
   }
   return tokens
@@ -63,7 +68,7 @@ export function svWindowAnalysis(rows,initial={}){
   return {states,tokens}
 }
 
-const tokenKinds=['keyword','number','system','comment','string']
+const tokenKinds=['keyword','number','system','comment','string','type','macro']
 
 // Transfer one buffer per column group instead of cloning an object per token.
 export function packSvAnalysis({states,tokens}){

@@ -6,7 +6,7 @@
 <script type="module">
 import {createSvAnalysisPool} from '../viewer/sv-lex-jobs.mjs'
 import {renderSvSlice,svWindowAnalysis} from '../viewer/sv-lex.mjs'
-const rows=Array.from({length:256},(_,i)=>('assign logic signal_'+i+' = 1; ').repeat(12))
+const rows=Array.from({length:256},(_,i)=>('`WIDTH logic signal_'+i+" = 8'hAF; ").repeat(12))
 const reference=svWindowAnalysis(rows)
 const output=document.querySelector('#result'),button=document.querySelector('#run')
 button.onclick=async()=>{
