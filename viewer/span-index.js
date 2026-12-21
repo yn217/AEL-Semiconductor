@@ -1,5 +1,19 @@
 // File-local interval indexes for precise source highlighting.
 // Memory is O(anchor count), independent of file length and span width.
+export async function groupRangesByArtifact(ranges,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  const groups=new Map()
+  for(let first=0;first<ranges.length;first+=8192){
+    const end=Math.min(ranges.length,first+8192)
+    for(let i=first;i<end;i++){
+      const range=ranges[i]
+      let group=groups.get(range.artifact)
+      if(!group){group=[];groups.set(range.artifact,group)}
+      group.push(range)
+    }
+    if(end<ranges.length)await yieldControl()
+  }
+  return groups
+}
 // Packed paint indexes cross the worker boundary as a transferable buffer.
 export function buildPackedHighlight(artifact,coordinates) {
   if(coordinates.length%4)throw Error('Invalid coordinates')

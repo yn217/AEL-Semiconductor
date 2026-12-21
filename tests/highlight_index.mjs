@@ -1,4 +1,12 @@
-import {buildHighlightIndex,buildPackedHighlight,anchorsAt,visibleHighlights,columnHighlights} from '../viewer/span-index.js'
+import {buildHighlightIndex,buildPackedHighlight,anchorsAt,visibleHighlights,columnHighlights,groupRangesByArtifact} from '../viewer/span-index.js'
+
+{
+  const ranges=Array.from({length:20000},(_,i)=>({artifact:i%2?'RTL-B':'RTL-A',i}))
+  let yields=0
+  const groups=await groupRangesByArtifact(ranges,async()=>{yields++})
+  if(yields!==2||groups.get('RTL-A').length!==10000||groups.get('RTL-B')[1]!==ranges[3])
+    throw Error('artifact grouping lost order or did not yield')
+}
 
 let seed=42
 function random(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n}
