@@ -11,7 +11,7 @@ class VerificationKindTest(unittest.TestCase):
         rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[]),
                 dict(id='VP-1', kind='VerificationPattern', title='Case', profiles=[],
                      lifecycle='draft', requirements=['REQ-1'])]
-        for kind in ('sva', 'test'):
+        for kind in ('sva', 'checker', 'coverage', 'test'):
             aid, anchor = 'ART-' + kind.upper(), 'ANC-' + kind.upper()
             rows.extend([dict(id=aid, kind='Artifact', artifactKind=kind),
                          dict(id=anchor, kind='Anchor', valid=True, artifact=aid,
@@ -19,7 +19,7 @@ class VerificationKindTest(unittest.TestCase):
                          dict(id='TR-' + kind.upper(), kind='Trace', **{'from': {'id': 'VP-1'}, 'to': {'id': aid}},
                               relation='observed_by', reviewState='approved', anchors=[dict(anchorId=anchor)])])
         index = BrowseIndex(rows)
-        self.assertEqual(index.verification_page('REQ-1')['activeCount'], 2)
+        self.assertEqual(index.verification_page('REQ-1')['activeCount'], 4)
         self.assertEqual(index.verification_page('REQ-1', 'sva')['activeCount'], 1)
         self.assertEqual(index.impact_ranges('REQ-1', 'ART-TEST', 1, 10,
                                              verification=True, artifact_kind='sva'), [])
@@ -28,6 +28,10 @@ class VerificationKindTest(unittest.TestCase):
         self.assertEqual(index.verification_step('REQ-1', 'sva')['id'], 'ANC-SVA')
         self.assertIsNone(index.verification_step('REQ-1', 'sva', 'ANC-SVA', 1))
         self.assertEqual(index.verification_step('REQ-1', 'test', direction=-1)['id'], 'ANC-TEST')
+        for kind in ('checker', 'coverage'):
+            anchor = index.verification_step('REQ-1', kind, direction=-1)
+            self.assertEqual(anchor['id'], 'ANC-' + kind.upper())
+            self.assertIsNone(index.verification_step('REQ-1', kind, anchor['id'], 1))
         with self.assertRaises(KeyError):
             index.verification_step('REQ-1', 'sva', 'ANC-TEST')
 

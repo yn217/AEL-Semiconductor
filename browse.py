@@ -1793,7 +1793,7 @@ class BrowseIndex:
                     followActive=approved["followActive"], followCount=approved["activeCount"])
 
     def verification_step(self, rid, artifact_kind, anchor_id=None, direction=1):
-        if artifact_kind not in {"sva", "test", "uvm"} or direction not in (-1, 1):
+        if artifact_kind not in {"sva", "checker", "coverage", "test", "uvm"} or direction not in (-1, 1):
             raise ValueError("Invalid verification navigation")
         impact = self.verification_impact(rid, artifact_kind)
         with impact["_rangeLock"]:

@@ -3790,7 +3790,7 @@ class Handler(BaseHTTPRequestHandler):
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
                     params = dict(pairs)
                     if (len(params) != len(pairs) or set(params) - {"kind", "anchor", "direction"}
-                            or params.get("kind") not in {"sva", "test", "uvm"}
+                            or params.get("kind") not in {"sva", "checker", "coverage", "test", "uvm"}
                             or params.get("direction") not in {"1", "-1"}
                             or ("anchor" in params and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["anchor"]))):
                         return self.error(400, "Invalid verification navigation")
