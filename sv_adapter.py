@@ -69,6 +69,8 @@ ConditionalPredicate AssignmentExpression NonblockingAssignmentExpression
 
 def _name(node, kind=None):
     kind = kind or node.kind.name
+    if kind == "Declarator":
+        return node.name.valueText
     if kind == "ModuleDeclaration":
         return node.header.name.valueText
     if kind == "ImplicitAnsiPort":
@@ -208,7 +210,13 @@ class Index:
                 check_cancel()
             if isinstance(node, syntax.SyntaxNode):
                 kind = node.kind.name
-                if kind in KINDS:
+                # A declaration may introduce several signals or parameters.
+                # Keep the existing declaration anchor and index each additional
+                # declarator independently at its own source range.
+                extra_declarator = (kind == "Declarator" and node.parent is not None
+                    and node.parent.kind.name in ("DataDeclaration", "NetDeclaration", "ParameterDeclaration")
+                    and node != node.parent.declarators[0])
+                if kind in KINDS or extra_declarator:
                     kind_cache[node] = kind
                     if len(self.nodes) + len(pending) >= MAX_NODES:
                         raise NodeBudgetExceeded("Syntax node budget exceeded")

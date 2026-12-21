@@ -19,6 +19,24 @@ import serve
 
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class SvAdapterTest(unittest.TestCase):
+    def test_secondary_declarators_have_independent_relocatable_anchors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'declarations.sv'
+            raw = b'module m; logic x, y; wire p, q; parameter int A=1, B=2; endmodule\n'
+            path.write_bytes(raw)
+            before = sv_adapter.parse(source_index.open_source(path))
+            self.assertEqual(before.parseLevel, 'L1', before.diagnostics)
+            extra = {n['locator']['symbol']: n for n in before.nodes if n['locator']['nodeKind'] == 'Declarator'}
+            self.assertEqual(set(extra), {'m.y', 'm.q', 'm.B'})
+            self.assertEqual(raw[extra['m.B']['startByte']:extra['m.B']['endByte']], b'B=2')
+            anchor = dict(id='ANC-B', locator=extra['m.B']['locator'],
+                          snapshot=dict(contentHash=before.hash, span=extra['m.B']['span']))
+            path.write_bytes(b'// inserted\n' + raw)
+            after = sv_adapter.parse(source_index.open_source(path))
+            result = after.resolve([anchor])['ANC-B']
+            self.assertEqual(result['status'], 'resolved')
+            self.assertEqual(result['span']['startLine'], 2)
+
     def test_duplicate_and_removed_assignment_never_supply_a_jump(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "fifo.sv"
