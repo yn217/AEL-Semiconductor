@@ -340,12 +340,27 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
           (cp.total>cp.items.length?' / 以降省略':''):''
         const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
           (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
-        if(cp&&item.present&&cp.items.length){
+        if(cp&&cp.items.length){
           const list=document.createElement('details'), summary=document.createElement('summary')
           summary.textContent='比較画面で確認';list.append(summary)
           for(const checkpoint of cp.items){
-            if(!checkpoint.requirementIds?.length)continue
-            const row=document.createElement('div'), select=document.createElement('select')
+            const row=document.createElement('div'), title=document.createElement('strong')
+            title.textContent=checkpoint.id;row.append(title)
+            const runStates={current:'現行有効',stale:'旧入力版',demo:'DEMO',blocked:'無効',other_profile:'別profile',
+              deprecated:'廃止',unknown:'未判定'}
+            for(const [side,label] of [['before','比較元'],['after','比較先']]){
+              const version=checkpoint.evidenceVersions?.[side]
+              if(!version)continue
+              const line=document.createElement('p')
+              line.textContent=label+' · '+(version.count?version.items.map(run=>
+                run.runId+' / '+(runStates[run.runState]||run.runState)+' / 記録値 '+(run.recordedStatus||'不明')+
+                ' / '+(run.provenance||'出所不明')).join(' · '):'関連証跡なし')+
+                (version.count>version.items.length?' · 以降省略':'')
+              row.append(line)
+            }
+            list.append(row)
+            if(!item.present||!checkpoint.requirementIds?.length)continue
+            const select=document.createElement('select')
             select.setAttribute('aria-label',checkpoint.id+' の要求')
             for(const id of checkpoint.requirementIds)select.add(new Option(id,id))
             const open=document.createElement('button');open.type='button'
@@ -354,7 +369,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
               dialog.close()
               openImpactCheckpoint({patternId:item.id,requirementId:select.value,checkpointId:checkpoint.id})
             }
-            row.append(select,open);list.append(row)
+            row.append(select,open)
           }
           explanation.append(list)
         }

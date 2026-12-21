@@ -75,11 +75,12 @@ def compare(baseline, current):
     # Both graphs matter: a removed link must still identify its former owners.
     adjacency = defaultdict(set)
     evidence_by_checkpoint = defaultdict(set)
+    evidence_versions = defaultdict(lambda: defaultdict(dict))
     def edge(a, b, reason):
         if a in records and b in records and a != b:
             adjacency[a].add((b, reason))
 
-    for model in (baseline, current):
+    for side, model in (("before", baseline), ("after", current)):
         for key, record in model.records.items():
             if not active(record):
                 continue
@@ -114,7 +115,11 @@ def compare(baseline, current):
                 for result in record.get("results", ()):
                     edge(result.get("patternId"), key, "execution_evidence")
                     if result.get("patternId") and result.get("checkpointId"):
-                        evidence_by_checkpoint[result["patternId"], result["checkpointId"]].add(key)
+                        point = result["patternId"], result["checkpointId"]
+                        evidence_by_checkpoint[point].add(key)
+                        evidence_versions[point][side][key] = dict(
+                            runId=key, runState=getattr(model, "runs", {}).get(key, "unknown"),
+                            recordedStatus=result.get("status"), provenance=record.get("provenance"))
                 for artifact in record.get("artifacts", ()):
                     edge(artifact, key, "evidence_artifact")
 
@@ -149,12 +154,18 @@ def compare(baseline, current):
                              if oid in records and records[oid].get("requirementId") in after})
             if not owners and (whole_pattern or not refs):
                 owners = [rid for rid in record.get("requirements", ()) if rid in after]
+            point = key, cp["id"]
+            versions = {}
+            for side in ("before", "after"):
+                runs = evidence_versions[point].get(side, {})
+                versions[side] = dict(count=len(runs), items=[runs[rid] for rid in sorted(runs)[:10]])
             items.append(dict(id=cp["id"], scope="pattern" if whole_pattern else
                               "linked" if matched else "unmapped",
                               obligationIds=list(refs) if whole_pattern else matched,
                               requirementIds=owners[:20],
                               evidenceRunIds=sorted(evidence_by_checkpoint[key, cp["id"]])[:10],
-                              evidenceCount=len(evidence_by_checkpoint[key, cp["id"]])))
+                              evidenceCount=len(evidence_by_checkpoint[key, cp["id"]]),
+                              evidenceVersions=versions))
         return dict(total=len(items), items=items[:50])
     rows = []
     for key in sorted(paths, key=lambda k: (k not in changed, records[k].get("kind", ""), k)):

@@ -89,16 +89,22 @@ class DeterministicImpactTest(unittest.TestCase):
         records["P"]["expected"] = [
             dict(id="CP1", obligationRefs=["O1"]), dict(id="CP2", obligationRefs=["O2"]),
             dict(id="CP3", obligationRefs=[])]
-        records["E"]["results"] = [dict(patternId="P", checkpointId="CP1")]
+        records["E"]["results"] = [dict(patternId="P", checkpointId="CP1", status="pass")]
+        records["E"]["provenance"] = "real"
         baseline = snapshot(records, {"RTL": "old", "SPEC": "same"}, "old")
         updated = copy.deepcopy(records)
         updated["R"]["title"] = "changed requirement"
         current = snapshot(updated, {"RTL": "old", "SPEC": "same"}, "new")
+        baseline.runs = {"E": "current"}
+        current.runs = {"E": "stale"}
         rows = {r["id"]: r for r in change_impact.compare(baseline, current)}
         review = rows["P"]["checkpointReview"]
         self.assertEqual([(c["id"], c["scope"]) for c in review["items"]],
                          [("CP1", "linked"), ("CP3", "unmapped")])
         self.assertEqual(review["items"][0]["evidenceRunIds"], ["E"])
+        versions = review["items"][0]["evidenceVersions"]
+        self.assertEqual(versions["before"]["items"][0]["runState"], "current")
+        self.assertEqual(versions["after"]["items"][0]["runState"], "stale")
         self.assertEqual(review["items"][0]["requirementIds"], ["R"])
         self.assertIn("E", rows)
 
