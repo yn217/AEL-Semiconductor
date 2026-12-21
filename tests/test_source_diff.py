@@ -13,6 +13,31 @@ from source_index import open_source
 
 
 class SourceDiffTest(unittest.TestCase):
+    def test_dense_changes_read_each_side_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            def git(*args):
+                subprocess.run(["git", "-C", folder, *args], check=True, capture_output=True)
+            git("init")
+            path = root / "fifo.sv"
+            lines = [f"wire signal_{i} = 0;" for i in range(220)]
+            path.write_text("\n".join(lines) + "\n", encoding="utf8")
+            git("add", "fifo.sv")
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "baseline")
+            changed = [line.replace("= 0", "= 1") if i % 2 else line for i, line in enumerate(lines)]
+            path.write_text("\n".join(changed) + "\n", encoding="utf8")
+            source = open_source(path)
+            model = SimpleNamespace(records={"ART": {"kind": "Artifact", "path": "fifo.sv"}},
+                                    sources={"ART": source})
+            preview = type(source).preview
+            with patch.object(type(source), "preview", autospec=True, side_effect=preview) as reads:
+                page = source_diff.compare(model, root, "ART", "HEAD")
+            self.assertEqual(reads.call_count, 2)
+            self.assertEqual(len(page["rows"]), source_diff.PAGE)
+            for i, row in enumerate(page["rows"]):
+                self.assertEqual((row["oldText"], row["newText"]), (lines[i], changed[i]))
+                self.assertEqual(row["kind"], "replace" if i % 2 else "equal")
+
     def test_column_windows_read_both_versions_without_splitting_unicode(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
