@@ -86,3 +86,12 @@ Reviewの有効性は19の規範に従いCoreが導出する。拡張型の承�
 
 候補評価画面の「候補を編集」で条件軸・区分・出力・規則を編集できる。規則の条件は区分を複数選択し、期待値は出力ごとに編集する。JSON直接編集も利用できる。保存時に参照と規則を検査し、理由付きの版をローカル SQLite に追記する。保存候補は画面から再評価できる。元の仕様とプレビュー元ファイルは変更しない。元の版が変わった場合は明示的に再確認して保存する。候補の承認と正式な決定表への取り込みは未実装。フォームの限定回帰検査は `node tests/decision_editor.mjs`。
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
+
+### 保存候補の差分
+
+「保存候補の差分」で条件座標の追加・削除件数と例、軸・出力・規則の変更、
+基準版のローカル承認を確認できる。座標は軸と区分の ID で比較する。
+例は各20件まで、変更詳細は各20件まで表示する。保存候補には基準版の承認を引き継がない。
+対象試験は `python -m unittest discover -s tests -p test_decision_diff.py`、
+`python -m unittest discover -s tests -p test_decision_drafts.py` と
+`python tests/browser_decision_rule_review.py` を使用する。

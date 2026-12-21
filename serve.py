@@ -4266,13 +4266,17 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, KeyError, OSError, sqlite3.Error):
                     return self.error(400, "Rule review unavailable")
             if url.path == "/api/v1/decision-draft":
-                if set(params) != {"snapshot"}:
+                if (not {"snapshot"} <= set(params) or not set(params) <= {"snapshot", "diff"}
+                        or "diff" in params and (not params["diff"].isascii() or not params["diff"].isdecimal()
+                                                or not 1 <= len(params["diff"]) <= 15 or int(params["diff"]) < 1)):
                     return self.error(400, "Invalid decision draft context")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 import decision_drafts
                 try:
+                    if "diff" in params:
+                        return self.send(encode(decision_drafts.diff(model, int(params["diff"]))))
                     return self.send(encode(decision_drafts.load(model)))
                 except FileNotFoundError:
                     return self.error(404, "Decision preview unavailable")

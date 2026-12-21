@@ -29,6 +29,21 @@ class DecisionDraftTests(unittest.TestCase):
         self.model = SimpleNamespace(root=root, profile='default', snapshot_id='snapshot',
                                      resolved=anchors, records={a: {'kind': 'Anchor'} for a in anchors})
 
+    def test_saved_diff_reports_new_coordinates_and_changed_rules(self):
+        initial = drafts.load(self.model)
+        table = copy.deepcopy(initial['table'])
+        table['axes'][0]['partitions'].append({'id': 'extra'})
+        table['rules'][0]['priority'] = 5
+        drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=table, reason='Add partition')
+        result = drafts.diff(self.model, 1)
+        self.assertGreater(int(result['newCoordinates']['count']), 0)
+        self.assertEqual(result['removedCoordinates']['count'], '0')
+        self.assertEqual(result['changes']['rules']['changed']['count'], 1)
+        self.assertEqual(result['baseApprovals']['count'], 0)
+        with self.assertRaises(drafts.DecisionDraftConflict):
+            drafts.diff(self.model, 2)
+
     def test_revision_conflicts_and_source_preservation(self):
         original = self.file.read_bytes()
         initial = drafts.load(self.model)

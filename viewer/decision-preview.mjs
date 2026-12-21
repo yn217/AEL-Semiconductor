@@ -146,7 +146,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
     '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
     '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
-    '<button data-export-csv>CSV 出力</button><button data-edit>候補を編集</button>'+
+    '<button data-export-csv>CSV 出力</button><button data-edit>候補を編集</button><button data-diff>保存候補の差分</button>'+
     '<label><input type="checkbox" data-draft-view> 保存候補を表示</label><span data-filters></span></div>'+
     '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス</label>'+
     '<label>行軸 <select data-matrix-row></select></label>'+
@@ -160,6 +160,46 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
     '<section data-detail aria-label="セルの根拠"></section>'
   document.body.append(dialog)
+  const diffDialog=document.createElement('dialog')
+  diffDialog.className='decision-preview'
+  diffDialog.setAttribute('aria-label','決定表候補の差分')
+  diffDialog.innerHTML='<header><strong>決定表候補の差分</strong><button data-close>閉じる</button></header><section data-content role="status"></section>'
+  document.body.append(diffDialog)
+  let diffTicket=0
+  diffDialog.addEventListener('close',()=>diffTicket++)
+  diffDialog.querySelector('[data-close]').onclick=()=>diffDialog.close()
+  dialog.querySelector('[data-diff]').onclick=async()=>{
+    const ticket=++diffTicket, content=diffDialog.querySelector('[data-content]')
+    content.textContent='読み込み中…';diffDialog.showModal()
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId})
+      const options={headers:{'X-SAEL-Session':snapshot.session||''}}
+      const draft=await request('/api/v1/decision-draft?'+query,options)
+      if(!draft.ok)throw Error('候補を取得できません。')
+      const context=await draft.json()
+      if(!context.revision||context.stale)throw Error('現行版の保存候補がありません。')
+      query.set('diff',String(context.revision))
+      const response=await request('/api/v1/decision-draft?'+query,options)
+      if(!response.ok)throw Error('候補の版が変わりました。')
+      const diff=await response.json()
+      if(ticket!==diffTicket)return
+      content.replaceChildren()
+      const summary=document.createElement('p')
+      summary.textContent='候補版 '+diff.revision+' · 追加座標 '+diff.newCoordinates.count+' · 削除座標 '+diff.removedCoordinates.count
+      content.append(summary)
+      for(const [label,rows] of [['追加座標の例',diff.newCoordinates],['削除座標の例',diff.removedCoordinates]]){
+        const heading=document.createElement('h3');heading.textContent=label+(rows.truncated?'（先頭20件）':'')
+        const pre=document.createElement('pre');pre.textContent=JSON.stringify(rows.examples,null,2);content.append(heading,pre)
+      }
+      for(const [kind,changes] of Object.entries(diff.changes)){
+        const heading=document.createElement('h3');heading.textContent={axes:'条件軸',outputs:'出力',rules:'規則'}[kind]
+        const pre=document.createElement('pre');pre.textContent=JSON.stringify(changes,null,2);content.append(heading,pre)
+      }
+      const note=document.createElement('p')
+      note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
+      content.append(note)
+    }catch(error){if(ticket===diffTicket)content.textContent=error.message}
+  }
   const editor=document.createElement('dialog')
   editor.className='decision-preview'
   editor.setAttribute('aria-label','決定表のローカル候補編集')

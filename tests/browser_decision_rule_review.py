@@ -68,6 +68,19 @@ def main():
                         expect(review).not_to_be_visible()
                         expect(dialog.locator("tbody td button").first).to_contain_text("記述あり")
                         assert (project / ".sael-workbench/decision-rule-reviews.sqlite").is_file()
+                        dialog.locator('[data-edit]').click()
+                        editor = page.get_by_role('dialog', name='決定表のローカル候補編集')
+                        partitions = editor.locator('[data-editor-form] textarea').first
+                        expect(partitions).to_be_visible()
+                        partitions.fill(partitions.input_value() + '\nextra')
+                        editor.locator('[data-reason]').fill('Compare added partition')
+                        editor.locator('[data-save]').click()
+                        expect(editor).not_to_be_visible()
+                        dialog.locator('[data-diff]').click()
+                        diff = page.get_by_role('dialog', name='決定表候補の差分')
+                        expect(diff.locator('[data-content]')).to_contain_text('追加座標')
+                        expect(diff.locator('[data-content]')).to_contain_text('extra')
+                        expect(diff.locator('[data-content]')).to_contain_text('基準版の承認 1 件')
                     finally:
                         browser.close()
             finally:

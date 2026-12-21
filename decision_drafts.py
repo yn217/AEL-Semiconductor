@@ -104,6 +104,22 @@ def load(model):
                 currentBaseDigest=digest, currentSnapshotId=model.snapshot_id)
 
 
+def diff(model, revision):
+    import decision_diff
+    import decision_rule_review
+    original, digest = base(model)
+    candidate = load(model)
+    if not revision or candidate['revision'] != revision or candidate.get('stale'):
+        raise DecisionDraftConflict('Decision draft changed')
+    result = decision_diff.compare(original, candidate['table'])
+    reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, original['id'], digest))
+    approved = sorted(key for key, value in reviews.items() if value['decision'] == 'approved')
+    result.update(revision=revision, baseDigest=digest,
+                  baseApprovals=dict(count=len(approved), ids=approved[:100]),
+                  approvalNote='保存候補は別の版として再レビューが必要です。')
+    return result
+
+
 def save(model, *, expected_snapshot, expected_digest, expected_revision, table, reason, rebase=False):
     original, digest = base(model)
     if expected_snapshot != model.snapshot_id or expected_digest != digest:
