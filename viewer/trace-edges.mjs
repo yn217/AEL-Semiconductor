@@ -565,7 +565,19 @@ export function createTextColumnIndex(text){
     }
     return pos
   }
-  return {length,slice(start,first,last){
+  function columnAt(utf16Offset){
+    const offset=Math.max(0,Math.min(text.length,utf16Offset))
+    let lo=0,hi=offsets.length
+    while(lo+1<hi){const mid=(lo+hi)>>>1;if(offsets[mid]<=offset)lo=mid;else hi=mid}
+    let pos=offsets[lo],column=lo*stride
+    while(pos<offset){
+      const size=text.codePointAt(pos)>0xffff?2:1
+      if(pos+size>offset)break
+      pos+=size;column++
+    }
+    return column
+  }
+  return {length,columnAt,slice(start,first,last){
     const from=Math.max(0,first-start),to=Math.min(length,last-start)
     return from<to?{from:offsetAt(from),to:offsetAt(to)}:null
   }}
@@ -620,6 +632,32 @@ function rowTextIndex(row){
     nodes.every(({node})=>isMonotoneCodeText(node.data))
   rowTextIndexes.set(row,{nodes,observer,horizontal})
   return nodes
+}
+
+// Resolve a DOM caret using the same source coordinates as trace painting.
+// The node map is built once per mounted row and invalidated with its text index.
+export function sourceColumnForTextNode(row,node,offset){
+  const nodes=rowTextIndex(row), entry=rowTextIndexes.get(row)
+  if(!entry.byNode){
+    entry.byNode=new WeakMap()
+    let end=0
+    for(const item of nodes){entry.byNode.set(item.node,item);end=Math.max(end,item.end)}
+    entry.end=end
+  }
+  const item=entry.byNode.get(node)
+  if(!item)return null
+  const at=item.index?item.index.columnAt(offset):item.end-item.start===node.data.length?
+    Math.max(0,Math.min(node.data.length,offset)):textColumnLength(node.data,offset)
+  return {column:item.start+at+1,length:entry.end}
+}
+
+function textColumnLength(text,offset){
+  let length=0,position=0
+  for(const ch of text){
+    if(position+ch.length>offset)break
+    position+=ch.length;length++
+  }
+  return length
 }
 
 function nodeBounds(node){

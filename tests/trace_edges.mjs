@@ -61,7 +61,7 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterG
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTextGeometry,createTraceSourceIndex} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTextGeometry,createTraceSourceIndex,sourceColumnForTextNode} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -79,6 +79,13 @@ assert.equal(textSlice('abc',0,3,4),null)
 for(const text of ['a😀日'.repeat(1000),'😀'.repeat(1024),'ascii'.repeat(300),'\ud800x'.repeat(400)]){
   const index=createTextColumnIndex(text)
   assert.equal(index.length,[...text].length)
+  let offset=0,column=0
+  for(const ch of text){
+    assert.equal(index.columnAt(offset),column)
+    if(ch.length===2)assert.equal(index.columnAt(offset+1),column)
+    offset+=ch.length;column++
+  }
+  assert.equal(index.columnAt(offset),column)
   for(const start of [0,17])for(const first of [0,1,255,256,257,511,999,3000,4000]){
     for(const size of [1,5,300])assert.deepEqual(index.slice(start,first,first+size),
       textSlice(text,start,first,first+size))
@@ -112,6 +119,9 @@ assert.equal(scans,1,'mapped rows reuse the text index across draws')
 assert.equal(invalidateSourceRange(row),true)
 sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right')
 assert.equal(scans,2,'changed rows rebuild the text index')
+assert.deepEqual(sourceColumnForTextNode(row,segments[1].nodes[0],3),{column:5,length:7})
+assert.equal(sourceColumnForTextNode(row,{},0),null)
+assert.equal(scans,2,'caret lookup reuses the row index')
 
 const originalRange=document.createRange
 let measurements=0
