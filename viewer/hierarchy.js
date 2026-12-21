@@ -55,17 +55,27 @@ export function invalidationNote(previous,data){
 
 // What a source change can have invalidated, from the server's comparison with the previous snapshot (REM-032).
 // 'instances' is a lower bound: packages, macros and shared units are not traced, and the note says so.
+// Parents of directly changed instances: their own text is unchanged but the port connections they make must be re-checked.
+function connectionPart(impact){
+  const paths=Array.isArray(impact.connectionPaths)?impact.connectionPaths.filter(path=>typeof path==='string').slice(0,100):[]
+  const total=Number.isInteger(impact.connectionPathsTotal)?impact.connectionPathsTotal:paths.length
+  if(!total||impact.scope!=='instances')return {connectionPaths:[],connectionText:''}
+  return {connectionPaths:paths,
+    connectionText:'ポート接続の再確認対象（親インスタンス、自身のテキストは変更なし）: '+total+' 件'+(total>paths.length?'（先頭 '+paths.length+' 件のみ表示）':'')}
+}
+
 export function impactNote(impact){
   if(!impact||typeof impact!=='object'||!['all','instances'].includes(impact.scope))return null
   const listed=Array.isArray(impact.affectedPaths)?impact.affectedPaths.filter(path=>typeof path==='string').slice(0,100):[]
   const total=Number.isInteger(impact.affectedPathsTotal)?impact.affectedPathsTotal:listed.length
   const files=Array.isArray(impact.changedFiles)?impact.changedFiles.length:0
   const cut=total>listed.length?'（先頭 '+listed.length+' 件のみ表示）':''
-  if(total===0)return {paths:[],text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
+  const connection=connectionPart(impact)
+  if(total===0)return {paths:[],...connection,text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
     (impact.scope==='instances'?'パッケージやマクロなど他の定義が依存するファイルは追跡していません。':'')}
-  if(impact.scope==='all')return {paths:listed,
+  if(impact.scope==='all')return {paths:listed,...connection,
     text:'変更を局所化できないため、前回の版のすべてのインスタンス（'+total+' 件）が影響を受けうるものとして扱います。'+cut}
-  return {paths:listed,
+  return {paths:listed,...connection,
     text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'+cut}
 }
 
@@ -160,6 +170,10 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         const list=element('details'), title=element('summary','前の版からの影響範囲')
         list.append(title,element('p',impactInfo.text))
         for(const path of impactInfo.paths)list.append(element('div',path))
+        if(impactInfo.connectionText){
+          list.append(element('p',impactInfo.connectionText))
+          for(const path of impactInfo.connectionPaths)list.append(element('div',path))
+        }
         container.append(list)
       }
       if(notes.partial)container.append(element('p',notes.partialText))
