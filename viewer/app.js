@@ -3919,7 +3919,7 @@ function render(jump){
   rightSearch.disabled=['pattern','evidence'].includes(rightKind)
   rightSearch.title=rightSearch.disabled?'原文の比較対象を選択してください':'表示中の原文を検索'
   $('interface').hidden=rightKind!=='rtl'
-  $('links').hidden=rightKind==='test'
+  $('links').hidden=rightKind!=='rtl'
   $('pin').hidden=rightKind!=='rtl'
   updateSelectionDock(r,ps)
   renderComparePatterns(r,ps)

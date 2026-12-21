@@ -20,6 +20,8 @@
 
 [ダーク表示](evidence/browser/compare-preset-dark.jpg)
 
+検証パタン比較ではRTL専用の関連範囲操作を非表示にします。[ライト](evidence/browser/spec-pattern-light.jpg) · [ダーク](evidence/browser/spec-pattern-dark.jpg)
+
 ### 仕様と RTL の照合
 
 ![仕様と RTL の照合](evidence/browser/mvp-review/dark-spec-rtl.png)
