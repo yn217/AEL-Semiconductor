@@ -176,10 +176,14 @@ class RtlCandidateIndex:
                 if '.' in target:
                     by_module[(symbol, mode, target.split('.', 1)[0])].append(entry)
         self.by_module = {key: tuple(entries) for key, entries in by_module.items()}
+        module_postings = defaultdict(list)
+        for (symbol, mode, module), entries in self.by_module.items():
+            module_postings[(mode, module)].append((symbol, entries))
+        self._module_postings = {key: tuple(value) for key, value in module_postings.items()}
         self._search_cache = OrderedDict()
         self._search_lock = Lock()
         self._bitmap_lock = Lock()
-        self._bitmap_modes = {}
+        self._bitmap_modes = OrderedDict()
 
     def widths_for(self, symbol):
         # Nested scopes can shadow module declarations. Avoid applying a
@@ -198,23 +202,26 @@ class RtlCandidateIndex:
         if pos == len(entries) or entries[pos][0] != key:
             return None
         return entries[pos][1]
-    def _bitmap_mode(self, mode):
+    def _bitmap_mode(self, mode, scope=None):
         """Build sparse blocks lazily for exact unions of multi-symbol searches."""
         with self._bitmap_lock:
-            if mode in self._bitmap_modes:
-                return self._bitmap_modes[mode]
+            cache_key = mode, scope
+            if cache_key in self._bitmap_modes:
+                self._bitmap_modes.move_to_end(cache_key)
+                return self._bitmap_modes[cache_key]
+            # A scoped search must not allocate postings for unrelated modules.
+            entries_by_symbol = (self._module_postings.get((mode, scope), ()) if scope else
+                tuple((symbol, entries) for (symbol, entry_mode), entries in self.by_symbol.items()
+                      if entry_mode == mode))
             items = {}
-            for (symbol, entry_mode), entries in self.by_symbol.items():
-                if entry_mode == mode:
-                    for key, item in entries:
-                        items[key] = item
+            for symbol, entries in entries_by_symbol:
+                for key, item in entries:
+                    items[key] = item
             keys = sorted(items)
             ordered = [items[key] for key in keys]
             ordinal = {key: i for i, key in enumerate(keys)}
             postings, modules = {}, {}
-            for (symbol, entry_mode), entries in self.by_symbol.items():
-                if entry_mode != mode:
-                    continue
+            for symbol, entries in entries_by_symbol:
                 blocks = {}
                 for key, item in entries:
                     block, bit = divmod(ordinal[key], POSTING_BITS)
@@ -226,11 +233,13 @@ class RtlCandidateIndex:
                         mask[block] = mask.get(block, 0) | (1 << bit)
                 postings[symbol] = blocks
             result = ordered, postings, modules
-            self._bitmap_modes[mode] = result
+            self._bitmap_modes[cache_key] = result
+            while len(self._bitmap_modes) > 4:
+                self._bitmap_modes.popitem(last=False)
             return result
 
     def _select_bitmap(self, symbols, mode, scope, limit):
-        ordered, postings, modules = self._bitmap_mode(mode)
+        ordered, postings, modules = self._bitmap_mode(mode, scope)
         union = {}
         for symbol in symbols:
             for block, bits in postings.get(symbol, {}).items():
@@ -275,7 +284,7 @@ class RtlCandidateIndex:
             best = nlargest(limit, candidates(), key=lambda row: row[:3])
             selected = [dict(rows[0][2], matchedSymbols=[r[1] for r in rows]) for _, _, _, rows in best]
         else:
-            ordered, postings, modules = self._bitmap_mode(mode)
+            ordered, postings, modules = self._bitmap_mode(mode, module)
             mask = modules.get(module, {})
             blocks = {}
             for symbol in symbols:

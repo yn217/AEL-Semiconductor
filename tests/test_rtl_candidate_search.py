@@ -14,6 +14,23 @@ from boolean_trace_check import assignment_source, check_assignment, check_four_
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_scoped_bitmap_never_builds_unrelated_module_postings(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'scopes.sv'
+            body = ''.join(f'assign q{i} = a & b;\n' for i in range(600))
+            path.write_text('module m;\n' + body + 'endmodule\nmodule n;\n' + body + 'endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            class NoGlobalScan(dict):
+                def items(self):
+                    raise AssertionError('scoped search scanned global postings')
+            index.by_symbol = NoGlobalScan(index.by_symbol)
+            page = index.search(['a', 'b'], 'read', snapshot_id='S', profile_id='P', scope='n', limit=3)
+            self.assertEqual(page['total'], 600)
+            self.assertTrue(all(c['symbol'].startswith('n.') for c in page['candidates']))
+            self.assertEqual(set(index._bitmap_modes), {('read', 'n')})
+            self.assertEqual(index.related_conditions(['a', 'b'], 'read', 'm', 3)['total'], 600)
+            self.assertEqual(set(index._bitmap_modes), {('read', 'm'), ('read', 'n')})
+
     def test_declared_port_widths_reject_scalar_hypotheses(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'widths.sv'
