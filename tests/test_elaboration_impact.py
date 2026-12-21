@@ -206,6 +206,50 @@ class Impact(unittest.TestCase):
         self.assertTrue(set(both['connectionPaths']).isdisjoint(both['affectedPaths']))
         self.assertIn('top', both['unaffectedPaths'])                                        # its own text did not change
 
+    def test_parents_come_from_the_recorded_parent_not_from_splitting_the_path_text(self):
+        items = [dict(path='top', artifactId='F1'), dict(path='top.g[0].m', artifactId='F3', parent='top'),
+                 dict(path='top.g[1].m', artifactId='F3', parent='top'), dict(path='top.g[0].m.l', artifactId='F2', parent='top.g[0].m'),
+                 dict(path='top.\\x.y ', artifactId='F2', parent='top')]
+        new = deepcopy(DATA); new['sources'][1]['text'] += ' // edit'                       # leaf.sv = F2
+        result = elaboration.impact(stored(DATA, items), new)
+        self.assertEqual(result['affectedPaths'], ['top.g[0].m.l', 'top.\\x.y '])
+        self.assertEqual(result['connectionPaths'], ['top', 'top.g[0].m'])
+        old_rows = [dict(row) for row in items]
+        for row in old_rows:
+            row.pop('parent', None)                                                          # rows stored before `parent` existed
+        out = elaboration.impact(stored(DATA, old_rows), new)
+        self.assertEqual(out['connectionPaths'], ['top', 'top.g[0].m'])                      # nearest known ancestor
+
+    def test_real_generate_and_escaped_instances_report_their_real_parents(self):
+        from tempfile import TemporaryDirectory
+        from test_elaboration import _model
+        text = {'rtl/top.sv': 'module top; for (genvar i=0;i<2;i++) begin : g mid m(); end leaf \\x.y (); endmodule\n',
+                'rtl/mid.sv': 'module mid; leaf l(); endmodule\n', 'rtl/leaf.sv': 'module leaf; endmodule\n'}
+        profile = dict(orderedSources=list(text), includeDirs=[], topModules=['top'], defines={}, parameterOverrides={})
+        with TemporaryDirectory() as tmp:
+            data = elaboration.payload(_model(Path(tmp), text, profile))
+            result = elaboration.compile_profile(data)
+            self.assertEqual(result['status'], 'elaborated', result.get('diagnostics'))
+            rows = {row['path']: row for row in result['items']}
+            self.assertEqual(rows['top.g[0].m']['parent'], 'top')                             # not 'top.g[0]'
+            old = dict(result, configDigest=elaboration.config_digest(data), configParts=elaboration.config_parts(data),
+                       fileDigests=elaboration.file_digests(data), includeEdges=data['includeEdges'])
+            edited = deepcopy(data)
+            next(row for row in edited['sources'] if row['path'].endswith('leaf.sv'))['text'] = 'module leaf; wire w; endmodule\n'
+            out = elaboration.impact(old, edited)
+            expected = sorted({rows[path]['parent'] for path in out['affectedPaths'] if rows[path].get('parent') is not None}
+                              - set(out['affectedPaths']))
+            self.assertIn('top', out['connectionPaths'])
+            self.assertTrue({'top.g[0].m', 'top.g[1].m'} <= set(out['connectionPaths']), out['connectionPaths'])
+            self.assertEqual(sorted(out['connectionPaths']), expected)
+
+    def test_a_recorded_parent_wins_over_a_text_prefix_that_happens_to_be_another_instance(self):
+        items = [dict(path='top', artifactId='F1'), dict(path='top.a', artifactId='F3', parent='top'),
+                 dict(path='top.a.b', artifactId='F2', parent='top')]                        # b is reported under top, not under top.a
+        new = deepcopy(DATA); new['sources'][1]['text'] += ' // edit'
+        result = elaboration.impact(stored(DATA, items), new)
+        self.assertEqual((result['affectedPaths'], result['connectionPaths']), (['top.a.b'], ['top']))
+
 
 if __name__ == '__main__':
     unittest.main()

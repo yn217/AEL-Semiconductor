@@ -313,7 +313,19 @@ def impact(stored, data):
     hit = set(affected)
     # The parent of a directly changed instance is not itself changed, but the port connections it makes to that instance
     # (names, widths, directions) are checked against the changed definition: list them apart from the changed subtree.
-    parents = {path.rpartition(".")[0] for path in direct if "." in path}
+    known = {row["path"] for row in items}
+    def parent_of(row):
+        """The nearest enclosing instance, as the worker recorded it (generate blocks and escaped names contain dots, so
+        the path text cannot be split); an older stored row without it falls back to the nearest known ancestor."""
+        if isinstance(row.get("parent"), str) and row["parent"] in known:
+            return row["parent"]
+        path = row["path"]
+        while "." in path:
+            path = path.rpartition(".")[0]
+            if path in known:
+                return path
+        return None
+    parents = {parent_of(row) for row in items if row["path"] in direct} - {None}
     connection = [row["path"] for row in items if row["path"] in parents and row["path"] not in hit]
     return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files, affectedPaths=affected,
                 connectionPaths=connection,
