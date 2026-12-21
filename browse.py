@@ -1516,24 +1516,8 @@ class BrowseIndex:
 
     def prepare_ranges(self, impact, artifact=None):
         """Summarize once; build sorted paint indexes only for requested artifacts."""
+        self._prepare_range_groups(impact)
         with impact["_rangeLock"]:
-            if "rangeAnchors" not in impact:
-                by_artifact = defaultdict(list)
-                active_count = 0
-                # Source paint has no trace targets. Read the immutable ID list
-                # directly instead of allocating a target dict per anchor.
-                anchors = (map(self.anchors.get, impact["sourceAnchorIds"])
-                           if "sourceAnchorIds" in impact else
-                           (target["anchor"] for target in impact["targets"]))
-                for anchor in anchors:
-                    if anchor and anchor["valid"]:
-                        by_artifact[anchor["artifact"]].append(anchor)
-                        active_count += 1
-                impact["activeCount"] = active_count
-                impact["representatives"] = [items[0] for items in by_artifact.values()]
-                impact["rangeAnchors"] = by_artifact
-                impact["rangeIndexes"] = {}
-                impact["rangeBuilds"] = {}
             if artifact is None or artifact in impact["rangeIndexes"]:
                 return
             anchors = impact["rangeAnchors"].get(artifact)
@@ -1557,6 +1541,44 @@ class BrowseIndex:
             impact["rangeIndexes"][artifact] = index
             impact["rangeBuilds"].pop(artifact, None)
             future.set_result(index)
+
+    def _group_range_anchors(self, impact):
+        by_artifact = defaultdict(list)
+        active_count = 0
+        anchors = (map(self.anchors.get, impact["sourceAnchorIds"])
+                   if "sourceAnchorIds" in impact else
+                   (target["anchor"] for target in impact["targets"]))
+        for anchor in anchors:
+            if anchor and anchor["valid"]:
+                by_artifact[anchor["artifact"]].append(anchor)
+                active_count += 1
+        return by_artifact, active_count
+
+    def _prepare_range_groups(self, impact):
+        # Large source lists must not hold the range lock during traversal.
+        with impact["_rangeLock"]:
+            if "rangeAnchors" in impact:
+                return
+            future = impact.get("rangeGroupBuild")
+            owner = future is None
+            if owner:
+                future = impact["rangeGroupBuild"] = Future()
+        if not owner:
+            future.result()
+            return
+        try:
+            by_artifact, active_count = self._group_range_anchors(impact)
+        except BaseException as exc:
+            with impact["_rangeLock"]:
+                impact.pop("rangeGroupBuild", None)
+                future.set_exception(exc)
+            raise
+        with impact["_rangeLock"]:
+            impact.update(activeCount=active_count,
+                          representatives=[items[0] for items in by_artifact.values()],
+                          rangeAnchors=by_artifact, rangeIndexes={}, rangeBuilds={})
+            impact.pop("rangeGroupBuild", None)
+            future.set_result(None)
 
     @staticmethod
     def _paint_index(anchors):
