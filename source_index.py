@@ -1299,19 +1299,21 @@ class Source:
             at_end = not before_hit and offset + length >= self.stamp[2]
             # Retain possible starts of a match crossing the page boundary.
             limit = len(raw) if at_end or before_hit else max(0, len(raw) - len(needle) + 1)
-            # ASCII LF sources are common in generated RTL. Byte offsets and
-            # Unicode columns coincide, so count directly without allocating
-            # and repeatedly normalizing a megabyte-sized string.
-            if raw.isascii() and b"\r" not in raw:
+            # ASCII RTL with LF or CRLF needs no Unicode decoding. Keep a
+            # trailing CR for the next page and fall back for bare CR lines.
+            ascii_limit = limit - int(not at_end and raw[limit-1:limit] == b"\r")
+            if (raw.isascii() and raw.count(b"\r", 0, ascii_limit)
+                    == raw.count(b"\r\n", 0, ascii_limit)):
                 self.check(stream)
                 if at_end:
                     return dict(items=[], next=None)
-                if not limit:
+                if not ascii_limit:
                     return None
-                newlines = raw.count(b"\n", 0, limit)
+                newlines = raw.count(b"\n", 0, ascii_limit)
                 next_line = line + newlines
-                next_column = limit - raw.rfind(b"\n", 0, limit) if newlines else column + limit
-                self._remember_column(self._column_offsets, next_line, next_column, offset + limit)
+                next_column = (ascii_limit - raw.rfind(b"\n", 0, ascii_limit)
+                               if newlines else column + ascii_limit)
+                self._remember_column(self._column_offsets, next_line, next_column, offset + ascii_limit)
                 return dict(items=[], next=dict(line=next_line, column=next_column))
             # A byte boundary may split a UTF-8 character. Decode only complete
             # characters and resume from the consumed byte offset. A UTF-8

@@ -11,6 +11,31 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_ascii_crlf_skip_preserves_byte_and_column_at_split(self):
+        from source_index import LIMIT
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'windows.sv'
+            # The literal overlap leaves six bytes at the end of this page.
+            prefix = b'a' * (LIMIT - 6) + b'\r\n'
+            path.write_bytes(prefix + b'wire needle;\r\n')
+            source = Source(path, version(path.stat()))
+            page = source._search_absent_page('needle', 1, 1, None)
+            self.assertEqual(page['next'], dict(line=1, column=LIMIT - 5))
+            self.assertEqual(source.byte_offset(**page['next']), LIMIT - 6)
+            hits = source.search_page('needle', **page['next'])['items']
+            self.assertEqual([(hit['line'], hit['column']) for hit in hits], [(2, 6)])
+
+    def test_ascii_crlf_skip_tracks_lines_and_columns(self):
+        from source_index import LIMIT
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'windows.sv'
+            path.write_bytes(b'abc\r\n' * (LIMIT // 5 + 20) + b'needle\r\n')
+            source = Source(path, version(path.stat()))
+            page = source._search_absent_page('missing', 1, 1, None)
+            offset = source.byte_offset(**page['next'])
+            self.assertEqual(offset, LIMIT - len('missing') + 1)
+            self.assertEqual(page['next'], dict(line=offset // 5 + 1, column=offset % 5 + 1))
+
     def test_large_japanese_crlf_absent_page_keeps_exact_cursor(self):
         from source_index import LIMIT
         with tempfile.TemporaryDirectory() as tmp:
