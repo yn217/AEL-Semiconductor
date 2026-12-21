@@ -979,6 +979,7 @@ function implementation(r){
   const targets=[...groups.values()]
   const value={direct,indirect,targets,followAnchor,previewAnchor,
                followRanges:targets.filter(t=>t.anyApproved&&t.anchor?.valid).map(t=>t.anchor),
+               previewRanges:candidateRanges({targets,previewAnchor},previewAnchor?.artifact),
                components:[...components.values()],
                active:targets.map(x=>x.anchor).filter(a=>a?.valid)}
   // Keep a weighted LRU and at most one oversized result.
@@ -1249,7 +1250,7 @@ bindLazyButton($('export-open'),async()=>{
   setupReviewExport(snapshot,()=>current)
 },error=>{$('notice').textContent=error.message})
 let selectedPattern=null, selectedCheckpoint=null, matrixGap=null, leftPattern=false
-let leftRtlFollow=false, leftRtlAnchor=null, leftRtlRanges=[], leftRtlJumpId=null
+let leftRtlFollow=false, leftRtlAnchor=null, leftRtlRanges=[], leftRtlJumpId=null, leftRtlPreviewOwner=null
 let formattedMarkdown=true
 const linkState=new URLSearchParams(location.hash.slice(1))
 if((linkState.has('project')&&linkState.get('project')!==snapshot.projectId)||
@@ -1425,12 +1426,13 @@ function recordView(jump){
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
        prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
-       prev.leftRtlFollow!==leftRtlFollow||prev.matrixGap!==matrixGap||prev.jump!==jump||
+       prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
       storeScroll()
       const key=historySession+'-'+(++historySerial)
       visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
-        priorCompare,priorRightKind,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,leftRtlAnchor,matrixGap,jump,
+        priorCompare,priorRightKind,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
+        leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
       if(visits.length>128){visits.shift();pos--}
       bookmark(pos>0,key)
@@ -1464,6 +1466,7 @@ async function restore(index){
     artifactTabs.restorePosition(position);specTabs.restorePosition(position)
   }
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,leftRtlFollow=false,leftRtlAnchor=null,matrixGap}=view)
+  leftRtlPreviewOwner=null;leftRtlJumpId=null;leftRtlRanges=[]
   if(threePane)setThreePane(false,false)
   const bounds=$('workspace').getBoundingClientRect()
   if(view.threePane&&rightKind==='rtl'&&threePaneAvailable(bounds.width,bounds.height)){
@@ -3139,10 +3142,15 @@ const artifactTabs=setupArtifactTabs({...tabOptions,onChange:tab=>{
   render()
 }})
 const specTabs=setupArtifactTabs({...tabOptions,side:'left',onChange:tab=>{
-  if(tab){raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[]}
+  if(tab){raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null}
   specTabs.invalidate()
   render()
 }})
+const stopLeftRtlPreview=document.createElement('button')
+stopLeftRtlPreview.textContent='候補表示を終了'
+stopLeftRtlPreview.hidden=true
+$('left-label').after(stopLeftRtlPreview)
+stopLeftRtlPreview.onclick=()=>{leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlJumpId=null;render()}
 if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){
   const right=artifactTabs.restore(), left=specTabs.restore()
   if(right){rightKind=right.kind;assertions=right.kind==='sva'}
@@ -3183,7 +3191,7 @@ aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
 const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
-  if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null}
+  if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null}
   $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current||leftRtlFollow,
     leftRtlFollow?'rtl':specTabs.current?.kind)
   if(threePane&&rightKind!=='rtl')setThreePane(false,false)
@@ -3213,10 +3221,15 @@ function render(jump){
   if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
-  if(leftRtlFollow&&(follow||!leftRtlAnchor)){
-    leftRtlAnchor=shownImpact.followAnchor||null
-    leftRtlRanges=shownImpact.followRanges||emptyRanges
+  if(leftRtlPreviewOwner&&(leftRtlPreviewOwner!==r.id||shownImpact.followAnchor)){
+    leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlRanges=[];leftRtlJumpId=null
   }
+  if(leftRtlFollow&&(follow||!leftRtlAnchor||leftRtlPreviewOwner===r.id)){
+    const preview=leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor
+    leftRtlAnchor=(preview?shownImpact.previewAnchor:shownImpact.followAnchor)||null
+    leftRtlRanges=(preview?shownImpact.previewRanges:shownImpact.followRanges)||emptyRanges
+  }
+  stopLeftRtlPreview.hidden=!(leftRtlFollow&&leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor)
   inspector.update(r,shownImpact,jump)
   aiDock.update(r.id)
   const stepper=$('related-stepper')
@@ -3306,7 +3319,8 @@ function render(jump){
     $('spec').innerHTML=patternPage(ps,patternOffset)||'<article>対応する検証パタンはありません。</article>'
   }else if(leftRtlFollow){
     specTabs.invalidate()
-    $('left-label').textContent='01　関連 RTL'
+    const preview=leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor
+    $('left-label').textContent=preview?'01　未承認候補 RTL':'01　関連 RTL'
     $('spec').classList.add('code')
     const anchor=leftRtlAnchor
     $('spec').parentNode.querySelector('h2 small').textContent=anchor?db.get(anchor.artifact)?.path||anchor.artifact:'承認済みリンクなし'
@@ -3318,7 +3332,25 @@ function render(jump){
     else{
       leftRtlRanges=[];leftRtlJumpId=null
       requests.get('spec')?.abort();mounted.delete('spec')
-      $('spec').textContent='この要求に承認済みの RTL リンクはありません。候補は関連付けから確認できます。'
+      const pane=$('spec'), message=document.createElement('p')
+      message.textContent='この要求に承認済みの RTL リンクはありません。'
+      pane.replaceChildren(message)
+      if(shownImpact.previewAnchor){
+        const candidate=document.createElement('button')
+        candidate.textContent='候補 RTL を表示（未承認）'
+        candidate.onclick=()=>{leftRtlPreviewOwner=r.id;leftRtlJumpId=null;render()}
+        pane.append(candidate,' ')
+      }
+      const open=document.createElement('button')
+      open.textContent='RTL ファイルを選択'
+      open.onclick=async()=>{
+        const owner=current.id, file=await specTabs.pickFile()
+        if(!file||current.id!==owner)return
+        if(file.artifactKind!=='rtl'){$('notice').textContent='左ペインに RTL ファイルを選択してください。';return}
+        leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null;leftRtlRanges=[]
+        specTabs.openFile(file.id);render()
+      }
+      pane.append(open)
     }
   }else if(specTabs.current){
     start=-1
@@ -4396,7 +4428,7 @@ $('theme').onclick=()=>{
   try{localStorage.setItem(themeKey,light?'light':'dark')}catch{}
 }
 $('left-pattern').onclick=()=>{
-  leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[]
+  leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null
   leftPattern=!leftPattern
   specTabs.follow();specTabs.invalidate()
   if(leftPattern){
@@ -4409,19 +4441,13 @@ $('compare-preset').onchange=async e=>{
   const preset=comparePresets[e.target.value]
   if(!preset)return
   if(preset.leftRtl){
-    const owner=current.id, anchor=implementation(current).followAnchor
-    const file=anchor?db.get(anchor.artifact):await specTabs.pickFile()
-    if(current.id!==owner||!file||file.artifactKind!=='rtl'){
-      if(file&&file.artifactKind!=='rtl')$('notice').textContent='左ペインにRTLファイルを選択してください。'
-      render();return
-    }
+    const anchor=implementation(current).followAnchor
     artifactTabs.follow();artifactTabs.invalidate()
     leftPattern=false;rightKind='pattern';raw=true;follow=true;assertions=false;pinned=null
-    leftRtlFollow=!!anchor;leftRtlAnchor=anchor||null;leftRtlRanges=[];leftRtlJumpId=null
+    leftRtlFollow=true;leftRtlAnchor=anchor||null;leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
     cancelNavigation()
     preserveSpecScroll=false;preserveRightScroll=false
     specTabs.follow();specTabs.invalidate()
-    if(!anchor)specTabs.openFile(file.id)
     render()
     return
   }
@@ -4429,14 +4455,14 @@ $('compare-preset').onchange=async e=>{
   // Manual file tabs remain open and can be selected again.
   specTabs.follow();specTabs.invalidate()
   artifactTabs.follow();artifactTabs.invalidate()
-  leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[]
+  leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null
   leftPattern=preset.leftPattern;rightKind=preset.rightKind
   raw=true;follow=true;assertions=rightKind==='sva';pinned=null
   cancelNavigation()
   preserveSpecScroll=false;preserveRightScroll=false
   render()
 }
-$('source').onclick=()=>{leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];specTabs.follow();specTabs.invalidate();raw=!raw;render()}
+$('source').onclick=()=>{leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null;specTabs.follow();specTabs.invalidate();raw=!raw;render()}
 $('source-format').onclick=()=>{
   formattedMarkdown=!formattedMarkdown
   specTabs.invalidate()
