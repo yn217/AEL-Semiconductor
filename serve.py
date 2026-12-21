@@ -494,11 +494,20 @@ def _deserialize_task_plan(value):
     version = value.get("formatVersion", 1)
     if type(version) is not int or version not in (1, 2, 3):
         raise ValueError("unsupported task checkpoint format")
+    artifact_ids = {}
     def decode_slice(item):
         if version == 3:
             if not isinstance(item, list) or len(item) != 8:
                 raise ValueError("invalid compact checkpoint slice")
-            return context_slice(*item)
+            artifact = item[0]
+            # JSON decoding creates a separate string for each occurrence.
+            # Share bounded artifact IDs across restored ranges.
+            if isinstance(artifact, str) and len(artifact) <= 256:
+                if artifact in artifact_ids:
+                    artifact = artifact_ids[artifact]
+                elif len(artifact_ids) < 4096:
+                    artifact_ids[artifact] = artifact
+            return context_slice(artifact, *item[1:])
         return context_slice(**item)
     slices = tuple(decode_slice(item) for item in task_value["slices"])
     heavy = task_value.get("heavyIndices")

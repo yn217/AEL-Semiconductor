@@ -95,6 +95,7 @@ class CompactCheckpointTest(unittest.TestCase):
         self.assertEqual(task, self.task)
         self.assertEqual(plan, self.plan)
         self.assertIs(plan.assignments[0].slices[0], task.slices[0])
+        self.assertTrue(all(ref.artifact_id is task.slices[0].artifact_id for ref in task.slices))
 
     def test_reject_invalid_indices(self):
         encoded = serve._serialize_task_plan(self.task, self.plan)
