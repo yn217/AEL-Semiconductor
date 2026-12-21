@@ -54,13 +54,32 @@ def check_multiple_links(page):
 
 def check_verification(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
+    expect(page.locator("#spec mark").first).to_be_attached()
+    # Allow the selected source jump to finish before measuring user scroll.
+    page.evaluate("""() => new Promise(resolve => {
+      let stable=0, last=null;
+      function tick() {
+        const top=document.querySelector('#spec').scrollTop;
+        stable=top===last?stable+1:0; last=top;
+        if(stable>=5) resolve(); else requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })""")
+    spec = page.locator("#spec")
+    scroll = spec.evaluate("e => {e.scrollTop=Math.min(160,e.scrollHeight-e.clientHeight); return e.scrollTop}")
+    assert scroll > 0, "Specification fixture must scroll"
     page.locator("#right-kind").select_option("pattern")
+    expect(page.locator("#verification [data-id=VP-FIFO-003-03]")).to_be_visible()
+    assert page.locator("#jump").input_value() == "REQ-FIFO-003-A"
+    assert spec.evaluate("e => e.scrollTop") == scroll
     page.locator("#verification [data-id=VP-FIFO-003-03]").click()
     expect(page.locator("#verification .pattern-card.active")).to_have_attribute(
         "data-id", "VP-FIFO-003-03")
     page.locator("#verification .pattern-card.active [data-checkpoint=CP-04]").click()
     page.locator('#verification [data-observed-checkpoint="CP-04"] [data-id^=ANC-SVA]').first.click()
     expect(page.locator("#right-kind")).to_have_value("sva")
+    assert page.locator("#jump").input_value() == "REQ-FIFO-003-A"
+    assert spec.evaluate("e => e.scrollTop") == scroll
     page.locator("#pattern-back").click()
     expect(page.locator("#verification [data-checkpoint=CP-04][aria-pressed=true]")).to_have_count(1)
 
