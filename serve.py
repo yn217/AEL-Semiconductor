@@ -2917,9 +2917,16 @@ class Handler(BaseHTTPRequestHandler):
     def authorize(self, write=False):
         host = self.headers.get("Host")
         origin = self.headers.get("Origin")
+        # Switching registered projects navigates between loopback ports. Allow
+        # only the top-level HTML entry point for that same-site navigation.
+        project_navigation = (not write and self.command == "GET" and urlsplit(self.path).path == "/"
+                              and self.headers.get("Sec-Fetch-Site") == "same-site"
+                              and self.headers.get("Sec-Fetch-Mode") == "navigate"
+                              and self.headers.get("Sec-Fetch-Dest") == "document" and not origin)
         if (host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
                 or ((write or origin) and origin != "http://" + host)
-                or self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin","none")):
+                or (self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin","none")
+                    and not project_navigation)):
             self.error(403, "Local origin required")
             return False
         with INIT:

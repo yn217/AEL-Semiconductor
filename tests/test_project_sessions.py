@@ -104,6 +104,16 @@ class ProjectSessionsTest(unittest.TestCase):
                     with urlopen(req, timeout=5) as response:
                         return json.load(response)['data']
                 try:
+                    navigation = {'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'navigate',
+                                  'Sec-Fetch-Dest': 'document'}
+                    with urlopen(Request(origin + '/', headers=navigation), timeout=5) as response:
+                        self.assertEqual(response.status, 200)
+                    with self.assertRaises(HTTPError) as denied_navigation:
+                        urlopen(Request(origin + '/api/status', headers=navigation), timeout=5)
+                    self.assertEqual(denied_navigation.exception.code, 403)
+                    with self.assertRaises(HTTPError) as cross_site:
+                        urlopen(Request(origin + '/', headers={**navigation, 'Sec-Fetch-Site': 'cross-site'}), timeout=5)
+                    self.assertEqual(cross_site.exception.code, 403)
                     self.assertEqual(len(post({'action': 'list'})['projects']), 2)
                     with self.assertRaises(HTTPError) as denied:
                         post({'action': 'open', 'projectId': '1'}, token='wrong')
