@@ -19,6 +19,24 @@ import serve
 
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class SvAdapterTest(unittest.TestCase):
+    def test_duplicate_and_removed_assignment_never_supply_a_jump(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fifo.sv"
+            prefix = "module fifo(input logic a, output logic ready);\n"
+            assignment = "assign ready = a;\n"
+            path.write_text(prefix + assignment + "endmodule\n", encoding="utf8")
+            before = sv_adapter.parse(source_index.open_source(path))
+            node = next(n for n in before.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
+            anchor = dict(id="ANC-READY", locator=node["locator"],
+                          snapshot=dict(contentHash=before.hash, span=node["span"]))
+            for body, status, count in ((assignment * 2, "ambiguous", 2), ("", "missing", 0)):
+                path.write_text(prefix + body + "endmodule\n", encoding="utf8")
+                current = sv_adapter.parse(source_index.open_source(path))
+                result = current.resolve([anchor])["ANC-READY"]
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["count"], count)
+                self.assertIsNone(result["span"])
+
     def test_literal_backticks_do_not_disable_source_anchors(self):
         raw = (b'// example `include "outside.svh"\r\n'
                b'/* documentation\r\n`timescale 1ns/1ps // */\r\n'
