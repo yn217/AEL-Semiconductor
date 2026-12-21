@@ -52,6 +52,21 @@ def check_multiple_links(page):
         expect(page.locator("#rtl mark").filter(has_text=expected[link])).to_have_text(expected[link])
 
 
+def check_reverse_pointer(page):
+    page.locator("#jump").select_option("REQ-FIFO-003-B")
+    page.locator("#right-kind").select_option("rtl")
+    row = page.locator('#rtl .mapped[data-line="38"]')
+    expect(row).to_contain_text("wr_ptr <= next_ptr(wr_ptr);")
+    row.focus()
+    page.keyboard.press("Enter")
+    # The pointer is referenced by three independent fixture traces.
+    for requirement in ("REQ-FIFO-001", "REQ-FIFO-003-B", "REQ-FIFO-006"):
+        expect(page.locator(f'#status [data-id="{requirement}"]')).to_be_visible()
+    page.locator('#status [data-id="REQ-FIFO-006"]').click()
+    expect(page.locator("#jump")).to_have_value("REQ-FIFO-006")
+    expect(page.locator('#spec mark').first).to_be_attached()
+
+
 def check_verification(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
     page.locator("#right-kind").select_option("rtl")
@@ -91,7 +106,7 @@ def check_verification(page):
     assert spec.evaluate("e => e.scrollTop") == scroll
 
 
-CHECKS = {"AT-001": check_requirement, "AT-003": check_multiple_links,
+CHECKS = {"AT-001": check_requirement, "AT-002": check_reverse_pointer, "AT-003": check_multiple_links,
           "AT-004": check_verification}
 
 

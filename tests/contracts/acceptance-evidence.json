@@ -9,6 +9,7 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-002": {
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_keyboard.py",
       "test_browse_http.py"
