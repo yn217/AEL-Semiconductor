@@ -310,6 +310,7 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
     matches = {needle: [] for needle in patterns}
     width = max(map(len, patterns))
     line_starts = [0] * width
+    starts = re.compile("[" + re.escape("".join(edges[0])) + "]")
     node = offset = line_start = 0
     line = 1
     with source.path.open("rb") as raw:
@@ -319,7 +320,25 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
             while chunk := stream.read(65536):
                 if cancel_event is not None and cancel_event.is_set():
                     raise source_index.IndexCancelled("Anchor relocation canceled")
-                for char in chunk:
+                i = 0
+                while i < len(chunk):
+                    if node == 0:
+                        # Search in C while no pattern is active. No skipped
+                        # character can begin a match or need a ring entry.
+                        match = starts.search(chunk, i)
+                        stop = match.start() if match else len(chunk)
+                        if stop > i:
+                            skipped = chunk[i:stop]
+                            newline_count = skipped.count("\n")
+                            if newline_count:
+                                line += newline_count
+                                line_start = offset + skipped.rfind("\n") + 1
+                            offset += len(skipped)
+                            i = stop
+                        if not match:
+                            break
+                    char = chunk[i]
+                    i += 1
                     line_starts[offset % width] = line_start
                     while node and char not in edges[node]:
                         node = fail[node]
