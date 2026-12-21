@@ -540,6 +540,7 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .wave-sample{stroke:var(--accent,#3977bb);stroke-width:2;fill:none}
 .wave-hit{fill:transparent;cursor:pointer}
 .timing-wave-scroll g:focus .wave-hit,.timing-wave-scroll g:hover .wave-hit{stroke:var(--accent,#3977bb);fill:rgba(70,130,200,.12)}
+.timing-wave-scroll g[aria-pressed=true] .wave-hit{stroke:var(--accent,#3977bb);fill:rgba(70,130,200,.22)}
 .interaction-preview table{border-collapse:collapse;width:100%}
 .interaction-preview th,.interaction-preview td{border:1px solid var(--line);padding:5px;text-align:left;vertical-align:top}
 .interaction-preview [data-matrix]{max-height:25vh}

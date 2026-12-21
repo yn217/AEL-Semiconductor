@@ -748,6 +748,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
+      let selectedExpectation=null
       const corner=node('th','信号 / 動作');corner.rowSpan=2;header.append(corner)
       for(const [i,step] of grid.steps.entries()){
         const gap=grid.gaps.get(i)
@@ -762,6 +763,20 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const head=document.createElement('thead'),body=document.createElement('tbody')
       head.append(header,phaseRow);table.append(head,body)
       function inspect(e){
+        selectedExpectation=e.id
+        const rowIndex=matching.findIndex(row=>[...row.cells.values()].some(items=>
+          items.some(item=>item.expectation?.id===e.id)))
+        const laneIndex=timelineWaves(grid,matching).findIndex(lane=>
+          lane.points.some(point=>point.expectation?.id===e.id))
+        const moveRow=rowIndex>=0&&rowPage!==Math.floor(rowIndex/40)
+        const moveWave=laneIndex>=0&&wavePage!==Math.floor(laneIndex/24)
+        if(moveRow)rowPage=Math.floor(rowIndex/40)
+        if(moveWave)wavePage=Math.floor(laneIndex/24)
+        if(moveRow)showRows()
+        else if(moveWave)showWaves()
+        for(const control of out.querySelectorAll('[data-expectation]')){
+          control.setAttribute('aria-pressed',String(control.dataset.expectation===e.id))
+        }
         const panel=el('detail');panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+e.value))
         for(const ref of e.sourceAnchorRefs){
           const a=data.anchors[ref]
@@ -826,6 +841,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
             group.append(shape('path',{d:'M'+(x+5)+' '+y+' H'+(x+51),class:'wave-sample'}))
             if(point.expectation){
               group.setAttribute('tabindex','0');group.setAttribute('role','button')
+              group.dataset.expectation=point.expectation.id
+              group.setAttribute('aria-pressed',String(selectedExpectation===point.expectation.id))
               group.setAttribute('aria-label',label+' E'+point.edge+' = '+point.level)
               const select=()=>inspect(point.expectation)
               group.addEventListener('click',select)
@@ -852,10 +869,10 @@ export function setupInteractionPreview(button,{request,snapshot}){
           for(const item of values){
             if(item.expectation){
               const b=action(item.value,()=>{
-                table.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false')
-                b.setAttribute('aria-pressed','true');inspect(item.expectation)
+                inspect(item.expectation)
               })
-              b.setAttribute('aria-pressed','false')
+              b.dataset.expectation=item.expectation.id
+              b.setAttribute('aria-pressed',String(selectedExpectation===item.expectation.id))
               b.setAttribute('aria-label',row.label+' = '+item.value+' · '+item.expectation.phase)
               td.append(b)
             }else td.append(node('div',item.value))
