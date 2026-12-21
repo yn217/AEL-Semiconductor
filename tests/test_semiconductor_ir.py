@@ -1,0 +1,380 @@
+"""Tests for the IR check/index/update pipeline (docs/89 8.5, acceptance IR-D01..D08)."""
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import semiconductor_ir as ir
+
+S, P = "snap1", "prof1"
+ART = {"a.sv": {"length": 1000}}
+
+
+def base(nid, kind, **fields):
+    node = {"id": nid, "kind": kind, "layer": "elaborated", "snapshotId": S, "profileId": P,
+            "origin": {"adapter": "t", "sourceSpans": [{"artifactId": "a.sv", "start": 0, "end": 10}]},
+            "quality": "complete", "diagnosticRefs": []}
+    node.update(fields)
+    return node
+
+
+def vtype(nid, left, right, **kw):
+    return base(nid, "Type", typeKind="logic", widthState="known", signedness="unsigned", logicStates=4,
+                dimensions={"packed": [{"left": left, "right": right}]}, **kw)
+
+
+def unit(nid="U", ports=(), params=()):
+    return base(nid, "DesignUnit", name="m", unitKind="module", declarationRefs=[], parameterRefs=list(params),
+                portRefs=list(ports))
+
+
+def inst(nid, parent=None, definition="U", **kw):
+    f = dict(parentRef=parent, pathSegments=[nid], parameterBindings={})
+    if definition:
+        f["definitionRef"] = definition
+    f.update(kw)
+    return base(nid, "Instance", **f)
+
+
+def port(nid, owner, type_ref, direction="input"):
+    return base(nid, "Port", ownerRef=owner, name=nid, direction=direction, typeRef=type_ref, domainRefs=[])
+
+
+def signal(nid, owner, type_ref):
+    return base(nid, "Signal", ownerRef=owner, name=nid, typeRef=type_ref, storageKind="net")
+
+
+def endpoint(nid, target, sel=None, instance=None):
+    return base(nid, "Endpoint", instanceRef=instance, portOrSignalRef=target, selection=sel or {"kind": "whole"})
+
+
+def conn(nid, src, dst):
+    return base(nid, "Connection", sourceEndpoints=src, targetEndpoints=dst, bitMapping=[], conversion=None,
+                sourceSpans=[{"artifactId": "a.sv", "start": 1, "end": 2}])
+
+
+def assign(nid, target, expr, guards=()):
+    return base(nid, "Assignment", targetRef=target, exprRef=expr, guardRefs=list(guards),
+                updatePhase="continuous", processRef=None)
+
+
+def build(nodes):
+    return ir.build_snapshot(nodes, S, P, ART)
+
+
+def codes(snap, nid=None):
+    return {d["code"] for d in snap["diagnostics"] if nid is None or d["nodeId"] == nid}
+
+
+class FormatTest(unittest.TestCase):
+    def test_invalid_node_is_quarantined_and_others_kept(self):
+        bad = base("X", "Port", ownerRef="U", name="x", direction="sideways", typeRef="T", domainRefs=[])
+        missing = base("Y", "Signal", ownerRef="U", name="y", typeRef="T")
+        s = build([vtype("T", 7, 0), bad, missing, {"id": "Z", "kind": "Nope"}, "junk"])
+        self.assertEqual(set(s["quarantined"]), {"X", "Y", "Z", "None"})
+        self.assertIn("T", s["nodes"])
+        self.assertEqual(s["quality"], "partial")
+
+    def test_other_snapshot_or_profile_is_rejected(self):
+        node = vtype("T", 7, 0)
+        node["snapshotId"] = "other"
+        self.assertIn("T", build([node])["quarantined"])
+        node = vtype("T", 7, 0)
+        node["profileId"] = "other"
+        self.assertIn("T", build([node])["quarantined"])
+
+    def test_duplicate_ids_are_quarantined(self):
+        s = build([vtype("T", 7, 0), vtype("T", 3, 0)])
+        self.assertIn("T", s["quarantined"])
+        self.assertNotIn("T", s["nodes"])
+
+    def test_dangling_reference_is_unresolved_not_dropped(self):
+        s = build([unit("U"), port("P1", "U", "NOPE")])
+        self.assertEqual(s["nodes"]["P1"]["quality"], "unresolved")
+        self.assertIn("IR-REF", codes(s, "P1"))
+
+    def test_clean_input_is_complete(self):
+        s = build([unit("U", ports=["P1"]), vtype("T", 7, 0), port("P1", "U", "T")])
+        self.assertEqual((s["quality"], s["affectedScope"], len(s["diagnostics"])), ("complete", (), 0))
+
+    def test_dependency_kind_must_be_valid(self):
+        d = base("D", "Dependency", fromRef="A", toRef="B", dependencyKind="bogus", certainty=None, guardRefs=[])
+        self.assertIn("D", build([d])["quarantined"])
+
+
+class HierarchyTest(unittest.TestCase):
+    def test_parent_cycle_rejected_and_descendants_too(self):
+        s = build([unit("U"), inst("A", "B"), inst("B", "A"), inst("C", "A"), inst("R")])
+        self.assertEqual(set(s["quarantined"]), {"A", "B", "C"})
+        self.assertIn("R", s["nodes"])
+        self.assertIn("IR-HIER-CYCLE", codes(s))
+
+    def test_self_parent_is_cycle(self):
+        self.assertIn("A", build([unit("U"), inst("A", "A")])["quarantined"])
+
+    def test_unresolved_definition_needs_reason_and_is_unresolved(self):
+        s = build([inst("I", definition=None, unresolvedReason="blackbox")])
+        self.assertEqual(s["nodes"]["I"]["quality"], "unresolved")
+        self.assertIn("I", build([inst("I", definition=None)])["quarantined"])
+
+    def test_definition_must_be_design_unit_and_bindings_declared(self):
+        p = base("PA", "Signal", ownerRef="U", name="W", typeRef="T", storageKind="parameter")
+        ok = inst("I1", parameterBindings={"W": 8})
+        bad = inst("I2", parameterBindings={"Q": 1})
+        wrong = inst("I3", definition="T")
+        s = build([unit("U", params=["PA"]), p, vtype("T", 7, 0), ok, bad, wrong])
+        self.assertEqual(codes(s, "I1"), set())
+        self.assertIn("IR-PARAM", codes(s, "I2"))
+        self.assertIn("IR-DEF", codes(s, "I3"))
+
+    def test_shared_definition_instances_keep_their_own_widths(self):  # IR-D01
+        nodes = [unit("U", ports=["P1"]), vtype("T8", 7, 0), vtype("T16", 15, 0), port("P1", "U", "T8"),
+                 inst("I1"), inst("I2"), signal("S1", "I1", "T8"), signal("S2", "I2", "T16")]
+        s = build(nodes)
+        self.assertEqual(s["indexes"]["definitionToInstances"]["U"], ("I1", "I2"))
+        self.assertEqual(s["indexes"]["instanceToPorts"]["I1"], ("P1",))
+        self.assertEqual(s["indexes"]["instanceToPorts"]["I2"], ("P1",))
+        self.assertEqual(s["nodes"]["S1"]["typeRef"], "T8")
+        self.assertEqual(s["nodes"]["S2"]["typeRef"], "T16")
+
+
+class TypeTest(unittest.TestCase):
+    def test_known_width_must_match_dimensions(self):
+        self.assertEqual(build([vtype("T", 7, 0, width="8")])["quarantined"], {})
+        self.assertEqual(build([vtype("T", 0, 7, width="8")])["quarantined"], {})
+        self.assertIn("T", build([vtype("T", 7, 0, width="0")])["quarantined"])
+        self.assertIn("T", build([vtype("T", 7, 0, width="9")])["quarantined"])
+
+    def test_multi_packed_dimension_product(self):
+        self.assertEqual(ir.packed_width([{"left": 3, "right": 0}, {"left": 0, "right": 1}]), 8)
+
+    def test_blackbox_unknown_width_is_never_zero(self):  # IR-D06
+        t = base("T", "Type", typeKind="logic", widthState="unknown", signedness="unsigned", logicStates=4,
+                 dimensions={"packed": []}, width=None, widthReason="blackbox")
+        zero = dict(t, id="Z", width="0")
+        noreason = dict(t, id="N")
+        del noreason["widthReason"]
+        s = build([t, zero, noreason, unit("U"), port("P1", "U", "T")])
+        self.assertEqual(set(s["quarantined"]), {"Z", "N"})
+        self.assertIsNone(s["nodes"]["T"]["width"])
+        self.assertEqual(s["nodes"]["P1"]["quality"], "partial")
+        self.assertIn("IR-TYPE-WIDTH", codes(s, "P1"))
+
+    def test_unsupported_width_keeps_unsupported_quality(self):
+        t = base("T", "Type", typeKind="struct", widthState="unsupported", signedness="unsigned", logicStates=4,
+                 dimensions={"packed": []}, widthReason="unpacked union", quality="unsupported")
+        self.assertEqual(build([t])["nodes"]["T"]["quality"], "unsupported")
+
+    def test_unpacked_dimension_needs_count_and_direction(self):
+        t = vtype("T", 7, 0)
+        t["dimensions"]["unpacked"] = [{"count": 0, "direction": "up"}]
+        self.assertIn("T", build([t])["quarantined"])
+
+
+class EndpointTest(unittest.TestCase):
+    def setUp(self):
+        self.pre = [unit("U"), vtype("T", 7, 0), signal("S", "U", "T")]
+
+    def ep(self, sel):
+        return build(self.pre + [endpoint("E", "S", sel)])
+
+    def test_slice_in_and_out_of_range(self):
+        self.assertEqual(codes(self.ep({"kind": "packed_slice", "left": 3, "right": 0}), "E"), set())
+        s = self.ep({"kind": "packed_slice", "left": 8, "right": 0})
+        self.assertIn("IR-SLICE", codes(s, "E"))
+        self.assertEqual(s["nodes"]["E"]["quality"], "unresolved")
+
+    def test_malformed_selection_quarantined(self):
+        self.assertIn("E", self.ep({"kind": "packed_slice", "left": 1})["quarantined"])
+        self.assertIn("E", self.ep({"kind": "dynamic"})["quarantined"])
+        self.assertIn("E", self.ep({"kind": "weird"})["quarantined"])
+
+    def test_dynamic_select_range_checked_when_decidable(self):
+        self.assertEqual(codes(self.ep({"kind": "dynamic", "certainty": "conservative", "low": 0, "high": 7}), "E"), set())
+        self.assertIn("IR-SLICE", codes(self.ep({"kind": "dynamic", "certainty": "unknown", "low": 0, "high": 9}), "E"))
+
+    def test_unpacked_index(self):
+        t = vtype("T", 7, 0)
+        t["dimensions"]["unpacked"] = [{"count": 4, "direction": "up"}]
+        mk = lambda i: build([unit("U"), t, signal("S", "U", "T"), endpoint("E", "S", {"kind": "unpacked_index", "index": i})])
+        self.assertEqual(codes(mk(3), "E"), set())
+        self.assertIn("IR-SLICE", codes(mk(4), "E"))
+
+    def test_undecidable_bounds_are_not_rejected(self):
+        t = base("T", "Type", typeKind="logic", widthState="unknown", signedness="unsigned", logicStates=4,
+                 dimensions={"packed": []}, widthReason="param")
+        s = build([unit("U"), t, signal("S", "U", "T"),
+                   endpoint("E", "S", {"kind": "packed_slice", "left": 99, "right": 0})])
+        self.assertNotIn("IR-SLICE", codes(s))
+
+    def test_endpoint_target_kind(self):
+        s = build(self.pre + [endpoint("E", "U")])
+        self.assertIn("IR-ENDPOINT", codes(s, "E"))
+
+    def test_index_normalisation_for_descending_and_ascending(self):  # IR-D02
+        self.assertEqual(ir.normalize_slice(7, 0, 3, 0), {"lsbOffset": 0, "length": 4, "order": "forward",
+                                                          "declaredLeft": 3, "declaredRight": 0})
+        asc = ir.normalize_slice(0, 7, 0, 3)
+        self.assertEqual((asc["lsbOffset"], asc["length"], asc["order"]), (4, 4, "forward"))
+        self.assertEqual(ir.normalize_slice(7, 0, 0, 3)["order"], "reverse")
+
+
+class DependencyTest(unittest.TestCase):
+    def pre(self):
+        return [unit("U"), vtype("T", 7, 0), signal("A", "U", "T"), signal("B", "U", "T"), signal("C", "U", "T"),
+                endpoint("EA", "A"), endpoint("EB", "B"), endpoint("EC", "C")]
+
+    def test_connection_and_assignment_edges_and_indexes(self):
+        s = build(self.pre() + [conn("K", ["EA"], ["EB"]), assign("AS", "EC", "EB", guards=["EA"])])
+        deps = {tuple(d[:3]) for d in s["dependencies"]}
+        self.assertEqual(deps, {("A", "B", "connect"), ("B", "C", "data"), ("A", "C", "control")})
+        self.assertEqual(s["indexes"]["signalToDrivers"]["C"], ("AS",))
+        self.assertEqual(s["indexes"]["signalToLoads"]["A"], ("AS", "K"))
+
+    def test_opaque_expression_is_unknown_not_invented(self):
+        s = build(self.pre() + [assign("AS", "EC", "U")])
+        self.assertEqual(s["dependencies"], ())
+        self.assertIn("IR-DEP-OPAQUE", codes(s, "AS"))
+        self.assertEqual(s["nodes"]["AS"]["quality"], "partial")
+
+    def test_dynamic_index_is_conservative(self):  # IR-D04
+        dyn = endpoint("ED", "A", {"kind": "dynamic", "certainty": "conservative", "low": 0, "high": 7})
+        s = build(self.pre() + [dyn, conn("K", ["ED"], ["EB"])])
+        self.assertEqual(s["dependencies"][0][3], "conservative")
+        dyn = endpoint("ED", "A", {"kind": "dynamic", "certainty": "unknown"})
+        s = build(self.pre() + [dyn, conn("K", ["ED"], ["EB"])])
+        self.assertEqual(s["dependencies"][0][3], "unknown")
+
+    def test_instance_scoped_endpoints_stay_distinct(self):
+        s = build([unit("U"), vtype("T", 7, 0), port("P", "U", "T"), inst("I1"), inst("I2"),
+                   endpoint("E1", "P", instance="I1"), endpoint("E2", "P", instance="I2"),
+                   conn("K", ["E1"], ["E2"])])
+        self.assertEqual([d[:2] for d in s["dependencies"]], [("I1/P", "I2/P")])
+
+    def test_signal_cycle_is_kept_as_scc_and_traversal_terminates(self):  # IR-D05
+        s = build(self.pre() + [conn("K1", ["EA"], ["EB"]), conn("K2", ["EB"], ["EC"]), conn("K3", ["EC"], ["EA"]),
+                                conn("K4", ["EA"], ["EA"])])
+        self.assertEqual(s["dependencyCycles"], (("A", "B", "C"),))
+        self.assertEqual(ir.reachable(s, "A"), ["A", "B", "C"])
+        self.assertIn("IR-DEP-CYCLE", codes(s))
+        self.assertEqual(s["quality"], "partial" if s["affectedScope"] else "complete")
+
+    def test_self_loop_alone_is_cycle(self):
+        self.assertEqual(ir.find_sccs([("x", "x", "data", None, "n")]), [["x"]])
+
+    def test_long_chain_does_not_recurse(self):
+        edges = [("n%d" % i, "n%d" % (i + 1), "data", None, "v") for i in range(5000)]
+        self.assertEqual(ir.find_sccs(edges), [])
+        self.assertEqual(ir.find_sccs(edges + [("n5000", "n0", "data", None, "v")])[0][0], "n0")
+
+
+class SpanTest(unittest.TestCase):
+    def test_missing_span_is_flagged_and_generated_node_is_explicit(self):  # IR-D07
+        plain = base("N1", "Signal", ownerRef="U", name="n", typeRef="T", storageKind="net")
+        plain["origin"] = {"adapter": "t"}
+        gen = base("N2", "Signal", ownerRef="U", name="g", typeRef="T", storageKind="net")
+        gen["origin"] = {"adapter": "t", "generated": True, "generatedReason": "genvar expansion"}
+        s = build([unit("U"), vtype("T", 7, 0), plain, gen])
+        self.assertIn("IR-SPAN", codes(s, "N1"))
+        self.assertEqual(s["nodes"]["N1"]["quality"], "partial")
+        self.assertEqual(codes(s, "N2"), set())
+        self.assertEqual(s["generatedNodes"], ("N2",))
+
+    def test_span_checked_against_artifact(self):
+        def with_span(span):
+            n = vtype("T", 7, 0)
+            n["origin"]["sourceSpans"] = [span]
+            return build([n])
+        self.assertEqual(codes(with_span({"artifactId": "a.sv", "start": 0, "end": 1000})), set())
+        for span in ({"artifactId": "a.sv", "start": 0, "end": 1001}, {"artifactId": "zz", "start": 0, "end": 1},
+                     {"artifactId": "a.sv", "start": 5, "end": 2}, {"artifactId": "a.sv"}):
+            self.assertIn("IR-SPAN", codes(with_span(span)), span)
+
+    def test_artifact_and_span_reverse_index(self):
+        s = build([unit("U"), vtype("T", 7, 0)])
+        self.assertEqual(s["indexes"]["artifactToNodes"]["a.sv"], ("T", "U"))
+        self.assertEqual(s["indexes"]["spanToNodes"]["a.sv:0-10"], ("T", "U"))
+
+    def test_intent_layer_needs_no_span(self):
+        n = base("T", "Type", layer="intent", typeKind="logic", widthState="known", signedness="unsigned",
+                 logicStates=4, dimensions={"packed": [{"left": 1, "right": 0}]})
+        n["origin"] = {"adapter": "manual"}
+        self.assertEqual(build([n])["quality"], "complete")
+
+
+class PartialScopeTest(unittest.TestCase):
+    def test_affected_scope_includes_referrers(self):
+        s = build([unit("U"), port("P1", "U", "MISSING"), signal("S1", "P1", "MISSING"), vtype("T", 1, 0)])
+        scope = [d for d in s["diagnostics"] if d["nodeId"] == "P1"][0]["affectedScope"]
+        self.assertEqual(scope, ("P1", "S1"))
+        self.assertEqual(s["quality"], "partial")
+        self.assertNotIn("T", s["affectedScope"])
+
+
+class SnapshotTest(unittest.TestCase):
+    def test_snapshot_is_read_only_and_input_is_copied(self):
+        raw = [unit("U")]
+        s = build(raw)
+        raw[0]["name"] = "changed"
+        self.assertEqual(s["nodes"]["U"]["name"], "m")
+        with self.assertRaises(TypeError):
+            s["nodes"]["U"]["name"] = "x"
+        with self.assertRaises(TypeError):
+            s["nodes"]["V"] = {}
+
+    def test_atomic_publish_keeps_old_on_failure(self):
+        store = ir.SnapshotStore()
+        first = store.publish(lambda: build([unit("U")]))
+        with self.assertRaises(RuntimeError):
+            store.publish(lambda: (_ for _ in ()).throw(RuntimeError("boom")))
+        self.assertIs(store.current(), first)
+        second = store.publish(lambda: ir.update_snapshot(first, [vtype("T", 1, 0)]))
+        self.assertIs(store.current(), second)
+        self.assertNotIn("T", first["nodes"])  # old snapshot unchanged
+
+    def test_incremental_matches_full(self):  # IR-D08
+        pre = [unit("U", ports=["P1"]), vtype("T", 7, 0), port("P1", "U", "T"), inst("I1"), inst("I2"),
+               signal("A", "U", "T"), endpoint("EA", "A"), endpoint("EB", "P1"), conn("K", ["EA"], ["EB"])]
+        old = build(pre)
+        steps = [
+            dict(upsert=[vtype("T", 15, 8)]),
+            dict(upsert=[inst("I1", "I2"), inst("I2", "I1")]),
+            dict(remove=["T"]),
+            dict(upsert=[vtype("T", 3, 0), port("P2", "U", "T")], remove=["K"]),
+            dict(upsert=[signal("A", "U", "T")]),
+            dict(upsert=[dict(vtype("T", 3, 0), id="T")] * 2),
+            dict(upsert=[inst("I1", "I1")]),
+        ]
+        for step in steps:
+            new = ir.update_snapshot(old, verify=True, **step)
+            full = build(new._raw)
+            self.assertEqual(new.digest, full.digest, step)
+            self.assertEqual(new["diagnostics"], full["diagnostics"])
+            old = new
+
+    def test_incremental_reuses_unaffected_node_checks(self):
+        old = build([unit("U"), vtype("T", 7, 0), vtype("T2", 3, 0), port("P1", "U", "T"), port("P2", "U", "T2")])
+        new = ir.update_snapshot(old, [vtype("T", 15, 0)])
+        self.assertIs(new._cache["checks"]["P2"], old._cache["checks"]["P2"])
+        self.assertIsNot(new._cache["checks"]["P1"], old._cache["checks"]["P1"])
+
+    def test_verification_detects_divergence(self):
+        old = build([unit("U")])
+        original = ir._analyse
+
+        def skewed(*a, **k):
+            body, cache = original(*a, **k)
+            if len(a) > 5:
+                body["quality"] = "bogus"
+            return body, cache
+        ir._analyse = skewed
+        try:
+            with self.assertRaises(AssertionError):
+                ir.update_snapshot(old, [vtype("T", 1, 0)])
+        finally:
+            ir._analyse = original
+
+
+if __name__ == "__main__":
+    unittest.main()
