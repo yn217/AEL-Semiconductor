@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 from threading import BoundedSemaphore, Lock
@@ -12,6 +13,34 @@ import serve
 
 
 class PatternObligationCoverageTest(unittest.TestCase):
+    def test_snapshot_index_is_shared_across_parallel_plans(self):
+        class Counted(list):
+            passes = 0
+
+            def __iter__(self):
+                self.passes += 1
+                return super().__iter__()
+
+        obligations = Counted(dict(id=f'OB-{i}', requirementId=f'REQ-{i}',
+            acceptanceId='AC', profileId='default', applicability='applicable',
+            viewpoint='FUNC', condition='condition') for i in range(32))
+        patterns = Counted(dict(id=f'VP-{i}', title='Pattern', profiles=['default'],
+            requirements=[f'REQ-{i}']) for i in range(32))
+        model = SimpleNamespace(config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default',
+            records={f'REQ-{i}': dict(kind='Requirement', title='One', statement='Check',
+                applicability={'profiles': ['default']}, acceptance=[{'id': 'AC'}], sourceAnchors=[])
+                for i in range(32)},
+            by_kind={'VerificationObligation': obligations, 'VerificationPattern': patterns})
+        def plan(i):
+            _, ranges = prepare_pattern_task(model, f'TASK-{i}', [f'REQ-{i}'])
+            return json.loads(next(iter(ranges.values())))
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            contexts = list(pool.map(plan, range(32)))
+        self.assertEqual((obligations.passes, patterns.passes), (1, 1))
+        for i, context in enumerate(contexts):
+            self.assertEqual(context['existingPatterns'][0]['id'], f'VP-{i}')
+            self.assertEqual(context['requirements'][0]['obligations'][0]['obligationId'], f'OB-{i}')
+
     def test_parallel_batches_aggregate_all_obligations(self):
         model = SimpleNamespace(config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default",
             records={"REQ-ONE": dict(kind="Requirement", title="One", statement="Check",

@@ -1,0 +1,13 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "recordsPerKind": 100000,
+  "firstPlanMs": 747.9211000027135,
+  "subsequentPlansMs": {
+    "samples": 29,
+    "p50Ms": 0.21650001872330904,
+    "p95Ms": 0.35310001112520695,
+    "maxMs": 0.37269992753863335
+  },
+  "scope": "Synthetic planning only; excludes model loading, HTTP and provider execution"
+}

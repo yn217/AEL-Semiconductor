@@ -29,6 +29,7 @@ _rtl_context_pending = {}
 _rtl_context_lock = Lock()
 _rtl_anchor_index_lock = Lock()
 _rtl_trace_index_lock = Lock()
+_pattern_context_index_lock = Lock()
 _rtl_context_weight = 0
 _RTL_CACHE_SLICES = 65_536
 MAX_RTL_PLAN_RANGES = 1_000_000
@@ -1793,17 +1794,39 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     return request, combined
 
 
+def _pattern_context_index(model):
+    """Build one profile-specific lookup per immutable model, shared by planning jobs."""
+    with _pattern_context_index_lock:
+        future = getattr(model, "_pattern_context_index", None)
+        owner = future is None
+        if owner:
+            future = model._pattern_context_index = Future()
+    if owner:
+        try:
+            obligations, patterns = {}, {}
+            for item in model.by_kind.get("VerificationObligation", ()):
+                if item.get("profileId") == model.profile and item.get("applicability") == "applicable":
+                    obligations.setdefault(item.get("requirementId"), []).append(item)
+            for index, item in enumerate(model.by_kind.get("VerificationPattern", ())):
+                if model.profile in item.get("profiles", ()):
+                    for key in dict.fromkeys(item.get("requirements", ())):
+                        patterns.setdefault(key, []).append((index, item))
+            future.set_result((obligations, patterns))
+        except BaseException as error:
+            future.set_exception(error)
+            with _pattern_context_index_lock:
+                if getattr(model, "_pattern_context_index", None) is future:
+                    del model._pattern_context_index
+            raise
+    return future.result()
+
+
 def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="internal",
                          external_allowed=False, max_context_bytes=400_000, batch_start=0):
     """Build a bounded, snapshot-bound task for verification-pattern candidates."""
     if not isinstance(requirement_ids, (list, tuple)) or not 1 <= len(requirement_ids) <= 32:
         raise ValueError("pattern task requires 1..32 requirement IDs")
-    wanted = set(requirement_ids)
-    obligations_by_requirement = {key: [] for key in wanted}
-    for item in model.by_kind.get("VerificationObligation", []):
-        key = item.get("requirementId")
-        if key in wanted and item.get("profileId") == model.profile and item.get("applicability") == "applicable":
-            obligations_by_requirement[key].append(item)
+    obligations_by_requirement, existing_by_requirement = _pattern_context_index(model)
     selected = []
     for requirement_id in dict.fromkeys(requirement_ids):
         requirement = model.records.get(requirement_id)
@@ -1812,7 +1835,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         if model.profile not in requirement.get("applicability", {}).get("profiles", []):
             raise ValueError("requirement is outside the loaded profile")
         acceptance_ids = {item["id"] for item in requirement.get("acceptance", [])}
-        obligations = [item for item in obligations_by_requirement[requirement_id]
+        obligations = [item for item in obligations_by_requirement.get(requirement_id, ())
                        if item.get("acceptanceId") in acceptance_ids]
         source_anchors = []
         for anchor_id in requirement.get("sourceAnchors", []):
@@ -1844,12 +1867,6 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         raise ValueError("selected requirements have no applicable verification obligations")
     if not isinstance(max_context_bytes, int) or isinstance(max_context_bytes, bool) or max_context_bytes < 1:
         raise ValueError("invalid pattern context byte limit")
-    existing_by_requirement = {key: [] for key in wanted}
-    for index, item in enumerate(model.by_kind.get("VerificationPattern", [])):
-        if model.profile not in item.get("profiles", []):
-            continue
-        for key in wanted.intersection(item.get("requirements", [])):
-            existing_by_requirement[key].append((index, item))
     batches, batch, count = [], [], 0
     for requirement in selected:
         obligations = requirement["obligations"]
@@ -1867,7 +1884,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
     ranges, refs, total = {}, [], 0
     for index, batch in enumerate(batches[batch_start:], batch_start + 1):
         batch_ids = {item["requirementId"] for item in batch}
-        relevant = {index: item for key in batch_ids for index, item in existing_by_requirement[key]}
+        relevant = {index: item for key in batch_ids for index, item in existing_by_requirement.get(key, ())}
         context = {"requirements": batch, "existingPatterns": [
             {"id": item["id"], "title": item["title"], "requirements": item["requirements"]}
             for _, item in sorted(relevant.items())]}

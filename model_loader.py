@@ -405,6 +405,7 @@ class Model:
     def collect(self, previous=None, cancel_event=None, verify=False, progress=None):
         # A reused model must rebuild snapshot-derived lookup tables.
         self.__dict__.pop("_rtl_anchor_span_lookup", None)
+        self.__dict__.pop("_pattern_context_index", None)
         def check_cancelled():
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("project indexing canceled")
