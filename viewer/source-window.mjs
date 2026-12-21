@@ -327,14 +327,15 @@ export function sourceWindowKey(artifact,hash,first,active,formatted,index,searc
 const primaryRangeSets=new WeakMap()
 export function withPrimaryRange(ranges,anchor){
   if(!anchor?.valid)return ranges
-  let entries=primaryRangeSets.get(ranges)
-  if(!entries){entries=new WeakMap();primaryRangeSets.set(ranges,entries)}
-  let result=entries.get(anchor)
-  if(!result){
-    result=ranges.some(a=>a.id===anchor.id)?ranges:[anchor,...ranges]
-    entries.set(anchor,result)
+  let entry=primaryRangeSets.get(ranges)
+  if(!entry){
+    entry={ids:new Set(ranges.map(range=>range.id)),anchor:null,result:null}
+    primaryRangeSets.set(ranges,entry)
   }
-  return result
+  if(entry.ids.has(anchor.id))return ranges
+  // Retain only the latest extra range instead of a full array per visited anchor.
+  if(entry.anchor!==anchor){entry.anchor=anchor;entry.result=[anchor,...ranges]}
+  return entry.result
 }
 
 // Bound source retention by estimated UTF-16 payload and row overhead.

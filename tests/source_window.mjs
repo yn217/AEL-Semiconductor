@@ -155,3 +155,21 @@ import {withPrimaryRange} from '../viewer/source-window.mjs'
   assert.equal(withPrimaryRange(approved,b),selected)
   assert.equal(withPrimaryRange(approved,c),approved)
 }
+{
+  const source=Array.from({length:100000},(_,i)=>({id:'A'+i,valid:true}))
+  let reads=0
+  const ranges=new Proxy(source,{get(target,key,receiver){
+    if(typeof key==='string'&&/^\d+$/.test(key))reads++
+    return Reflect.get(target,key,receiver)
+  }})
+  assert.equal(withPrimaryRange(ranges,source[99999]),ranges)
+  assert.equal(reads,source.length)
+  for(let i=0;i<100;i++)assert.equal(withPrimaryRange(ranges,source[99999-i]),ranges)
+  assert.equal(reads,source.length)
+  const extra={id:'EXTRA',valid:true}
+  const selected=withPrimaryRange(ranges,extra)
+  assert.equal(selected.length,source.length+1)
+  assert.equal(withPrimaryRange(ranges,extra),selected)
+  assert.equal(withPrimaryRange(ranges,{id:'OTHER',valid:true})[0].id,'OTHER')
+  assert.notEqual(withPrimaryRange(ranges,extra),selected)
+}
