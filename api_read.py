@@ -74,6 +74,7 @@ class View:
             ends = self.ends[art] = []
             for _, end, _ in spans:
                 ends.append(max(end, ends[-1]) if ends else end)
+        self.inventory_spans = self._inventory_spans(self.records)
         for r in self.records.values():
             if r["kind"] == "Requirement":
                 self.matrix.append(self._row(r))
@@ -155,6 +156,22 @@ class View:
         require(rid in self.model.sources, 422, "Unresolved source")
         return self.model.sources[rid]
 
+    @staticmethod
+    def _inventory_spans(records):
+        """Group requirement anchors once per snapshot, independent of artifact requests."""
+        grouped = defaultdict(list)
+        for record in records.values():
+            if record.get("kind") != "Requirement":
+                continue
+            for aid in record.get("sourceAnchors", []):
+                anchor = records.get(aid)
+                span = ((anchor or {}).get("snapshot") or {}).get("span")
+                if (anchor and anchor.get("artifact") and anchor.get("valid") is not False
+                        and isinstance(span, dict) and all(type(span.get(k)) is int for k in
+                            ("startLine", "startColumn", "endLine", "endColumn"))):
+                    grouped[anchor["artifact"]].append((aid, span))
+        return grouped
+
     def _source_inventory(self, artifact, source):
         """Build once per immutable snapshot, with bounded concurrent builds."""
         import source_inventory
@@ -188,17 +205,7 @@ class View:
                             size = max(1, size // 2)
                     lines.extend(chunk)
                     first += len(chunk)
-                spans = []
-                for record in self.records.values():
-                    if record.get("kind") != "Requirement":
-                        continue
-                    for aid in record.get("sourceAnchors", []):
-                        anchor = self.records.get(aid)
-                        span = ((anchor or {}).get("snapshot") or {}).get("span")
-                        if (anchor and anchor.get("artifact") == artifact and anchor.get("valid") is not False
-                                and isinstance(span, dict) and all(type(span.get(k)) is int for k in
-                                    ("startLine", "startColumn", "endLine", "endColumn"))):
-                            spans.append((aid, span))
+                spans = self.inventory_spans.get(artifact, ())
                 built = source_inventory.build(artifact, lines, spans)
                 built["_byDisposition"] = {state: [] for state in ("extracted", "partial", "unprocessed")}
                 for unit in built["units"]:

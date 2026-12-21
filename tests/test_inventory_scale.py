@@ -15,6 +15,19 @@ from source_index import Changed, open_source
 
 
 class InventoryScaleTests(unittest.TestCase):
+    def test_snapshot_groups_only_valid_requirement_anchors_by_artifact(self):
+        span = dict(startLine=1, startColumn=1, endLine=1, endColumn=4)
+        records = {
+            'R': dict(kind='Requirement', sourceAnchors=['A', 'B', 'C', 'missing', 'D']),
+            'A': dict(kind='Anchor', artifact='S1', snapshot=dict(span=span)),
+            'B': dict(kind='Anchor', artifact='S2', snapshot=dict(span=span)),
+            'C': dict(kind='Anchor', artifact='S1', valid=False, snapshot=dict(span=span)),
+            'D': dict(kind='Anchor', artifact='S1', snapshot=dict(span={'startLine': True})),
+            'E': dict(kind='Anchor', artifact='S1', snapshot=dict(span=span)),
+        }
+        grouped = View._inventory_spans(records)
+        self.assertEqual(dict(grouped), {'S1': [('A', span)], 'S2': [('B', span)]})
+
     def test_interval_mark_matches_full_scan_including_empty_cells(self):
         rng = random.Random(18)
         units = [dict(startLine=n, endLine=n, startColumn=5, endColumn=5 if n % 3 == 0 else 12)
@@ -37,6 +50,7 @@ class InventoryScaleTests(unittest.TestCase):
             source = open_source(path)
             view = View.__new__(View)
             view.records = {}
+            view.inventory_spans = {}
             view.inventory_lock = threading.Lock()
             view.inventory_cache = OrderedDict()
             view.inventory_builds = {}
