@@ -70,4 +70,24 @@ cancelledTargets.targets(targets,'REQ');cancelledTargets.dispose();pauses.shift(
 await new Promise(resolve=>setImmediate(resolve))
 assert.equal(refReads,targets.length)
 assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
+// A composite requirement must not rescan unrelated links that overlap its
+// visible RTL lines. Include a child and a cyclic, unrelated hierarchy.
+{
+  let reads=0
+  const nodes=new Map([['CHILD',{id:'CHILD',parent:'ROOT'}],['LOOP',{id:'LOOP',parent:'LOOP'}]])
+  const overlap=Array.from({length:10000},(_,i)=>({
+    anchor:{id:'A'+i,artifact:'RTL',snapshot:{span:{startLine:1,endLine:1}}},
+    get refs(){reads++;return [{node:{id:i===9999?'CHILD':'LOOP'}}]}
+  }))
+  const scoped=createTraceSourceIndex(id=>nodes.get(id),{
+    yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>{}
+  })
+  const window={first:1,last:1}
+  assert.deepEqual(scoped.windowTargets(overlap,'RTL',window,'ROOT'),[])
+  assert.equal(reads,0)
+  while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
+  assert.equal(reads,overlap.length)
+  assert.deepEqual([...scoped.windowTargets(overlap,'RTL',window,'ROOT')].map(t=>t.anchor.id),['A9999'])
+  assert.equal(reads,overlap.length)
+}
 console.log('Cooperative trace source and target indexes: PASS')

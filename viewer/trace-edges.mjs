@@ -138,24 +138,44 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     start(targets,prepareTargets)
     return []
   }
-  resolve.windowTargets=(targets,artifact,window)=>{
+  resolve.windowTargets=(targets,artifact,window,root)=>{
     if(disposed)return []
     if(!window||targets.length<=256||!onReady)return windowTargets(targets,artifact,window)
     let artifacts=windows.get(targets)
     if(!artifacts){artifacts=new Map();windows.set(targets,artifacts)}
-    let entry=artifacts.get(artifact)
-    if(!entry){entry={index:null};artifacts.set(artifact,entry)}
+    let roots=artifacts.get(artifact)
+    if(!roots){roots=new Map();artifacts.set(artifact,roots)}
+    let entry=roots.get(root)
+    if(!entry){entry={index:null};roots.set(root,entry)}
     if(entry.index)return (function*(){
       for(const row of entry.index.iterate(window.first,window.last))yield row.target
     })()
     start(entry,async()=>{
-      const rows=[]
+      const rows=[], membership=new Map(root?[[root,true]]:[])
+      function belongs(id){
+        const path=new Set()
+        while(id&&!membership.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
+        const found=membership.get(id)===true
+        for(const part of path)membership.set(part,found)
+        return found
+      }
+      let work=0
       await yieldControl()
       for(let ordinal=0;ordinal<targets.length;ordinal++){
         if(disposed)return
         const target=targets[ordinal],span=target.anchor?.snapshot?.span
-        if(span&&target.anchor.artifact===artifact)
-          rows.push({target,ordinal,start:span.startLine,end:lastSpanLine(span)})
+        if(span&&target.anchor.artifact===artifact){
+          let selected=target
+          if(root){
+            const refs=[]
+            for(const ref of target.refs||[]){
+              if(belongs(ref.node?.id))refs.push(ref)
+              if(++work>=2048){work=0;await yieldControl();if(disposed)return}
+            }
+            selected=refs.length?{anchor:target.anchor,refs}:null
+          }
+          if(selected)rows.push({target:selected,ordinal,start:span.startLine,end:lastSpanLine(span)})
+        }
         if(ordinal%2048===2047)await yieldControl()
       }
       entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed)
@@ -225,7 +245,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const targets=impact?.targets||[]
   const candidates=directOnly?(sourceIndex?.targets?sourceIndex.targets(targets,requirement.id):
     directTargets(targets,requirement.id)):targets
-  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow):
+  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id):
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
     const dest=target.anchor
