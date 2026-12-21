@@ -155,3 +155,10 @@ RTL分割の永続キャッシュは通常形式と分割形式を合わせて�
 合成義務・パタン各10万件の計画測定は [測定記録](../evidence/core/pattern-context-scale.json)
 を参照。初回構築と再利用を分け、HTTP とモデル実行は含めない。
 `python tests/pattern_context_scale.py --count 100000 --samples 30` で再測定できる。
+
+RTL の語句検索は128語を超える場合、識別子を読み取って集合で照合する。
+共通接頭辞を持つ多数の検索語による正規表現の再試行を抑える。
+合成370 KB・4096語の [測定記録](../evidence/core/rtl-prefix-search-scale.txt) は
+原文検索初回123 ms、キャッシュ取得19 ms、従来方式の正規表現構築と走査1433 msだった。
+`python tests/benchmark_rtl_search.py --blocks 1 --prefix-words 4096` で再測定できる。
+比較用の走査は境界判定を含まず、実プロジェクトの性能保証には使用しない。

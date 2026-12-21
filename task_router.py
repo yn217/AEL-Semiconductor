@@ -1215,11 +1215,13 @@ def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, c
     refs = sorted(slices, key=lambda r: r.start_byte)
     starts = [r.start_byte for r in refs]
     wanted = {word.encode("ascii"): word for word in words}
-    if len(wanted) <= 4096:
+    if len(wanted) <= 128:
         alternatives = b"|".join(re.escape(word) for word in sorted(wanted, key=lambda w: (-len(w), w)))
         # Literal alternatives let the regex engine skip unrelated bytes.
         matcher = re.compile(rb"(?:" + alternatives + rb")")
     else:
+        # Large alternations with common prefixes can spend most of the scan
+        # retrying alternatives. Tokenize once and use the hash lookup instead.
         matcher = _RTL_IDENTIFIER
     identifier_bytes = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_$"
     found, seen, examined = [], {}, {}

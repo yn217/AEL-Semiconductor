@@ -251,6 +251,20 @@ class LargeRtlRoutingTest(unittest.TestCase):
                 with self.assertRaises(task_router.source_index.IndexCancelled):
                     task_router.large_rtl_search_hints(root, source, refs, {"ready"}, canceled)
 
+    def test_many_common_prefix_words_match_whole_identifiers_across_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "prefix.sv"
+            words = {f"common_signal_{i:04}" for i in range(256)}
+            raw = (b" " * (256 * 1024 - 5) + b"common_signal_0001 "
+                   b"common_signal_0002_extra common_signal_0255\n")
+            path.write_bytes(raw)
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, len(raw), "a" * 64),)
+            hints = task_router.large_rtl_search_hints(None, source, refs, words)
+            self.assertEqual([name for name, _, _ in hints], ["common_signal_0001", "common_signal_0255"])
+            for name, start, end in hints:
+                self.assertEqual(raw[start:end].decode(), name)
+
     def test_partition_coordinate_digest_reused_for_warm_search(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
