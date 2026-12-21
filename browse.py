@@ -2274,6 +2274,17 @@ class BrowseIndex:
             result.update(self.by_pattern.get(owner, ()))
         return sorted(result)
 
+    def reverse_auto_eligible(self, anchor, owner, source_ids):
+        """Only source references or approved direct traces authorize a jump."""
+        record = self.records.get(owner, {})
+        if record.get('kind') != 'Requirement':
+            return False
+        if anchor in source_ids:
+            return True
+        return any(self.records[key].get('reviewState') == 'approved'
+                   and self.records[key]['from']['id'] == owner
+                   for key in self.traces_by_anchor.get(anchor, ()))
+
     def reverse_selection(self, artifact, first, column, last, end_column, start=0, size=20):
         """Page distinct owners across the entire source selection."""
         if not 0 <= start <= 10**9 or not 1 <= size <= 100:
@@ -2290,17 +2301,25 @@ class BrowseIndex:
         if owners is None and not builder:
             owners = future.result()
         elif builder:
-            result, expanded = set(), set()
+            result, expanded, source_sets = set(), set(), {}
+            eligible = False
             def collect(anchor):
+                nonlocal eligible
                 direct, expandable = self.by_anchor.get(anchor, ((), ()))
                 result.update(direct)
+                if len(result) == 1 and not eligible:
+                    owner = next(iter(result))
+                    if owner in direct:
+                        if owner not in source_sets:
+                            source_sets[owner] = frozenset(self.records.get(owner, {}).get('sourceAnchors', ()))
+                        eligible = self.reverse_auto_eligible(anchor, owner, source_sets[owner])
                 for owner in expandable:
                     if owner not in expanded:
                         expanded.add(owner)
                         result.update(self.by_pattern.get(owner, ()))
             try:
                 self.selection_page(artifact, first, column, last, end_column, collect=collect)
-                owners = tuple(sorted(result))
+                owners = tuple(sorted(result)), eligible
             except BaseException as exc:
                 with self.reverse_lock:
                     self.reverse_builds.pop(key, None)
@@ -2313,7 +2332,9 @@ class BrowseIndex:
                     self.reverse_cache.popitem(last=False)
                 self.reverse_builds.pop(key, None)
                 future.set_result(owners)
-        return dict(items=list(owners[start:start+size]), total=len(owners), start=start)
+        owners, eligible = owners
+        return dict(items=list(owners[start:start+size]), total=len(owners), start=start,
+                    autoEligible=len(owners) == 1 and eligible)
 
     def _reverse_owners(self, key):
         """Build a canonical anchor union once per snapshot, even for concurrent readers."""

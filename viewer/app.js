@@ -779,7 +779,8 @@ function hydrateWindow(data){
             for(const ref of item.anchors)append(fields,item.from.fieldId||'',ref.anchorId)
           }
         }
-        for(const ref of item.anchors)appendIncoming(ref.anchorId,item.from.id)
+        if(!['rejected','stale'].includes(item.reviewState))
+          for(const ref of item.anchors)appendIncoming(ref.anchorId,item.from.id)
         affectedOwners.add(item.from.id)
         if(item.relation==='allocated_to')allocationOwners.add(item.from.id)
         graphChanged=true
@@ -884,7 +885,7 @@ async function showHitPage(){
       const result=await fetchSelectionResult('reverse-selection',query,controller.signal)
       if(ticket!==hitRequest||controller.signal.aborted)return
       if(hitController===controller)hitController=null
-      if(result.total===1&&hitOwnerOffset===0){
+      if(result.total===1&&result.autoEligible&&hitOwnerOffset===0){
         const target=db.get(result.items[0])||known.get(result.items[0])
         if(target)return chooseLinkedRequirement(target)
       }
@@ -893,7 +894,8 @@ async function showHitPage(){
       const nav=result.total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
         '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,result.total)+' / '+result.total+
         '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=result.total?'disabled':'')+'>次の要求</button>':''
-      $('status').innerHTML=(result.total?'関連要求 '+result.total+' 件':'関連要求なし')+buttons+nav
+      const caution=result.total===1&&!result.autoEligible?' · 未承認または間接の関連 · 選択して確認':''
+      $('status').innerHTML=(result.total?'関連要求 '+result.total+' 件':'関連要求なし')+caution+buttons+nav
     }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow()}
     return
   }
@@ -901,7 +903,12 @@ async function showHitPage(){
   const total=hitLocalOwners.length
   const owners=hitLocalOwners.slice(hitOwnerOffset,hitOwnerOffset+hitOwnerPageSize).map(owner=>owner.id)
   if(hitController===controller)hitController=null
-  if(total===1&&hitOwnerOffset===0){
+  const only=total===1?hitLocalOwners[0]:null
+  const selectedAnchors=only?new Set(hitAnchors):null
+  const autoEligible=only&&((only.sourceAnchors||[]).some(id=>selectedAnchors.has(id))||
+    (snapshot.grouped.get(only.id)||[]).some(t=>t.reviewState==='approved'&&
+      t.anchors.some(ref=>selectedAnchors.has(ref.anchorId))))
+  if(total===1&&autoEligible&&hitOwnerOffset===0){
     const target=db.get(owners[0])||known.get(owners[0])
     if(target)return chooseLinkedRequirement(target)
   }
@@ -910,7 +917,8 @@ async function showHitPage(){
   const ownerNav=total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
     '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,total)+' / '+total+
     '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=total?'disabled':'')+'>次の要求</button>':''
-  $('status').innerHTML=(total?'関連要求 '+total+' 件':'関連要求なし')+buttons+ownerNav
+  const caution=total===1&&!autoEligible?' · 未承認または間接の関連 · 選択して確認':''
+  $('status').innerHTML=(total?'関連要求 '+total+' 件':'関連要求なし')+caution+buttons+ownerNav
 }
 
 // An explicit source-to-requirement jump opens the comparison on narrow
