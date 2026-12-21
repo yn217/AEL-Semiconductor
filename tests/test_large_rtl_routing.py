@@ -17,6 +17,23 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_large_task_validation_can_be_cancelled(self):
+        refs = tuple(ContextSlice('ART-RTL', f'RTL-{i:08d}', i, i + 1, 'a' * 64)
+                     for i in range(4096))
+
+        class CancelDuringValidation:
+            checks = 0
+
+            def is_set(self):
+                self.checks += 1
+                return self.checks >= 2
+
+        with self.assertRaises(task_router.source_index.IndexCancelled):
+            TaskRequest('TASK-ONE', 'propose_rtl_links', 'PROJECT-ONE', 'snapshot', 'default',
+                        refs, cancel_event=CancelDuringValidation())
+        with self.assertRaises(task_router.source_index.IndexCancelled):
+            task_router._validate_slice_ids(tuple(reversed(refs)), CancelDuringValidation())
+
     def test_routing_scope_representation_switches_at_bound(self):
         def keys(count):
             return (("ART-RTL", f"RTL-1-{i:08d}") for i in range(count))

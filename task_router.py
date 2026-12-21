@@ -1,5 +1,5 @@
 """Bounded context planning and provider routing policy."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, InitVar
 from copy import copy
 from datetime import datetime, timezone
 from functools import cached_property, lru_cache
@@ -593,12 +593,17 @@ class _SortedRangeIds:
         return index if index < self.end and self.slices[index].range_id == range_id else None
 
 
-def _validate_slice_ids(slices):
+def _validate_slice_ids(slices, cancel_event=None):
+    def check(position):
+        if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("task validation canceled")
+
     # Generated RTL ranges have dense eight-digit suffixes. Avoid a hash-set
     # entry per range while validating large plans and their routing scopes.
     if len(slices) >= 4096:
         ordered, previous_artifact, previous_id = {}, None, None
         for position, ref in enumerate(slices):
+            check(position)
             group = ordered.get(ref.artifact_id)
             if ref.artifact_id != previous_artifact:
                 if group is not None:
@@ -612,7 +617,8 @@ def _validate_slice_ids(slices):
         else:
             return ordered
         groups = {}
-        for ref in slices:
+        for position, ref in enumerate(slices):
+            check(position)
             prefix, sep, suffix = ref.range_id.rpartition("-")
             if not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
                 break
@@ -622,7 +628,8 @@ def _validate_slice_ids(slices):
             group[1] += 1
         else:
             dense = {artifact: _DenseRangeIds(prefix, count) for artifact, (prefix, count) in groups.items()}
-            for ref in slices:
+            for position, ref in enumerate(slices):
+                check(position)
                 group = dense[ref.artifact_id]
                 index = int(ref.range_id[-8:])
                 if index >= len(group.seen):
@@ -633,7 +640,8 @@ def _validate_slice_ids(slices):
             else:
                 return dense
     groups = {}
-    for ref in slices:
+    for position, ref in enumerate(slices):
+        check(position)
         ids = groups.get(ref.artifact_id)
         if ids is None:
             ids = groups[ref.artifact_id] = set()
@@ -656,8 +664,9 @@ class TaskRequest:
     preamble: bytes = b""
     heavy_ranges: frozenset | PackedHeavyRanges | None = None
     heavy_artifacts: frozenset = frozenset()
+    cancel_event: InitVar[object] = None
 
-    def __post_init__(self):
+    def __post_init__(self, cancel_event):
         if (not ID.fullmatch(self.task_id) or not ID.fullmatch(self.project_id)
                 or not PROFILE_ID.fullmatch(self.profile_id)):
             raise ValueError("invalid task identity")
@@ -671,7 +680,7 @@ class TaskRequest:
             raise ValueError("invalid or oversized structured task context")
         if not self.slices:
             raise ValueError("task requires bounded context references")
-        ranges_by_artifact = _validate_slice_ids(self.slices)
+        ranges_by_artifact = _validate_slice_ids(self.slices, cancel_event)
         if all(isinstance(group, _SortedRangeIds) for group in ranges_by_artifact.values()):
             # Reuse the validated sorted ranges for membership checks without
             # allocating a second hash set containing every source slice.
@@ -679,9 +688,12 @@ class TaskRequest:
         if self.heavy_ranges is not None:
             if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, (frozenset, PackedHeavyRanges)):
                 raise ValueError("invalid RTL routing scope")
-            if any(not isinstance(key, tuple) or len(key) != 2
-                   or key[1] not in ranges_by_artifact.get(key[0], ()) for key in self.heavy_ranges):
-                raise ValueError("unknown RTL routing range")
+            for position, key in enumerate(self.heavy_ranges):
+                if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("task validation canceled")
+                if (not isinstance(key, tuple) or len(key) != 2
+                        or key[1] not in ranges_by_artifact.get(key[0], ())):
+                    raise ValueError("unknown RTL routing range")
         if (not isinstance(self.heavy_artifacts, frozenset)
                 or self.heavy_artifacts and self.kind != "propose_rtl_links"
                 or self.heavy_artifacts and not self.heavy_artifacts <= ranges_by_artifact.keys()):
@@ -2097,7 +2109,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                          model.snapshot_id, model.profile, combined.slices,
                          sensitivity, external_allowed, preamble,
                          heavy_ranges,
-                         heavy_artifacts)
+                         heavy_artifacts, cancel_event=cancel_event)
     return request, combined
 
 
