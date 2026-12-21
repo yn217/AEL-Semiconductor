@@ -12,6 +12,33 @@ from interval_index import IntervalIndex
 
 
 class InverseTraceTest(unittest.TestCase):
+    def test_hot_artifact_indexes_survive_cache_churn(self):
+        index = BrowseIndex.__new__(BrowseIndex)
+        def anchor(name, artifact):
+            return dict(id=name, artifact=artifact, valid=True, snapshot=dict(span=dict(
+                startLine=1, startColumn=1, endLine=1, endColumn=4)))
+        ids = [f'S-{i}' for i in range(257)]
+        index.records = {'REQ': dict(kind='Requirement', sourceAnchors=ids)}
+        index.anchors = {name: anchor(name, 'SPEC') for name in ids}
+        index.anchors['D'] = anchor('D', 'RTL')
+        index.impact_links = {'REQ': [dict(id='T', relation='implemented_by',
+            reviewState='approved', anchors=[dict(anchorId='D')])]}
+        index.trace_edge_cache = OrderedDict()
+        index.impact_builds, index.impact_lock = {}, Lock()
+        for i in range(8):
+            index.trace_edge_window('REQ', f'RTL-{i}', 1, 1, 'approved')
+        index.trace_edge_window('REQ', 'RTL-0', 1, 1, 'approved')
+        index.trace_edge_window('REQ', 'RTL-8', 1, 1, 'approved')
+        cache = index._cached_impact(('trace-edges', 'REQ'), dict)
+        self.assertIn(('RTL-0', 'approved', False), cache['edgeIndexes'])
+        self.assertNotIn(('RTL-1', 'approved', False), cache['edgeIndexes'])
+        for i in range(32):
+            index.trace_edge_window('REQ', 'RTL', 1, 1, 'approved', f'SPEC-{i}', 1, 1)
+        index.trace_edge_window('REQ', 'RTL', 1, 1, 'approved', 'SPEC-0', 1, 1)
+        index.trace_edge_window('REQ', 'RTL', 1, 1, 'approved', 'SPEC-32', 1, 1)
+        self.assertIn(('REQ', 'SPEC-0'), cache['sourceEdgeIndexes'])
+        self.assertNotIn(('REQ', 'SPEC-1'), cache['sourceEdgeIndexes'])
+
     def test_large_source_index_does_not_block_other_windows(self):
         index = BrowseIndex.__new__(BrowseIndex)
         index.records = {"REQ": dict(kind="Requirement", sourceAnchors=[f"S-{i}" for i in range(400)])}

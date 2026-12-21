@@ -1532,15 +1532,17 @@ class BrowseIndex:
         # Trace geometry needs only endpoint indexes, not the full impact graph.
         impact = self._cached_impact(("trace-edges", rid), dict)
         with impact["_rangeLock"]:
-            indexes = impact.setdefault("edgeIndexes", {})
+            indexes = impact.setdefault("edgeIndexes", OrderedDict())
             builds = impact.setdefault("edgeIndexBuilds", {})
             key = (artifact, state, direct_only)
             edge_index = indexes.get(key)
+            if edge_index is not None:
+                indexes.move_to_end(key)
             future = builds.get(key)
             build = edge_index is None and future is None
             if build:
                 future = builds[key] = Future()
-            source_indexes = impact.setdefault("sourceEdgeIndexes", {})
+            source_indexes = impact.setdefault("sourceEdgeIndexes", OrderedDict())
         if build:
             try:
                 entries = {}
@@ -1570,7 +1572,7 @@ class BrowseIndex:
             with impact["_rangeLock"]:
                 # Bound the number of artifact indexes retained per requirement.
                 if len(indexes) >= 8:
-                    indexes.pop(next(iter(indexes)))
+                    indexes.popitem(last=False)
                 indexes[key] = edge_index
                 builds.pop(key, None)
                 future.set_result(edge_index)
@@ -1581,6 +1583,8 @@ class BrowseIndex:
             with impact["_rangeLock"]:
                 builds = impact.setdefault("sourceEdgeBuilds", {})
                 result = source_indexes.get(key)
+                if result is not None:
+                    source_indexes.move_to_end(key)
                 future = builds.get(key)
                 build = result is None and future is None
                 if build:
@@ -1604,7 +1608,7 @@ class BrowseIndex:
                 raise
             with impact["_rangeLock"]:
                 if len(source_indexes) >= 32:
-                    source_indexes.pop(next(iter(source_indexes)))
+                    source_indexes.popitem(last=False)
                 source_indexes[key] = result
                 builds.pop(key, None)
                 future.set_result(result)
