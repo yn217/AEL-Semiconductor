@@ -3,6 +3,16 @@ import {linkedColumnPage} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'
 import {comparisonSourceFile} from '../viewer/source-window.mjs'
+import {createDefaultArtifactLookup} from '../viewer/source-window.mjs'
+
+const catalog=[{id:'PKG',artifactKind:'rtl',path:'rtl/pkg.sv'},
+  {id:'TOP',artifactKind:'rtl',path:'rtl/top.sv'},
+  {id:'SPEC',artifactKind:'spec',path:'specs/top.md'}]
+const defaults=createDefaultArtifactLookup(catalog,['./rtl\\top.sv','rtl/pkg.sv'])
+assert.equal(defaults('rtl'),'TOP')
+assert.equal(defaults('spec'),'SPEC')
+assert.equal(createDefaultArtifactLookup(catalog)('rtl'),'PKG')
+assert.equal(defaults('sva'),undefined)
 
 assert.equal(comparisonSourceFile({follow:true,mounted:'OLD',fallback:'DEFAULT'}),null)
 assert.equal(comparisonSourceFile({follow:true,anchor:{artifact:'APPROVED'},mounted:'OLD'}),'APPROVED')

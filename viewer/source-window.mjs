@@ -185,6 +185,25 @@ export function comparisonSourceFile({jump,explicit,anchor,follow,mounted,fallba
   return jump||explicit?.artifact||anchor?.artifact||(follow?null:mounted||fallback)||null
 }
 
+// Resolve initial artifacts once per snapshot. Profile source order is
+// authoritative for RTL when present; other kinds retain catalog order.
+export function createDefaultArtifactLookup(files,orderedSources=[]){
+  const first=new Map(), rtlByPath=new Map()
+  const pathKey=path=>String(path||'').replace(/\\/g,'/').replace(/^\.\/+/, '')
+  for(const file of files){
+    if(!first.has(file.artifactKind))first.set(file.artifactKind,file.id)
+    if(file.artifactKind==='rtl'){
+      const path=pathKey(file.path)
+      rtlByPath.set(path,rtlByPath.has(path)?null:file.id)
+    }
+  }
+  for(const source of orderedSources){
+    const id=rtlByPath.get(pathKey(source))
+    if(id){first.set('rtl',id);break}
+  }
+  return kind=>first.get(kind)
+}
+
 export function verificationPreviewMode(approved,candidate,{follow,enabled,explicit}){
   const anchor=!explicit?((follow?approved:null)||(!approved&&enabled?candidate:null)):null
   return {anchor,candidateShown:!!anchor&&!approved,hasCandidate:!approved&&!!candidate}

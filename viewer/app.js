@@ -42,7 +42,7 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -528,7 +528,7 @@ for(const file of files){
   // Ambiguous paths must not silently open an arbitrary artifact.
   artifactPaths.set(file.path,artifactPaths.has(file.path)?null:file)
 }
-const defaultFile=kind=>files.find(r=>r.artifactKind===kind)?.id
+const defaultFile=createDefaultArtifactLookup(files,snapshot.profile?.orderedSources)
 const head=document.querySelector('header')
 head.querySelector('strong').textContent=snapshot.projectTitle||snapshot.projectId||'SAEL'
 head.querySelector('strong').title=snapshot.projectId||''
