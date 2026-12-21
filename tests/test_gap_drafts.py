@@ -78,6 +78,32 @@ class GapDraftTest(unittest.TestCase):
         with self.assertRaises(gap_drafts.DraftConflict):
             gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)
 
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_recheck_records_current_and_stale_without_touching_source(self, _gaps):
+        source = self.model.root / 'spec.md'
+        source.write_text('original', encoding='utf-8')
+        before = source.read_bytes()
+        first = gap_drafts.save(self.model, self.body)
+        args = (self.model, 'C', 'E', first['draftId'], 1)
+        ok = gap_drafts.recheck(*args, 'a1' * 16, 'checked')
+        self.assertEqual((ok['outcome'], ok['gapResolved']), ('current', False))
+        self.assertEqual(ok['impact']['gapRefs'], ['GAP-1'])
+        self.assertEqual(gap_drafts.recheck(*args, 'a1' * 16, 'checked'), ok)
+        with self.assertRaises(gap_drafts.DraftConflict):
+            gap_drafts.recheck(*args, 'a1' * 16, 'other reason')
+        self.ctx['anchors']['A'] = dict(text='changed', textDigest='new')
+        stale = gap_drafts.recheck(*args, 'b2' * 16, 'after source change')
+        self.assertEqual((stale['outcome'], stale['impact']), ('stale', None))
+        self.assertIn('Source anchor changed', stale['conflict'])
+        self.assertEqual([r['outcome'] for r in gap_drafts.list_rechecks(self.model, first['draftId'])],
+                         ['stale', 'current'])
+        with self.assertRaises(ValueError):
+            gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 9, 'c3' * 16, 'x')
+        with self.assertRaises(ValueError):
+            gap_drafts.recheck(*args, 'bad', 'x')
+        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(gap_drafts.list_rechecks(self.model, 'GDR-' + 'B' * 32), [])
+
     def test_concurrent_revision_has_one_winner(self):
         first = gap_drafts.save(self.model, self.body)
         def update(token):

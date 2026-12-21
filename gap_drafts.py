@@ -226,8 +226,64 @@ def review_choices(model, gap):
     return choices
 
 
+def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reason):
+    """Re-evaluate a draft's impact against the current model and append the outcome.
+
+    The record is evidence only: it never resolves a gap or touches source files.
+    """
+    if not isinstance(request_id, str) or not re.fullmatch('[a-f0-9]{32}', request_id):
+        raise ValueError('Invalid request ID')
+    if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 2000:
+        raise ValueError('Invalid reason')
+    key = _json(dict(c=case_id, e=expectation_id, d=draft_id, r=revision, reason=reason.strip()))
+    request_digest = sha256(key.encode()).hexdigest()
+    path = _path(model.root)
+    try:
+        packet = export_review(model, case_id, expectation_id, draft_id, revision)
+        result = dict(outcome='current', conflict=None, impact=packet['impact'])
+    except DraftConflict as exc:
+        history, _ = draft_history(model, case_id, expectation_id, draft_id)
+        if not any(h['revision'] == revision for h in history):
+            raise ValueError('Draft revision unavailable')
+        result = dict(outcome='stale', conflict=str(exc), impact=None)
+    record = dict(recheckId='GRC-' + request_id.upper(), draftId=draft_id, revision=revision, caseId=case_id,
+                  expectationId=expectation_id, snapshotId=model.snapshot_id, profileId=model.profile,
+                  reason=reason.strip(), gapResolved=False, createdAt=datetime.now(timezone.utc).isoformat(), **result)
+    path.parent.mkdir(exist_ok=True)
+    _path(model.root)
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.execute('BEGIN IMMEDIATE')
+        db.execute('''CREATE TABLE IF NOT EXISTS draft_recheck (
+            request_id TEXT PRIMARY KEY, request_digest TEXT NOT NULL, draft_id TEXT NOT NULL,
+            revision INTEGER NOT NULL, payload TEXT NOT NULL)''')
+        previous = db.execute('SELECT request_digest,payload FROM draft_recheck WHERE request_id=?',
+                              (request_id,)).fetchone()
+        if previous:
+            if previous[0] != request_digest:
+                raise DraftConflict('Request ID reused with different content')
+            return json.loads(previous[1])
+        db.execute('INSERT INTO draft_recheck VALUES (?,?,?,?,?)',
+                   (request_id, request_digest, draft_id, revision, _json(record)))
+    return record
+
+
+def list_rechecks(model, draft_id):
+    if not isinstance(draft_id, str) or not re.fullmatch(r'GDR-[A-F0-9]{32}', draft_id):
+        raise ValueError('Invalid draft ID')
+    path = _path(model.root)
+    if not path.exists():
+        return []
+    with closing(_connect_read(path)) as db:
+        try:
+            rows = db.execute('SELECT payload FROM draft_recheck WHERE draft_id=? ORDER BY rowid DESC LIMIT 50',
+                              (draft_id,)).fetchall()
+        except sqlite3.OperationalError:
+            return []
+    return [json.loads(r[0]) for r in rows]
+
+
 def save(model, body):
-    required = {'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
+    required ={'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
                 'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}
     if (set(body) not in (required, required | {'rebase'})
             or 'rebase' in body and type(body['rebase']) is not bool
