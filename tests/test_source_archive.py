@@ -13,6 +13,25 @@ from source_archive import SourceArchive
 
 
 class SourceArchiveTest(unittest.TestCase):
+    def test_repeated_pin_skips_reference_sync_and_repairs_corruption(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "rtl.sv"
+            path.write_bytes(b"module fifo; endmodule\r\n")
+            source = source_index.open_source(path)
+            with patch("source_archive.source_index.cache_dir", return_value=root / "cache"):
+                archive = SourceArchive(root)
+                archive.pin("ART-RTL", source)
+                alias = archive.path("ART-RTL", source.lf_hash).with_suffix(".lfref")
+                with patch("source_archive.os.fsync", wraps=os.fsync) as sync:
+                    archive.pin("ART-RTL", source)
+                    sync.assert_not_called()
+                    alias.write_bytes(b"invalid")
+                    archive.pin("ART-RTL", source)
+                    sync.assert_called_once()
+                self.assertEqual(alias.read_text("ascii"), source.hash)
+                self.assertEqual(archive.get_normalized("ART-RTL", source.lf_hash).hash, source.hash)
+
     def test_normalized_identity_survives_restart_and_checks_target(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

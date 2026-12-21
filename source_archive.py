@@ -110,6 +110,14 @@ class SourceArchive:
     def _write_lf_reference(self, artifact, source):
         """Persist the normalized identity for anchors created from Git LF."""
         path = self.path(artifact, source.lf_hash).with_suffix(".lfref")
+        # Repeated link creation usually pins the same content. Avoid a
+        # durable write when the reference already identifies these bytes.
+        try:
+            with path.open("rb") as existing:
+                if existing.read(65) == source.hash.encode("ascii"):
+                    return
+        except FileNotFoundError:
+            pass
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(dir=self.root, prefix=".lfref-", delete=False) as out:
