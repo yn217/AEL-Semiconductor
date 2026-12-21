@@ -496,6 +496,48 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         await beginRangeRevision(trace,positions,sourceStale)
       }catch(error){if(!signal.aborted&&ticket===generation)status.textContent=error.message}
     }
+    const relocationGroups=new Map()
+    for(const {id,anchor} of previews){
+      if(anchor?.valid!==false||anchor.locator?.type!=='range')continue
+      const key=anchor.artifact+'|'+anchor.snapshot.contentHash
+      if(!relocationGroups.has(key))relocationGroups.set(key,[])
+      relocationGroups.get(key).push({id,anchor})
+    }
+    for(const group of relocationGroups.values()){
+      if(group.length<2||group.length>100)continue
+      const search=add(panel,'button','旧原文から一括探索 · '+group.length+'範囲')
+      const results=add(panel,'div','')
+      search.onclick=async()=>{
+        search.disabled=true;results.textContent='探索中…'
+        try{
+          const artifact=group[0].anchor.artifact
+          const query=new URLSearchParams({ids:group.map(item=>item.id).join(',')})
+          const response=await fetch('/api/browse/'+snapshotId+'/relocate-anchors/'+artifact+'?'+query,{signal})
+          if(!response.ok)throw Error(response.status===404?'旧原文が保持されていません。':
+            response.status===503?'探索中です。後で再試行してください。':'版を再確認してください。')
+          const data=await response.json()
+          if(signal.aborted||ticket!==generation)return
+          results.replaceChildren()
+          add(results,'small','文字列一致の候補 · コメント内を含みます。承認状態は変わりません。')
+          for(const {id} of group){
+            const match=data.anchors[id]
+            const row=add(results,'div',id+' · '+match.status+(match.truncated?' · 一部省略':''))
+            for(const span of match.candidates){
+              const jump=add(row,'button',span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn)
+              jump.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+                detail:{artifact,span,search:true,relatedIds:[trace.from.id]}
+              }))
+              if(trace.relation==='implemented_by'&&trace.to.id===artifact&&!trace.deferredAnchorCount&&
+                  trace.anchors?.length<=100&&trace.anchors.some(ref=>ref.anchorId===id)){
+                const use=add(row,'button','修正案に使用')
+                use.onclick=()=>useRelocation(id,span,data.sourceStale)
+              }
+            }
+          }
+        }catch(error){if(!signal.aborted)results.textContent=error.message}
+        finally{search.disabled=false}
+      }
+    }
     for (const {id,anchor,file,text,truncated} of previews) {
       if (ticket !== generation) return
       if (!anchor) {

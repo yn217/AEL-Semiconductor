@@ -115,6 +115,7 @@ def main():
     parser.add_argument("--port", type=int, default=8892)
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
     parser.add_argument("--relocation-sandbox", action="store_true", help="Pin and edit an isolated specification for relocation review")
+    parser.add_argument("--batch-relocation-sandbox", action="store_true", help="Exercise batch relocation in an isolated RTL file")
     parser.add_argument("--rtl-range-sandbox", action="store_true", help="Seed an isolated RTL range result for browser inspection")
     parser.add_argument("--review-sandbox", action="store_true",
                         help="Permit review writes only in a temporary fixture copy")
@@ -147,7 +148,7 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox or args.batch_relocation_sandbox else fixture)
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))
@@ -306,6 +307,11 @@ def main():
             source.write_bytes(b"<!-- relocation probe -->\n" + source.read_bytes())
             rtl = server.project / "rtl/sync_fifo.sv"
             rtl.write_bytes(b"// relocation probe\n" + rtl.read_bytes())
+            server.state.refresh(verify=True)
+        if args.batch_relocation_sandbox:
+            server.state.archive.pin("ART-RTL", server.state.versions[0].sources["ART-RTL"])
+            rtl = server.project / "rtl/sync_fifo.sv"
+            rtl.write_bytes(b"// isolated batch probe\n" + rtl.read_bytes() + b"\n/*" + b"x" * 1048576 + b"*/\n")
             server.state.refresh(verify=True)
         if args.impact_sandbox:
             source = server.project / "verif/fifo_sva.sv"

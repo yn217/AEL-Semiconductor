@@ -3547,14 +3547,59 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "anchor-catalog", "pattern-catalog"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "relocate-anchors", "anchor-catalog", "pattern-catalog"}):
                 return self.error(409,"Reload the snapshot")
             index = (model.browse or model.trace_dock_index) if action == "anchor-catalog" else (
                 model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "pattern-catalog"} else model.browse)
+            def relocation_baseline(artifact, anchor, current):
+                digest = anchor["snapshot"]["contentHash"]
+                baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)
+                if baseline is None:
+                    for prior in self.state.versions:
+                        previous = prior.sources.get(artifact)
+                        if previous and previous.lf_hash == digest:
+                            baseline = self.state.source_for(artifact, previous.hash)
+                            if baseline is not None:
+                                break
+                return current if baseline is None and current.lf_hash == digest else baseline
+
+            if action == "relocate-anchors" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                    if len(pairs) != 1 or pairs[0][0] != "ids":
+                        return self.error(400, "Expected anchor IDs")
+                    ids = pairs[0][1].split(",")
+                    if not 1 <= len(ids) <= 100 or len(set(ids)) != len(ids) or any(
+                            not re.fullmatch(r"[A-Z][A-Z0-9_-]*", aid) for aid in ids):
+                        return self.error(400, "Invalid anchor IDs")
+                    if not versions or versions[0].snapshot_id != revision:
+                        return self.error(409, "Reload the snapshot")
+                    current = model.sources.get(key)
+                    anchors = [(aid, model.records.get(aid)) for aid in ids]
+                    if current is None or any(not a or a.get("kind") != "Anchor" or a.get("artifact") != key
+                                              or a["locator"]["type"] != "range" for _, a in anchors):
+                        return self.error(404, "Range anchor unavailable")
+                    if len({a["snapshot"]["contentHash"] for _, a in anchors}) != 1:
+                        return self.error(400, "Anchors require the same baseline")
+                    if not self.state.relocation_slots.acquire(blocking=False):
+                        return self.error(503, "Relocation busy")
+                    try:
+                        baseline = relocation_baseline(key, anchors[0][1], current)
+                        if baseline is None:
+                            return self.error(404, "Baseline source unavailable")
+                        from resolver import relocate_batch_from_baseline
+                        data = relocate_batch_from_baseline(current, anchors, baseline)
+                        if not self.state.versions or self.state.versions[0].snapshot_id != revision:
+                            return self.error(409, "Reload the snapshot")
+                        return self.send(encode(dict(artifactId=key, anchors=data, sourceStale=key in model.stale)))
+                    finally:
+                        self.state.relocation_slots.release()
+                except (ValueError, OSError, source_index.Changed):
+                    return self.error(409, "Source changed or baseline invalid")
             if action == "relocate-anchor" and key:
                 if request_url.query:
                     return self.error(400, "Unexpected relocation parameters")

@@ -118,6 +118,19 @@ class BrowseHTTPTest(unittest.TestCase):
                     self.get(path)
                 self.assertEqual(error.exception.code, 404)
 
+    def test_batch_anchor_relocation_preview_http(self):
+        base = '/api/browse/' + self.revision + '/relocate-anchors/ART-RTL'
+        result = self.get(base + '?ids=ANC-RTL-WR-GUARD,ANC-RTL-WR-PTR')
+        self.assertEqual(set(result['anchors']), {'ANC-RTL-WR-GUARD', 'ANC-RTL-WR-PTR'})
+        self.assertTrue(all(item['candidateOnly'] for item in result['anchors'].values()))
+        for query in ('?ids=ANC-RTL-WR-GUARD,ANC-RTL-WR-GUARD', '?unexpected=1'):
+            with self.assertRaises(HTTPError) as error:
+                self.get(base + query)
+            self.assertEqual(error.exception.code, 400)
+        with self.assertRaises(HTTPError) as error:
+            self.get(base + '?ids=ANC-SPEC-002')
+        self.assertEqual(error.exception.code, 404)
+
     def test_preview_position_http(self):
         source = self.state.versions[0].sources['ART-RTL']
         token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
