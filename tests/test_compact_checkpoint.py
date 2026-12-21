@@ -14,6 +14,27 @@ from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_large_checkpoint_reuses_range_index(self):
+        class CountedTuple(tuple):
+            scans = 0
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+        for name in (lambda i: f"RTL-{i:08d}", lambda i: f"R-A{i:06d}"):
+            refs = CountedTuple(ContextSlice("ART-RTL", name(i), i, i+1, "a"*64)
+                                for i in range(5000))
+            task = replace(self.task, slices=refs)
+            self.assertEqual(task.range_positions((("ART-RTL", refs[-1].range_id),)), [4999])
+            refs.scans = 0
+            self.assertEqual(serve._checkpoint_ref_indices((refs[-1], refs[1], refs[-1]), task),
+                             [4999, 1, 4999])
+            wire = dict(artifactId="ART-RTL", rangeId=refs[-1].range_id, startByte=4999,
+                        endByte=5000, digest="a"*64)
+            self.assertEqual(serve._pack_checkpoint_data(dict(unprocessedRanges=[wire]), task), ({}, [4999]))
+            with self.assertRaises(ValueError):
+                serve._checkpoint_ref_indices((replace(refs[-1], digest="b"*64),), task)
+            self.assertEqual(refs.scans, 0)
+
     def test_unprocessed_job_pages_only_expand_requested_ranges(self):
         job = dict(state='completed', _unprocessedRefs=self.refs)
         with patch.object(serve, '_range_wire', wraps=serve._range_wire) as wire:

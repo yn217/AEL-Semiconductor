@@ -507,8 +507,12 @@ class _SortedRangeIds:
         return index < self.end and self.slices[index].range_id == value
 
     def matches(self, ref):
-        index = bisect_left(self.slices, ref.range_id, self.start, self.end, key=_range_id)
-        return index < self.end and self.slices[index] == ref
+        index = self.position(ref.range_id)
+        return index is not None and self.slices[index] == ref
+
+    def position(self, range_id):
+        index = bisect_left(self.slices, range_id, self.start, self.end, key=_range_id)
+        return index if index < self.end and self.slices[index].range_id == range_id else None
 
 
 def _validate_slice_ids(slices):
@@ -718,6 +722,43 @@ class TaskRequest:
             if number >= len(positions) or not positions[number] or self.slices[positions[number] - 1] != ref:
                 return False
         return True
+
+    def range_positions(self, keys):
+        """Resolve (artifact, range ID) pairs in order without a full position map."""
+        dense = self._dense_slice_index
+        ordered = self.__dict__.get("_sorted_slice_index")
+        if dense is not None or ordered is not None:
+            result = []
+            for artifact, range_id in keys:
+                position = None
+                if dense is not None:
+                    group = dense.get(artifact)
+                    prefix, sep, suffix = range_id.rpartition("-") if isinstance(range_id, str) else ("", "", "")
+                    if (group and sep and prefix == group[0] and len(suffix) == 8
+                            and suffix.isascii() and suffix.isdecimal()):
+                        number = int(suffix)
+                        if number < len(group[1]) and group[1][number]:
+                            position = group[1][number] - 1
+                else:
+                    group = ordered.get(artifact)
+                    if group and isinstance(range_id, str):
+                        position = group.position(range_id)
+                if position is None:
+                    raise ValueError("unknown context range")
+                result.append(position)
+            return result
+        keys = list(keys)
+        wanted = set(keys)
+        positions = {}
+        for i, ref in enumerate(self.slices) if wanted else ():
+            key = ref.artifact_id, ref.range_id
+            if key in wanted:
+                positions[key] = i
+                if len(positions) == len(wanted):
+                    break
+        if len(positions) != len(wanted):
+            raise ValueError("unknown context range")
+        return [positions[key] for key in keys]
 
 
 @dataclass(frozen=True)

@@ -276,24 +276,13 @@ def _pack_checkpoint_data(data, task):
     if not isinstance(data, dict) or "unprocessedRanges" not in data:
         return data, None
     ranges = data["unprocessedRanges"]
-    wanted = {(item.get("artifactId"), item.get("rangeId")) for item in ranges}
-    positions = {}
-    for i, ref in (enumerate(task.slices) if wanted else ()):
-        key = ref.artifact_id, ref.range_id
-        if key in wanted:
-            positions[key] = i
-            if len(positions) == len(wanted):
-                break
-    indices = []
-    for item in ranges:
-        index = positions.get((item.get("artifactId"), item.get("rangeId")))
-        if index is None:
-            raise ValueError("unprocessed range is outside the task")
+    indices = task.range_positions((item.get("artifactId"), item.get("rangeId"))
+                                   for item in ranges) if ranges else []
+    for item, index in zip(ranges, indices):
         ref = task.slices[index]
         if item != {"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
                     "endByte": ref.end_byte, "digest": ref.digest}:
             raise ValueError("unprocessed range does not match the task")
-        indices.append(index)
     packed = dict(data)
     del packed["unprocessedRanges"]
     return packed, indices
@@ -312,16 +301,13 @@ def _unpack_checkpoint_data(data, indices, task):
 
 def _checkpoint_ref_indices(refs, task):
     """Encode internal immutable ranges without expanding wire dictionaries."""
-    wanted = set(refs)
-    positions = {}
-    for index, ref in enumerate(task.slices) if wanted else ():
-        if ref in wanted:
-            positions[ref] = index
-            if len(positions) == len(wanted):
-                break
-    if len(positions) != len(wanted):
-        raise ValueError("unprocessed range is outside the task")
-    return [positions[ref] for ref in refs]
+    refs = refs if isinstance(refs, (tuple, list)) else tuple(refs)
+    if not refs:
+        return []
+    indices = task.range_positions((ref.artifact_id, ref.range_id) for ref in refs)
+    if any(task.slices[index] != ref for index, ref in zip(indices, refs)):
+        raise ValueError("unprocessed range does not match the task")
+    return indices
 
 
 def _range_wire(ref):
