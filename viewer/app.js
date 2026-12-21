@@ -3178,7 +3178,7 @@ aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
 const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
-  $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current)
+  $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current,specTabs.current?.kind)
   if(threePane&&rightKind!=='rtl')setThreePane(false,false)
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
@@ -4377,9 +4377,24 @@ $('left-pattern').onclick=()=>{
   }
   render()
 }
-$('compare-preset').onchange=e=>{
+$('compare-preset').onchange=async e=>{
   const preset=comparePresets[e.target.value]
   if(!preset)return
+  if(preset.leftRtl){
+    const owner=current.id, anchor=implementation(current).followAnchor
+    const file=anchor?db.get(anchor.artifact):await specTabs.pickFile()
+    if(current.id!==owner||!file||file.artifactKind!=='rtl'){
+      if(file&&file.artifactKind!=='rtl')$('notice').textContent='左ペインにRTLファイルを選択してください。'
+      render();return
+    }
+    artifactTabs.follow();artifactTabs.invalidate()
+    leftPattern=false;rightKind='pattern';raw=true;follow=true;assertions=false;pinned=null
+    cancelNavigation()
+    preserveSpecScroll=false;preserveRightScroll=false
+    specTabs.openFile(file.id,anchor?.snapshot?.span.startLine,anchor?.snapshot?.span)
+    render()
+    return
+  }
   // Switching a preset resumes the selected requirement's linked sources.
   // Manual file tabs remain open and can be selected again.
   specTabs.follow();specTabs.invalidate()

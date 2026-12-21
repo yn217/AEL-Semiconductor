@@ -19,7 +19,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   const tabs=new Map()
   const closed=new Map() // Retain view state for the bounded comparison history.
   const storageKey='sael:tabs:'+snapshot.projectId+':'+snapshot.profileId+':'+side
-  let active=null, signature=''
+  let active=null, signature='', pickerChoice=null
   const key=f=>JSON.stringify([snapshot.snapshotId,snapshot.profileId,f.id])
   const kind=f=>f.artifactKind==='log'?'log':f.artifactKind==='spec'?'spec':['test','uvm'].includes(f.artifactKind)?'test':
     ['sva','checker','coverage'].includes(f.artifactKind)?'sva':'rtl'
@@ -68,6 +68,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     tabs.delete(id);paint()
   }
   function open(f){
+    pickerChoice=f
     const id=key(f)
     if(!tabs.has(id)){
       tabs.set(id,closed.get(id)||{id,file:f,kind:kind(f),scroll:null,line:null})
@@ -127,6 +128,10 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   paint()
   return {
     get current(){return active?tabs.get(active):null},
+    pickFile(){
+      pickerChoice=null;input.value='';filter();dialog.showModal();input.focus()
+      return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(pickerChoice),{once:true}))
+    },
     openFile(id,line,span=null){
       const file=byId.get(id)
       if(!file)return
