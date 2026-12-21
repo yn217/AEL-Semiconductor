@@ -117,6 +117,12 @@ class UnitSplit(unittest.TestCase):
         values = [row[u["startColumn"]-1:u["endColumn"]-1] for u in cells]
         self.assertEqual(values, ["a" + "\\" * 2, "b" + "\\" * 3 + "|c", "d"])
 
+    def test_inline_code_pipe_stays_in_the_viewers_cell(self):
+        row = "| `a|b` | `x` and y | end |"
+        cells = [u for u in si.units("A", ["|a|b|c|", "|-|-|-|", row]) if u["kind"] == "table_cell"]
+        self.assertEqual([row[u["startColumn"]-1:u["endColumn"]-1] for u in cells],
+                         ["`a|b`", "`x` and y", "end"])
+
     def test_thematic_breaks_and_blank_lines_are_not_units_but_every_other_line_is(self):
         self.assertEqual(self.kinds(["a", "---", "b", "***", "", "> quote", "<!-- c -->"]),
                          [("paragraph", 1, 1), ("paragraph", 3, 3), ("paragraph", 6, 7)])
