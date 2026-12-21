@@ -274,7 +274,8 @@ def impact(stored, data):
     - only source files changed: the instances whose definition file changed, plus everything under them (scope 'instances').
       This is a LOWER BOUND (`lowerBound` true): a package, macro, typedef or shared-unit file that other definitions depend
       on is not traced. A changed file that is no instance's definition file (package-only, added, removed) cannot be
-      narrowed, so it gives scope 'all'. An item without a recorded definition file counts as affected."""
+      narrowed, so it gives scope 'all'. `connectionPaths` lists the parents (outside the affected subtree) whose port connections
+      to a directly changed instance must be re-checked; they stay in `unaffectedPaths` as well (their own text did not change). An item without a recorded definition file counts as affected."""
     changed = invalidated_by(stored, data)
     if not changed:
         return dict(scope="none", changedParts=[], changedFiles=[], affectedPaths=[], unaffectedPaths=[])
@@ -309,8 +310,26 @@ def impact(stored, data):
     direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in traced}
     affected = [row["path"] for row in items
                 if any(row["path"] == root or row["path"].startswith(root + ".") for root in direct)]
+    hit = set(affected)
+    # The parent of a directly changed instance is not itself changed, but the port connections it makes to that instance
+    # (names, widths, directions) are checked against the changed definition: list them apart from the changed subtree.
+    known = {row["path"] for row in items}
+    def parent_of(row):
+        """The nearest enclosing instance, as the worker recorded it (generate blocks and escaped names contain dots, so
+        the path text cannot be split); an older stored row without it falls back to the nearest known ancestor."""
+        if isinstance(row.get("parent"), str) and row["parent"] in known:
+            return row["parent"]
+        path = row["path"]
+        while "." in path:
+            path = path.rpartition(".")[0]
+            if path in known:
+                return path
+        return None
+    parents = {parent_of(row) for row in items if row["path"] in direct} - {None}
+    connection = [row["path"] for row in items if row["path"] in parents and row["path"] not in hit]
     return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files, affectedPaths=affected,
-                unaffectedPaths=[row["path"] for row in items if row["path"] not in set(affected)])
+                connectionPaths=connection,
+                unaffectedPaths=[row["path"] for row in items if row["path"] not in hit])
 
 
 def run(model):
