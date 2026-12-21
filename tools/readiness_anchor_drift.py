@@ -1,0 +1,84 @@
+"""Compare readiness declaration locations with their pinned Git baseline.
+
+Read-only suggestions. A matching declaration line does not approve its scope.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+
+if __package__:
+    from .validate_readiness_trace import MATRIX, SOURCES, definitions, read_json
+else:
+    from validate_readiness_trace import MATRIX, SOURCES, definitions, read_json
+
+
+def git_blob(raw):
+    raw = raw.replace(b"\r\n", b"\n")
+    return hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
+
+
+def classify(old, current):
+    if current is None:
+        return "missing_declaration"
+    if old is None:
+        return "baseline_unavailable"
+    if old["text"] != current["text"]:
+        return "declaration_changed"
+    return "moved" if old["source"] != current["source"] else "unchanged"
+
+
+def declaration(root, source):
+    if not source or "line" not in source:
+        return None
+    lines = (root / source["path"]).read_text(encoding="utf8").splitlines()
+    line = source["line"]
+    return dict(source=source, text=lines[line - 1]) if 1 <= line <= len(lines) else None
+
+
+def compare(root):
+    root = Path(root).resolve()
+    matrix = read_json(root / MATRIX)
+    commit = matrix["baselineCommit"]
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Invalid baseline commit")
+    current = definitions(root)
+    allowed = set(SOURCES.values())
+    baseline = {}
+    diagnostics = []
+    for path in sorted(allowed):
+        proc = subprocess.run(["git", "show", f"{commit}:{path}"], cwd=root, capture_output=True)
+        if proc.returncode or git_blob(proc.stdout) != matrix["sourceBlobs"].get(path):
+            diagnostics.append(dict(path=path, reason="baseline_blob_unavailable_or_mismatch"))
+            continue
+        baseline[path] = proc.stdout.decode("utf8").splitlines()
+    rows = []
+    for group in ("requirements", "acceptance", "devTasks"):
+        for row in matrix[group]:
+            uid, source = row["id"], row["source"]
+            if source.get("path") not in allowed or "line" not in source:
+                continue
+            lines = baseline.get(source["path"])
+            line = source["line"]
+            old = (dict(source=source, text=lines[line - 1])
+                   if lines and 1 <= line <= len(lines) and uid in lines[line - 1] else None)
+            new_source = current[group].get(uid, {}).get("source")
+            new = declaration(root, new_source)
+            state = classify(old, new)
+            if state != "unchanged":
+                rows.append(dict(id=uid, state=state, baseline=old, current=new))
+    return dict(baselineCommit=commit, diagnostics=diagnostics, changes=rows,
+                note="Suggestions only. Review scope, evidence and dependencies before updating pins.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args()
+    print(json.dumps(compare(args.root), ensure_ascii=True, indent=2))
+
+
+if __name__ == "__main__":
+    main()
