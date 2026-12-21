@@ -87,6 +87,43 @@ class LexStateCache(dict):
         return line, self[line]
 
 
+class ColumnOffsets(OrderedDict):
+    """LRU of source coordinates with a per-line predecessor index.
+
+    Mutations and queries are protected by the owning source's cache lock.
+    """
+    def __init__(self):
+        super().__init__()
+        self.columns = {}
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            line, column = key
+            insort(self.columns.setdefault(line, []), column)
+        super().__setitem__(key, value)
+
+    def popitem(self, last=True):
+        key, value = super().popitem(last=last)
+        line, column = key
+        columns = self.columns[line]
+        columns.pop(bisect_left(columns, column))
+        if not columns:
+            del self.columns[line]
+        return key, value
+
+    def clear(self):
+        super().clear()
+        self.columns.clear()
+
+    def predecessor(self, line, column):
+        columns = self.columns.get(line, ())
+        index = bisect_right(columns, column)
+        if index:
+            col = columns[index - 1]
+            return col, self[line, col]
+        return None
+
+
 class Changed(Exception):
     pass
 
@@ -259,7 +296,7 @@ class Source:
     _lazy_cache_factories = {
         "_sv_scan_lock": threading.Lock, "_fence_scan_lock": threading.Lock,
         "_search_builds": dict, "_preview_builds": dict,
-        "_preview_pages": OrderedDict, "_column_offsets": OrderedDict,
+        "_preview_pages": OrderedDict, "_column_offsets": ColumnOffsets,
         "_byte_offset_cache": OrderedDict, "_search_pages": OrderedDict,
         "_empty_searches": OrderedDict, "_empty_scans": OrderedDict,
     }
@@ -481,9 +518,9 @@ class Source:
             if ln == line and col != INVALID_COLUMN:
                 prior = col, pos
         with self._cache_lock:
-            for (ln, col), pos in self._column_offsets.items():
-                if ln == line and col <= column and (prior is None or col > prior[0]):
-                    prior = col, pos
+            cached = self._column_offsets.predecessor(line, column)
+            if cached and (prior is None or cached[0] > prior[0]):
+                prior = cached
         return prior
 
     def range_text(self, first, column, last, end_column, max_bytes=65536):
