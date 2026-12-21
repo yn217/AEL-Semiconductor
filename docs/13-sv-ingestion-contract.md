@@ -61,7 +61,7 @@ property/sequence、assert/assume/cover、label、clock event、disable iff、ov
 
 比較対象を SVA に切り替え、「SVA 構造」からクロック、disable iff、含意の前件・後件、遅延・反復・サンプリング関数の原文範囲を開ける。名前付きpropertyは同一スコープで一意な宣言への参照を表示する。マクロと条件付きコンパイルは未評価。
 
-大きなファイルでは SVA 構造の「モジュール内の行」に行番号を入力して表示する。境界索引を共有し、その行を含む一つの module を解析する。結果には対象範囲を表示し、ジャンプ先はファイル原文の行・列を使用する。全体および選択モジュールの解析上限はそれぞれ 8 MiB。package や checker 単独の範囲選択は未対応で、対象外や曖昧な行は解析を拒否する。
+大きなファイルでは SVA 構造の「設計単位内の行」に行番号を入力して表示する。境界索引を共有し、その行を含む一つの module、package、checker 等を解析する。結果には対象範囲を表示し、ジャンプ先はファイル原文の行・列を使用する。全体および選択単位の解析上限はそれぞれ 8 MiB。対象外や曖昧な行は解析を拒否する。
 
 ```powershell
 python sva_adapter.py --project <project> --artifact ART-SVA

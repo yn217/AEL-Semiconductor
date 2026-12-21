@@ -28,9 +28,10 @@ class SvaTests(unittest.TestCase):
                              'property p; @(posedge clk) req |-> ack; endproperty\r\n'
                              'a: assert property(p);\r\nendmodule\r\n'.encode('utf8'))
             source = open_source(path)
-            units = sv_adapter.module_units(source)
+            units = sv_adapter.named_design_units(source)
+            ordered = sorted(unit for group in units.values() for unit in group)
             model = SimpleNamespace(snapshot_id='test', sources={'SV': source},
-                                    sv_units=lambda _art: units)
+                                    sv_named_units=lambda _art: (units, ordered))
             with patch.object(sva, 'MAX_BYTES', 120):
                 with self.assertRaises(ValueError):
                     sva.inspect(source)
@@ -43,6 +44,25 @@ class SvaTests(unittest.TestCase):
                                                span['endLine'], span['endColumn']), 'req')
             with self.assertRaises(ValueError):
                 sva.inspect_request(sva.ModuleRequest(model, 'SV', 1))
+
+    def test_selected_checker_and_package(self):
+        import sv_adapter
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'checks.sv'
+            path.write_text('package pkg;\nproperty p; x; endproperty\nendpackage\n'
+                            'checker ck(input logic clk);\n'
+                            'a: assert property (@(posedge clk) x);\nendchecker\n', encoding='utf8')
+            source = open_source(path)
+            units = sv_adapter.named_design_units(source)
+            ordered = sorted(unit for group in units.values() for unit in group)
+            model = SimpleNamespace(snapshot_id='test', sources={'SV': source},
+                                    sv_named_units=lambda _art: (units, ordered))
+            package = sva.inspect_request(sva.ModuleRequest(model, 'SV', 2))
+            checker = sva.inspect_request(sva.ModuleRequest(model, 'SV', 5))
+            self.assertEqual(package['scope']['kind'], 'package')
+            self.assertEqual(package['items'][0]['scope'], 'pkg')
+            self.assertEqual(checker['scope']['kind'], 'checker')
+            self.assertEqual(checker['items'][0]['scope'], 'ck')
 
     def test_workbench_endpoint(self):
         with TemporaryDirectory() as tmp:

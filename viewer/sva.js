@@ -5,7 +5,7 @@ export function setupSva(files,snapshot,currentFile){
     '<p>構文上の前件・後件・時点を表示します。実行結果や証明は別の証跡です。</p>'+
     '<div class="uvm-controls"><select data-file aria-label="SVA ファイル"></select>'+
     '<input data-search type="search" placeholder="名前・種類・スコープ" maxlength="256">'+
-    '<label>モジュール内の行（任意） <input data-line type="number" min="1" step="1" placeholder="全体"></label>'+
+    '<label>設計単位内の行（任意） <input data-line type="number" min="1" step="1" placeholder="全体"></label>'+
     '<button data-apply>表示</button></div>'+
     '<p data-status role="status"></p><div data-rows></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
@@ -40,7 +40,7 @@ export function setupSva(files,snapshot,currentFile){
       if(data.state!=='ready')throw Error(data.message||'解析に失敗しました。')
       next=data.nextOffset
       $('status').textContent=data.total+' 件 · syntax_only'+(data.stale?' · 原文変更後':'')+
-        (data.scope?' · モジュール '+data.scope.name+' (L'+data.scope.startLine+'–'+data.scope.endLine+')':'')+
+        (data.scope?' · '+data.scope.kind+' '+data.scope.name+' (L'+data.scope.startLine+'–'+data.scope.endLine+')':'')+
         (data.conditional?' · 条件付きコンパイル未評価':'')+
         (data.unexpandedMacros?' · 未展開マクロ '+data.unexpandedMacros:'')+
         (data.parseDiagnostics?' · 構文診断 '+data.parseDiagnostics:'')

@@ -372,7 +372,7 @@
     "/api/v1/sva/{snapshotId}/{artifactId}": {
       "get": {
         "operationId": "getSvaArtifact",
-        "description": "Returns paginated SVA syntax items for a registered SystemVerilog source, or 202 while indexing. Optional line selects one indexed module containing that line; the response scope identifies the selected module. Each analysis is limited to 8 MiB.",
+        "description": "Returns paginated SVA syntax items for a registered SystemVerilog source, or 202 while indexing. Optional line selects one indexed design unit containing that line; the response scope identifies the selected unit. Each analysis is limited to 8 MiB.",
         "parameters": [
           {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
           {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
@@ -490,7 +490,7 @@
                           "type": "object",
                           "required": ["kind", "name", "startLine", "endLine"],
                           "properties": {
-                            "kind": {"const": "module"},
+                            "kind": {"enum": ["module", "macromodule", "interface", "program", "package", "checker", "primitive", "config"]},
                             "name": {"type": "string"},
                             "startLine": {"type": "integer", "minimum": 1},
                             "endLine": {"type": "integer", "minimum": 1}

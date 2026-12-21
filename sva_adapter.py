@@ -33,34 +33,36 @@ def inspect_request(request):
     if not isinstance(request, ModuleRequest):
         return inspect(request)
     source = request.model.sources[request.artifact]
-    units = request.model.sv_units(request.artifact)
-    preceding = [(name, start, end, line, column)
-                 for name, ranges in units.items()
-                 for start, end, line, column in ranges if line <= request.line]
-    nearest = max((unit[3] for unit in preceding), default=0)
-    matches = [unit for unit in preceding if unit[3] == nearest
-               and request.line <= source.coordinate_at_byte(unit[2])[0]]
+    from sv_adapter import _unit_module_name
+    _, ordered = request.model.sv_named_units(request.artifact)
+    stop = bisect_right(ordered, request.line, key=lambda unit: unit[2])
+    nearest = ordered[stop-1][2] if stop else 0
+    first = bisect_left(ordered, nearest, key=lambda unit: unit[2])
+    matches = [unit for unit in ordered[first:stop]
+               if request.line <= source.coordinate_at_byte(unit[1])[0]]
     if len(matches) != 1:
-        raise ValueError('Select a line within one indexed module')
-    name, start, end, line, column = matches[0]
+        raise ValueError('Select a line within one indexed design unit')
+    start, end, line, column = matches[0]
     if end - start > MAX_BYTES:
         raise ValueError('Selected module exceeds the 8 MiB SVA analysis budget')
     with source.path.open('rb') as stream:
         source.check(stream)
+        name = _unit_module_name(stream, start, end, all_kinds=True)
         stream.seek(start)
         raw = stream.read(end - start)
         source.check(stream)
     if len(raw) != end - start:
         raise ValueError('Incomplete module read')
     result = inspect_bytes(raw, line, column)
-    result['scope'] = dict(kind='module', name=name, startLine=line,
+    kind = re.match(rb'[A-Za-z]+', raw).group().decode('ascii')
+    result['scope'] = dict(kind=kind, name=name, startLine=line,
                            endLine=source.coordinate_at_byte(end)[0])
     return result
 
 
 def inspect(source):
     if source.stamp[2] > MAX_BYTES:
-        raise ValueError("SVA source exceeds 8 MiB; select a line within an indexed module")
+        raise ValueError("SVA source exceeds 8 MiB; select a line within an indexed design unit")
     with source.path.open("rb") as stream:
         source.check(stream)
         raw = stream.read(source.stamp[2] + 1)
@@ -104,9 +106,10 @@ def inspect_bytes(raw, base_line=1, base_column=1):
         names, parent = [], node.parent
         while parent is not None:
             kind = parent.kind.name
-            if kind in ("ModuleDeclaration", "PackageDeclaration"):
+            if kind in ("ModuleDeclaration", "PackageDeclaration",
+                        "InterfaceDeclaration", "ProgramDeclaration"):
                 names.append(parent.header.name.valueText)
-            elif kind == "ClassDeclaration":
+            elif kind in ("ClassDeclaration", "CheckerDeclaration"):
                 names.append(parent.name.valueText)
             parent = parent.parent
         return ".".join(reversed(names))
