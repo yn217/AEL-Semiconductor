@@ -150,7 +150,7 @@ class ReviewTests(unittest.TestCase):
             self.write(self.body)
 
     def test_changed_spec_source_invalidates_trace_approval(self):
-        self.write(self.body)
+        review_id = self.write(self.body)
         self.reload()
         self.assertEqual(self.state["reviewState"], "approved")
         spec = self.project / "specs/fifo.md"
@@ -162,6 +162,9 @@ class ReviewTests(unittest.TestCase):
         self.assertNotIn(TARGET, self.model.reviews)
         self.assertEqual(self.state["reviewState"], "stale")
         self.assertFalse(self.state["canApprove"])
+        self.assertEqual(self.state["previousReviewId"], review_id)
+        self.assertEqual(self.model.records[review_id]["decision"], "approved")
+        self.assertEqual(self.model.records[review_id]["targetDigest"], self.body["targetDigest"])
         self.assertTrue(any(d["ruleId"] == "REV-001" and d["entityId"] == TARGET
                             for d in self.model.diagnostics))
 
@@ -170,7 +173,7 @@ class ReviewTests(unittest.TestCase):
         state = reviews.describe(self.model, target)
         body = dict(self.request, targetId=target["id"], targetDigest=state["targetDigest"],
                     decision="approved", reason="Reviewed write admission condition")
-        self.write(body)
+        review_id = self.write(body)
         self.reload()
         self.assertEqual(reviews.describe(self.model, self.model.records[target["id"]])["reviewState"], "approved")
         rtl = self.project / "rtl/sync_fifo.sv"
@@ -182,6 +185,8 @@ class ReviewTests(unittest.TestCase):
         state = reviews.describe(self.model, self.model.records[target["id"]])
         self.assertEqual(state["reviewState"], "stale")
         self.assertFalse(state["canApprove"])
+        self.assertEqual(state["previousReviewId"], review_id)
+        self.assertEqual(self.model.records[review_id]["decision"], "approved")
         self.assertNotIn(target["id"], self.model.valid_traces)
 
     def test_requirement_review_digest_includes_source_anchor(self):
