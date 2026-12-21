@@ -79,6 +79,17 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duplicate resource label'):
             validate_interaction(case, self.ops)
 
+    def test_long_resource_equivalence_chain_detects_conflict(self):
+        case = deepcopy(self.case)
+        labels = [f'R{i}' for i in range(5000)]
+        case['resourceBindings'] = [dict(label=label) for label in labels]
+        case['resourceRelations'] = [
+            dict(kind='same', leftLabel=a, rightLabel=b) for a, b in zip(labels, labels[1:])]
+        validate_interaction(case, self.ops)
+        case['resourceRelations'].append(dict(kind='distinct', leftLabel=labels[0], rightLabel=labels[-1]))
+        with self.assertRaisesRegex(ValueError, 'Conflicting resource relations'):
+            validate_interaction(case, self.ops)
+
     def test_interval_end_must_belong_to_same_operation_and_transaction(self):
         case = deepcopy(self.case)
         case['steps'].append(dict(id='S2', edge=2, domainRef='CLK'))

@@ -76,18 +76,24 @@ def validate_interaction(case, operations):
            for o in occurrences.values()):
         raise ValueError("Unknown resource label")
     parent = {label: label for label in labels}
+    rank = dict.fromkeys(labels, 0)
     def root(label):
         if label not in parent:
             raise ValueError("Unknown resource label")
         while parent[label] != label:
+            parent[label] = parent[parent[label]]
             label = parent[label]
         return label
     for relation in case["resourceRelations"]:
         if relation["kind"] not in ("same", "distinct", "unknown"):
             raise ValueError("Unsupported resource relation")
         a, b = root(relation["leftLabel"]), root(relation["rightLabel"])
-        if relation["kind"] == "same":
-            parent[a] = b
+        if relation["kind"] == "same" and a != b:
+            if rank[a] < rank[b]:
+                a, b = b, a
+            parent[b] = a
+            if rank[a] == rank[b]:
+                rank[a] += 1
     for relation in case["resourceRelations"]:
         if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
             raise ValueError("Conflicting resource relations")
