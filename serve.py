@@ -3221,13 +3221,18 @@ class Handler(BaseHTTPRequestHandler):
             with source.path.open("rb") as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"offset", "search"}
+                if (len(params) != len(pairs) or set(params) - {"offset", "search", "line"}
                         or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))
+                        or ("line" in params and not re.fullmatch(r"[1-9][0-9]{0,9}", params["line"]))
                         or len(params.get("search", "")) > 256):
                     raise ValueError()
-                entry = sva_adapter.jobs.start(source)
+                line = int(params["line"]) if "line" in params else None
+                if line is not None and line > source.lines:
+                    raise ValueError()
+                request = sva_adapter.ModuleRequest(model, sva[2], line) if line is not None else source
+                entry = sva_adapter.jobs.start(request)
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)

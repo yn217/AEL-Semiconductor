@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer
 from urllib.request import Request, urlopen
 import time
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -18,6 +19,31 @@ from source_index import open_source
 
 
 class SvaTests(unittest.TestCase):
+    def test_selected_module_uses_original_coordinates(self):
+        import sv_adapter
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.sv'
+            path.write_bytes('// 日本語\r\nmodule first; endmodule\r\n'
+                             '/* 前 */ module second;\r\n'
+                             'property p; @(posedge clk) req |-> ack; endproperty\r\n'
+                             'a: assert property(p);\r\nendmodule\r\n'.encode('utf8'))
+            source = open_source(path)
+            units = sv_adapter.module_units(source)
+            model = SimpleNamespace(snapshot_id='test', sources={'SV': source},
+                                    sv_units=lambda _art: units)
+            with patch.object(sva, 'MAX_BYTES', 120):
+                with self.assertRaises(ValueError):
+                    sva.inspect(source)
+                result = sva.inspect_request(sva.ModuleRequest(model, 'SV', 4))
+            self.assertEqual(result['scope']['name'], 'second')
+            rows = {r['name']: r for r in result['items']}
+            self.assertEqual(rows['a']['reference']['status'], 'local_declaration')
+            span = rows['p']['components']['antecedent']['span']
+            self.assertEqual(source.range_text(span['startLine'], span['startColumn'],
+                                               span['endLine'], span['endColumn']), 'req')
+            with self.assertRaises(ValueError):
+                sva.inspect_request(sva.ModuleRequest(model, 'SV', 1))
+
     def test_workbench_endpoint(self):
         with TemporaryDirectory() as tmp:
             project = Path(tmp) / "project"
@@ -44,6 +70,17 @@ class SvaTests(unittest.TestCase):
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(.05)
                 self.assertEqual(data["items"][0]["name"], "a_full_reject")
+                scoped_url = url + '&line=4'
+                while True:
+                    with urlopen(Request(scoped_url, headers={"X-SAEL-Session": state.token}), timeout=5) as response:
+                        scoped = json.load(response)
+                    if scoped['state'] == 'ready':
+                        break
+                    self.assertEqual(scoped['state'], 'running')
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.05)
+                self.assertEqual(scoped['scope']['name'], 'fifo_sva')
+                self.assertEqual(scoped['items'][0]['name'], 'a_full_reject')
             finally:
                 server.shutdown()
                 server.server_close()

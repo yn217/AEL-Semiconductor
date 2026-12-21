@@ -372,12 +372,13 @@
     "/api/v1/sva/{snapshotId}/{artifactId}": {
       "get": {
         "operationId": "getSvaArtifact",
-        "description": "Returns paginated SVA items for a registered SystemVerilog source in the specified snapshot, or 202 while background indexing is running.",
+        "description": "Returns paginated SVA syntax items for a registered SystemVerilog source, or 202 while indexing. Optional line selects one indexed module containing that line; the response scope identifies the selected module. Each analysis is limited to 8 MiB.",
         "parameters": [
           {"name": "snapshotId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
           {"name": "artifactId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"}},
           {"name": "offset", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,5}$"}},
-          {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}}
+          {"name": "search", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 256}},
+          {"name": "line", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,9}$"}}
         ],
         "responses": {
           "200": {
@@ -484,6 +485,16 @@
                         },
                         "level": {
                           "type": "string"
+                        },
+                        "scope": {
+                          "type": "object",
+                          "required": ["kind", "name", "startLine", "endLine"],
+                          "properties": {
+                            "kind": {"const": "module"},
+                            "name": {"type": "string"},
+                            "startLine": {"type": "integer", "minimum": 1},
+                            "endLine": {"type": "integer", "minimum": 1}
+                          }
                         }
                       }
                     },

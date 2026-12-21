@@ -4,7 +4,9 @@ export function setupSva(files,snapshot,currentFile){
   dialog.innerHTML='<header><strong>SVA 構造</strong><button data-close>閉じる</button></header>'+
     '<p>構文上の前件・後件・時点を表示します。実行結果や証明は別の証跡です。</p>'+
     '<div class="uvm-controls"><select data-file aria-label="SVA ファイル"></select>'+
-    '<input data-search type="search" placeholder="名前・種類・スコープ" maxlength="256"></div>'+
+    '<input data-search type="search" placeholder="名前・種類・スコープ" maxlength="256">'+
+    '<label>モジュール内の行（任意） <input data-line type="number" min="1" step="1" placeholder="全体"></label>'+
+    '<button data-apply>表示</button></div>'+
     '<p data-status role="status"></p><div data-rows></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
   document.body.append(dialog)
@@ -25,6 +27,10 @@ export function setupSva(files,snapshot,currentFile){
     $('prev').disabled=$('next').disabled=true
     try{
       const params=new URLSearchParams({offset:String(start),search:$('search').value})
+      if($('line').value){
+        if(!$('line').checkValidity())throw Error('有効な行番号を指定してください。')
+        params.set('line',$('line').value)
+      }
       const response=await fetch('/api/v1/sva/'+snapshot.snapshotId+'/'+$('file').value+'?'+params,
         {headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('SVAを取得できません。')
@@ -34,6 +40,7 @@ export function setupSva(files,snapshot,currentFile){
       if(data.state!=='ready')throw Error(data.message||'解析に失敗しました。')
       next=data.nextOffset
       $('status').textContent=data.total+' 件 · syntax_only'+(data.stale?' · 原文変更後':'')+
+        (data.scope?' · モジュール '+data.scope.name+' (L'+data.scope.startLine+'–'+data.scope.endLine+')':'')+
         (data.conditional?' · 条件付きコンパイル未評価':'')+
         (data.unexpandedMacros?' · 未展開マクロ '+data.unexpandedMacros:'')+
         (data.parseDiagnostics?' · 構文診断 '+data.parseDiagnostics:'')
@@ -68,7 +75,9 @@ export function setupSva(files,snapshot,currentFile){
   }
   $('close').onclick=()=>dialog.close()
   dialog.onclose=()=>{ticket++;clearTimeout(timer);clearTimeout(debounce)}
-  $('file').onchange=()=>load()
+  $('file').onchange=()=>{$('line').value='';load()}
+  $('apply').onclick=()=>load()
+  $('line').onchange=()=>load()
   $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>load(),200)}
   $('prev').onclick=()=>load(Math.max(0,offset-50))
   $('next').onclick=()=>{if(next!==null)load(next)}

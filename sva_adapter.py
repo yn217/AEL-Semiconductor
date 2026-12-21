@@ -2,6 +2,7 @@
 from array import array
 from bisect import bisect_left, bisect_right
 import argparse
+from dataclasses import dataclass
 import json
 import re
 
@@ -17,13 +18,57 @@ SAMPLED = {"$past", "$rose", "$fell", "$stable", "$changed", "$sampled", "$count
 MAX_ITEMS = 10000
 
 
+@dataclass(frozen=True)
+class ModuleRequest:
+    model: object
+    artifact: str
+    line: int
+
+    @property
+    def hash(self):
+        return (self.model.snapshot_id, self.artifact, self.line)
+
+
+def inspect_request(request):
+    if not isinstance(request, ModuleRequest):
+        return inspect(request)
+    source = request.model.sources[request.artifact]
+    units = request.model.sv_units(request.artifact)
+    preceding = [(name, start, end, line, column)
+                 for name, ranges in units.items()
+                 for start, end, line, column in ranges if line <= request.line]
+    nearest = max((unit[3] for unit in preceding), default=0)
+    matches = [unit for unit in preceding if unit[3] == nearest
+               and request.line <= source.coordinate_at_byte(unit[2])[0]]
+    if len(matches) != 1:
+        raise ValueError('Select a line within one indexed module')
+    name, start, end, line, column = matches[0]
+    if end - start > MAX_BYTES:
+        raise ValueError('Selected module exceeds the 8 MiB SVA analysis budget')
+    with source.path.open('rb') as stream:
+        source.check(stream)
+        stream.seek(start)
+        raw = stream.read(end - start)
+        source.check(stream)
+    if len(raw) != end - start:
+        raise ValueError('Incomplete module read')
+    result = inspect_bytes(raw, line, column)
+    result['scope'] = dict(kind='module', name=name, startLine=line,
+                           endLine=source.coordinate_at_byte(end)[0])
+    return result
+
+
 def inspect(source):
     if source.stamp[2] > MAX_BYTES:
-        raise ValueError("SVA source exceeds 8 MiB")
+        raise ValueError("SVA source exceeds 8 MiB; select a line within an indexed module")
     with source.path.open("rb") as stream:
         source.check(stream)
         raw = stream.read(source.stamp[2] + 1)
         source.check(stream)
+    return inspect_bytes(raw)
+
+
+def inspect_bytes(raw, base_line=1, base_column=1):
     masked, macros, conditional = mask(raw)
     if masked.startswith(b"\xef\xbb\xbf"):
         masked = b"   " + masked[3:]
@@ -35,7 +80,8 @@ def inspect(source):
     def point(offset):
         line = bisect_right(starts, offset) - 1
         first = starts[line]
-        return line+1, offset-first-(bisect_left(continuation, offset)-bisect_left(continuation, first))+1
+        column = offset-first-(bisect_left(continuation, offset)-bisect_left(continuation, first))+1
+        return line+base_line, column + (base_column-1 if line == 0 else 0)
     def part(node):
         if node is None:
             return None
@@ -138,7 +184,7 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
-jobs = Jobs(inspect)
+jobs = Jobs(inspect_request)
 
 
 def main():
