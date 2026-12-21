@@ -32,6 +32,7 @@ class DecisionDraftTests(unittest.TestCase):
     def test_saved_diff_reports_new_coordinates_and_changed_rules(self):
         initial = drafts.load(self.model)
         table = copy.deepcopy(initial['table'])
+        table['title'] = 'Revised FIFO'
         table['axes'][0]['partitions'].append({'id': 'extra'})
         table['rules'][0]['priority'] = 5
         drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
@@ -41,6 +42,8 @@ class DecisionDraftTests(unittest.TestCase):
         self.assertEqual(result['removedCoordinates']['count'], '0')
         self.assertEqual(result['changes']['rules']['changed']['count'], 1)
         self.assertEqual(result['baseApprovals']['count'], 0)
+        self.assertEqual(result['titleChange']['after'], 'Revised FIFO')
+        self.assertTrue(result['approvalImpact']['domainOrOutputsChanged'])
         with self.assertRaises(drafts.DecisionDraftConflict):
             drafts.diff(self.model, 2)
 

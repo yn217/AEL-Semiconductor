@@ -204,6 +204,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const summary=document.createElement('p')
       summary.textContent='候補版 '+diff.revision+' · 追加座標 '+diff.newCoordinates.count+' · 削除座標 '+diff.removedCoordinates.count
       content.append(summary)
+      if(diff.titleChange){
+        const title=document.createElement('p');title.textContent='表題: '+diff.titleChange.before+' → '+diff.titleChange.after;content.append(title)
+      }
       for(const [label,rows] of [['追加座標の例',diff.newCoordinates],['削除座標の例',diff.removedCoordinates]]){
         const heading=document.createElement('h3');heading.textContent=label+(rows.truncated?'（先頭20件）':'')
         const pre=document.createElement('pre');pre.textContent=JSON.stringify(rows.examples,null,2);content.append(heading,pre)
@@ -215,6 +218,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const note=document.createElement('p')
       note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
       content.append(note)
+      if(diff.approvalImpact){
+        const impact=document.createElement('p'), value=diff.approvalImpact
+        impact.textContent='変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+(value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')
+        content.append(impact)
+      }
     }catch(error){if(ticket===diffTicket)content.textContent=error.message}
   }
   const editor=document.createElement('dialog')

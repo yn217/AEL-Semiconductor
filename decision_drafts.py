@@ -114,8 +114,15 @@ def diff(model, revision):
     result = decision_diff.compare(original, candidate['table'])
     reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, original['id'], digest))
     approved = sorted(key for key, value in reviews.items() if value['decision'] == 'approved')
+    old_rules = {rule['id']: rule for rule in original['rules']}
+    new_rules = {rule['id']: rule for rule in candidate['table']['rules']}
+    affected = [key for key in approved if old_rules.get(key) != new_rules.get(key)]
+    domain_changed = bool(result['newCoordinates']['count'] != '0' or result['removedCoordinates']['count'] != '0'
+                          or original['outputs'] != candidate['table']['outputs'])
     result.update(revision=revision, baseDigest=digest,
                   baseApprovals=dict(count=len(approved), ids=approved[:100]),
+                  approvalImpact=dict(changedRulesCount=len(affected), changedRules=affected[:100],
+                                      domainOrOutputsChanged=domain_changed),
                   approvalNote='保存候補は別の版として再レビューが必要です。')
     return result
 

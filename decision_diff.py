@@ -58,4 +58,6 @@ def compare(before, after):
             details.append(detail if len(json.dumps(detail, ensure_ascii=False).encode()) <= 8192
                            else dict(id=key, omitted=True))
         changes[field]['details'] = details
-    return dict(newCoordinates=difference(new, old), removedCoordinates=difference(old, new), changes=changes)
+    return dict(titleChange=None if before['title'] == after['title'] else
+                dict(before=before['title'], after=after['title']),
+                newCoordinates=difference(new, old), removedCoordinates=difference(old, new), changes=changes)
