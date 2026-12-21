@@ -66,6 +66,28 @@ class InverseTraceTest(unittest.TestCase):
                 release.set()
             self.assertEqual(building.result(timeout=5), expected)
 
+        index._cached_impact(("trace-edges", "ROOT"), dict)["edgeIndexes"].clear()
+        entered.clear()
+        release.clear()
+
+        class GatedEdges(IntervalIndex):
+            def __init__(self, rows):
+                if rows:
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError("edge build gate")
+                super().__init__(rows)
+
+        with patch("browse.IntervalIndex", GatedEdges), ThreadPoolExecutor(2) as pool:
+            building = pool.submit(index.trace_edge_window, "ROOT", "RTL", 1, 1, "approved")
+            try:
+                self.assertTrue(entered.wait(5))
+                other = pool.submit(index.trace_edge_window, "ROOT", "RTL", 1, 1, "proposed")
+                self.assertEqual(other.result(timeout=2), [])
+            finally:
+                release.set()
+            self.assertEqual(len(building.result(timeout=5)), 9)
+
 
 if __name__ == "__main__":
     unittest.main()

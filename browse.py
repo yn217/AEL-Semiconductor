@@ -1533,8 +1533,16 @@ class BrowseIndex:
         impact = self._cached_impact(("trace-edges", rid), dict)
         with impact["_rangeLock"]:
             indexes = impact.setdefault("edgeIndexes", {})
+            builds = impact.setdefault("edgeIndexBuilds", {})
             key = (artifact, state, direct_only)
-            if key not in indexes:
+            edge_index = indexes.get(key)
+            future = builds.get(key)
+            build = edge_index is None and future is None
+            if build:
+                future = builds[key] = Future()
+            source_indexes = impact.setdefault("sourceEdgeIndexes", {})
+        if build:
+            try:
                 entries = {}
                 owners, visited = [rid], {rid}
                 for owner in owners:
@@ -1553,12 +1561,21 @@ class BrowseIndex:
                                     (span["startLine"], span["startColumn"]),
                                     (span["endLine"], span["endColumn"]), anchor, trace["id"], owner))
                 ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
+                edge_index = IntervalIndex(ordered)
+            except BaseException as exc:
+                with impact["_rangeLock"]:
+                    builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
+            with impact["_rangeLock"]:
                 # Bound the number of artifact indexes retained per requirement.
                 if len(indexes) >= 8:
                     indexes.pop(next(iter(indexes)))
-                indexes[key] = IntervalIndex(ordered)
-            edge_index = indexes[key]
-            source_indexes = impact.setdefault("sourceEdgeIndexes", {})
+                indexes[key] = edge_index
+                builds.pop(key, None)
+                future.set_result(edge_index)
+        elif edge_index is None:
+            edge_index = future.result()
         def source_window(owner):
             key = (owner, source_artifact)
             with impact["_rangeLock"]:
