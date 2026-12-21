@@ -6,6 +6,7 @@ export function setupSva(files,snapshot,currentFile){
     '<div class="uvm-controls"><select data-file aria-label="SVA ファイル"></select>'+
     '<input data-search type="search" placeholder="名前・種類・スコープ" maxlength="256">'+
     '<label>設計単位内の行（任意） <input data-line type="number" min="1" step="1" placeholder="全体"></label>'+
+    '<button data-current>関連範囲の位置</button>'+
     '<button data-apply>表示</button></div>'+
     '<p data-status role="status"></p><div data-rows></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
@@ -70,12 +71,19 @@ export function setupSva(files,snapshot,currentFile){
   }
   document.getElementById('sva-structure').onclick=()=>{
     const current=currentFile()
-    if(current&&sources.some(f=>f.id===current))$('file').value=current
+    if(current&&sources.some(f=>f.id===current.art))$('file').value=current.art
+    $('current').disabled=!current?.line||!sources.some(f=>f.id===current.art)
+    $('line').value=''
     dialog.showModal();load()
   }
   $('close').onclick=()=>dialog.close()
   dialog.onclose=()=>{ticket++;clearTimeout(timer);clearTimeout(debounce)}
   $('file').onchange=()=>{$('line').value='';load()}
+  $('current').onclick=()=>{
+    const current=currentFile()
+    if(!current?.line||!sources.some(f=>f.id===current.art))return
+    $('file').value=current.art;$('line').value=String(current.line);load()
+  }
   $('apply').onclick=()=>load()
   $('line').onchange=()=>load()
   $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>load(),200)}

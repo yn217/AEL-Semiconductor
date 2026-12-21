@@ -5147,7 +5147,14 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
   })
   bindLazyButton($('sva-structure'),async()=>{
     const {setupSva}=await import('./sva.js')
-    setupSva(files,snapshot,()=>mounted.get('verification')?.art)
+    setupSva(files,snapshot,()=>{
+      const pane=mounted.get('verification')
+      if(!pane)return null
+      const anchor=pane.active?.find(a=>a.artifact===pane.art&&a.snapshot?.span)
+      const position=visibleSourcePosition($('verification'),pane.first)
+      return {art:pane.art,line:pane.primary?.snapshot?.span?.startLine??
+        anchor?.snapshot?.span?.startLine??position?.line??pane.first}
+    })
   },featureError)
   setupAntecedentCoverage(files,snapshot)
   const ensureDiagram=evidenceFeature('回路図',async button=>{
