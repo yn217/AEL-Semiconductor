@@ -52,3 +52,49 @@ export function observedSummaries(fields,checkpoint){
   const value=fields.get('observed/'+checkpoint)
   return value?[value]:[]
 }
+
+// Project a growing list once per revision. A projector returns zero or more
+// display entries for each source item; only the requested page is rendered.
+const projectedLists=new WeakMap()
+export function projectedFieldPage(items,offset,revision,project,size=20){
+  let cached=projectedLists.get(items)
+  if(!cached||cached.revision!==revision||cached.project!==project||cached.length>items.length){
+    cached={revision,project,length:0,entries:[]}
+    projectedLists.set(items,cached)
+  }
+  while(cached.length<items.length){
+    const entries=project(items[cached.length])
+    for(const entry of entries)cached.entries.push(entry)
+    cached.length++
+  }
+  return fieldPage(cached.entries,offset,size)
+}
+
+const traceAnchorLists=new WeakMap()
+export function traceAnchorPage(traces,offset,revision,lookup,size=20){
+  let cached=traceAnchorLists.get(traces)
+  if(!cached||cached.revision!==revision||cached.lookup!==lookup||cached.length>traces.length){
+    cached={revision,lookup,length:0,anchors:[],approved:new Set()}
+    traceAnchorLists.set(traces,cached)
+  }
+  while(cached.length<traces.length){
+    const trace=traces[cached.length++]
+    for(const ref of trace.anchors){
+      const anchor=lookup(ref.anchorId)
+      if(!anchor?.valid)continue
+      cached.anchors.push(anchor)
+      if(trace.reviewState==='approved')cached.approved.add(anchor.id)
+    }
+  }
+  return {...fieldPage(cached.anchors,offset,size),approved:cached.approved}
+}
+
+const memberships=new WeakMap()
+export function listMembership(items,revision){
+  let cached=memberships.get(items)
+  if(!cached||cached.revision!==revision||cached.length>items.length){
+    cached={revision,length:0,values:new Set()};memberships.set(items,cached)
+  }
+  while(cached.length<items.length)cached.values.add(items[cached.length++])
+  return cached.values
+}

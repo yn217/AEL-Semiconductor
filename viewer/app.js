@@ -6,7 +6,8 @@ import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
-import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries} from './field-pages.mjs'
+import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,
+  projectedFieldPage,traceAnchorPage,listMembership} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
@@ -2656,21 +2657,27 @@ function fieldContents(p,kind,field){
   }
   if(deferredPatterns.has(p.id))
     return remoteFieldContents(p,kind,field,deferredPatterns.get(p.id).get(kind+'/'+field))
-  let links,approved
+  let page,approved
+  const offset=fieldOffsets.get(key)||0
   if(kind==='stimulus'){
     const traces=tracesForField(outgoing.get(p.id+'/realized_by')||noTraces,field)
-    approved=new Set(traces.filter(t=>t.reviewState==='approved').flatMap(t=>t.anchors.map(a=>a.anchorId)))
-    links=traces.flatMap(t=>t.anchors.map(ref=>db.get(ref.anchorId))).filter(a=>a?.valid)
+    page=traceAnchorPage(traces,offset,graphRevision,lookupFieldAnchor)
+    approved=page.approved
   }else{
-    links=sva(p,field)
-    approved=new Set(approvedVerificationByCheckpoint.get(p.id)?.get(field)||[])
+    const ids=observedByCheckpoint.get(p.id)?.get(field)||noTraces
+    page=projectedFieldPage(ids,offset,graphRevision,projectObservedAnchor)
+    approved=listMembership(approvedVerificationByCheckpoint.get(p.id)?.get(field)||noTraces,graphRevision)
   }
-  const page=fieldPage(links,fieldOffsets.get(key)||0)
   const buttons=page.items.map(a=>button(a.id,(approved.has(a.id)?'承認 · ':'候補 · ')+
     (kind==='stimulus'?'刺激コード':
       ({sva:'SVA',test:'テスト',uvm:'UVM',checker:'Checker',coverage:'Coverage',rtl:'RTL'}[
         db.get(a.artifact)?.artifactKind]||'原文'))+' ↗ L'+line(a))).join('')
   return buttons+(!buttons&&kind==='observed'?'<small>観測リンクなし</small>':'')+fieldControls(page)
+}
+function lookupFieldAnchor(id){return db.get(id)}
+function projectObservedAnchor(id){
+  const anchor=db.get(id)
+  return anchor?.valid?[anchor]:[]
 }
 function fieldControls(page){
   return page.total>20?
