@@ -106,6 +106,7 @@ class BrowseIndex:
         self.pattern_id_lock = Lock()
         self.pattern_id_weight = 0
         self.pattern_catalog_cache = OrderedDict()
+        self.pattern_catalog_builds = {}
         self.pattern_catalog_lock = Lock()
         self.pattern_catalog_weight = 0
         self.pattern_owner_cache = OrderedDict()
@@ -1067,33 +1068,32 @@ class BrowseIndex:
             ids = self.pattern_catalog_cache.get(key)
             if ids is not None:
                 self.pattern_catalog_cache.move_to_end(key)
+            else:
+                future = self.pattern_catalog_builds.get(key)
+                owner = future is None
+                if owner:
+                    future = self.pattern_catalog_builds[key] = Future()
         if ids is None:
-            ids = [pid for pid in self.pattern_ids(rid)
-                   if (profile is None or profile in self.patterns[pid].get('profiles', []))
-                   and (not query or any(query in str(self.patterns[pid].get(field, '')).casefold()
-                        for field in ('id', 'title', 'method', 'viewpoints')))]
-            def sort_value(pid):
-                if sort == 'verification':
-                    from pattern_catalog_evidence import summarize, verification_sort_key
-                    summary = summarize(self, evidence, pid, evidence_profile, valid_traces)
-                    return verification_sort_key(summary), pid
-                value = self.patterns[pid].get(sort, '')
-                if sort in ('preconditions', 'stimulus', 'expected'):
-                    field = {'preconditions': 'text', 'stimulus': 'action', 'expected': 'expected'}[sort]
-                    value = [entry.get(field, '') for entry in value[:2]]
-                parts = value if isinstance(value, list) else [value]
-                return tuple(str(part).casefold() for part in parts), pid
-            ids.sort(key=sort_value, reverse=descending)
-            with self.pattern_catalog_lock:
-                if key in self.pattern_catalog_cache:
-                    ids = self.pattern_catalog_cache[key]
-                else:
+            if not owner:
+                ids = future.result()
+            else:
+                try:
+                    ids = self._build_pattern_catalog(rid, query, sort, descending, profile,
+                                                     evidence, evidence_profile, valid_traces)
+                except BaseException as exc:
+                    with self.pattern_catalog_lock:
+                        self.pattern_catalog_builds.pop(key, None)
+                        future.set_exception(exc)
+                    raise
+                with self.pattern_catalog_lock:
                     self.pattern_catalog_cache[key] = ids
                     self.pattern_catalog_weight += len(ids)
                     while len(self.pattern_catalog_cache) > 1 and (
                             len(self.pattern_catalog_cache) > 16 or self.pattern_catalog_weight > 200_000):
                         _, old = self.pattern_catalog_cache.popitem(last=False)
                         self.pattern_catalog_weight -= len(old)
+                    self.pattern_catalog_builds.pop(key, None)
+                    future.set_result(ids)
         items = []
         for pid in ids[start:start + 50]:
             p = self.patterns[pid]
@@ -1105,6 +1105,26 @@ class BrowseIndex:
                               expected=[e.get('expected', '') for e in p.get('expected', [])[:2]],
                               expectedCount=len(p.get('expected', []))))
         return dict(items=items, total=len(ids), start=start, next=start + 50 if start + 50 < len(ids) else None)
+
+    def _build_pattern_catalog(self, rid, query, sort, descending, profile,
+                               evidence, evidence_profile, valid_traces):
+        ids = [pid for pid in self.pattern_ids(rid)
+               if (profile is None or profile in self.patterns[pid].get('profiles', []))
+               and (not query or any(query in str(self.patterns[pid].get(field, '')).casefold()
+                    for field in ('id', 'title', 'method', 'viewpoints')))]
+        from pattern_catalog_evidence import summarize, verification_sort_key
+        def sort_value(pid):
+            if sort == 'verification':
+                summary = summarize(self, evidence, pid, evidence_profile, valid_traces)
+                return verification_sort_key(summary), pid
+            value = self.patterns[pid].get(sort, '')
+            if sort in ('preconditions', 'stimulus', 'expected'):
+                field = {'preconditions': 'text', 'stimulus': 'action', 'expected': 'expected'}[sort]
+                value = [entry.get(field, '') for entry in value[:2]]
+            parts = value if isinstance(value, list) else [value]
+            return tuple(str(part).casefold() for part in parts), pid
+        ids.sort(key=sort_value, reverse=descending)
+        return ids
 
     def pattern_page(self, rid, start=0, pattern=None):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":

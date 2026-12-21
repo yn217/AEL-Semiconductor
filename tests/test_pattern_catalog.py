@@ -1,14 +1,44 @@
 import sys
 import unittest
 import json
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from browse import BrowseIndex
 
 
 class PatternCatalogTest(unittest.TestCase):
+    def test_concurrent_catalog_build_failure_is_shared_and_retryable(self):
+        index = BrowseIndex([dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])])
+        started, waiting, release = Event(), Event(), Event()
+        class ObservedFuture(Future):
+            def result(self, timeout=None):
+                waiting.set()
+                return super().result(timeout)
+        def fail(*args):
+            started.set()
+            if not release.wait(5):
+                raise TimeoutError('test synchronization')
+            raise ValueError('catalog failed')
+        with patch('browse.Future', ObservedFuture), patch.object(index, '_build_pattern_catalog',
+                side_effect=fail) as build, ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(index.pattern_catalog, 'REQ-1')
+            self.assertTrue(started.wait(5))
+            second = pool.submit(index.pattern_catalog, 'REQ-1')
+            try:
+                self.assertTrue(waiting.wait(5))
+            finally:
+                release.set()
+            for result in (first, second):
+                with self.assertRaisesRegex(ValueError, 'catalog failed'):
+                    result.result(timeout=5)
+            self.assertEqual(build.call_count, 1)
+        self.assertEqual(index.pattern_catalog('REQ-1')['total'], 0)
+
     def test_verification_sort_keeps_evidence_states_and_profile_separate(self):
         rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])]
         for pid, profile in [('VP-A', 'default'), ('VP-B', 'default'),
