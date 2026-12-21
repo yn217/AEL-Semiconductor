@@ -17,11 +17,33 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
   if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid file page')
   const query=term.toLocaleLowerCase(), ids=[]
   if(!query){
-    if(cache){cache.query='';cache.positions=null}
+    if(cache){cache.query='';cache.positions=null;cache.checkpoints=null}
     return {ids:catalog.slice(offset,offset+100).map(r=>r.id),total:catalog.length}
+  }
+  if(cache?.query===query){
+    if(!isCurrent())return null
+    if(offset>=cache.total)return {ids:[],total:cache.total}
+    if(cache.positions){
+      return {ids:Array.from(cache.positions.subarray(offset,offset+100),i=>catalog[i].id),total:cache.total}
+    }
+    if(cache.checkpoints){
+      let matched=0,index=0
+      for(const [count,position] of cache.checkpoints){
+        if(count<=offset&&count>=matched){matched=count;index=position}
+      }
+      for(let work=0;index<catalog.length&&matched<offset+100;index++,work++){
+        if(work&&work%4096===0){await yieldControl();if(!isCurrent())return null}
+        if(catalog[index].text.includes(query)){
+          if(matched>=offset)ids.push(catalog[index].id)
+          matched++
+        }
+      }
+      return isCurrent()?{ids,total:cache.total}:null
+    }
   }
   const previous=cache?.positions&&query.startsWith(cache.query)?cache.positions:null
   const positions=cache?[]:null
+  const checkpoints=cache?new Map([[0,0]]):null
   let total=0
   for(let i=0;i<(previous?previous.length:catalog.length);i++){
     if(i&&i%4096===0){
@@ -30,6 +52,9 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
     }
     const index=previous?previous[i]:i
     if(catalog[index].text.includes(query)){
+      // Sparse checkpoints keep paging bounded even when the match list
+      // exceeds the in-memory position limit.
+      if(checkpoints&&total%10000===0&&checkpoints.size<256)checkpoints.set(total,index)
       if(total>=offset&&ids.length<100)ids.push(catalog[index].id)
       total++
       if(positions&&total<=200000)positions.push(index)
@@ -38,6 +63,8 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
   if(cache&&isCurrent()){
     cache.query=query
     cache.positions=total<=200000?Uint32Array.from(positions):null
+    cache.total=total
+    cache.checkpoints=cache.positions?null:checkpoints
   }
   return isCurrent()?{ids,total}:null
 }

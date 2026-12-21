@@ -44,4 +44,25 @@ assert.deepEqual(await searchFiles(small,'alphabet',()=>true,async()=>{},cache),
 assert.equal(reads,2)
 await searchFiles(small,'beta',()=>true,async()=>{},cache)
 assert.equal(cache.query,'beta')
+reads=0
+assert.deepEqual(await searchFiles(small,'beta',()=>true,async()=>{},cache),{ids:['2'],total:1})
+assert.equal(reads,0)
+
+let largeReads=0
+const large=Array.from({length:420002},(_,i)=>({
+  id:String(i),get text(){largeReads++;return i%2?'match':'other'}
+}))
+const largeCache={}
+const initial=await searchFiles(large,'match',()=>true,async()=>{},largeCache)
+assert.equal(initial.total,210001)
+assert.equal(largeCache.positions,null)
+largeReads=0
+const page=await searchFiles(large,'match',()=>true,async()=>{},largeCache,200000)
+assert.deepEqual(page.ids,Array.from({length:100},(_,i)=>String((200000+i)*2+1)))
+assert.equal(page.total,210001)
+assert.ok(largeReads<1000,largeReads)
+largeReads=0
+assert.deepEqual(await searchFiles(large,'match',()=>true,async()=>{},largeCache,210001),
+  {ids:[],total:210001})
+assert.equal(largeReads,0)
 console.log('100,000-file search and cancellation: PASS')
