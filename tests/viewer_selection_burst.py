@@ -50,6 +50,15 @@ async def exercise(server):
             await page.wait_for_timeout(500)
             await expect(page.locator("#status")).to_contain_text(final_id)
             await expect(page.locator("#spec .raw.selected").first).to_be_attached()
+            model = server.state.versions[0]
+            requirement = model.records[final_id]
+            expected_lines = set()
+            for anchor_id in requirement["sourceAnchors"]:
+                span = model.anchor_spans[anchor_id]
+                expected_lines.update(range(span["startLine"], span["endLine"] + 1))
+            painted_lines = await page.locator("#spec .raw.selected").evaluate_all(
+                "(rows) => rows.map(row => Number(row.dataset.sourceLine))")
+            assert painted_lines and set(painted_lines) <= expected_lines, (final_id, painted_lines, expected_lines)
             order = await page.evaluate("window.__sourceOrder")
             assert any(n > 1 for n in order[:order.index(1)]), f"reverse response order not exercised: {order}"
             assert not errors, errors
