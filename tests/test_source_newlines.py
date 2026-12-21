@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import source_index
 import model_loader
+import serve
 from source_archive import SourceArchive
 
 
@@ -161,6 +162,27 @@ class SourceNewlineTests(unittest.TestCase):
             with patch.object(source_index, "cache_dir", return_value=cache):
                 changed = model_loader.load(project)
             self.assertNotEqual(model.snapshot_id, changed.snapshot_id)
+
+    def test_publication_rejects_changes_to_unindexable_sources(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "project"
+            fixture = Path(__file__).resolve().parents[1] / "examples" / "sync_fifo"
+            shutil.copytree(fixture, project)
+            rtl = project / "rtl" / "sync_fifo.sv"
+            with rtl.open("ab") as stream:
+                stream.write(b"// unsupported\r")
+            cache = root / "cache"
+            cache.mkdir()
+            with patch.object(source_index, "cache_dir", return_value=cache):
+                state = serve.State(SimpleNamespace(project=project))
+                model = model_loader.load(project)
+                with rtl.open("ab") as stream:
+                    stream.write(b"changed")
+                with self.assertRaises(source_index.Changed):
+                    state.publish(model)
+                self.assertFalse(state.versions)
 
 
 if __name__ == "__main__":

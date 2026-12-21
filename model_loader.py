@@ -1445,6 +1445,8 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.sources = source_index.index_files(model.paths, model.root, full=full,
         verify=verify, previous=previous.sources if verify and previous and not full else None,
         cancel_event=cancel_event, progress=progress, source_errors=source_errors)
+    model.rejected_source_stamps = {model.paths[artifact]: error["stamp"]
+                                    for artifact, error in source_errors.items()}
     for artifact, error in source_errors.items():
         model.report("ANC-001", artifact, error["message"], partial=True)
     if cancel_event is not None and cancel_event.is_set():

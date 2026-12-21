@@ -1632,7 +1632,8 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             else:
                 result[key] = result[owner]
         if source_errors is not None:
-            source_errors.update(rejected)
+            source_errors.update({key: dict(error, stamp=stamps[paths[key]])
+                                  for key, error in rejected.items()})
         with db:
             written = set()
             if full:

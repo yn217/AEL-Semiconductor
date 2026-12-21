@@ -1183,6 +1183,11 @@ class State:
             raise Changed
         if any(src.stamp != stamp.get(src.path) for src in model.sources.values()):
             raise Changed
+        # Rejected sources also affect the snapshot identity and diagnostics.
+        # An edit during publication must trigger a fresh index for those too.
+        if any(expected != stamp.get(path)
+               for path, expected in getattr(model, "rejected_source_stamps", {}).items()):
+            raise Changed
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
         self.stamp = stamp
