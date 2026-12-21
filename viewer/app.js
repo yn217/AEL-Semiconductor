@@ -3476,6 +3476,11 @@ function render(jump){
     }})
   }
   if(!ps.some(p=>p.id===selectedPattern)){selectedPattern=null;selectedCheckpoint=null}
+  if(rightKind==='pattern'&&!leftPattern&&!matrixGap&&!selectedPattern&&ps.length){
+    const initial=remotePatterns.has(r.id)?ps[0]:ps[patternOwner===r.id?patternOffset:0]||ps[0]
+    selectedPattern=initial.id
+    selectedCheckpoint=null
+  }
   const chosenPattern=ps.find(p=>p.id===selectedPattern)
   if(chosenPattern&&!chosenPattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=null
   // Resolve the initial comparison selection before recording history and updating the dock.
@@ -4296,6 +4301,7 @@ document.onclick=async e=>{
       return
     }
     artifactTabs.follow();artifactTabs.invalidate()
+    if(selectedPattern!==item.id)selectedCheckpoint=null
     selectedPattern=item.id
     selectedCheckpoint??=item.expected[0]?.id||null
     rightKind='pattern';assertions=false;patternKey=null;preserveSpecScroll=true;preserveRightScroll=true;render()
@@ -4733,7 +4739,17 @@ setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,se
   preserveSpecScroll=true;render()
   requestAnimationFrame(()=>{
     if(current?.id!==owner||selectedPattern!==id)return
-    const pane=$(leftPattern?'spec':'verification'), card=pane.querySelector('.pattern-card[data-id="'+CSS.escape(id)+'"]')
+    const pane=$(leftPattern?'spec':'verification')
+    const index=pane.querySelector('.pattern-index')
+    if(index){
+      const button=index.querySelector('button[data-id="'+CSS.escape(id)+'"]')
+      if(!button)return
+      const row=button.closest('tr'), view=index.getBoundingClientRect(), box=row.getBoundingClientRect()
+      if(box.top<view.top||box.bottom>view.bottom)index.scrollTop+=box.top-view.top-view.height/3
+      button.focus({preventScroll:true})
+      return
+    }
+    const card=pane.querySelector('.pattern-card[data-id="'+CSS.escape(id)+'"]')
     if(!card)return
     card.tabIndex=-1;card.focus({preventScroll:true})
     pane.scrollTop+=card.getBoundingClientRect().top-pane.getBoundingClientRect().top
