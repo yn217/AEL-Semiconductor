@@ -67,6 +67,20 @@ def check_reverse_pointer(page):
     expect(page.locator('#spec mark').first).to_be_attached()
 
 
+def check_checkpoint(page):
+    page.locator("#jump").select_option("REQ-FIFO-003-A")
+    page.locator("#right-kind").select_option("pattern")
+    page.locator('#verification [data-id="VP-FIFO-003-03"]').click()
+    page.locator('#verification .pattern-card.active [data-checkpoint="CP-04"]').click()
+    expect(page.locator('#verification [data-checkpoint="CP-04"][aria-pressed=true]')).to_have_count(1)
+    page.locator('#verification [data-observed-checkpoint="CP-04"] '
+                 '[data-id="ANC-SVA-A-FULL-SIMULTANEOUS"]').click()
+    expect(page.locator("#right-kind")).to_have_value("sva")
+    expect(page.locator("#verification mark").first).to_be_attached()
+    expect(page.locator("#verification mark").first).to_contain_text("a_full_simultaneous")
+    expect(page.locator("#jump")).to_have_value("REQ-FIFO-003-A")
+
+
 def check_verification(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
     page.locator("#right-kind").select_option("rtl")
@@ -107,7 +121,7 @@ def check_verification(page):
 
 
 CHECKS = {"AT-001": check_requirement, "AT-002": check_reverse_pointer, "AT-003": check_multiple_links,
-          "AT-004": check_verification}
+          "AT-004": check_verification, "AT-005": check_checkpoint}
 
 
 def main():

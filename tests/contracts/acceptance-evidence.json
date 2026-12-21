@@ -36,6 +36,7 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-005": {
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "test_checkpoint_task.py"
