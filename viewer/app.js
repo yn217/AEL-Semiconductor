@@ -3126,6 +3126,20 @@ const inspectorToggle=document.createElement('button')
 inspectorToggle.id='inspector-toggle'
 inspectorToggle.textContent='Inspector'
 $('navigator-toggle').after(inspectorToggle)
+const traceListToggle=document.createElement('button')
+traceListToggle.id='trace-list-toggle'
+traceListToggle.textContent='省略された関連を一覧で確認'
+traceListToggle.hidden=true
+inspectorToggle.after(traceListToggle)
+window.addEventListener('sael:trace-overflow',event=>{traceListToggle.hidden=!event.detail})
+function openTraceList(){
+  const body=$('trace-dock-body')
+  if(body.hidden)$('trace-dock').querySelector('[data-trace-toggle]').click()
+  $('dock-links-tab').click()
+  $('dock-links-tab').focus({preventScroll:true})
+  $('trace-dock').scrollIntoView({block:'nearest'})
+}
+traceListToggle.onclick=openTraceList
 const inspector=setupInspector(inspectorToggle,$('workspace'),{
   file:id=>db.get(id),
   openAnchor:anchor=>{
@@ -3135,11 +3149,7 @@ const inspector=setupInspector(inspectorToggle,$('workspace'),{
     else if(['test','uvm'].includes(kind))rightKind='test'
     preserveSpecScroll=true;render(anchor)
   },
-  openAll:()=>{
-    const body=$('trace-dock-body')
-    if(body.hidden)$('trace-dock').querySelector('[data-trace-toggle]').click()
-    $('trace-dock').scrollIntoView({block:'nearest'})
-  }
+  openAll:openTraceList
 })
 const aiDockToggle=document.createElement('button')
 aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'

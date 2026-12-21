@@ -68,11 +68,18 @@ export function setupLinkOverlay(){
   svg.style.display='none'
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
+  let hasOverflow=false
+  function setOverflow(value){
+    if(hasOverflow===value)return
+    hasOverflow=value
+    window.dispatchEvent(new CustomEvent('sael:trace-overflow',{detail:value}))
+  }
   let traceState=null
   let patternCard=null
   const sourceCache=new Map()
   const traceResolution=createTraceResolutionCache()
   function hide(){
+    setOverflow(false)
     path.style.display='none'
     overflow.style.display='none'
     button.title=indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':'表示中の関連範囲を線で結びます'
@@ -236,6 +243,7 @@ export function setupLinkOverlay(){
       }
     }
     if(!paths.length){hide();return}
+    setOverflow(overflowed)
     overflow.style.display=overflowed?'':'none'
     if(overflowed){
       overflow.textContent='…'
