@@ -191,14 +191,11 @@ class View:
                 lines = source_inventory.IndexedLines(source)
                 spans = self.inventory_spans.get(artifact, ())
                 try:
-                    built = source_inventory.build(artifact, lines, spans)
+                    built = source_inventory.build_paged(artifact, lines, spans)
                 except ValueError as exc:
                     if str(exc) == "Line window exceeds 1 MiB":
                         raise RequestError(422, "Specification line exceeds the inventory window") from exc
                     raise
-                built["_byDisposition"] = {state: [] for state in ("extracted", "partial", "unprocessed")}
-                for unit in built["units"]:
-                    built["_byDisposition"][unit["disposition"]].append(unit)
                 with source.path.open("rb") as stream:
                     source.check(stream)
         except BaseException as exc:
@@ -369,9 +366,11 @@ class View:
             require(disposition is None or disposition in ("extracted", "partial", "unprocessed"))
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
-            units = built["units"] if disposition is None else built["_byDisposition"][disposition]
-            data = dict({k: v for k, v in built.items() if k not in ("units", "_byDisposition")}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
-                        unavailableArtifacts=unavailable, units=page(units))
+            units, total = built["pages"].page(offset, limit, disposition)
+            if total > offset + limit:
+                following = cursor(offset + limit)
+            data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
+                        unavailableArtifacts=unavailable, units=units)
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments

@@ -232,6 +232,34 @@ class IndexedLineWindows(unittest.TestCase):
         with self.assertRaises(IndexError):
             _ = windows[len(lines)]
 
+    def test_paged_inventory_matches_eager_including_filtered_pages(self):
+        lines = ["# FIFO", "", "Read condition", "", "Read condition", "", "| A | B |",
+                 "| --- | --- |", "| x | y |", "", "```sv", "assign x = y;", "```"]
+        anchors = [("A", span(1, 1, lines=lines)), ("B", span(3, 3, lines=lines))]
+        eager = si.build("ART", lines, anchors)
+        paged = si.build_paged("ART", lines, anchors)
+        store = paged.pop("pages")
+        try:
+            self.assertEqual(paged, {k: v for k, v in eager.items() if k != "units"})
+            for state in (None, "extracted", "partial", "unprocessed"):
+                expected = [row for row in eager["units"] if state is None or row["disposition"] == state]
+                found = []
+                for offset in range(0, len(expected) + 2, 2):
+                    rows, total = store.page(offset, 2, state)
+                    self.assertEqual(total, len(expected))
+                    found.extend(rows)
+                self.assertEqual(found, expected)
+        finally:
+            store.close()
+
+    def test_empty_paged_inventory_is_incomplete(self):
+        paged = si.build_paged("ART", [], [])
+        try:
+            self.assertFalse(paged["complete"])
+            self.assertEqual(paged["pages"].page(0, 5), ([], 0))
+        finally:
+            paged["pages"].close()
+
 
 class Route(unittest.TestCase):
     @classmethod

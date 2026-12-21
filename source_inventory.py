@@ -11,6 +11,11 @@ import hashlib
 import re
 import sys
 from collections import OrderedDict
+from array import array
+import json
+import tempfile
+from threading import Lock
+import weakref
 from interval_index import IntervalIndex
 
 import source_completeness
@@ -125,23 +130,28 @@ def _cells(row):
     return cells
 
 
-def units(artifact_id, lines):
+def units(artifact_id, lines, *, emit=None):
     """Deterministic SourceUnits. Every non-blank line is inventoried except thematic breaks and table rule rows.
 
     Each unit carries a line/column span (columns 1-based, end exclusive, as anchor spans) and a content-derived id:
     inserting a paragraph elsewhere does not rename the other units (duplicates are told apart by occurrence)."""
     result, parent, seen, stack = [], None, {}, []
-    index, total = 0, len(lines)
+    index, total, count = 0, len(lines), 0
 
     def add(kind, first, last, text, start_col=1, end_col=None, **extra):
-        nonlocal parent
+        nonlocal parent, count
         key = hashlib.sha256((kind + "\0" + text).encode("utf-8")).hexdigest()[:12]
         seen[key] = seen.get(key, 0) + 1
         uid = f"{artifact_id}:{key}-{seen[key]}"
-        result.append(dict(id=uid, artifactRef=artifact_id, kind=kind, ordinal=len(result) + 1, parentUnitId=parent,
+        count += 1
+        unit = dict(id=uid, artifactRef=artifact_id, kind=kind, ordinal=count, parentUnitId=parent,
                            startLine=first, endLine=last, startColumn=start_col,
                            endColumn=end_col if end_col is not None else len(lines[last - 1]) + 1,
-                           contentDigest=_digest(text), empty=not text.strip(), **extra))
+                           contentDigest=_digest(text), empty=not text.strip(), **extra)
+        if emit is None:
+            result.append(unit)
+        else:
+            emit(unit)
         return uid
 
     def blank(position):
@@ -227,16 +237,12 @@ def _touches(anchor, unit):
         and (anchor["endLine"], anchor["endColumn"]) > (unit["startLine"], unit["startColumn"])
 
 
-def mark(inventory, anchors):
-    """Disposition per unit. `anchors` are (anchorId, span) with span {startLine,startColumn,endLine,endColumn}.
-
-    extracted = one anchor contains the whole unit; partial = anchors touch it but none contains it (the rest of the
-    unit is still unprocessed, so it stays open); unprocessed = no anchor touches it."""
+def marker(anchors):
+    """Build one interval index for all units of a specification."""
     spans = sorted((((s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"]), ref, s)
                     for ref, s in anchors), key=lambda row: (row[0], row[1], row[2]))
     index = IntervalIndex(spans)
-    rows = []
-    for unit in inventory:
+    def classify(unit):
         first = unit["startLine"], unit["startColumn"]
         stop = unit["endLine"], unit["endColumn"]
         # Empty table cells have a point span. Preserve containment at either
@@ -246,9 +252,15 @@ def mark(inventory, anchors):
         touching_spans = list(index.overlap(query_first, query_stop))
         covering = sorted({ref for _, _, ref, span in touching_spans if _covers(span, unit)})
         touching = sorted({ref for _, _, ref, span in touching_spans if _touches(span, unit)})
-        rows.append(dict(unit, anchorRefs=covering or touching,
-                         disposition="extracted" if covering else "partial" if touching else "unprocessed"))
-    return rows
+        return dict(unit, anchorRefs=covering or touching,
+                    disposition="extracted" if covering else "partial" if touching else "unprocessed")
+    return classify
+
+
+def mark(inventory, anchors):
+    """Classify whole, partial and missing anchor coverage."""
+    classify = marker(anchors)
+    return [classify(unit) for unit in inventory]
 
 
 def build(artifact_id, lines, anchors):
@@ -266,3 +278,64 @@ def build(artifact_id, lines, anchors):
                 inventoryDigest=_digest("\n".join(row["contentDigest"] for row in rows)),
                 unitCount=len(rows), kinds=by_kind, dispositions=by_disposition, unprocessed=len(status["open"]),
                 complete=status["complete"], units=rows)
+
+
+class InventoryPages:
+    """Snapshot-local temporary row store with compact indexes for filtered pages."""
+    def __init__(self):
+        self.file = tempfile.TemporaryFile(mode="w+b")
+        self._finalize = weakref.finalize(self, self.file.close)
+        self.lock = Lock()
+        self.offsets = array("Q")
+        self.by_disposition = {state: array("Q") for state in ("extracted", "partial", "unprocessed")}
+
+    def append(self, row):
+        # Called only during construction, before the store is published.
+        offset = self.file.tell()
+        self.file.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n")
+        self.offsets.append(offset)
+        self.by_disposition[row["disposition"]].append(offset)
+
+    def page(self, start, size, disposition=None):
+        offsets = self.offsets if disposition is None else self.by_disposition[disposition]
+        rows = []
+        with self.lock:
+            for offset in offsets[start:start + size]:
+                self.file.seek(offset)
+                rows.append(json.loads(self.file.readline()))
+        return rows, len(offsets)
+
+    def close(self):
+        self._finalize()
+
+
+def build_paged(artifact_id, lines, anchors):
+    """Build the same inventory as build(), retaining rows in a temporary file."""
+    classify = marker(anchors)
+    pages = InventoryPages()
+    digest = hashlib.sha256()
+    kinds, dispositions = {}, {}
+    count = 0
+
+    def emit(unit):
+        nonlocal count
+        row = classify(unit)
+        if count:
+            digest.update(b"\n")
+        digest.update(row["contentDigest"].encode("ascii"))
+        count += 1
+        kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
+        state = row["disposition"]
+        dispositions[state] = dispositions.get(state, 0) + 1
+        pages.append(row)
+
+    try:
+        units(artifact_id, lines, emit=emit)
+        pages.file.flush()
+    except BaseException:
+        pages.close()
+        raise
+    open_count = count - dispositions.get("extracted", 0)
+    return dict(artifactId=artifact_id, parserVersion=PARSER_VERSION, inventoryDigest=digest.hexdigest(),
+                unitCount=count, kinds=kinds, dispositions=dispositions, unprocessed=open_count,
+                complete=bool(count) and not open_count, pages=pages)
