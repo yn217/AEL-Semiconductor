@@ -358,6 +358,38 @@ class LargeRtlRoutingTest(unittest.TestCase):
                     root, source, modules, [("full", full, full + 4)], {"full"})
                 self.assertTrue(any(raw[a:b] == b"guarded <= data" for _, a, b in control))
 
+    def test_saturated_windows_skip_unneeded_bytes_and_keep_boundaries(self):
+        from contextlib import contextmanager
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "skip.sv"
+            boundary = 2 * 1024 * 1024
+            raw = b"ready " + b" " * (boundary - 7) + b"xready ready " + b" " * 1024
+            path.write_bytes(raw)
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, boundary, "a" * 64),
+                    ContextSlice("ART-RTL", "R-TWO", boundary, len(raw), "b" * 64))
+            reads = []
+            class CountedStream:
+                def __init__(self, stream):
+                    self.stream = stream
+                def __getattr__(self, name):
+                    return getattr(self.stream, name)
+                def read(self, size=-1):
+                    data = self.stream.read(size)
+                    reads.append(len(data))
+                    return data
+            class CountedPath:
+                def stat(self):
+                    return path.stat()
+                @contextmanager
+                def open(self, mode):
+                    with path.open(mode) as stream:
+                        yield CountedStream(stream)
+            source.path = CountedPath()
+            hints = task_router.large_rtl_search_hints(None, source, refs, {"ready"})
+            self.assertEqual([start for _, start, _ in hints], [0, boundary + 6])
+            self.assertLess(sum(reads), boundary // 2)
+
     def test_large_lexical_hints_cross_blocks_and_recover_cache(self):
         import sqlite3
         from contextlib import closing

@@ -1330,6 +1330,7 @@ def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, c
             # Keep enough bytes for a 128-byte identifier and its boundary.
             safe_end = total if not chunk else max(processed, total - 130)
             position = max(0, processed - base)
+            jump_to, finished = None, False
             while position < len(data):
                 match = matcher.search(data, position)
                 if match is None:
@@ -1360,9 +1361,23 @@ def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, c
                     # Bound work for a window containing a very common word.
                     if len(names) >= min(8, len(wanted)) or examined[index] >= 256:
                         if index + 1 < len(starts):
-                            position = max(position, starts[index + 1] - base)
+                            following = starts[index + 1]
+                            if following >= total:
+                                jump_to = following
+                                break
+                            position = max(position, following - base)
                         else:
-                            position = len(data)
+                            finished = True
+                            break
+            if finished:
+                break
+            if jump_to is not None:
+                # No further match in the saturated window can be retained.
+                # Keep the preceding byte for identifier-boundary validation.
+                stream.seek(jump_to - 1)
+                tail = stream.read(1)
+                total = processed = jump_to
+                continue
             processed = safe_end
             if not chunk or len(found) >= _RTL_HINT_COUNT:
                 break
