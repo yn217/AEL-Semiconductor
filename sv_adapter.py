@@ -982,15 +982,9 @@ def named_design_units(source, cancel_event=None):
 
 
 def candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
-    """Scan bounded groups of identifiers without declining oversized batches."""
+    """Scan the source once for bounded groups of identifiers."""
     symbols = sorted(set(symbols))
-    result = {}
-    for start in range(0, len(symbols), 1024):
-        if cancel_event is not None and cancel_event.is_set():
-            raise IndexCancelled("RTL candidate scan canceled")
-        result.update(_candidate_named_units_batch(
-            source, ordered, symbols[start:start + 1024], cancel_event))
-    return result
+    return _candidate_named_units_batch(source, ordered, symbols, cancel_event)
 
 
 def _candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
@@ -1003,14 +997,21 @@ def _candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
     names = {s.encode('ascii'): s for s in symbols
              if len(s) <= 256 and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_$]*', s)}
     result = {s: [] for s in symbols}
-    if not names or len(names) > 1024:
+    if not names:
         return {s: None for s in symbols}
-    lengths = sorted({len(n) for n in names})
-    pattern = re.compile(b'(?=(' + b'|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + b'))')
+    # Keep each regex bounded while sharing the source read and unit index
+    # across all groups. A group that exceeds its match budget is declined.
+    names_list = list(names)
+    groups = []
+    for i in range(0, len(names_list), 1024):
+        group = {n: names[n] for n in names_list[i:i + 1024]}
+        lengths = sorted({len(n) for n in group})
+        pattern = re.compile(b'(?=(' + b'|'.join(re.escape(n) for n in sorted(group, key=len, reverse=True)) + b'))')
+        groups.append([group, lengths, pattern, 0])
     starts = [u[0] for u in ordered]
     totals = defaultdict(int)
-    overlap = max(lengths) - 1
-    tail, offset, processed, matches = b'', 0, 0, 0
+    overlap = max(map(len, names)) - 1
+    tail, offset, processed = b'', 0, 0
     with source.path.open('rb') as stream:
         source.check(stream)
         while True:
@@ -1020,32 +1021,41 @@ def _candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
             data = tail + chunk
             base = offset - len(tail)
             limit = len(data) if not chunk else max(0, len(data) - overlap)
-            for match in pattern.finditer(data, max(0, processed - base)):
-                if match.start() >= limit:
-                    break
-                matches += 1
-                if matches > 1000000:
-                    source.check(stream)
-                    return {s: None for s in symbols}
-                pos = base + match.start()
-                unit_index = bisect_right(starts, pos) - 1
-                longest = match.group(1)
-                # Alternatives at the same position can be prefixes of one another.
-                for length in lengths:
-                    if length > len(longest):
+            for group_state in groups:
+                group, lengths, pattern, matches = group_state
+                if pattern is None:
+                    continue
+                for match in pattern.finditer(data, max(0, processed - base)):
+                    if match.start() >= limit:
                         break
-                    name = names.get(longest[:length])
-                    if name is None or result[name] is None:
-                        continue
-                    if unit_index < 0 or pos + length > ordered[unit_index][1]:
-                        result[name] = None
-                        continue
-                    unit = ordered[unit_index]
-                    if not result[name] or result[name][-1] != unit:
-                        result[name].append(unit)
-                        totals[name] += unit[1] - unit[0]
-                        if len(result[name]) > 64 or totals[name] > MAX_SELECTED_UNIT_BYTES:
+                    matches += 1
+                    if matches > 1000000:
+                        for name in group.values():
                             result[name] = None
+                        group_state[2] = None
+                        break
+                    pos = base + match.start()
+                    unit_index = bisect_right(starts, pos) - 1
+                    longest = match.group(1)
+                    # Alternatives at one position may be prefixes of one another.
+                    for length in lengths:
+                        if length > len(longest):
+                            break
+                        name = group.get(longest[:length])
+                        if name is None or result[name] is None:
+                            continue
+                        if unit_index < 0 or pos + length > ordered[unit_index][1]:
+                            result[name] = None
+                            continue
+                        unit = ordered[unit_index]
+                        if not result[name] or result[name][-1] != unit:
+                            result[name].append(unit)
+                            totals[name] += unit[1] - unit[0]
+                            if len(result[name]) > 64 or totals[name] > MAX_SELECTED_UNIT_BYTES:
+                                result[name] = None
+                group_state[3] = matches
+            if all(group_state[2] is None for group_state in groups):
+                break
             processed = base + limit
             if not chunk:
                 break

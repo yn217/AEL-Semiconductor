@@ -241,6 +241,27 @@ class UnitStreamTest(unittest.TestCase):
             for name in names:
                 self.assertEqual(batch[name], candidate_named_units(source, ordered, name), name)
 
+    def test_many_candidate_groups_read_the_source_once(self):
+        from sv_adapter import candidate_named_units, candidate_named_units_batch, named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'many.sv'
+            path.write_text('package p; parameter int WIDTH = 8; endpackage\n'
+                            'package q; parameter int WIDTH_MAX = 9; endpackage\n', encoding='utf8')
+            source = open_source(path)
+            ordered = sorted(u for entries in named_design_units(source).values() for u in entries)
+            names = {f'UNUSED_{i}' for i in range(2100)} | {'WIDTH', 'WIDTH_MAX'}
+            original_open = Path.open
+            opened = []
+            def tracked_open(p, *args, **kwargs):
+                if p == path:
+                    opened.append(p)
+                return original_open(p, *args, **kwargs)
+            with patch.object(Path, 'open', tracked_open):
+                batch = candidate_named_units_batch(source, ordered, names)
+            self.assertEqual(len(opened), 1)
+            for name in ('WIDTH', 'WIDTH_MAX', 'UNUSED_0'):
+                self.assertEqual(batch[name], candidate_named_units(source, ordered, name))
+
     def test_same_version_package_anchor_detects_duplicate(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'packages.sv'
