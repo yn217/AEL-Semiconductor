@@ -2890,6 +2890,21 @@ class State:
 
     def rtl_job_progress(self, job_id, snapshot_id):
         with self.task_lock:
+            # Progress polling needs only the persisted summary. Keep the large
+            # plan compressed until an operation actually needs its contents.
+            try:
+                pending = OrderedDict.__getitem__(self.task_jobs, job_id)
+            except KeyError:
+                raise Changed("task job is unavailable for this snapshot") from None
+            if pending["snapshotId"] != snapshot_id:
+                raise Changed("task job is unavailable for this snapshot")
+            if (pending.get("_restorePending")
+                    and (not self.versions or self.versions[0].snapshot_id == snapshot_id)):
+                result = {k: pending[k] for k in ("jobId", "taskId", "snapshotId", "profileId", "state",
+                    "message", "completedUnits", "totalUnits")}
+                if result["state"] == "canceled":
+                    result["message"] = "再起動前のcheckpointから再開できます"
+                return dict(result, version=1)
             result = self.task_job(job_id, snapshot_id, compact=True)
             job = self.task_jobs[job_id]
             return {**{k: result[k] for k in ("jobId", "taskId", "snapshotId", "profileId", "state",

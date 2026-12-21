@@ -205,6 +205,14 @@ class CompactCheckpointTest(unittest.TestCase):
                 restarted = serve.State(server)
                 load.assert_not_called()
                 self.assertTrue(all(len(call.args[0]) < 4096 for call in parse.call_args_list))
+                progress = restarted.rtl_job_progress("JOB-ONE", self.task.snapshot_id)
+                self.assertEqual(progress["state"], "canceled")
+                self.assertEqual(progress["completedUnits"], 1)
+                self.assertEqual(progress, restarted.rtl_job_progress("JOB-ONE", self.task.snapshot_id))
+                load.assert_not_called()
+                with self.assertRaises(serve.Changed):
+                    restarted.rtl_job_progress("JOB-ONE", "wrong-snapshot")
+                load.assert_not_called()
                 restored = restarted.task_jobs["JOB-ONE"]
                 self.assertIs(restarted.task_jobs["JOB-ONE"], restored)
                 load.assert_called_once()
