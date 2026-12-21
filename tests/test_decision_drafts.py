@@ -47,6 +47,32 @@ class DecisionDraftTests(unittest.TestCase):
         with self.assertRaises(drafts.DecisionDraftConflict):
             drafts.diff(self.model, 2)
 
+    def test_axis_edit_reports_new_rows_and_affected_old_approvals(self):
+        import decision_rule_review as review
+        self.model.anchor_spans = {a: {} for a in self.model.resolved}
+        self.model.records = {a: {'kind': 'Anchor', 'artifact': 'A'} for a in self.model.resolved}
+        initial = drafts.load(self.model)
+        _, key = review.scope(self.model)
+        rules = initial['table']['rules']
+        scoped = next(r for r in rules if set(r['selector']) == {'rst', 'occ', 'wr', 'rd'})
+        loose = next(r for r in rules if 'wr' not in r['selector'])
+        for rule in (scoped, loose):
+            review.submit(self.model, dict(snapshotId='snapshot', previewDigest=key[-1], draftRevision=0,
+                                           ruleId=rule['id'], revision=0, decision='approved',
+                                           reviewer='r', reason='ok'))
+        table = copy.deepcopy(initial['table'])
+        table['axes'][2]['partitions'].append({'id': 'burst'})
+        drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=table, reason='Add wr partition')
+        result = drafts.diff(self.model, 1)
+        self.assertEqual(result['baseApprovals']['count'], 2)
+        self.assertEqual(result['newCoordinates']['count'], str(2 * 3 * 1 * 2))
+        self.assertEqual(result['changes']['rules']['changed']['count'], 0)
+        impact = result['approvalImpact']
+        self.assertEqual(impact['changedRules'], [])
+        self.assertEqual(impact['coverageChangedRules'], [loose['id']])
+        self.assertTrue(impact['domainOrOutputsChanged'])
+
     def test_revision_conflicts_and_source_preservation(self):
         original = self.file.read_bytes()
         initial = drafts.load(self.model)
