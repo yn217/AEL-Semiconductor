@@ -3334,7 +3334,19 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     ELABORATION_SLOT.release()
             items = result["items"]
-            return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"],
+            impact = None
+            previous = next((m for m in versions if m.snapshot_id != model.snapshot_id
+                             and getattr(m, "elaboration_result", None) is not None), None)
+            if previous is not None and previous.elaboration_result.get("status") != "error":
+                try:
+                    impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
+                    impact["baselineSnapshotId"] = previous.snapshot_id
+                    for key in ("affectedPaths", "unaffectedPaths"):
+                        impact[key + "Total"] = len(impact[key])
+                        impact[key] = impact[key][:100]
+                except (ValueError, KeyError, TypeError, OSError):
+                    impact = None
+            return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"], impact=impact,
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
                 total=len(items), offset=offset, items=items[offset:offset+50],
                 configDigest=result.get("configDigest"), configParts=result.get("configParts"), fileDigests=result.get("fileDigests"),
