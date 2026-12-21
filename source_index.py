@@ -18,7 +18,7 @@ STRIDE = 256
 SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
 PAGE = 192
 LIMIT = 2**20
-OFFSET_CHECKSUM_VERSION = b"lf-crlf-v2\0"
+OFFSET_CHECKSUM_VERSION = b"utf8-lf-crlf-v3\0"
 OFFSET_CACHE_LIMIT = 8192
 PREVIEW_CACHE_BYTES = 8 * 1024 * 1024
 PREVIEW_CACHE_PAGES = 64
@@ -95,12 +95,22 @@ class IndexCancelled(Exception):
     """Raised when cooperative indexing cancellation is requested."""
 
 
-class UnsupportedNewline(ValueError):
-    """A source uses line endings that cannot be indexed safely."""
+class UnsupportedSource(ValueError):
+    """A source cannot be indexed safely, but its raw identity is known."""
 
-    def __init__(self, digest):
-        super().__init__("Unsupported standalone CR newline; use LF or CRLF")
+    def __init__(self, message, digest):
+        super().__init__(message)
         self.digest = digest
+
+
+class UnsupportedNewline(UnsupportedSource):
+    def __init__(self, digest):
+        super().__init__("Unsupported standalone CR newline; use LF or CRLF", digest)
+
+
+class UnsupportedEncoding(UnsupportedSource):
+    def __init__(self, digest):
+        super().__init__("Invalid UTF-8 source; provide a UTF-8 copy", digest)
 
 
 class ValidationReader:
@@ -286,6 +296,8 @@ class Source:
         sha = None
         raw_sha = hashlib.sha256()
         unsupported_newline = False
+        invalid_encoding = False
+        decoder = None
         with path.open("rb") as stream:
             count = offset = 0
             pending = b""
@@ -297,6 +309,16 @@ class Source:
                 if sha is None and b"\r" in chunk:
                     sha = raw_sha.copy()
                 raw_sha.update(chunk)
+                # Validate across chunk boundaries before indexing. ASCII is
+                # the common RTL case and needs no decoded allocation.
+                if not invalid_encoding:
+                    try:
+                        if decoder is None and not chunk.isascii():
+                            decoder = codecs.getincrementaldecoder("utf8")()
+                        if decoder is not None:
+                            decoder.decode(chunk, final=False)
+                    except UnicodeDecodeError:
+                        invalid_encoding = True
                 chunk = pending + chunk
                 pending = b"\r" if chunk.endswith(b"\r") else b""
                 if pending:
@@ -306,7 +328,7 @@ class Source:
                 # offset index, producing incorrect search and trace jumps.
                 if b"\r" in chunk and re.search(rb"\r(?!\n)", chunk):
                     unsupported_newline = True
-                if unsupported_newline:
+                if unsupported_newline or invalid_encoding:
                     continue
                 if sha is not None:
                     sha.update(chunk.replace(b"\r\n", b"\n"))
@@ -337,7 +359,14 @@ class Source:
                     checkpoints.append((count + 1, column, offset - len(incomplete)))
             if pending:
                 unsupported_newline = True
+            if decoder is not None and not invalid_encoding:
+                try:
+                    decoder.decode(b"", final=True)
+                except UnicodeDecodeError:
+                    invalid_encoding = True
             self.check(stream)
+        if invalid_encoding:
+            raise UnsupportedEncoding(raw_sha.hexdigest())
         if unsupported_newline:
             raise UnsupportedNewline(raw_sha.hexdigest())
         self.lines = count + 1
@@ -1554,7 +1583,7 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                         key = pending.pop(task)
                         try:
                             result[key] = task.result()
-                        except UnsupportedNewline as exc:
+                        except UnsupportedSource as exc:
                             if source_errors is None:
                                 raise
                             rejected[key] = dict(message=str(exc), hash=exc.digest)

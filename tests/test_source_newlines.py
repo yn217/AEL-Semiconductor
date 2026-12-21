@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import source_index
 import model_loader
+from source_archive import SourceArchive
 
 
 class SourceNewlineTests(unittest.TestCase):
@@ -29,6 +30,46 @@ class SourceNewlineTests(unittest.TestCase):
                     path.write_bytes(raw)
                     with self.assertRaisesRegex(ValueError, "standalone CR"):
                         source_index.Source(path, source_index.version(path.stat()))
+
+    def test_utf8_validation_spans_chunks_and_rejects_truncated_sequences(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "source.sv"
+            prefix = b"x" * (source_index.LIMIT - 1)
+            path.write_bytes(prefix + "信号\n".encode())
+            valid = source_index.Source(path, source_index.version(path.stat()))
+            self.assertEqual(valid.hash, hashlib.sha256(path.read_bytes()).hexdigest())
+            for suffix in (b"\xe4", b"\xe4x\n", b"\xff\n"):
+                with self.subTest(suffix=suffix):
+                    raw = prefix + suffix
+                    path.write_bytes(raw)
+                    with self.assertRaises(source_index.UnsupportedEncoding) as error:
+                        source_index.Source(path, source_index.version(path.stat()))
+                    self.assertEqual(error.exception.digest, hashlib.sha256(raw).hexdigest())
+
+    def test_invalid_encoding_is_isolated_in_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            good, bad = root / "good.sv", root / "bad.sv"
+            good.write_bytes(b"module good; endmodule\n")
+            bad.write_bytes(b"// invalid \xff\n")
+            cache = root / "cache"
+            cache.mkdir()
+            errors = {}
+            sources = source_index.index_files({"good": good, "bad": bad}, root,
+                                               cache=cache, source_errors=errors)
+            self.assertEqual(set(sources), {"good"})
+            self.assertIn("UTF-8", errors["bad"]["message"])
+
+    def test_legacy_archive_with_invalid_encoding_is_not_restored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(source_index, "cache_dir", return_value=root):
+                archive = SourceArchive(root)
+            raw = b"// invalid \xff\n"
+            digest = hashlib.sha256(raw).hexdigest()
+            archive.root.mkdir()
+            archive.path("ART-RTL", digest).write_bytes(raw)
+            self.assertIsNone(archive.get("ART-RTL", digest))
 
     def test_persisted_index_reused_for_supported_sources(self):
         with tempfile.TemporaryDirectory() as directory:

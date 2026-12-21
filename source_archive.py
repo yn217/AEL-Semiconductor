@@ -41,7 +41,7 @@ class SourceArchive:
 
     def _write_index(self, source):
         data = source.pack_index()
-        header = json.dumps(dict(format=2, hash=source.hash, lfHash=source.lf_hash, lines=source.lines,
+        header = json.dumps(dict(format=3, hash=source.hash, lfHash=source.lf_hash, lines=source.lines,
                                  stamp=source.stamp), separators=(",", ":")).encode()
         checksum = hashlib.sha256(header + data).digest()
         temporary = None
@@ -67,7 +67,7 @@ class SourceArchive:
                 header, checksum = stream.read(size), stream.read(32)
                 meta = json.loads(header)
                 lines = meta["lines"]
-                if (meta.get("format") != 2 or meta["hash"] != digest or tuple(meta["stamp"]) != stamp
+                if (meta.get("format") != 3 or meta["hash"] != digest or tuple(meta["stamp"]) != stamp
                         or not isinstance(lines, int) or not 1 <= lines <= stamp[2] + 1):
                     return None
                 length = source_index.index_size(lines, stamp[2])
@@ -230,7 +230,12 @@ class SourceArchive:
                 return None
             return self._remember(artifact, digest, indexed)
         # A missing or damaged index requires rehashing the archived bytes.
-        source = source_index.Source(path, stamp)
+        try:
+            source = source_index.Source(path, stamp)
+        except source_index.UnsupportedSource:
+            # Older archives may predate source validation. Never expose
+            # invalid bytes through a restored source index.
+            return None
         if source.hash != digest:
             return None
         self._write_index(source)
