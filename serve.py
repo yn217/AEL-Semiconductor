@@ -4911,7 +4911,11 @@ class Handler(BaseHTTPRequestHandler):
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
                 if not hasattr(model,"view"):
                     model.view = View(model)
-            status, result = model.view.get(url.path,params)
+            import combination_read_api
+            if combination_read_api.matches(url.path):
+                status, result = combination_read_api.get(model.view, url.path, params)
+            else:
+                status, result = model.view.get(url.path,params)
             return self.send(encode(result),status)
         self.error(404,"Unknown route")
 
