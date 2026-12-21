@@ -2983,6 +2983,11 @@ function renderComparePatterns(r,allPatterns){
   const offset=remote?.offset??compareOffset
   const page=remote?allPatterns:allPatterns.slice(offset,offset+patternPageSize)
   const selected=page.find(p=>p.id===selectedPattern)||page[0]
+  // Show the first recorded checkpoint when opening the three-pane comparison.
+  // This selects a checkpoint for inspection without changing any link status.
+  if(threePane&&selected&&!selectedCheckpoint&&(!selectedPattern||selectedPattern===selected.id)&&selected.expected[0]){
+    selectedPattern=selected.id;selectedCheckpoint=selected.expected[0].id
+  }
   const svaOffset=compareSvaOffsets.get(selected?.id+'/'+selectedCheckpoint)||0
   const svaPageKey=remoteFieldKey(selected?.id,'observed',selectedCheckpoint,svaOffset)
   const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
