@@ -4,11 +4,16 @@ history have to agree: only the changed file is reported as changed, the links t
 whose evidence moved is no longer current (and cannot be re-approved on the spot), an unrelated approval is left alone, and the
 old approval record itself is never rewritten."""
 import hashlib
+import json
 import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from http.server import ThreadingHTTPServer
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -19,8 +24,8 @@ import reviews
 TARGET = "TR-RTL-003-B"          # REQ-FIFO-003-B implemented_by ART-RTL, anchored in the spec and the RTL
 
 
-# Note: the review is stale after ANY change to a file its anchors rest on (the design is file-hash based and conservative), so
-# these edits prove "an evidenced file moved", not that the anchored text itself was hit.
+# RTL ranges can relocate when their text is unique. Change the actual
+# pointer update to exercise invalidated evidence, rather than a line shift.
 def edit_spec(text):
     return text.replace("Full", "Fully", 1)
 
@@ -28,10 +33,16 @@ def edit_spec(text):
 def edit_source(text):
     return "// revised\n" + text
 
+def edit_rtl(text):
+    old = "wr_ptr <= next_ptr(wr_ptr);"
+    if text.count(old) != 1:
+        raise AssertionError("Expected one write pointer update")
+    return text.replace(old, "wr_ptr <= '0;", 1)
+
 
 CASES = (
     ("spec", "ART-SPEC", "specs/fifo.md", edit_spec, "stale"),
-    ("rtl", "ART-RTL", "rtl/sync_fifo.sv", edit_source, "stale"),
+    ("rtl", "ART-RTL", "rtl/sync_fifo.sv", edit_rtl, "stale"),
     ("verification", "ART-SVA", "verif/fifo_sva.sv", edit_source, "approved"),   # TR-RTL-003-B does not rest on the SVA
 )
 
@@ -91,6 +102,42 @@ class ThreeKindChangeImpact(unittest.TestCase):
         self.assertNotEqual(impacted["spec"], impacted["verification"])
         for label, artifact, *_ in CASES:
             self.assertIn(artifact, impacted[label])
+
+    def test_http_reports_all_three_revision_kinds_with_fixed_snapshots(self):
+        import serve
+        for label, artifact, relative, edit, _state in CASES:
+            with self.subTest(change=label), tempfile.TemporaryDirectory() as directory:
+                project, base, _ = self.approved_project(directory)
+                state = serve.State(type("Project", (), dict(project=project, profile=None))())
+                state.publish(base)
+                path = project / relative
+                path.write_text(edit(path.read_text(encoding="utf8")), encoding="utf8")
+                current = state.publish(model_loader.load(project, previous=base))
+                with ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+                    server.state, server.project = state, project
+                    thread = Thread(target=server.serve_forever, daemon=True)
+                    thread.start()
+                    try:
+                        url = (f"http://127.0.0.1:{server.server_port}/api/v1/change-impact"
+                               f"?snapshot={current.snapshot_id}&baseline={base.snapshot_id}")
+                        def page(start):
+                            with urlopen(Request(url + f"&start={start}", headers={"X-SAEL-Session": state.token})) as response:
+                                return json.load(response)
+                        result = page(0)
+                        rows = list(result["items"])
+                        while result["next"] is not None:
+                            result = page(result["next"])
+                            self.assertEqual(result["baselineSnapshotId"], base.snapshot_id)
+                            rows.extend(result["items"])
+                        self.assertEqual(len(rows), result["total"])
+                        self.assertEqual([r["id"] for r in rows if r["change"] == "source_changed"], [artifact])
+                        self.assertTrue(any(r["kind"] == "Trace" for r in rows))
+                        with self.assertRaises(HTTPError) as missing:
+                            urlopen(Request(url.replace(base.snapshot_id, '0' * 64), headers={"X-SAEL-Session": state.token}))
+                        self.assertEqual(missing.exception.code, 409)
+                    finally:
+                        server.shutdown()
+                        thread.join(2)
 
 
 if __name__ == "__main__":
