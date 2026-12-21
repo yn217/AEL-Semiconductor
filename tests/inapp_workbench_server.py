@@ -240,7 +240,10 @@ def main():
             source.write_text(json.dumps(dict(formatVersion=2, signals=[
                 dict(id="req", name="req", type="binary", values=[dict(start=0, value=0), dict(start=4, value=1)]),
                 dict(id="clk", name="clk", type="clock", generator=dict(start=0, period=2, duty=.5,
-                    phase=0, initial=0, polarity="positive"))]), indent=2) + "\n", encoding="utf8")
+                    phase=0, initial=0, polarity="positive")),
+                dict(id="dense", name="dense", type="logic", values=[
+                    dict(start=i, value=("x" if i == 2500 else "z" if i == 2501 else str(i % 2)))
+                    for i in range(6001)])]), indent=2) + "\n", encoding="utf8")
             artifact = record("Artifact", "ART-PROBE-TIMING", artifactKind="timing",
                               path="verif/probe.tcd.json", profiles=["default"],
                               contentHash=sha256(source.read_bytes()).hexdigest())
