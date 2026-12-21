@@ -9,10 +9,25 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_diff
-from source_index import open_source
+from source_index import Changed, open_source
 
 
 class SourceDiffTest(unittest.TestCase):
+    def test_cached_alignment_rejects_changed_sources(self):
+        for changed_side in ("before", "after"):
+            with self.subTest(changed_side=changed_side), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                old_path, new_path = root / "old.sv", root / "new.sv"
+                old_path.write_bytes(b"module fifo; endmodule\n")
+                new_path.write_bytes(old_path.read_bytes())
+                before, after = open_source(old_path), open_source(new_path)
+                source_diff.alignment(root, before, after)
+                with patch.object(source_diff, "_compute_alignment", side_effect=AssertionError("cache miss")):
+                    source_diff.alignment(root, before, after)
+                    (old_path if changed_side == "before" else new_path).write_bytes(b"changed source\n")
+                    with self.assertRaises(Changed):
+                        source_diff.alignment(root, before, after)
+
     def test_dense_changes_read_each_side_once(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

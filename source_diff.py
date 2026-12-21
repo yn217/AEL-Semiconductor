@@ -140,18 +140,31 @@ def physical_lines(source):
 
 def alignment(project, before, after):
     key = (str(before.path), before.hash, after.hash)
+    def verify_sources():
+        for source in (before, after):
+            with source.path.open("rb") as stream:
+                source.check(stream)
     with _alignment_lock:
         if key in _alignments:
             _alignments.move_to_end(key)
-            return _alignments[key]
-        pending = _pending_alignments.get(key)
-        owner = pending is None
-        if owner:
-            pending = _pending_alignments[key] = Future()
+            cached = _alignments[key]
+        else:
+            cached = None
+        if cached is None:
+            pending = _pending_alignments.get(key)
+            owner = pending is None
+            if owner:
+                pending = _pending_alignments[key] = Future()
+    if cached is not None:
+        verify_sources()
+        return cached
     if not owner:
-        return pending.result()
+        result = pending.result()
+        verify_sources()
+        return result
     try:
         result = _compute_alignment(project, before, after)
+        verify_sources()
     except BaseException as exc:
         with _alignment_lock:
             del _pending_alignments[key]
