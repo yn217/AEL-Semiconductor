@@ -785,7 +785,7 @@ def _large_units(stream, source, cancel_event=None):
         line_no += raw.count(b"\n")
     source.check(stream)
     if current:
-        yield current[0], offset, current[1], current[2]
+        raise ValueError(f"Unterminated design unit at line {current[1]}: expected {current[3]}")
 
 
 def _unit_module_name(stream, start, end, *, all_kinds=False):

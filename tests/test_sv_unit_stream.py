@@ -111,6 +111,19 @@ class UnitStreamTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Non-text'):
                 module_units(open_source(path))
 
+    def test_unterminated_unit_is_not_published_as_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'unfinished.sv'
+            path.write_bytes(b'module complete; endmodule\nmodule unfinished;\n'
+                             b'assign x = y; // endmodule\n')
+            source = open_source(path)
+            with self.assertRaisesRegex(ValueError, 'Unterminated design unit at line 2: expected endmodule'):
+                module_units(source)
+            with patch('sv_adapter.MAX_BYTES', 32):
+                index = parse(source)
+            self.assertEqual(index.parseLevel, 'L1-partial')
+            self.assertTrue(any('Unterminated design unit' in message for message in index.diagnostics))
+
     def test_plain_line_skip_preserves_lexical_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "boundaries.sv"

@@ -268,6 +268,22 @@ class LargeRtlRoutingTest(unittest.TestCase):
             self.assertEqual(context.strategy, 'lexical_module_packed')
             self.assertEqual(sum(ref.size_bytes for ref in task.slices), source.stamp[2])
 
+    def test_unterminated_unit_keeps_source_as_byte_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'unfinished.sv'
+            path.write_bytes(b'module complete; endmodule\nmodule unfinished;\nassign x = y;\n')
+            source = open_source(path)
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl'),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior')},
+                sources={'ART-RTL': source}, sv_indexes={}, sv_unit_ranges={},
+                config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default')
+            with patch.object(task_router, 'RTL_STREAM_PLAN_BYTES', 32):
+                task, context = prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'])
+            self.assertTrue(context.complete)
+            self.assertEqual(context.strategy, 'fixed_byte_fallback')
+            self.assertEqual(sum(ref.size_bytes for ref in task.slices), source.stamp[2])
+
     def test_approved_links_prioritize_without_excluding_unlinked_ranges(self):
         span = dict(startLine=1, startColumn=21, endLine=1, endColumn=25)
         traces = [dict(id=t, relation="implemented_by", **{"from": {"id": "REQ"},
