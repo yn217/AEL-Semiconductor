@@ -1441,9 +1441,12 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
         return model
     if progress:
         progress("sources", 0, len(model.paths))
+    source_errors = {}
     model.sources = source_index.index_files(model.paths, model.root, full=full,
         verify=verify, previous=previous.sources if verify and previous and not full else None,
-        cancel_event=cancel_event, progress=progress)
+        cancel_event=cancel_event, progress=progress, source_errors=source_errors)
+    for artifact, message in source_errors.items():
+        model.report("ANC-001", artifact, message, partial=True)
     if cancel_event is not None and cancel_event.is_set():
         raise source_index.IndexCancelled("project indexing canceled")
     if previous and not full and previous.profile == model.profile:

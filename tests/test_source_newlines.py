@@ -1,11 +1,14 @@
 import sqlite3
 from contextlib import closing
 import hashlib
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import source_index
+import model_loader
 
 
 class SourceNewlineTests(unittest.TestCase):
@@ -44,11 +47,42 @@ class SourceNewlineTests(unittest.TestCase):
                 old_checksum = hashlib.sha256(digest.encode() + str(lines).encode() + data).hexdigest()
                 db.execute("UPDATE offsets SET checksum=?", (old_checksum,))
                 db.commit()
-            from unittest.mock import patch
             with patch.object(source_index, "Source", wraps=source_index.Source) as rebuild:
                 rebuilt = source_index.index_files({"rtl": path}, root, cache=cache)["rtl"]
                 self.assertEqual(rebuild.call_count, 1)
                 self.assertEqual(rebuilt.hash, first.hash)
+
+    def test_rejected_source_does_not_hide_other_files_or_alias_errors(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            good, bad = root / "good.sv", root / "bad.sv"
+            good.write_bytes(b"module good; endmodule\n")
+            bad.write_bytes(b"module bad;\rendmodule\n")
+            cache = root / "cache"
+            cache.mkdir()
+            errors = {}
+            sources = source_index.index_files(
+                {"good": good, "bad": bad, "alias": bad}, root, cache=cache, source_errors=errors)
+            self.assertEqual(set(sources), {"good"})
+            self.assertEqual(set(errors), {"bad", "alias"})
+            self.assertIn("standalone CR", errors["bad"])
+
+    def test_project_remains_browsable_with_unsupported_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "project"
+            fixture = Path(__file__).resolve().parents[1] / "examples" / "sync_fifo"
+            shutil.copytree(fixture, project)
+            rtl = project / "rtl" / "sync_fifo.sv"
+            with rtl.open("ab") as stream:
+                stream.write(b"// unsupported\r")
+            cache = root / "cache"
+            cache.mkdir()
+            with patch.object(source_index, "cache_dir", return_value=cache):
+                model = model_loader.load(project)
+            self.assertTrue(model.sources)
+            self.assertFalse(model.complete)
+            self.assertTrue(any("standalone CR" in d["message"] for d in model.diagnostics))
 
 
 if __name__ == "__main__":

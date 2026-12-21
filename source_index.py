@@ -95,6 +95,10 @@ class IndexCancelled(Exception):
     """Raised when cooperative indexing cancellation is requested."""
 
 
+class UnsupportedNewline(ValueError):
+    """A source uses line endings that cannot be indexed safely."""
+
+
 class ValidationReader:
     """Scoped reader for validating many anchors against one source version."""
     def __init__(self, source):
@@ -296,7 +300,7 @@ class Source:
                 # interpreted as a newline by text readers but not by the
                 # offset index, producing incorrect search and trace jumps.
                 if b"\r" in chunk and re.search(rb"\r(?!\n)", chunk):
-                    raise ValueError("Unsupported standalone CR newline; use LF or CRLF")
+                    raise UnsupportedNewline("Unsupported standalone CR newline; use LF or CRLF")
                 if sha is not None:
                     sha.update(chunk.replace(b"\r\n", b"\n"))
                 start = 0
@@ -325,7 +329,7 @@ class Source:
                             column, incomplete = INVALID_COLUMN, b""
                     checkpoints.append((count + 1, column, offset - len(incomplete)))
             if pending:
-                raise ValueError("Unsupported standalone CR newline; use LF or CRLF")
+                raise UnsupportedNewline("Unsupported standalone CR newline; use LF or CRLF")
             self.check(stream)
         self.lines = count + 1
         self._checkpoints = tuple(checkpoints)
@@ -1429,7 +1433,7 @@ def _offset_batches(db, items, skip=lambda key: False):
 
 
 def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_event=None,
-                previous=None, verify=False, progress=None):
+                previous=None, verify=False, progress=None, source_errors=None):
     """Reuse unchanged offsets with bounded parse concurrency and atomic batch writes."""
     import sqlite3
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
@@ -1449,7 +1453,7 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             path TEXT PRIMARY KEY, stamp TEXT, digest TEXT, lines INTEGER,
             data BLOB, checksum TEXT)""")
         result, missing = {}, {}
-        owners, aliases, cached, stamps = {}, {}, {}, {}
+        owners, aliases, cached, stamps, rejected = {}, {}, {}, {}, {}
         skip = lambda key: bool(verify and previous and key in previous)
         entries = ((key, path, None) for key, path in paths.items()) if full else _offset_batches(db, paths.items(), skip)
         for position, (key, path, stored) in enumerate(entries):
@@ -1539,7 +1543,12 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                     for task in done:
                         check_cancelled()
                         key = pending.pop(task)
-                        result[key] = task.result()
+                        try:
+                            result[key] = task.result()
+                        except UnsupportedNewline as exc:
+                            if source_errors is None:
+                                raise
+                            rejected[key] = str(exc)
                         completed += 1 + alias_counts[key]
                     if progress and (completed - reported >= 128 or completed == len(paths) and completed != reported):
                         progress("sources", completed, len(paths))
@@ -1551,7 +1560,12 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                 raise
         check_cancelled()
         for key, owner in aliases.items():
-            result[key] = result[owner]
+            if owner in rejected:
+                rejected[key] = rejected[owner]
+            else:
+                result[key] = result[owner]
+        if source_errors is not None:
+            source_errors.update(rejected)
         with db:
             written = set()
             for key, src in result.items():
@@ -1567,4 +1581,4 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                     checksum = hashlib.sha256(OFFSET_CHECKSUM_VERSION + digest.encode() + str(src.lines).encode() + data).hexdigest()
                     db.execute("INSERT OR REPLACE INTO offsets VALUES(?,?,?,?,?,?)",
                                (str(src.path), repr(src.stamp), digest, src.lines, data, checksum))
-        return {key: result[key] for key in paths}
+        return {key: result[key] for key in paths if key in result}
