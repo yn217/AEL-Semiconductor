@@ -9,6 +9,23 @@ export function compareConnectorGeometry(panel,code,button,row,height){
   return [button.left,(topA+bottomA)/2,code.left,(topB+bottomB)/2,
     Math.max(panel.left+2,Math.min(button.left,code.left)-6)]
 }
+
+// A pattern references a set of source spans as a whole. Keep their visible
+// origins distinct while sharing the destination on the pattern card.
+export function patternConnectorPaths(sources,target,a,b,stacked,side){
+  const x1=side?a.right:a.left,x2=side?b.left:b.right
+  if(!stacked&&(side?x2<=x1:x1<=x2))return []
+  return sources.map((source,lane)=>{
+    if(stacked){
+      const gutter=Math.min(a.right,b.right)-3-lane*4,mid=(a.bottom+b.top)/2
+      return b.top>a.top
+        ? `M${source.x} ${source.y} H${gutter} V${mid} H${target.x} V${target.y}`
+        : `M${source.x} ${source.y} H${gutter} V${target.y} H${target.x}`
+    }
+    const mid=(x1+x2)/2+(side?1:-1)*lane*4
+    return `M${source.x} ${source.y} H${mid} V${target.y} H${target.x}`
+  })
+}
 const connectorSelector='[data-linked], .cp.selected-cp, article.active'
 export function sourceRowsChanged(change){
   if(change.type==='attributes'){
@@ -152,35 +169,42 @@ export function setupLinkOverlay(){
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
     const measure=createRowGeometry(), measureText=createTextGeometry()
-    let source=null
+    const sources=[], seen=new Set()
+    let overflowed=false
     for(const anchor of reference.sources){
       if(!anchor.valid)continue
+      let source=null
       for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,a,measure)){
         source=sourceRangePoint(row,anchor.snapshot.span,a,stacked||side?'right':'left',measureText)
         if(source)break
       }
-      if(source)break
+      if(!source)continue
+      const key=source.x+','+source.y
+      if(seen.has(key))continue
+      seen.add(key)
+      if(sources.length===3){overflowed=true;break}
+      sources.push(source)
     }
-    if(!source){hide();return}
+    if(!sources.length){hide();return}
     const target={x:stacked?Math.min(rect.right,b.right):side?b.left:b.right,y:(top+bottom)/2}
-    let d
-    if(stacked){
-      const gutter=Math.min(a.right,b.right)-3,mid=(a.bottom+b.top)/2
-      if(b.top>a.top)d=`M${source.x} ${source.y} H${gutter} V${mid} H${target.x} V${target.y}`
-      else d=`M${source.x} ${source.y} H${gutter} V${target.y} H${target.x}`
-    }else{
-      const x1=side?a.right:a.left,x2=side?b.left:b.right
-      if(side?x2<=x1:x1<=x2){hide();return}
-      const mid=(x1+x2)/2
-      d=`M${source.x} ${source.y} H${mid} V${target.y} H${target.x}`
+    const paths=patternConnectorPaths(sources,target,a,b,stacked,side)
+    if(!paths.length){hide();return}
+    setOverflow(overflowed)
+    overflow.style.display=overflowed?'':'none'
+    if(overflowed){
+      overflow.textContent='…'
+      overflow.setAttribute('x',stacked?Math.min(a.right,b.right)-14:(side?a.right+b.left:a.left+b.right)/2)
+      overflow.setAttribute('y',stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14)
+      overflow.setAttribute('text-anchor',stacked?'end':'middle')
     }
-    const geometry=JSON.stringify([d,source,target])
+    const geometry=JSON.stringify([paths,sources,target,overflowed,reference.id,reference.state])
     if(geometry===lastGeometry)return
     lastGeometry=geometry
-    path.style.display='';path.setAttribute('d',d);overflow.style.display='none'
-    button.title='要求と検証パタンの登録参照 · '+reference.id+' · '+reference.state
+    path.style.display='';path.setAttribute('d',paths.join(' '))
+    button.title='要求と検証パタンの登録参照 · '+reference.id+' · '+reference.state+
+      (overflowed?' · 一部省略。関連箇所一覧を確認してください。':'')
     for(let i=0;i<dots.length;i++){
-      const point=[source,target][i],dot=dots[i]
+      const point=[...sources,target][i],dot=dots[i]
       if(!point){dot.style.display='none';continue}
       dot.setAttribute('cx',point.x);dot.setAttribute('cy',point.y);dot.style.display=''
     }
