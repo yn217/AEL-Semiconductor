@@ -14,6 +14,10 @@
 
 隔離した FIFO コピーで loopback 起動、占有ポート拒否、再起動後の snapshot 一致を確認する。SV・位置情報の限定試験を実行し、OS、Python、SQLite、依存版とライセンス分類、fixture digest、終了コード、試験出力を JSON に記録する。失敗時は終了コード 1 を返す。Windows と Linux でそれぞれ実行する。レポートは生成物のため既定ではコミットしない。
 
+### 2026-12-21 Windows 限定再確認
+
+[実行記録](../evidence/core/dev001-windows-focused.json)は Windows 10 / Python 3.10.9 / SQLite 3.39.4。loopback、占有ポート拒否、再起動時の snapshot 一致と、SV・Unicode・CRLF の選択した位置試験6件が成功した。現在のスパイクは指定した試験のみを実行する。Linux の同一版再測定、配布全体のライセンス審査、独立レビューは未実施。
+
 2026-12-18 の再確認結果を示す。
 
 |環境|結果|

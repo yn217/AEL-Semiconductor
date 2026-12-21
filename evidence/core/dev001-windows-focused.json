@@ -1,0 +1,74 @@
+{
+  "environment": {
+    "os": "Windows",
+    "release": "10",
+    "python": "3.10.9",
+    "sqlite": "3.39.4",
+    "dependencies": {
+      "pyslang": {
+        "version": "11.0.0",
+        "licenses": [
+          "License :: OSI Approved :: MIT License"
+        ],
+        "licenseExpression": null
+      },
+      "jsonschema": {
+        "version": "4.26.0",
+        "licenses": [],
+        "licenseExpression": "MIT"
+      },
+      "PyYAML": {
+        "version": "6.0.3",
+        "licenses": [
+          "License :: OSI Approved :: MIT License"
+        ],
+        "licenseExpression": null
+      },
+      "pypdf": {
+        "version": "6.9.2",
+        "licenses": [],
+        "licenseExpression": "BSD-3-Clause"
+      }
+    }
+  },
+  "fixtureSha256": "55d928b6e0e0754fdb29a8e9732c059cd3dad05f95859b7ba87f04b25259429f",
+  "checks": [
+    {
+      "name": "loopback snapshot",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "occupied port rejected",
+      "passed": true,
+      "exitCode": 1
+    },
+    {
+      "name": "restart preserves snapshot",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "focused source position probes",
+      "passed": true,
+      "exitCode": 0,
+      "workingDirectory": "tests",
+      "command": [
+        "python",
+        "-B",
+        "-m",
+        "unittest",
+        "test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments",
+        "test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors",
+        "test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors",
+        "test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers",
+        "test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions",
+        "test_source_range.SourceRangeTest.test_unicode_crlf_and_limits"
+      ],
+      "output": "......\r\n----------------------------------------------------------------------\r\nRan 6 tests in 0.719s\r\n\r\nOK\r\n",
+      "outputSha256": "0287557fca22b278303f750efceb3cb6d99d264bdd449609af43ab6247db17a4",
+      "skipped": false
+    }
+  ],
+  "passed": true
+}

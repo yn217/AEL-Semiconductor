@@ -23,6 +23,16 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Focused DEV-001 probes. Product acceptance suites run separately.
+POSITION_PROBES = (
+    'test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments',
+    'test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors',
+    'test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors',
+    'test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers',
+    'test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions',
+    'test_source_range.SourceRangeTest.test_unicode_crlf_and_limits',
+)
+
 
 def digest(path):
     return sha256(path.read_bytes()).hexdigest()
@@ -111,16 +121,14 @@ def run_spike():
         with server(project) as url:
             status, second = snapshot(url)
             check('restart preserves snapshot', status == 200 and first == second, status=status)
-    for pattern in ('test_sv_adapter.py', 'test_sv_unit_stream.py', 'test_source_range.py'):
-        command = [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', pattern]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=180)
-        # A skipped parser integration suite is not a successful parser check.
-        skipped = b'skipped=' in result.stderr or b'no tests ran' in result.stderr.lower()
-        output = (result.stdout + result.stderr).decode('utf8', errors='replace')
-        output = output.replace(str(ROOT), '<project>')
-        check(pattern, result.returncode == 0 and not skipped, exitCode=result.returncode,
-              command=['python', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', pattern],
-              output=output[:16000], outputSha256=sha256(result.stdout + result.stderr).hexdigest(), skipped=skipped)
+    command = [sys.executable, '-B', '-m', 'unittest', *POSITION_PROBES]
+    # unittest resolves these names from tests without requiring it to be a package.
+    result = subprocess.run(command, cwd=ROOT / 'tests', capture_output=True, timeout=180)
+    skipped = b'skipped=' in result.stderr or b'no tests ran' in result.stderr.lower()
+    output = (result.stdout + result.stderr).decode('utf8', errors='replace').replace(str(ROOT), '<project>')
+    check('focused source position probes', result.returncode == 0 and not skipped, exitCode=result.returncode,
+          workingDirectory='tests', command=['python', '-B', '-m', 'unittest', *POSITION_PROBES],
+          output=output[:16000], outputSha256=sha256(result.stdout + result.stderr).hexdigest(), skipped=skipped)
     return dict(environment=environment(), fixtureSha256=sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
                 checks=checks, passed=all(c['passed'] for c in checks))
 
