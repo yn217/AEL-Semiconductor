@@ -178,6 +178,11 @@ def downstream(model, gap):
     records = getattr(model, 'records', None) or {}
     reviews = getattr(model, 'reviews', None) or {}
     profile = getattr(model, 'profile', None)
+    by_kind = getattr(model, 'by_kind', None)
+    def rows(kind):
+        if by_kind is not None:
+            return ((r['id'], r) for r in by_kind.get(kind, ()))
+        return ((rid, r) for rid, r in records.items() if r.get('kind') == kind)
     def applicable(r):
         applicability = r.get('applicability')
         declared = (applicability.get('profiles') if isinstance(applicability, dict)
@@ -185,21 +190,21 @@ def downstream(model, gap):
         if 'profileId' in r:
             declared = [r['profileId']]
         return r.get('lifecycle') != 'deprecated' and (not profile or declared is None or profile in declared)
-    requirements = sorted(rid for rid, r in records.items()
-                          if r.get('kind') == 'Requirement' and applicable(r)
+    requirements = sorted(rid for rid, r in rows('Requirement')
+                          if applicable(r)
                           and anchors & set(r.get('sourceAnchors') or ()))
     owned = set(requirements)
-    obligations = sorted(rid for rid, r in records.items()
-                         if r.get('kind') == 'VerificationObligation' and applicable(r) and r.get('requirementId') in owned)
-    patterns = sorted(rid for rid, r in records.items()
-                      if r.get('kind') == 'VerificationPattern' and applicable(r)
+    obligations = sorted(rid for rid, r in rows('VerificationObligation')
+                         if applicable(r) and r.get('requirementId') in owned)
+    patterns = sorted(rid for rid, r in rows('VerificationPattern')
+                      if applicable(r)
                       and owned & set(r.get('requirements') or ()))
     valid = getattr(model, 'valid_traces', None)
 
     def standing(relation, origins):
         # Like the Core (model_loader coverage), only traces that passed validation count; an approved review on a
         # trace that is no longer valid (deprecated endpoint, unresolved anchor, ...) is stale, not approved.
-        links = [rid for rid, r in records.items() if r.get('kind') == 'Trace' and applicable(r) and r.get('relation') == relation
+        links = [rid for rid, r in rows('Trace') if applicable(r) and r.get('relation') == relation
                  and (r.get('from') or {}).get('id') in origins and (valid is None or rid in valid)]
         decisions = {rid: (reviews.get(rid) or {}).get('decision') for rid in links}
         live = [rid for rid in links if decisions[rid] != 'rejected']
@@ -213,19 +218,21 @@ def downstream(model, gap):
                     by_requirement[req] = 'approved'
                 elif by_requirement[req] == 'no_link':
                     by_requirement[req] = 'candidate_only'
-        targets = []
+        targets, target_count = [], 0
         spans = getattr(model, 'anchor_spans', {})
         resolved = getattr(model, 'resolved', set())
         for rid in sorted(live):
             for ref in records[rid].get('anchors', []):
                 aid = ref['anchorId']
                 if aid in resolved and aid in spans and aid in records:
-                    targets.append(dict(traceId=rid, anchorId=aid, artifact=records[aid]['artifact'],
-                                        span=spans[aid], decision=decisions[rid] or 'proposed'))
+                    target_count += 1
+                    if len(targets) < 50:
+                        targets.append(dict(traceId=rid, anchorId=aid, artifact=records[aid]['artifact'],
+                                            span=spans[aid], decision=decisions[rid] or 'proposed'))
         return dict(status='approved' if approved else 'candidate_only' if live else 'no_link',
                     approvedLinks=sorted(approved), candidateLinks=sorted(set(live) - set(approved)),
                     rejectedLinks=sorted(set(links) - set(live)), byRequirement=by_requirement,
-                    targets=targets[:50], targetCount=len(targets))
+                    targets=targets, targetCount=target_count)
     return dict(requirements=requirements, obligations=obligations, patterns=patterns,
                 rtl=standing('implemented_by', owned), verification=standing('verified_by', owned | set(patterns)),
                 executed='not_assessed',

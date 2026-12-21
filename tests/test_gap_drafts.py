@@ -59,11 +59,15 @@ class GapDraftTest(unittest.TestCase):
             gap_drafts.save(self.model, dict(self.body, anchorId='missing'))
         self.assertFalse((self.model.root / '.sael-workbench').exists())
 
-    def test_review_export_requires_current_revision_and_source(self):
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_review_export_requires_current_revision_and_source(self, _gaps):
         first = gap_drafts.save(self.model, self.body)
         packet = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)
         self.assertEqual(packet['status'], 'draft')
         self.assertEqual(packet['diffScope'], 'anchor-snippet')
+        self.assertEqual(packet['impact']['gapRefs'], ['GAP-1'])
+        self.assertEqual(packet['impact']['impactType'], 'candidate')
+        self.assertEqual(packet['impact']['executed'], 'not_assessed')
         self.assertIn('-original\n', packet['unifiedDiff'])
         self.assertIn('+new text\n', packet['unifiedDiff'])
         with self.assertRaises(gap_drafts.DraftConflict):

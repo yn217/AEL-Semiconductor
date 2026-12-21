@@ -10,7 +10,7 @@ import json
 import re
 import sqlite3
 from model_loader import safe_path
-from interaction_preview import interaction_observation
+from interaction_preview import interaction_observation, gap_candidates
 
 
 class DraftConflict(ValueError):
@@ -103,8 +103,19 @@ def export_review(model, case_id, expectation_id, draft_id, revision):
     lines = difflib.unified_diff(anchor['text'].splitlines(keepends=True),
         draft['replacement'].splitlines(keepends=True), fromfile='original anchor', tofile='proposed anchor')
     diff = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of anchor\n' for line in lines)
+    from gap_workbench import downstream
+    gaps = [g['id'] for g in gap_candidates(model, case_id=case_id)
+            if expectation_id in g['expectationRefs'] and draft['anchorId'] in g['sourceAnchorRefs']]
+    standing = downstream(model, dict(sourceAnchorRefs=[draft['anchorId']]))
+    impact = dict(basis='shared-source-anchor', impactType='candidate', gapRefs=sorted(gaps)[:50], gapCount=len(gaps),
+                  executed='not_assessed', unassessed=['operation', 'diagram', 'timing'])
+    for name in ('requirements', 'obligations', 'patterns'):
+        impact[name] = dict(ids=standing[name][:50], total=len(standing[name]))
+    for name in ('rtl', 'verification'):
+        links = standing[name]
+        impact[name] = dict(status=links['status'], targets=links['targets'], targetCount=links['targetCount'])
     return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
-                draft=draft, unifiedDiff=diff)
+                draft=draft, unifiedDiff=diff, impact=impact)
 
 
 def review_reference(model, gap, reference):

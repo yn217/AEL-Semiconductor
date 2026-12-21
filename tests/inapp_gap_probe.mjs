@@ -47,7 +47,8 @@ try{
     exportButton.click()
     await wait(()=>editor.textContent.includes('レビュー用差分を出力しました'),'Review exported in UI')
     const packet=JSON.parse(await blob.text())
-    if(!filename?.endsWith('-review.json')||!packet.unifiedDiff.includes('画面出力試験'))throw Error('Invalid review download')
+    if(!filename?.endsWith('-review.json')||!packet.unifiedDiff.includes('画面出力試験')||
+      packet.impact?.basis!=='shared-source-anchor'||packet.impact.executed!=='not_assessed')throw Error('Invalid review download')
   }finally{URL.createObjectURL=createUrl;HTMLAnchorElement.prototype.click=clickLink}
   review.click()
   const form=await wait(()=>find(dialog+' [data-detail] form'),'Manual review form')

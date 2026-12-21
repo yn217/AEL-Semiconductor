@@ -157,7 +157,7 @@ GAP_GROUPS = {
 GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': None}
 
 
-def gap_candidates(model, group=None):
+def gap_candidates(model, group=None, *, case_id=None):
     """Derive unreviewed GapRecord candidates from interaction cases.
 
     The three groups stay separate: a missing statement (undefined), a stated but
@@ -166,7 +166,9 @@ def gap_candidates(model, group=None):
     """
     _, cases, _, digest = load_interaction(model)
     records = []
-    for case_id in sorted(cases):
+    if case_id is not None and case_id not in cases:
+        raise KeyError('Unknown interaction case')
+    for case_id in ([case_id] if case_id is not None else sorted(cases)):
         case = cases[case_id]
         expectations = case['expectations']
         by_id = {e['id']: (i, e) for i, e in enumerate(expectations)}
