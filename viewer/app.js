@@ -1729,7 +1729,7 @@ bindLazyButton($('sv-outline-open'),async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton($('code-minimap-toggle'),async()=>{
   const {setupCodeMinimap}=await import('./code-minimap.mjs')
-  setupCodeMinimap($('code-minimap-toggle'),()=>rightKind==='rtl'?mounted.get('rtl'):null)
+  setupCodeMinimap($('code-minimap-toggle'),()=>rightKind==='rtl'?mounted.get('rtl'):null,(view,line)=>load('rtl',view.art,view.inputActive,line,false,null,view.archiveFile),()=>snapshot.session)
 },error=>{$('notice').textContent=error.message})
 const detachedWindows=new Map()
 let searchHighlight=null

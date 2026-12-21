@@ -558,6 +558,24 @@ class Source:
             self.check(stream)
             return result
 
+    def overview(self, max_bins=512):
+        """Summarize indexed line blocks without reading the source text."""
+        if type(max_bins) is not int or not 1 <= max_bins <= 512:
+            raise ValueError("Invalid overview size")
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            count = len(self.offsets)
+            step = max(1, (count + max_bins - 1) // max_bins)
+            bins = []
+            for start in range(0, count, step):
+                stop = min(count, start + step)
+                first = start * STRIDE + 1
+                end = min(self.lines + 1, stop * STRIDE + 1)
+                byte_end = self.offsets[stop] if stop < count else self.stamp[2]
+                bins.append([first, end, byte_end - self.offsets[start]])
+            self.check(stream)
+        return dict(lines=self.lines, bins=bins, kind="line_byte_density")
+
     def _read_line_blocks(self, first, size):
         """Reuse adjacent cached blocks for viewport windows crossing a boundary."""
         count = min(size, self.lines - first + 1)

@@ -4598,6 +4598,14 @@ class Handler(BaseHTTPRequestHandler):
                         self.state.source_searches.finish(search_id)
                     self.state.search_slots.release()
                 return self.send(encode(result))
+            if url.path == "/api/v1/source-overview":
+                if set(params) != {"artifact", "hash"} or not all(params.values()):
+                    return self.error(400, "Artifact and hash are required")
+                src = self.state.source_for(params["artifact"], params["hash"])
+                if src is None:
+                    return self.error(409, "Snapshot changed")
+                return self.send(encode(dict(artifactId=params["artifact"], contentHash=src.hash,
+                                             **src.overview())))
             if url.path == "/api/v1/sv-context":
                 if (set(params) != {"artifact", "hash", "first"} or not params["first"].isdecimal()
                         or len(params["first"]) > 12):

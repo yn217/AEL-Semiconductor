@@ -28,6 +28,7 @@ class ProbeHandler(serve.Handler):
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
             bootstrap += b"\nif(new URLSearchParams(location.search).has('multiProbe')) import('/__multi_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('overviewProbe')) import('/__overview_probe.mjs');\n"
+            bootstrap += b"\nif(new URLSearchParams(location.search).has('minimapProbe')) import('/__minimap_probe.mjs');\n"
             return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
         if path == "/__link_probe.mjs":
             return self.send((ROOT / "tests/inapp_link_probe.mjs").read_bytes(), mime="text/javascript")
@@ -37,6 +38,8 @@ class ProbeHandler(serve.Handler):
             return self.send((ROOT / "tests/inapp_multi_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__overview_probe.mjs":
             return self.send((ROOT / "tests/inapp_overview_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/__minimap_probe.mjs":
+            return self.send((ROOT / "tests/inapp_minimap_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__relocation_probe.mjs":
             return self.send((ROOT / "tests/inapp_relocation_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__gap_probe.mjs":
@@ -121,6 +124,7 @@ def main():
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
                         help="Extend an isolated specification for source-window resume testing")
+    parser.add_argument("--long-rtl-sandbox", action="store_true", help="Extend isolated RTL for minimap navigation")
     parser.add_argument("--evidence-sandbox", action="store_true", help="Add explicitly synthetic checkpoint evidence in an isolated fixture")
     parser.add_argument("--coverage-sandbox", action="store_true", help="Load recorded FIFO counters in an isolated fixture")
     parser.add_argument("--wave-sandbox", action="store_true",
@@ -143,7 +147,7 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox else fixture)
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))
@@ -245,6 +249,14 @@ def main():
                               path="verif/probe.vcd", profiles=["default"],
                               contentHash=sha256(source.read_bytes()).hexdigest())
             (server.project / ".sael/ART-PROBE-WAVE.json").write_bytes(encode(artifact))
+        if args.long_rtl_sandbox:
+            source = server.project / 'rtl/sync_fifo.sv'
+            with source.open('a', encoding='utf8') as stream:
+                stream.write(''.join(f'\n// Synthetic RTL line {i}\n' for i in range(2000)))
+            artifact = server.project / '.sael/artifacts/ART-RTL.json'
+            record = json.loads(artifact.read_text(encoding='utf8'))
+            record['contentHash'] = sha256(source.read_bytes()).hexdigest()
+            artifact.write_text(json.dumps(record, indent=2) + '\n', encoding='utf8')
         if args.long_source_sandbox:
             source = server.project / 'specs/fifo.md'
             with source.open('a', encoding='utf8') as stream:
