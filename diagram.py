@@ -37,9 +37,10 @@ def read(source):
     except ValueError:
         raise ValueError("Invalid SVG viewBox") from None
     ids, references, count = set(), set(), 0
-    stack = [(root, 0)]
+    dependencies = {}
+    stack = [(root, 0, None)]
     while stack:
-        element, depth = stack.pop()
+        element, depth, owner = stack.pop()
         count += 1
         if count > 20000 or depth > 64:
             raise ValueError("SVG complexity exceeds limit")
@@ -56,24 +57,50 @@ def read(source):
             if not sep or key.strip() not in STYLE:
                 raise ValueError("Unsupported SVG style")
             element.set(key.strip(), value.strip())
+        element_id = element.attrib.get("id")
+        if element_id is not None:
+            if not ID.fullmatch(element_id) or element_id in ids:
+                raise ValueError("Invalid or duplicate SVG ID")
+            ids.add(element_id)
+            dependencies.setdefault(element_id, set())
+            if owner is not None:
+                dependencies[owner].add(element_id)
+            owner = element_id
         for key, value in element.attrib.items():
             if key not in ATTRS or len(value) > 65536:
                 raise ValueError("Unsupported SVG attribute: " + key)
             if key == "id":
-                if not ID.fullmatch(value) or value in ids:
-                    raise ValueError("Invalid or duplicate SVG ID")
-                ids.add(value)
+                continue
             elif key in {"fill", "stroke", "marker-start", "marker-mid", "marker-end", "clip-path"}:
                 ref = REF.fullmatch(value)
                 if ref:
                     references.add(ref[1])
+                    if owner is not None:
+                        dependencies[owner].add(ref[1])
                 elif not re.fullmatch(r"(?:#[0-9a-fA-F]{3,8}|[A-Za-z]+)", value):
                     raise ValueError("Unsupported SVG paint or reference")
             elif not re.fullmatch(r"[A-Za-z0-9.,+%() _\-]*", value):
                 raise ValueError("Unsafe SVG attribute value")
-        stack.extend((child, depth + 1) for child in element)
+        stack.extend((child, depth + 1, owner) for child in element)
     if references - ids:
         raise ValueError("Missing SVG reference")
+    # Resource references can recurse through descendants, including forward
+    # references. Reject cycles before the browser imports the drawing.
+    incoming = dict.fromkeys(ids, 0)
+    for targets in dependencies.values():
+        for target in targets:
+            incoming[target] += 1
+    ready = [key for key, degree in incoming.items() if degree == 0]
+    visited = 0
+    while ready:
+        key = ready.pop()
+        visited += 1
+        for target in dependencies[key]:
+            incoming[target] -= 1
+            if incoming[target] == 0:
+                ready.append(target)
+    if visited != len(ids):
+        raise ValueError("Cyclic SVG reference")
     return ET.tostring(root, encoding="unicode"), ids
 
 

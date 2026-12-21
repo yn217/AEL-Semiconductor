@@ -11,6 +11,20 @@ from source_index import open_source
 
 
 class DiagramTests(unittest.TestCase):
+    def test_reject_recursive_svg_resources(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "recursive.svg"
+            template = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{}</svg>'
+            path.write_text(template.format('<defs><marker id="a"><path marker-end="url(#b)"/>'
+                                            '</marker><marker id="b"><path marker-end="url(#a)"/>'
+                                            '</marker></defs>'), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "Cyclic SVG reference"):
+                diagram.read(open_source(path))
+            path.write_text(template.format('<path marker-end="url(#a)"/>'
+                                            '<defs><marker id="a"><path d="M0 0 L1 1"/>'
+                                            '</marker></defs>'), encoding="utf8")
+            self.assertIn("a", diagram.read(open_source(path))[1])
+
     def test_fixture_links_resolve(self):
         model = model_loader.load(ROOT / "examples/sync_fifo")
         svg, ids = diagram.read(model.sources["ART-FIFO-DIAGRAM"])
