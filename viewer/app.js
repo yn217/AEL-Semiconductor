@@ -5495,11 +5495,12 @@ window.addEventListener('sael:open-source-pair',event=>{
       const response=await fetch('/api/v1/preview-position?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
       if(response.status===409)throw Error('原文の版が変わりました。通常ビューを再読み込みしてください。')
       if(!response.ok)throw Error('原文位置を取得できません。')
-      return (await response.json()).line
+      return await response.json()
     }
-    const [specLine,rtlLine]=await Promise.all([position(specs[0],detail.spec),position(rtl[0],detail.rtl)])
-    specTabs.openFile(specs[0].id,specLine)
-    artifactTabs.openFile(rtl[0].id,rtlLine)
+    const [specPosition,rtlPosition]=await Promise.all([position(specs[0],detail.spec),position(rtl[0],detail.rtl)])
+    const point=({line,column})=>({startLine:line,startColumn:column,endLine:line,endColumn:column+1})
+    specTabs.openFile(specs[0].id,specPosition.line,point(specPosition))
+    artifactTabs.openFile(rtl[0].id,rtlPosition.line,point(rtlPosition))
     detail.opened=true
   })()
 })

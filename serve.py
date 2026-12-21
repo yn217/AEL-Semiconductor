@@ -3150,12 +3150,12 @@ class Handler(BaseHTTPRequestHandler):
             if source is None:
                 return self.error(409, "Snapshot changed")
             try:
-                line = source_preview.indexed_line(source, int(params["offset"]), params["version"])
+                line, column = source_preview.indexed_position(source, int(params["offset"]), params["version"])
             except (source_index.Changed, OSError):
                 return self.error(409, "Preview source changed")
             except ValueError:
                 return self.error(400, "Invalid preview offset")
-            return self.send(encode(dict(line=line)))
+            return self.send(encode(dict(line=line, column=column)))
         if request_url.path == "/api/v1/change-impact":
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)

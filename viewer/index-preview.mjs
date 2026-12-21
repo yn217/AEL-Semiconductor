@@ -1,3 +1,9 @@
+export function utf8OffsetAt(text,offset){
+  let end=Math.max(0,Math.min(text.length,offset))
+  if(end>0&&end<text.length&&/[\uD800-\uDBFF]/.test(text[end-1])&&/[\uDC00-\uDFFF]/.test(text[end]))end--
+  return new TextEncoder().encode(text.slice(0,end)).length
+}
+
 export function openIndexPreview(){
   if(document.querySelector('#index-preview-dialog'))return
   const dialog=document.createElement('dialog')
@@ -34,6 +40,7 @@ export function openIndexPreview(){
       <span data-search-status role="status"></span><nav><button type="button" data-prior-files hidden>一覧の前へ</button><button type="button" data-more-files hidden>探索を続ける</button></nav><label>原文 <select data-files></select></label>
       <button type="button" data-open-file>選択した原文を開く</button>
       <form><label>プロジェクト相対パス <input data-path required></label><button>開く</button></form>
+      <small>原文内をクリックすると、その位置を通常ビューへ引き継ぎます。</small>
       <pre data-text tabindex="0"></pre><nav><button data-prev>前へ</button><button data-next>次へ</button></nav>
       <p role="status" data-status></p>`
     section.querySelector('h3').textContent=title
@@ -74,6 +81,18 @@ export function openIndexPreview(){
       offsets=[0];page=0;load()
     }
     files.onchange=()=>select(files.value)
+    function selectPosition(){
+      const pre=find('[data-text]'), selection=window.getSelection()
+      if(!selected[kind]||!selection?.rangeCount)return
+      const range=selection.getRangeAt(0)
+      if(!pre.contains(range.startContainer))return
+      const prefix=document.createRange()
+      prefix.selectNodeContents(pre);prefix.setEnd(range.startContainer,range.startOffset)
+      selected[kind].offset=offsets[page]+utf8OffsetAt(pre.textContent,prefix.toString().length)
+      find('[data-status]').textContent='選択位置 '+selected[kind].offset+' byte'
+    }
+    find('[data-text]').addEventListener('pointerup',selectPosition)
+    find('[data-text]').addEventListener('keyup',selectPosition)
     find('[data-open-file]').onclick=()=>{if(files.value)select(files.value)}
     find('form').onsubmit=event=>{event.preventDefault();select(find('[data-path]').value.trim())}
     find('[data-prev]').onclick=()=>{if(page>0){page--;load()}}

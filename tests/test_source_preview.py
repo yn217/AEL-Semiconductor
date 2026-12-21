@@ -7,13 +7,25 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from source_preview import read_spec, spec_paths, indexed_line, WINDOW
+from source_preview import read_spec, spec_paths, indexed_line, indexed_position, WINDOW
 from source_index import Changed, index_files
 from project_init import initialize
 from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_preview_position_preserves_unicode_columns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'source.sv'
+            prefix = 'first\r\n甲😀乙'
+            path.write_bytes((prefix + 'target\n').encode('utf8'))
+            source = index_files({'rtl': path}, root)['rtl']
+            token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
+            self.assertEqual(indexed_position(source, len(prefix.encode('utf8')), token), (2, 4))
+            with self.assertRaises(Changed):
+                indexed_position(source, 0, '0' * 64)
+
     def test_search_finds_paths_beyond_initial_page(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -91,14 +91,18 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
     return dict(items=items, nextCursor=None, truncated=False)
 
 
-def indexed_line(source, offset, preview_version):
+def indexed_position(source, offset, preview_version):
     """Resolve a preview byte position against the same indexed file version."""
     if hashlib.sha256(repr(source.stamp).encode()).hexdigest() != preview_version:
         raise Changed
     if type(offset) is not int or not 0 <= offset <= source.stamp[2]:
         raise ValueError("Invalid preview offset")
-    line, _ = source.coordinate_at_byte(offset)
-    return min(line, source.lines)
+    line, column = source.coordinate_at_byte(offset)
+    return (line, column) if line <= source.lines else (source.lines, 1)
+
+
+def indexed_line(source, offset, preview_version):
+    return indexed_position(source, offset, preview_version)[0]
 
 
 def spec_paths(project, profile=None, limit=200, *, kind="spec", query=""):
