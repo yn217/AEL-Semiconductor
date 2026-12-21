@@ -1,0 +1,129 @@
+"""#65 / PRD-014 (AT-012/018/027): over real HTTP a link change is only ever approved by an explicit, confirmed, snapshot-bound
+review request; a proposal stays a draft candidate, a stale snapshot is refused without writing, and history is kept."""
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from copy import deepcopy
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from types import SimpleNamespace
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import model_loader
+import reviews
+import serve
+
+TARGET = "TR-RTL-003-B"
+
+
+def tree(root):
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*.json"))}
+
+
+class NoSilentApproval(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.project = shutil.copytree(ROOT / "examples" / "sync_fifo", Path(tmp.name) / "fixture",
+                                       ignore=shutil.ignore_patterns(".sael-cache"))
+        self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765, task_providers=(),
+                                                 task_adapters={}, external_send_enabled=False))
+        self.state.publish(model_loader.load(self.project))
+
+        class Handler(serve.Handler):
+            def log_message(self, *_args):
+                pass
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.project, self.httpd.state = self.project, self.state
+        thread = Thread(target=self.httpd.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(self.httpd.server_close)
+        self.addCleanup(self.httpd.shutdown)
+        self.url = f"http://127.0.0.1:{self.httpd.server_port}"
+
+    def model(self):
+        return self.state.versions[0]
+
+    def review_state(self):
+        model = self.model()
+        return reviews.describe(model, model.records[TARGET])
+
+    def body(self, **changes):
+        model, state = self.model(), self.review_state()
+        return dict(profileId=model.profile, expectedSnapshotId=model.snapshot_id, targetId=TARGET,
+                    targetDigest=state["targetDigest"], decision="approved", reason="Check both guard and pointer update", **changes)
+
+    def post(self, path, body, *, confirm=True, session=True):
+        headers = {"Content-Type": "application/json", "Origin": self.url}
+        if confirm:
+            headers["X-SAEL-Confirm"] = "yes"
+        if session:
+            headers["X-SAEL-Session"] = self.state.token
+        request = Request(self.url + path, data=json.dumps(body).encode(), method="POST", headers=headers)
+        try:
+            with urlopen(request, timeout=30) as response:
+                return response.status, json.loads(response.read())
+        except HTTPError as error:
+            return error.code, json.loads(error.read() or b"{}")
+
+    def test_an_approval_needs_the_explicit_confirmation_and_the_session_and_writes_nothing_otherwise(self):
+        self.assertEqual(self.review_state()["reviewState"], "proposed")
+        before = tree(self.project)
+        body = self.body()
+        status, _ = self.post("/api/v1/reviews", body, confirm=False)
+        self.assertEqual(status, 403)
+        status, _ = self.post("/api/v1/reviews", body, session=False)
+        self.assertIn(status, (401, 403))
+        self.assertEqual(tree(self.project), before)                                    # nothing was written
+        self.assertEqual(self.review_state()["reviewState"], "proposed")
+
+    def test_a_stale_snapshot_is_refused_and_the_earlier_review_stays_intact(self):
+        stale = self.body()
+        status, first = self.post("/api/v1/reviews", stale)
+        self.assertEqual(status, 200, first)
+        self.assertEqual(self.review_state()["reviewState"], "approved")
+        after_first = tree(self.project)
+        review_files = [key for key in after_first if "/reviews/" in key]
+        self.assertTrue(review_files)
+        status, _ = self.post("/api/v1/reviews", dict(stale, decision="rejected"))    # the snapshot moved on with the first write
+        self.assertEqual(status, 409)
+        self.assertEqual(tree(self.project), after_first)                               # refused without a write
+        self.assertEqual(self.review_state()["reviewState"], "approved")
+        fresh = self.body()
+        status, second = self.post("/api/v1/reviews", dict(fresh, decision="rejected"))
+        self.assertEqual(status, 200, second)
+        now = tree(self.project)
+        for key in review_files:
+            self.assertEqual(now[key], after_first[key])                                # history is appended, never rewritten
+        self.assertEqual(len([key for key in now if "/reviews/" in key]), len(review_files) + 1)
+        self.assertEqual(self.model().records[second["data"]["recordId"]]["previousReviewId"], first["data"]["recordId"])
+
+    def test_a_proposal_is_only_a_draft_candidate_and_never_an_approval(self):
+        model = self.model()
+        draft = deepcopy(model.records[TARGET])
+        draft["id"] = "TR-CANDIDATE"
+        anchors = []
+        for i, ref in enumerate(draft["anchors"]):
+            anchor = dict(model.records[ref["anchorId"]], id=f"ANC-CAND-{i}")
+            ref["anchorId"] = anchor["id"]
+            anchors.append(anchor)
+        draft["extensions"] = {"newAnchors": anchors}
+        status, reply = self.post("/api/v1/proposals", dict(profileId=model.profile, expectedSnapshotId=model.snapshot_id, record=draft))
+        self.assertEqual(status, 200, reply)
+        updated = self.model()
+        self.assertEqual(updated.records["TR-CANDIDATE"]["lifecycle"], "draft")
+        self.assertEqual(reviews.describe(updated, updated.records["TR-CANDIDATE"])["reviewState"], "proposed")
+        self.assertFalse(any(r.get("targetId") == "TR-CANDIDATE" for r in updated.by_kind["Review"]))   # no review exists for it
+        self.assertEqual(self.review_state()["reviewState"], "proposed")                # and the existing link is untouched
+
+
+if __name__ == "__main__":
+    unittest.main()
