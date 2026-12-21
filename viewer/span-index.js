@@ -1,3 +1,20 @@
+// Paint spans are merged and ordered. Connectors need only the visible
+// portions, and never require expansion of the entire packed buffer.
+export function* paintAnchorsInWindow(index,artifact,window,limit=256){
+  const p=index?.packed
+  if(!p||!window)return
+  let lo=0,hi=p.length/4
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(p[mid*4+2]<window.first||(p[mid*4+2]===window.first&&p[mid*4+3]===1))lo=mid+1
+    else hi=mid
+  }
+  for(let i=lo*4,count=0;i<p.length&&p[i]<=window.last&&count<limit;i+=4,count++){
+    yield {kind:'Anchor',valid:true,artifact,snapshot:{span:{
+      startLine:p[i],startColumn:p[i+1],endLine:p[i+2],endColumn:p[i+3]}}}
+  }
+}
+
 // File-local interval indexes for precise source highlighting.
 // Memory is O(anchor count), independent of file length and span width.
 export async function groupRangesByArtifact(ranges,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),signal=null){

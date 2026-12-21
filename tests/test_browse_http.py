@@ -549,6 +549,20 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(path.replace("approved=1", "approved=0"))
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_requirement_source_range_contract(self):
+        rid = "REQ-FIFO-002"
+        index = self.model.browse
+        aid = index.records[rid]["sourceAnchors"][0]
+        anchor = index.anchors[aid]
+        span = anchor["snapshot"]["span"]
+        path = (f"/api/browse/{self.revision}/source-ranges/{rid}"
+                f"?artifact={anchor['artifact']}&first={span['startLine']}&last={span['startLine']}")
+        rows = self.get(path)
+        self.assertTrue(any(r["snapshot"]["span"] == span for r in rows))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + "&proposed=1")
+        self.assertEqual(invalid.exception.code, 400)
+
     def test_implementation_proposed_ranges_are_separate_from_approved(self):
         path = ("/api/browse/" + self.revision +
                 "/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100")

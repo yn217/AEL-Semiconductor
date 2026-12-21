@@ -1,0 +1,27 @@
+import struct
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browse import BrowseIndex
+
+
+class RequirementSourceRangesTest(unittest.TestCase):
+    def test_large_window_defers_anchors_and_serves_only_requested_ranges(self):
+        anchors = [dict(id=f"ANC-{i}", kind="Anchor", valid=True, artifact="ART-SPEC",
+                        snapshot=dict(span=dict(startLine=i+1, startColumn=2,
+                                                endLine=i+1, endColumn=4)))
+                   for i in range(5001)]
+        req = dict(id="REQ-ONE", kind="Requirement", title="One",
+                   sourceAnchors=[a["id"] for a in anchors])
+        index = BrowseIndex([req, *anchors])
+        rows = index.window("REQ-ONE")["records"]
+        item = next(r for r in rows if r["id"] == "REQ-ONE")
+        self.assertEqual(item["deferredSourceCount"], 5001)
+        self.assertFalse(any(r["kind"] == "Anchor" for r in rows))
+        data = index.impact_ranges("REQ-ONE", "ART-SPEC", 4000, 4001,
+                                   source_only=True, binary=True)
+        self.assertEqual(struct.unpack("<8d", data), (4000, 2, 4000, 4, 4001, 2, 4001, 4))
+        self.assertEqual(index.impact_ranges("REQ-ONE", "ART-OTHER", 1, 2,
+                                             source_only=True, binary=True), b"")

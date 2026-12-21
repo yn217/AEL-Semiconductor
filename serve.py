@@ -3546,7 +3546,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
@@ -3895,7 +3895,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(encode(index.verification_page(key, params.get("kind"))))
                 except KeyError:
                     return self.error(404, "Unknown requirement")
-            if action in {"impact-ranges", "verification-ranges"} and key:
+            if action in {"impact-ranges", "verification-ranges", "source-ranges"} and key:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=10)
                 params = dict(pairs)
                 if (len(params) != len(pairs) or set(params) - {"artifact", "first", "last", "columns", "columnFirst", "columnLast", "format", "kind", "approved", "proposed", "includeNext"}
@@ -3903,6 +3903,7 @@ class Handler(BaseHTTPRequestHandler):
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
                         or ("kind" in params and (action != "verification-ranges" or params["kind"] not in {"sva", "assertions", "tests"}))
                         or ("approved" in params and params["approved"] != "1")
+                        or ("approved" in params and action == "source-ranges")
                         or ("proposed" in params and (params["proposed"] != "1" or action != "impact-ranges" or "approved" in params))
                         or ("includeNext" in params and (params["includeNext"] != "1" or "columns" not in params
                             or params.get("format") != "f64le" or "columnFirst" in params or "columnLast" in params))
@@ -3919,7 +3920,8 @@ class Handler(BaseHTTPRequestHandler):
                             int(params["columnLast"]) if "columnLast" in params else None,
                             verification=action == "verification-ranges", artifact_kind=params.get("kind"),
                             approved_only=params.get("approved") == "1", proposed_only=params.get("proposed") == "1",
-                            binary=fmt == "f64le", include_next=params.get("includeNext") == "1")
+                            binary=fmt == "f64le", include_next=params.get("includeNext") == "1",
+                            source_only=action == "source-ranges")
                         if fmt == "f64le":
                             return ranges
                         if fmt == "span4":

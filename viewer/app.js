@@ -11,7 +11,7 @@ import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from './field-pages.mjs'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn} from './span-index.js'
+import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
@@ -537,7 +537,8 @@ const remoteRangeOwners=new WeakMap(), remoteRangePages=new Map()
 const verificationRanges=new Map()
 let verificationRequest=null
 function rangeEndpoint(owner){
-  return /^(v|va|vt|vta):/.test(owner)?
+  return owner.startsWith('s:')?browse+'source-ranges/'+owner.slice(2):
+    /^(v|va|vt|vta):/.test(owner)?
     browse+'verification-ranges/'+owner.slice(owner.indexOf(':')+1):
     browse+'impact-ranges/'+(/^(ia|ip):/.test(owner)?owner.slice(3):owner)
 }
@@ -917,7 +918,17 @@ const links=(id,rel)=>outgoing.get(id+'/'+rel)||[]
 const emptyRanges=Object.freeze([]), specRanges=new WeakMap()
 const resolveLargeSpec=createAnchorResolver({lookup:id=>db.get(id),revision:()=>db.anchorVersion,
   onReady:()=>{preserveSpecScroll=true;render()}})
+const remoteSpecRanges=new WeakMap()
 const spec = r=>{
+  if(r.deferredSourceCount){
+    let ranges=remoteSpecRanges.get(r)
+    if(!ranges){
+      ranges=r.sourcePreview?.valid?[r.sourcePreview]:[]
+      remoteSpecRanges.set(r,ranges)
+      remoteRangeOwners.set(ranges,'s:'+r.id)
+    }
+    return ranges
+  }
   const ids=r.sourceAnchors
   if(!ids)return r.sourcePreview?.valid?[r.sourcePreview]:emptyRanges
   if(ids.length>5000&&r===current){
@@ -3717,8 +3728,14 @@ function render(jump){
       createTraceSourceIndex(lookup,{onStart:count=>indexState(count),onReady:count=>indexState(count),
         onError:(_,count)=>indexState(count,true)})
     sourceIndex.owner=r;sourceIndex.store=db
-    if(patternEdge)patternEdge.resolveSources=(artifact,window)=>
-      r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
+    if(patternEdge)patternEdge.resolveSources=(artifact,window)=>{
+      if(r.deferredSourceCount){
+        const view=mounted.get('spec')
+        if(view?.art!==artifact)return []
+        return view.highlightIndex?.packed?paintAnchorsInWindow(view.highlightIndex,artifact,window):view.active
+      }
+      return r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
+    }
     emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
   }
 }

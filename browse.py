@@ -140,6 +140,7 @@ class BrowseIndex:
         self.dock_cursors = OrderedDict()
         self.verification_cache = OrderedDict()
         self.trace_edge_cache = OrderedDict()
+        self.source_paint_cache = OrderedDict()
         self.impact_builds = {}
         self.reason_pages = OrderedDict()
         self.reason_builds = {}
@@ -700,10 +701,16 @@ class BrowseIndex:
                     rows.extend(self.history.get(t["id"], ()))
         for key in queue:
             row = self.records[key]
-            rows.append({name:row[name] for name in ("id","kind","title","statement","parent",
+            item = {name:row[name] for name in ("id","kind","title","statement","parent",
                         "verificationScope","execution","sourceAnchors","acceptance","applicability",
-                        "requiredRelations") if name in row})
-            rows.extend(self.anchors[a] for a in row["sourceAnchors"] if a in self.anchors)
+                        "requiredRelations") if name in row}
+            if len(row["sourceAnchors"]) > 5000:
+                item["deferredSourceCount"] = len(row["sourceAnchors"])
+                item["sourcePreview"] = next((self.anchors[a] for a in row["sourceAnchors"]
+                    if a in self.anchors and self.anchors[a]["valid"]), None)
+            else:
+                rows.extend(self.anchors[a] for a in row["sourceAnchors"] if a in self.anchors)
+            rows.append(item)
         # Many medium-sized verification edges can exceed the same wire budget.
         verification_refs = sum(row.get("deferredAnchorCount", len(row["anchors"]))
                                 for row in rows if row.get("kind") == "Trace" and row["relation"] == "verified_by")
@@ -1495,7 +1502,7 @@ class BrowseIndex:
 
     def impact_ranges(self, rid, artifact, first, last, columns=None, column_first=None, column_last=None,
                       verification=False, artifact_kind=None, approved_only=False, proposed_only=False,
-                      binary=False, include_next=False):
+                      binary=False, include_next=False, source_only=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if not 1 <= first <= last or last - first >= 192:
@@ -1510,7 +1517,12 @@ class BrowseIndex:
                 raise ValueError("Invalid column window")
         if proposed_only and (verification or approved_only):
             raise ValueError("Conflicting range states")
-        if verification:
+        if source_only:
+            def build_sources():
+                return {"targets": [{"anchor": self.anchors[a]} for a in self.records[rid].get("sourceAnchors", ())
+                                    if a in self.anchors]}
+            impact = self._cached_impact(("source-paint", rid), build_sources)
+        elif verification:
             impact = self.verification_impact(rid, artifact_kind, approved_only)
         elif proposed_only:
             source = self.implementation(rid)
@@ -1888,7 +1900,8 @@ class BrowseIndex:
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)
-        cache = (self.trace_edge_cache if verification and rid[0] == "trace-edges" else
+        cache = (self.source_paint_cache if verification and rid[0] == "source-paint" else
+                 self.trace_edge_cache if verification and rid[0] == "trace-edges" else
                  self.verification_cache if verification else self.impact_cache)
         with self.impact_lock:
             if rid in cache:
