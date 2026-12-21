@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
-import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingDensity,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/timing-chart.mjs'
+
+// A pulse and unknown states in one pixel must survive summarization.
+const denseSignal={type:'logic',changes:[['0','0'],['1','1'],['2','0'],['3','x'],['4','z'],['5','0'],['10','1']]}
+assert.deepEqual(timingDensity(denseSignal,0,10,2),[
+  {pixel:0,count:5,before:null,after:'z',hasX:true,hasZ:true},
+  {pixel:1,count:2,before:'z',after:'1',hasX:false,hasZ:false}
+])
+assert.deepEqual(timingDensity(denseSignal,6,9,3),[])
+assert.throws(()=>timingDensity(denseSignal,0,10,0))
 
 const markers=createTimingMarkers(2)
 const later=markers.add(4.5,'  read  ',12), earlier=markers.add(0,'reset',12)

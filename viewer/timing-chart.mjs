@@ -87,6 +87,46 @@ export function parseTimingChart(text){
   return {signals,unsupported,notes,end}
 }
 
+// Cached indexes for immutable parsed signals. Density is a display summary,
+// never a substitute for the exact transitions used by the cursor.
+const densityIndexes=new WeakMap()
+export function timingDensity(signal,start,end,pixels){
+  if(signal.clock||!Array.isArray(signal.changes)||!Number.isSafeInteger(start)||
+     !Number.isSafeInteger(end)||start<0||end<=start||!Number.isSafeInteger(pixels)||pixels<1||pixels>4096)
+    throw Error('密度表示の区間が不正です。')
+  let index=densityIndexes.get(signal)
+  if(!index){
+    const x=new Uint32Array(signal.changes.length+1),z=new Uint32Array(x.length)
+    for(let i=0;i<signal.changes.length;i++){
+      const value=signal.changes[i][1],logic=/^[01xz]+$/i.test(value)
+      x[i+1]=x[i]+Number(logic&&/x/i.test(value))
+      z[i+1]=z[i]+Number(logic&&/z/i.test(value))
+    }
+    index={x,z};densityIndexes.set(signal,index)
+  }
+  const changes=signal.changes
+  function lower(time,inclusive=false){
+    let lo=0,hi=changes.length
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2),t=Number(changes[mid][0])
+      if(t<time||inclusive&&t===time)lo=mid+1
+      else hi=mid
+    }
+    return lo
+  }
+  const buckets=[]
+  let first=lower(start)
+  for(let pixel=0;pixel<pixels;pixel++){
+    const boundary=start+(end-start)*((pixel+1)/pixels)
+    const last=lower(boundary,pixel===pixels-1)
+    if(last>first)buckets.push({pixel,count:last-first,
+      before:first?changes[first-1][1]:null,after:changes[last-1][1],
+      hasX:index.x[last]>index.x[first],hasZ:index.z[last]>index.z[first]})
+    first=last
+  }
+  return buckets
+}
+
 // Return only transitions in the requested source-time window.
 export function timingWindow(signal,start,end,limit=5000){
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||!Number.isSafeInteger(limit)||limit<1)

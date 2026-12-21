@@ -1,4 +1,4 @@
-import {parseTimingChart,timingWindow,timingValueAt,timingAdjacentChange,createTimingMarkers} from './timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingDensity,timingValueAt,timingAdjacentChange,createTimingMarkers} from './timing-chart.mjs'
 import {readTimingSource} from './timing-source.mjs'
 import {previewSegments} from './candidate-compare.mjs'
 import {request} from './connection.mjs'
@@ -90,13 +90,23 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
       const t=start+(end-start)*i/5
       ctx.fillText(String(Math.round(t)),Math.min(px(t),width-60),15)
     }
-    let row=0,budget=5000,limited=false
+    let row=0,budget=5000,limited=false,dense=false
     for(const s of chosen.values()){
       const y=26+row++*42
       ctx.fillStyle='#dceaf2';ctx.fillText(s.name.slice(-24),5,y+20)
-      if(!budget){limited=true;continue}
-      const window=timingWindow(s,start,end,budget)
-      budget-=window.changes.length
+      if(s.clock&&!budget){limited=true;continue}
+      const window=timingWindow(s,start,end,Math.max(1,budget))
+      if(!s.clock&&window.validBefore!==null){
+        dense=true
+        const pixels=Math.min(4096,Math.max(1,Math.floor(width-label-12)))
+        for(const bucket of timingDensity(s,start,end,pixels)){
+          const x=label+bucket.pixel*(width-label-12)/pixels
+          ctx.strokeStyle=bucket.hasX?'#f3aa56':bucket.hasZ?'#bd9aff':'#58d9aa'
+          ctx.beginPath();ctx.moveTo(x,y+5);ctx.lineTo(x,y+29);ctx.stroke()
+        }
+        continue
+      }
+      budget=Math.max(0,budget-window.changes.length)
       if(window.validBefore!==null)limited=true
       if(s.type==='event'){
         for(const [time,value] of window.changes){
@@ -123,6 +133,7 @@ export function setupTimingChart({files=[],searchRtl,requirementContext=()=>null
       }
     }
     $('status').textContent=(chart?sourceLabel+' · '+chart.signals.length+' 信号 · 未対応 '+chart.unsupported.length+' 件':'')+
+      (dense?' · 密集変化を画素単位で表示（橙: X、紫: Z）。拡大で詳細を確認できます。':'')+
       (limited?' · 表示上限。区間を狭めてください。':'')
     base.width=canvas.width;base.height=canvas.height
     base.getContext('2d').drawImage(canvas,0,0)
