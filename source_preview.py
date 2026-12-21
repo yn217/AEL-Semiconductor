@@ -22,10 +22,13 @@ def indexed_line(source, offset, preview_version):
     return min(line, source.lines)
 
 
-def spec_paths(project, profile=None, limit=200, *, kind="spec"):
+def spec_paths(project, profile=None, limit=200, *, kind="spec", query=""):
     model = Model(project, profile, False)
     if kind not in {"spec", "rtl"}:
         raise ValueError("Invalid preview kind")
+    if not isinstance(query, str) or len(query) > 200 or "\0" in query:
+        raise ValueError("Invalid preview search")
+    query = query.strip().casefold()
     extensions = EXTENSIONS if kind == "spec" else RTL_EXTENSIONS
     found = []
     visited = 0
@@ -33,7 +36,8 @@ def spec_paths(project, profile=None, limit=200, *, kind="spec"):
         base = safe_path(model.root, root)
         if base.is_file():
             relative = base.relative_to(model.root).as_posix()
-            if base.suffix.lower() in extensions and not model.ignored(base) and relative not in found:
+            if (base.suffix.lower() in extensions and not model.ignored(base)
+                    and query in relative.casefold() and relative not in found):
                 if len(found) >= limit:
                     return dict(items=found, truncated=True)
                 found.append(relative)
@@ -41,7 +45,7 @@ def spec_paths(project, profile=None, limit=200, *, kind="spec"):
         for directory, dirs, files in os.walk(base, followlinks=False):
             visited += 1
             if visited > 2000:
-                return dict(items=found, truncated=True)
+                return dict(items=found, truncated=True, scanLimited=True)
             parent = Path(directory)
             safe_dirs = []
             for name in sorted(dirs):
@@ -59,6 +63,8 @@ def spec_paths(project, profile=None, limit=200, *, kind="spec"):
                 if path.suffix.lower() not in extensions or model.ignored(path):
                     continue
                 relative = path.relative_to(model.root).as_posix()
+                if query not in relative.casefold():
+                    continue
                 try:
                     safe_path(model.root, relative)
                 except ValueError:

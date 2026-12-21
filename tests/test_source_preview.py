@@ -14,6 +14,25 @@ from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_search_finds_paths_beyond_initial_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "spec.md").write_text("spec", encoding="utf8")
+            (root / "gate.sv").write_text("module gate; endmodule", encoding="utf8")
+            initialize(SimpleNamespace(project=None, root=root, profile=None, spec="spec.md",
+                rtl="gate.sv", top=None, requirement=[], link=[], no_requirements=True, dry_run=False))
+            for number in range(250):
+                (root / f"file_{number:03d}.sv").write_text("", encoding="utf8")
+            (root / "zz_信号.sv").write_text("", encoding="utf8")
+            first = spec_paths(root, limit=20, kind="rtl")
+            self.assertTrue(first["truncated"])
+            result = spec_paths(root, limit=20, kind="rtl", query=" 信号 ")
+            self.assertEqual(result, {"items": ["zz_信号.sv"], "truncated": False})
+            self.assertEqual(spec_paths(root, kind="spec", query="信号")["items"], [])
+            for query in ("x" * 201, "\0"):
+                with self.assertRaises(ValueError):
+                    spec_paths(root, kind="rtl", query=query)
+
     def test_indexed_line_reuses_long_line_checkpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

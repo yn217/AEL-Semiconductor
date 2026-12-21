@@ -3007,8 +3007,15 @@ class Handler(BaseHTTPRequestHandler):
         if preview_url.path in {"/api/preview/specs", "/api/preview/spec", "/api/preview/rtls", "/api/preview/rtl"}:
             import source_preview
             kind = "rtl" if preview_url.path.endswith(("/rtl", "/rtls")) else "spec"
-            if preview_url.path in {"/api/preview/specs", "/api/preview/rtls"} and not preview_url.query:
-                return self.send(encode(source_preview.spec_paths(self.state.project, self.state.profile, kind=kind)))
+            if preview_url.path in {"/api/preview/specs", "/api/preview/rtls"}:
+                pairs = parse_qsl(preview_url.query, keep_blank_values=True, max_num_fields=1)
+                if pairs and pairs[0][0] != "q":
+                    return self.error(400, "Invalid preview search")
+                query = pairs[0][1] if pairs else ""
+                if len(query) > 200 or "\0" in query:
+                    return self.error(400, "Invalid preview search")
+                return self.send(encode(source_preview.spec_paths(
+                    self.state.project, self.state.profile, kind=kind, query=query)))
             if preview_url.path in {"/api/preview/spec", "/api/preview/rtl"}:
                 pairs = parse_qsl(preview_url.query, keep_blank_values=True, max_num_fields=3)
                 params = dict(pairs)
