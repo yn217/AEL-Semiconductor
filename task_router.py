@@ -2091,16 +2091,76 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
             count += len(part)
     if batch:
         batches.append(batch)
-    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < len(batches):
-        raise ValueError("invalid pattern batchStart")
-    ranges, refs, total = {}, [], 0
-    for index, batch in enumerate(batches[batch_start:], batch_start + 1):
+
+    def encode_batch(batch):
         batch_ids = {item["requirementId"] for item in batch}
         relevant = {index: item for key in batch_ids for index, item in existing_by_requirement.get(key, ())}
         context = {"requirements": batch, "existingPatterns": [
             {"id": item["id"], "title": item["title"], "requirements": item["requirements"]}
             for _, item in sorted(relevant.items())]}
-        payload = json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
+        return json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
+
+    def fit_batch(batch):
+        # Split only oversized batches. Preserve every obligation and its
+        # requirement context, so cursors remain deterministic for this limit.
+        if len(encode_batch(batch)) <= max_context_bytes:
+            return [batch]
+        count = sum(len(item["obligations"]) for item in batch)
+        if count <= 1:
+            raise ValueError("single pattern obligation context exceeds configured byte limit")
+        midpoint = count // 2
+        left, right = [], []
+        for item in batch:
+            obligations = item["obligations"]
+            take = min(midpoint, len(obligations))
+            if take:
+                left.append(dict(item, obligations=obligations[:take]))
+            if take < len(obligations):
+                right.append(dict(item, obligations=obligations[take:]))
+            midpoint -= take
+        return fit_batch(left) + fit_batch(right)
+
+    layout_key = (tuple(item["requirementId"] for item in selected), max_context_bytes)
+    with _pattern_context_index_lock:
+        layouts = getattr(model, "_pattern_batch_layouts", None)
+        if layouts is None:
+            layouts = model._pattern_batch_layouts = OrderedDict()
+        layout = layouts.get(layout_key)
+        if layout is not None:
+            layouts.move_to_end(layout_key)
+    if layout is None:
+        layout = tuple(tuple(sum(len(item["obligations"]) for item in part) for part in fit_batch(batch))
+                       for batch in batches)
+        # Bound retained metadata; the immutable snapshot owns this cache.
+        if sum(map(len, layout)) <= 10_000:
+            with _pattern_context_index_lock:
+                layouts[layout_key] = layout
+                layouts.move_to_end(layout_key)
+                while len(layouts) > 8:
+                    layouts.popitem(last=False)
+
+    fitted = []
+    for batch, sizes in zip(batches, layout):
+        item_index = obligation_offset = 0
+        for size in sizes:
+            part = []
+            while size:
+                item = batch[item_index]
+                obligations = item["obligations"]
+                take = min(size, len(obligations) - obligation_offset)
+                part.append(dict(item, obligations=obligations[obligation_offset:obligation_offset + take]))
+                size -= take
+                obligation_offset += take
+                if obligation_offset == len(obligations):
+                    item_index += 1
+                    obligation_offset = 0
+            fitted.append(part)
+    batches = fitted
+    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < len(batches):
+        raise ValueError("invalid pattern batchStart")
+    ranges, refs, total = {}, [], 0
+    for index, batch in enumerate(batches[batch_start:], batch_start + 1):
+        payload = encode_batch(batch)
         if total + len(payload) > max_context_bytes:
             break
         total += len(payload)

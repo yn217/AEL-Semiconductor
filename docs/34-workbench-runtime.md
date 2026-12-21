@@ -1005,3 +1005,7 @@ Core の合成計測は `python -B tests/benchmark_requirement_sources.py --anch
 ### 関連マップの範囲ページ
 
 関連マップの RTL 範囲は 10 件ずつ表示する。大規模な要求では既存の版固定された関連範囲 API から 100 件単位で取得し、直近ページを再利用する。ページ移動は比較ペインの選択を変更しない。検証パタンは選択した要求ごとに 4 件ずつ表示し、観測コードはパタンと観測点を選んで 10 件ずつ閲覧する。要求選択には読み込み済みの子要求を最大 128 件含む。承認と候補を区別する。回帰検査は `node tests/relation_map_render.mjs` を使用する。
+
+### 検証パタン候補の容量別分割
+
+検証義務は最大50件を基準にまとめ、UTF-8 JSON が設定上限を超える場合は義務単位で再分割する。要求・既存パタンの根拠は各分割に保持する。1義務の文脈も上限を超える場合は計画エラーとする。分割位置は snapshot と容量上限に固定し、同一版のページ再開で再利用する。検査は `python -B -m unittest discover -s tests -p test_pattern_obligation_coverage.py` と `test_pattern_job_resume.py` を使用する。

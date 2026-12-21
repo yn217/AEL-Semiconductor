@@ -13,6 +13,30 @@ import serve
 
 
 class PatternObligationCoverageTest(unittest.TestCase):
+    def test_oversized_batches_split_without_losing_obligations(self):
+        obligations = [dict(id=f'OB-{i:03}', requirementId='REQ-ONE', acceptanceId='AC',
+            profileId='default', applicability='applicable', viewpoint='FUNCTIONAL',
+            condition='同時読み書き' * 30) for i in range(75)]
+        model = SimpleNamespace(config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default',
+            records={'REQ-ONE': dict(kind='Requirement', title='One', statement='Check',
+                applicability={'profiles': ['default']}, acceptance=[{'id': 'AC'}], sourceAnchors=[])},
+            by_kind={'VerificationObligation': obligations})
+        limit, cursor, found, range_ids = 2500, 0, [], []
+        while cursor is not None:
+            task, ranges = prepare_pattern_task(model, 'TASK-PAGE', ['REQ-ONE'],
+                                                 max_context_bytes=limit, batch_start=cursor)
+            self.assertLessEqual(sum(map(len, ranges.values())), limit)
+            for key, raw in ranges.items():
+                range_ids.append(key)
+                found.extend(ob['obligationId'] for req in json.loads(raw)['requirements']
+                             for ob in req['obligations'])
+            cursor = json.loads(task.preamble)['nextBatchStart']
+        self.assertEqual(found, [ob['id'] for ob in obligations])
+        self.assertEqual(len(range_ids), len(set(range_ids)))
+        self.assertGreater(len(range_ids), 2)
+        with self.assertRaisesRegex(ValueError, 'single pattern obligation'):
+            prepare_pattern_task(model, 'TASK-TOO-SMALL', ['REQ-ONE'], max_context_bytes=10)
+
     def test_snapshot_index_is_shared_across_parallel_plans(self):
         class Counted(list):
             passes = 0
