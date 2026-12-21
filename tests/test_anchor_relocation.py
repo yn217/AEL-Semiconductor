@@ -6,7 +6,7 @@ from threading import Event
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from resolver import relocate_from_baseline
+from resolver import relocate_from_baseline, relocate_batch_from_baseline
 from source_index import IndexCancelled, open_source
 
 
@@ -63,6 +63,31 @@ class AnchorRelocationTest(unittest.TestCase):
         args = parse(['relocate-anchor', 'ANC-ONE', '--baseline', str(self.old)])
         self.assertFalse(hasattr(args, 'baseline'))
         self.assertEqual(args.baseline_source, self.old)
+
+    def test_batch_matches_single_search_with_overlaps_and_unicode(self):
+        short = dict(locator=dict(type='range', textHash=sha256('要件😀'.encode()).hexdigest()),
+                     snapshot=dict(contentHash=self.baseline.hash,
+                                   span=dict(startLine=2, startColumn=1, endLine=2, endColumn=4)))
+        self.new.write_bytes(('x' * 65534 + '要件😀\r\n次行末\r\n要件😀').encode())
+        source = open_source(self.new)
+        batch = relocate_batch_from_baseline(source, [('long', self.anchor), ('short', short),
+                                                       ('same', short)], self.baseline)
+        for key, anchor in [('long', self.anchor), ('short', short), ('same', short)]:
+            single = relocate_from_baseline(source, anchor, self.baseline)
+            for field in ('status', 'candidates', 'truncated', 'candidateOnly'):
+                self.assertEqual(batch[key][field], single[field])
+
+    def test_batch_rejects_invalid_baseline_and_cancels(self):
+        self.new.write_text('要件😀\n次行', encoding='utf8')
+        source = open_source(self.new)
+        with self.assertRaises(ValueError):
+            relocate_batch_from_baseline(source, [('one', self.anchor), ('one', self.anchor)], self.baseline)
+        with self.assertRaises(ValueError):
+            relocate_batch_from_baseline(source, [('one', self.anchor)], source)
+        canceled = Event()
+        canceled.set()
+        with self.assertRaises(IndexCancelled):
+            relocate_batch_from_baseline(source, [('one', self.anchor)], self.baseline, canceled)
 
 
 if __name__ == '__main__':

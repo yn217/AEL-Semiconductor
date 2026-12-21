@@ -66,3 +66,12 @@ GET /api/v1/tasks/rtl/jobs/{jobId}?snapshot=...&progress=1 は候補本文を含
 `GET /api/browse/{snapshot}/review-traces` は任意の `relation=implemented_by` で実装リンクに限定できる。省略時は全関係を対象とする。AI 独立反証レビューの対象選択では状態を `all` にしてページ取得する。未解決のリンクは計画時に検証する。
 
 Workbench の kind=assertions は SVA・Checker・Coverage をまとめて取得する。kind=sva は SVA のみを返す。範囲取得にも同じ指定を使用する。
+# 複数範囲の再配置候補
+
+同じ基準版に属する範囲アンカーは、次の CLI でまとめて照合できます。
+
+```text
+python sael.py --project examples/sync_fifo --format json relocate-anchors ART-RTL --baseline examples/sync_fifo/rtl/sync_fifo.sv --anchors ANC-RTL-WR-GUARD ANC-RTL-WR-PTR
+```
+
+基準版のハッシュと各範囲のハッシュを検証し、現行ファイルを一度走査します。候補は各16件までです。コメント内の一致も含むため、承認やアンカー更新は行いません。バッチ上限は4096アンカー、異なる検索文字列の合計262144文字です。すべて一意の場合のみ終了コード0を返します。

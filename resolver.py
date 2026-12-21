@@ -246,3 +246,100 @@ def relocate_from_baseline(source, anchor, baseline, cancel_event=None):
     return dict(status="ambiguous" if len(candidates) > 1 else "candidate" if candidates else "missing",
                 candidates=candidates, truncated=truncated, candidateOnly=True,
                 baselineHash=baseline.hash, contentHash=source.hash)
+
+
+def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
+    """Find candidate ranges in one source pass using verified baseline text.
+
+    The bounded trie uses Aho–Corasick failure links. Results are review
+    candidates only, including matches in comments. No records are modified.
+    """
+    import source_index
+
+    if len(anchors) > 4096:
+        raise ValueError("Batch exceeds 4096 anchors")
+    patterns, ids = {}, set()
+    total = 0
+    for key, anchor in anchors:
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("Anchor relocation canceled")
+        if key in ids or anchor["locator"]["type"] != "range":
+            raise ValueError("Duplicate ID or non-range anchor")
+        ids.add(key)
+        snap = anchor["snapshot"]
+        span = snap["span"]
+        if snap["contentHash"] not in (baseline.hash, baseline.lf_hash):
+            raise ValueError("Baseline source does not match the anchor snapshot")
+        if not 1 <= span["endLine"] - span["startLine"] + 1 <= PAGE:
+            raise ValueError("Unsupported anchor line range")
+        needle = baseline.range_text(span["startLine"], span["startColumn"], span["endLine"],
+                                     span["endColumn"], max_bytes=65536)
+        if not needle or sha256(needle.encode()).hexdigest() != anchor["locator"]["textHash"]:
+            raise ValueError("Baseline anchor text does not match its digest")
+        if needle not in patterns:
+            total += len(needle)
+            if total > 262144:
+                raise ValueError("Batch exceeds 262144 distinct pattern characters")
+            patterns[needle] = []
+        patterns[needle].append(key)
+    if not patterns:
+        return {}
+
+    edges, fail, outputs = [{}], [0], [[]]
+    for needle in patterns:
+        node = 0
+        for char in needle:
+            if char not in edges[node]:
+                edges[node][char] = len(edges)
+                edges.append({})
+                fail.append(0)
+                outputs.append([])
+            node = edges[node][char]
+        outputs[node].append(needle)
+    queue = deque(edges[0].values())
+    while queue:
+        node = queue.popleft()
+        for char, child in edges[node].items():
+            queue.append(child)
+            fallback = fail[node]
+            while fallback and char not in edges[fallback]:
+                fallback = fail[fallback]
+            fail[child] = edges[fallback].get(char, 0)
+            outputs[child].extend(outputs[fail[child]])
+
+    matches = {needle: [] for needle in patterns}
+    width = max(map(len, patterns))
+    line_starts = [0] * width
+    node = offset = line_start = 0
+    line = 1
+    with source.path.open("rb") as raw:
+        source.check(raw)
+        stream = TextIOWrapper(raw, encoding="utf8", newline=None)
+        try:
+            while chunk := stream.read(65536):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("Anchor relocation canceled")
+                for char in chunk:
+                    line_starts[offset % width] = line_start
+                    while node and char not in edges[node]:
+                        node = fail[node]
+                    node = edges[node].get(char, 0)
+                    offset += 1
+                    if char == "\n":
+                        line += 1
+                        line_start = offset
+                    for needle in outputs[node]:
+                        if len(matches[needle]) >= 16:
+                            continue
+                        start = offset - len(needle)
+                        first_line = line - needle.count("\n")
+                        first_col = start - line_starts[start % width] + 1
+                        matches[needle].append(_span(first_line, first_col, line, offset - line_start + 1))
+            source.check(raw)
+        finally:
+            stream.detach()
+    return {key: dict(status="ambiguous" if len(matches[needle]) > 1 else
+                      "candidate" if matches[needle] else "missing", candidates=list(matches[needle]),
+                      truncated=len(matches[needle]) == 16, candidateOnly=True,
+                      baselineHash=baseline.hash, contentHash=source.hash)
+            for needle, keys in patterns.items() for key in keys}

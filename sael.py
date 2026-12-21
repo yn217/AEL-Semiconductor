@@ -56,6 +56,10 @@ def parse(argv):
     relocate.add_argument("anchor")
     relocate.add_argument("--baseline", dest="baseline_source", required=True, type=Path,
                           help="old source file matching the anchor snapshot")
+    batch = commands.add_parser("relocate-anchors", help="search one artifact for multiple candidate ranges")
+    batch.add_argument("artifact")
+    batch.add_argument("--baseline", dest="baseline_source", required=True, type=Path)
+    batch.add_argument("--anchors", nargs="+", required=True, help="range anchor IDs in the artifact")
     refresh = commands.add_parser("refresh-artifact", help="preview or apply a source hash registration update")
     refresh.add_argument("artifact")
     refresh.add_argument("--reason", required=True)
@@ -298,6 +302,20 @@ def execute(args):
         data = relocate_from_baseline(m.sources[anchor["artifact"]], anchor, open_source(args.baseline_source))
         result["data"] = dict(anchorId=args.anchor, artifactId=anchor["artifact"], **data)
         return result, 0 if data["status"] == "candidate" else 1
+    elif args.command == "relocate-anchors":
+        from resolver import relocate_batch_from_baseline
+        from source_index import open_source
+        if args.artifact not in m.sources:
+            raise ValueError("Unknown artifact source")
+        anchors = []
+        for key in args.anchors:
+            anchor = m.records.get(key)
+            if not anchor or anchor["kind"] != "Anchor" or anchor["artifact"] != args.artifact:
+                raise ValueError("Unknown anchor or artifact mismatch")
+            anchors.append((key, anchor))
+        data = relocate_batch_from_baseline(m.sources[args.artifact], anchors, open_source(args.baseline_source))
+        result["data"] = dict(artifactId=args.artifact, anchors=data)
+        return result, 0 if all(item["status"] == "candidate" for item in data.values()) else 1
     elif args.command == "refresh-artifact":
         import artifact_refresh
         result["data"] = (artifact_refresh.apply(m, args.artifact, args.reason, args.apply)
