@@ -54,6 +54,10 @@ def check_multiple_links(page):
 
 def check_verification(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
+    page.locator("#right-kind").select_option("rtl")
+    page.locator("#links button[data-id='ANC-RTL-WR-ACCEPT']").click()
+    expect(page.locator("#rtl mark")).to_have_text(
+        ["assign wr_accept = rst_n && wr_en && !full;"])
     expect(page.locator("#spec mark").first).to_be_attached()
     # Allow the selected source jump to finish before measuring user scroll.
     page.evaluate("""() => new Promise(resolve => {
@@ -81,7 +85,10 @@ def check_verification(page):
     assert page.locator("#jump").input_value() == "REQ-FIFO-003-A"
     assert spec.evaluate("e => e.scrollTop") == scroll
     page.locator("#pattern-back").click()
+    expect(page.locator("#right-kind")).to_have_value("pattern")
     expect(page.locator("#verification [data-checkpoint=CP-04][aria-pressed=true]")).to_have_count(1)
+    assert page.locator("#jump").input_value() == "REQ-FIFO-003-A"
+    assert spec.evaluate("e => e.scrollTop") == scroll
 
 
 CHECKS = {"AT-001": check_requirement, "AT-003": check_multiple_links,
