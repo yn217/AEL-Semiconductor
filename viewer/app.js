@@ -42,7 +42,7 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,rtlComparisonFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -191,6 +191,17 @@ function showCandidateBadge(anchor){
     candidateState.textContent='未承認候補 · L'+anchor.snapshot.span.startLine
     candidateState.title=db.get(anchor.artifact)?.path||''
   }
+}
+function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
+  const text=document.createElement('p');text.textContent=message
+  const pick=document.createElement('button');pick.textContent=label+' ファイルを選択'
+  pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile()
+    if(!file||current.id!==owner)return
+    if(kinds.includes(file.artifactKind))artifactTabs.openFile(file.id,1)
+    else $('notice').textContent=label+' ファイルを選択してください。'}
+  pane.replaceChildren(text,pick)
+  if(hasCandidate){const candidate=document.createElement('button');candidate.textContent='候補 '+label+' を表示（未承認）'
+    candidate.onclick=()=>$('candidate-preview').click();pane.append(candidate)}
 }
 setupLinkOverlay()
 $('index-preview-open').onclick=async()=>{
@@ -3686,7 +3697,7 @@ function render(jump){
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
   const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
   lastAutoRTL=autoKey
-  const codeFile=rtlComparisonFile({jump:jumpRTL?jump.artifact:null,explicit:explicitRTL?.anchor,
+  const codeFile=comparisonSourceFile({jump:jumpRTL?jump.artifact:null,explicit:explicitRTL?.anchor,
     anchor:autoAnchor,follow,mounted:mounted.get('rtl')?.art,fallback:follow?null:defaultFile('rtl')})
   $('right-kind').value=rightKind
   $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
@@ -3752,18 +3763,10 @@ function render(jump){
     $('verification').hidden=true
     if(!codeFile&&follow){
       void load('rtl',null,emptyRanges)
-      const pane=$('rtl'), message=document.createElement('p')
-      message.textContent=impact.previewAnchor?'承認済み RTL はありません。候補を明示して確認できます。':
+      const message=impact.previewAnchor?'承認済み RTL はありません。候補を明示して確認できます。':
         (impact.targetCount??impact.targets.length)?'解決済みの承認 RTL がありません。関連範囲と版を確認してください。':
         'この要求に RTL リンクは登録されていません。'
-      const pick=document.createElement('button');pick.textContent='RTL ファイルを選択'
-      pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile()
-        if(!file||current.id!==owner)return
-        if(file.artifactKind==='rtl')artifactTabs.openFile(file.id,1)
-        else $('notice').textContent='RTL ファイルを選択してください。'}
-      pane.replaceChildren(message,pick)
-      if(impact.previewAnchor){const candidate=document.createElement('button');candidate.textContent='候補 RTL を表示（未承認）'
-        candidate.onclick=()=>$('candidate-preview').click();pane.append(candidate)}
+      showMissingComparison($('rtl'),{message,kinds:['rtl'],label:'RTL',hasCandidate:!!impact.previewAnchor})
     }else if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
       load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor):previewMode.candidateShown?
         impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
@@ -3793,11 +3796,15 @@ function render(jump){
       const autoKey=auto?selectionKey+'|'+auto.id:null
       const autoLine=autoKey&&autoKey!==lastAutoSVA?line(auto):undefined
       lastAutoSVA=autoKey
-      const file=jumpSVA?jump.artifact:explicitSVA?.anchor.artifact||auto?.artifact||
-        mounted.get('verification')?.art||defaultFile('sva')
+      const file=comparisonSourceFile({jump:jumpSVA?jump.artifact:null,explicit:explicitSVA?.anchor,
+        anchor:auto,follow,mounted:mounted.get('verification')?.art,fallback:follow?null:defaultFile('sva')})
       patternKey=null
       load('verification',file,jumpSVA?[jump]:explicitSVA?[explicitSVA.anchor]:verificationMode.candidateShown?[candidate]:cs,
         jumpSVA?line(jump):autoLine,!auto&&!explicitSVA&&!jumpSVA)
+      if(!file&&follow)showMissingComparison($('verification'),{
+        message:candidate?'承認済みの観測コードはありません。候補を明示して確認できます。':
+          '選択中の要求または観測点に承認済みの観測コードがありません。',
+        kinds:['sva','checker','coverage'],label:'SVA / Checker',hasCandidate:!!candidate})
     }else if(patternKey!==key){
       patternKey=key
       const oldIndex=$('verification').querySelector('.pattern-index')
