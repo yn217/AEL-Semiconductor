@@ -20,3 +20,13 @@ const none=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:[],aff
 assert.match(none.text,/見つかりませんでした/); assert.doesNotMatch(none.text,/0 件/)
 assert.deepEqual(impactNote({scope:'instances',affectedPaths:['a',0,{},null,'b'],affectedPathsTotal:2}).paths,['a','b'])   // non-strings dropped
 console.log('impact note ok')
+
+const withConn=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:['top.a'],affectedPathsTotal:1,connectionPaths:['top',7,'top.m'],connectionPathsTotal:2})
+assert.deepEqual(withConn.connectionPaths,['top','top.m'])                                                   // non-strings dropped
+assert.match(withConn.connectionText,/ポート接続の再確認対象.*2 件/)
+const cutConn=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:['x'],affectedPathsTotal:1,connectionPaths:Array.from({length:300},(_,i)=>'c'+i),connectionPathsTotal:300})
+assert.equal(cutConn.connectionPaths.length,100)
+assert.match(cutConn.connectionText,/300 件.*先頭 100 件のみ/)                                              // cap is announced, total exact
+assert.equal(impactNote({scope:'instances',changedFiles:['A'],affectedPaths:['x'],affectedPathsTotal:1}).connectionText,'')   // older server: no section
+assert.equal(impactNote({scope:'all',affectedPaths:['x'],affectedPathsTotal:1,connectionPaths:['top'],connectionPathsTotal:1}).connectionText,'')   // 'all' has nothing to narrow
+console.log('connection note ok')
