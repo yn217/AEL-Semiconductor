@@ -21,12 +21,13 @@ async def exercise(server):
             await page.add_init_script("""(() => {
               const original=window.fetch.bind(window)
               window.__sourceOrder=[];window.__sourceSequence=0
+              const releaseFirst=new Promise(resolve=>{window.__releaseFirstSource=resolve})
               window.fetch=async (input,options={})=>{
                 if(!window.__raceEnabled||!String(input).includes('/api/lines/'))return original(input,options)
                 const sequence=++window.__sourceSequence
                 // Simulate a transport that cannot abort an already received response.
                 const response=await original(input,{...options,signal:undefined})
-                if(sequence===1)await new Promise(resolve=>setTimeout(resolve,700))
+                if(sequence===1)await releaseFirst
                 window.__sourceOrder.push(sequence)
                 return response
               }
@@ -45,9 +46,13 @@ async def exercise(server):
               return select.value;
             }""")
             await expect(page.locator("#status")).to_contain_text(final_id)
-            await expect(page.locator("#spec .raw").first).to_be_attached()
+            await expect(page.locator("#spec .raw.selected").first).to_be_attached()
+            await page.wait_for_function("window.__sourceOrder.some(n=>n>1)", timeout=20000)
+            selected_before = await page.locator("#spec .raw.selected").evaluate_all(
+                "rows => rows.map(row => [row.dataset.sourceLine, row.textContent])")
+            await page.evaluate("window.__releaseFirstSource()")
             await page.wait_for_function("window.__sourceOrder.includes(1)", timeout=20000)
-            await page.wait_for_timeout(500)
+            await page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
             await expect(page.locator("#status")).to_contain_text(final_id)
             await expect(page.locator("#spec .raw.selected").first).to_be_attached()
             model = server.state.versions[0]
@@ -58,6 +63,9 @@ async def exercise(server):
                 expected_lines.update(range(span["startLine"], span["endLine"] + 1))
             painted_lines = await page.locator("#spec .raw.selected").evaluate_all(
                 "(rows) => rows.map(row => Number(row.dataset.sourceLine))")
+            selected_after = await page.locator("#spec .raw.selected").evaluate_all(
+                "rows => rows.map(row => [row.dataset.sourceLine, row.textContent])")
+            assert selected_after == selected_before, (selected_before, selected_after)
             assert painted_lines and set(painted_lines) <= expected_lines, (final_id, painted_lines, expected_lines)
             order = await page.evaluate("window.__sourceOrder")
             assert any(n > 1 for n in order[:order.index(1)]), f"reverse response order not exercised: {order}"
