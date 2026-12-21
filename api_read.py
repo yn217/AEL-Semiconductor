@@ -1,5 +1,4 @@
 """Read-only OpenAPI v1 view. Build once per published snapshot."""
-from bisect import bisect_right
 from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
 from datetime import datetime, timezone
@@ -12,6 +11,7 @@ import sqlite3
 import threading
 
 from model_loader import fields, profiles
+from interval_index import IntervalIndex
 from source_index import Changed, PAGE
 
 INVENTORY_MAX_LINES = 200_000
@@ -67,13 +67,10 @@ class View:
                 s = model.anchor_spans[rid]
                 self.intervals[r["artifact"]].append(
                     ((s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"]), rid))
-        self.starts, self.ends = {}, {}
+        self.interval_indexes = {}
         for art, spans in self.intervals.items():
             spans.sort()
-            self.starts[art] = [a for a, _, _ in spans]
-            ends = self.ends[art] = []
-            for _, end, _ in spans:
-                ends.append(max(end, ends[-1]) if ends else end)
+            self.interval_indexes[art] = IntervalIndex(spans)
         self.inventory_spans = self._inventory_spans(self.records)
         for r in self.records.values():
             if r["kind"] == "Requirement":
@@ -141,14 +138,13 @@ class View:
                     cells=cells, executionState=getattr(self.model, "execution", {}).get(r["id"], "not_run") if cells else "NA")
 
     def _at(self, art, start, end):
-        if art not in self.intervals:
+        index = self.interval_indexes.get(art)
+        if index is None:
             return
-        i = bisect_right(self.ends[art], start)
-        stop = bisect_right(self.starts[art], end)
-        for j in range(i, stop):
-            _, last, aid = self.intervals[art][j]
-            if last > start:
-                yield from self.by_anchor.get(aid, [])
+        # Preserve inclusion of anchors beginning at the queried end coordinate.
+        stop = (end[0], end[1] + 1)
+        for _, _, aid in index.overlap(start, stop):
+            yield from self.by_anchor.get(aid, [])
 
     def _source(self, rid):
         require(rid not in self.denied, 403, "Source access denied")
