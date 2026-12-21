@@ -1053,7 +1053,7 @@ class BrowseIndex:
         if ids is None:
             ids = [pid for pid in self.pattern_ids(rid) if not query or any(
                 query in str(self.patterns[pid].get(field, '')).casefold()
-                for field in ('id', 'title', 'method'))]
+                for field in ('id', 'title', 'method', 'viewpoints'))]
             ids.sort(key=lambda pid: (str(self.patterns[pid].get(sort, '')).casefold(), pid), reverse=descending)
             with self.pattern_catalog_lock:
                 if key in self.pattern_catalog_cache:
@@ -1070,6 +1070,7 @@ class BrowseIndex:
             p = self.patterns[pid]
             items.append(dict(id=pid, title=p['title'], method=p.get('method', ''),
                               lifecycle=p.get('lifecycle', ''), profiles=p.get('profiles', []),
+                              viewpoints=p.get('viewpoints', []),
                               preconditions=[e.get('text', '') for e in p.get('preconditions', [])[:2]],
                               stimulus=[e.get('action', '') for e in p.get('stimulus', [])[:2]],
                               expected=[e.get('expected', '') for e in p.get('expected', [])[:2]],

@@ -13,6 +13,7 @@ class PatternCatalogTest(unittest.TestCase):
         for i in range(123):
             rows.append(dict(id=f'VP-{i:03}', kind='VerificationPattern', title=f'境界 {122-i:03}',
                 method='simulation', lifecycle='draft', profiles=['default'], requirements=['REQ-1'],
+                viewpoints=['BOUNDARY' if i == 7 else 'FUNCTIONAL'],
                 expected=[dict(expected=f'value {i}')] * 3))
         index = BrowseIndex(rows)
         first = index.pattern_catalog('REQ-1', 'SIMULATION', 'title')
@@ -28,6 +29,9 @@ class PatternCatalogTest(unittest.TestCase):
         Draft202012Validator(schema).validate(first)
         self.assertEqual(index.pattern_catalog('REQ-1', '境界', 'title', True)['items'][0]['id'], 'VP-000')
         self.assertEqual(index.pattern_catalog('REQ-1', 'missing')['total'], 0)
+        viewpoint = index.pattern_catalog('REQ-1', 'boundary')
+        self.assertEqual(viewpoint['total'], 1)
+        self.assertEqual(viewpoint['items'][0]['viewpoints'], ['BOUNDARY'])
         with self.assertRaises(ValueError):
             index.pattern_catalog('REQ-1', sort='invalid')
         with self.assertRaises(KeyError):

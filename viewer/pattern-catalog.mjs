@@ -6,7 +6,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   dialog.className='pattern-catalog-dialog'
   dialog.setAttribute('aria-label','検証パタン一覧')
   dialog.innerHTML='<header><strong>検証パタン一覧</strong><button type="button" data-close>閉じる</button></header>'+
-    '<form><label>検索 <input name="q" maxlength="128" placeholder="ID・タイトル・手法"></label><button>検索</button></form>'+
+    '<form><label>検索 <input name="q" maxlength="128" placeholder="ID・タイトル・手法・観点"></label><button>検索</button></form>'+
     '<p role="status"></p><div class="pattern-catalog-scroll" tabindex="0" aria-label="パタン一覧のスクロール領域">'+
     '<table><thead><tr></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前の50件</button><button data-next>次の50件</button></nav>'
@@ -17,7 +17,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   let requirement=null,query='',sort='id',desc=false,total=0,generation=0,controller=null
   let pages=new Map(),pending=new Set(),errors=new Set(),frame=0,renderKey=''
-  const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],
+  const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],['viewpoints','観点',120],
     ['profiles','Profile',120],['preconditions','前提（先頭2件）',180],['stimulus','刺激（先頭2件）',180],
     ['expected','期待結果',250],['verification','実装・実行証跡',220],['lifecycle','状態',100]]
   function headers(){

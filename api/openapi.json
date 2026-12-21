@@ -17584,6 +17584,7 @@
                           "id",
                           "title",
                           "method",
+                          "viewpoints",
                           "lifecycle",
                           "profiles",
                           "expected",
@@ -17597,6 +17598,10 @@
                           },
                           "title": {
                             "type": "string"
+                          },
+                          "viewpoints": {
+                            "type": "array",
+                            "items": {"type": "string"}
                           },
                           "method": {
                             "type": "string"
