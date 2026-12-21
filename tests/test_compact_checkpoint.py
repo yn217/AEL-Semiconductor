@@ -128,6 +128,14 @@ class CompactCheckpointTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 serve._deserialize_task_plan(value)
 
+    def test_repeated_artifact_validation_preserves_rejection(self):
+        value = serve._serialize_task_plan(self.task, self.plan)
+        for artifact in ("invalid", "ART-RTL/../OTHER", "A" * 300 + "!"):
+            broken = copy.deepcopy(value)
+            broken["task"]["slices"][0][0] = artifact
+            with self.assertRaises(ValueError):
+                serve._deserialize_task_plan(broken)
+
     def test_plan_pages_are_bounded_and_ranges_are_addressable(self):
         page = serve._rtl_plan_page(self.plan, {"ASTRA": object()}, start=1, size=1)
         self.assertEqual(page["total"], len(self.plan.assignments))

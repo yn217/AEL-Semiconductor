@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 from copy import copy
 from datetime import datetime, timezone
-from functools import cached_property
+from functools import cached_property, lru_cache
 from hashlib import sha256
 import json
 import re
@@ -25,6 +25,17 @@ SENSITIVITIES = frozenset({"public", "internal", "confidential", "restricted"})
 ID = re.compile(r"^[A-Z][A-Z0-9_-]*$")
 PROFILE_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 HEX = re.compile(r"^[a-f0-9]{64}$")
+
+
+@lru_cache(maxsize=4096)
+def _cached_artifact_id(value):
+    """Reuse validation for the artifact shared by many context slices."""
+    return bool(ID.fullmatch(value))
+
+
+def _valid_artifact_id(value):
+    # Do not retain unbounded strings from malformed checkpoint input.
+    return _cached_artifact_id(value) if isinstance(value, str) and len(value) <= 256 else bool(ID.fullmatch(value))
 _rtl_context_cache = OrderedDict()
 _rtl_context_pending = {}
 _rtl_context_lock = Lock()
@@ -400,7 +411,7 @@ class ContextSlice:
         return hash((self.artifact_id, self.range_id))
 
     def __post_init__(self):
-        if not ID.fullmatch(self.artifact_id) or not ID.fullmatch(self.range_id):
+        if not _valid_artifact_id(self.artifact_id) or not ID.fullmatch(self.range_id):
             raise ValueError("invalid context reference")
         if (not isinstance(self.start_byte, int) or isinstance(self.start_byte, bool)
                 or not isinstance(self.end_byte, int) or isinstance(self.end_byte, bool)
