@@ -1339,7 +1339,10 @@ class Source:
                         hi = min(len(text), LIMIT + text.count("\r\n"))
                         while lo < hi:
                             mid = (lo + hi + 1) // 2
-                            if len(text[:mid].replace("\r\n", "\n")) <= LIMIT:
+                            # Each CRLF contributes one normalized character.
+                            # Count in place to avoid copying a multi-MiB prefix
+                            # at every binary-search step.
+                            if mid - text.count("\r\n", 0, mid) <= LIMIT:
                                 lo = mid
                             else:
                                 hi = mid - 1

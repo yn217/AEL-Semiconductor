@@ -11,6 +11,21 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_large_japanese_crlf_absent_page_keeps_exact_cursor(self):
+        from source_index import LIMIT
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'unicode.sv'
+            line = '信号😀\r\n'
+            repetitions = LIMIT // 4 + 100
+            path.write_bytes((line * repetitions + 'needle\r\n').encode('utf8'))
+            source = Source(path, version(path.stat()))
+            page = source._search_absent_page('missing', 1, 1, None)
+            # Each line contains three Unicode characters and one normalized LF.
+            self.assertEqual(page['next'], dict(line=LIMIT // 4 + 1, column=1))
+            self.assertEqual(source.byte_offset(**page['next']), len((line * (LIMIT // 4)).encode('utf8')))
+            hits = source.search_page('needle', **page['next'])['items']
+            self.assertEqual([(hit['line'], hit['column']) for hit in hits], [(repetitions + 1, 1)])
+
     def test_dense_long_line_pages_preserve_unicode_and_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'dense.sv'
