@@ -48,7 +48,7 @@ class PatternCheckpointTests(unittest.TestCase):
             self.assertTrue(finished)
             self.assertLess(len(finished), len(plan.assignments))
             restored = self.restore(store)
-            self.assertEqual(restored.task_jobs["JOB"]["_pat"]["finished"], finished)
+            self.assertEqual(set(restored.task_jobs["JOB"]["_pat"]["finished"]), finished)
             before = list(calls)
             with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=provider):
                 restored.resume_pattern_job("JOB", "snap")

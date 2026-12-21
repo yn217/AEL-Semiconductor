@@ -90,7 +90,7 @@ class PatternJobResume(unittest.TestCase):
                 worker.join(3)
                 self.assertFalse(worker.is_alive())
                 self.assertEqual(state.task_jobs["JOB"]["state"], "canceled")
-                self.assertEqual(state.task_jobs["JOB"]["_pat"]["finished"], set())
+                self.assertEqual(set(state.task_jobs["JOB"]["_pat"]["finished"]), set())
                 provider.assert_not_called()
             finally:
                 slot.release()

@@ -1235,11 +1235,14 @@ class State:
         if store is None:
             return  # isolated State instances used by unit tests
         state = job["_pat"]
+        finished = state["finished"]
+        if not isinstance(finished, AssignmentProgress):
+            finished = AssignmentProgress(len(state["plan"].assignments), finished)
         summary = {key: job[key] for key in ("jobId", "taskId", "snapshotId", "profileId",
                    "state", "completedUnits", "totalUnits", "message")}
         progress = {"data": job.get("data"), "diagnostics": job.get("diagnostics", []),
                     "candidates": state["candidates"], "unresolved": state["unresolved"],
-                    "searched": sorted(state["searched"]), "finished": sorted(state["finished"]),
+                    "searched": sorted(state["searched"]), "finished": finished.checkpoint(),
                     "failed": sorted(state["failed"]), "truncated": state["truncated"]}
         inputs = None
         if not job.get("_patternPersisted"):
@@ -1265,13 +1268,13 @@ class State:
                 payload = context.get(ref.range_id)
                 if payload is None or len(payload) != ref.size_bytes or hashlib.sha256(payload).hexdigest() != ref.digest:
                     return None
-            finished = progress["finished"]
+            raw_finished = progress["finished"]
+            finished = AssignmentProgress.restore(len(plan.assignments), raw_finished)
             failed = progress.get("failed", [])
-            if (not isinstance(finished, list) or any(type(i) is not int or not 0 <= i < len(plan.assignments)
-                                                      for i in finished) or len(set(finished)) != len(finished)
+            if ((isinstance(raw_finished, list) and len(finished) != len(raw_finished))
                     or not isinstance(failed, list) or any(type(i) is not int or not 0 <= i < len(plan.assignments)
                                                          for i in failed) or len(set(failed)) != len(failed)
-                    or set(failed) & set(finished)):
+                    or any(i in finished for i in failed)):
                 return None
             current = self.versions[0] if self.versions else self._attached_task_model
             status = "canceled" if summary["state"] in {"queued", "running"} else summary["state"]
@@ -1285,7 +1288,7 @@ class State:
                     job["message"] = "保存済みの割当から再開できます"
                 job["_pat"] = dict(self._new_pattern_state(current, task, plan, context),
                     candidates=progress["candidates"], unresolved=progress["unresolved"],
-                    searched=set(progress["searched"]), finished=set(finished),
+                    searched=set(progress["searched"]), finished=finished,
                     failed=set(progress["failed"]), truncated=bool(progress["truncated"]))
             if status != summary["state"]:
                 saved_summary = {key: job[key] for key in summary}
@@ -2373,7 +2376,7 @@ class State:
     @staticmethod
     def _new_pattern_state(model, task, plan, context_ranges):
         return {"model": model, "task": task, "plan": plan, "context": context_ranges,
-                "candidates": [], "unresolved": {}, "searched": set(), "finished": set(),
+                "candidates": [], "unresolved": {}, "searched": set(), "finished": AssignmentProgress(len(plan.assignments)),
                 "failed": set(), "truncated": False}
 
     def _run_pattern_task(self, job_id, model=None, task=None, plan=None, context_ranges=None):

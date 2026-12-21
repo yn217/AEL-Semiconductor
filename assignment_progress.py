@@ -37,6 +37,9 @@ class AssignmentProgress:
                 self._bits[offset] |= mask
                 self._count += 1
 
+    def add(self, index):
+        self.update((index,))
+
     def copy(self):
         result = AssignmentProgress(self.size)
         result._bits = self._bits.copy()
