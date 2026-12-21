@@ -34,3 +34,18 @@ export function tracesForField(traces,field){
   }
   return index.fields.get(field)||[]
 }
+
+// A selected checkpoint must not enumerate unrelated observation fields.
+export function checkpointEntries(fields,checkpoint){
+  if(!fields)return []
+  if(!checkpoint)return fields.entries()
+  const value=fields.get(checkpoint)
+  return value===undefined?[]:[[checkpoint,value]]
+}
+
+export function observedSummaries(fields,checkpoint){
+  if(!fields)return []
+  if(!checkpoint)return fields.values()
+  const value=fields.get('observed/'+checkpoint)
+  return value?[value]:[]
+}

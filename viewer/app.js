@@ -6,7 +6,7 @@ import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
-import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
+import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
@@ -1120,8 +1120,7 @@ function sva(p,cp){
   }
   const value=[]
   const fields=observedByCheckpoint.get(p.id)
-  if(fields)for(const [field,traces] of fields){
-    if(cp&&field!==cp)continue
+  for(const [field,traces] of checkpointEntries(fields,cp)){
     for(const id of traces){
       const anchor=db.get(id)
       if(anchor?.valid)value.push(anchor)
@@ -1155,8 +1154,8 @@ function firstCandidateCheck(pattern,checkpoint){
        (!best||compareSourceAnchors(anchor,best)<0))best=anchor
   }
   if(deferred){
-    for(const field of deferred.values()){
-      if(field.kind!=='observed'||checkpoint&&field.field!==checkpoint)continue
+    for(const field of observedSummaries(deferred,checkpoint)){
+      if(field.kind!=='observed')continue
       for(const kind of kinds)consider(field.candidateFirst?.[kind])
       for(const item of loadedFieldAnchors(pattern.id,field.field))if(!item.approved)consider(item.anchor)
     }
@@ -1165,8 +1164,7 @@ function firstCandidateCheck(pattern,checkpoint){
   const key=graphRevision+'|'+pattern.id+'|'+(checkpoint||'')
   if(candidateCheckCache.has(key))return candidateCheckCache.get(key)
   const approved=approvedVerificationByCheckpoint.get(pattern.id)
-  for(const [field,ids] of observedByCheckpoint.get(pattern.id)||[]){
-    if(checkpoint&&field!==checkpoint)continue
+  for(const [field,ids] of checkpointEntries(observedByCheckpoint.get(pattern.id),checkpoint)){
     const approvedIds=new Set(approved?.get(field)||[])
     for(const id of ids)if(!approvedIds.has(id))consider(db.get(id))
   }
@@ -1177,8 +1175,8 @@ function firstCandidateCheck(pattern,checkpoint){
 function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
   if(deferredPatterns.has(pattern.id)){
     const fields=deferredPatterns.get(pattern.id), result=[]
-    for(const field of fields.values()){
-      if(field.kind!=='observed'||checkpoint&&field.field!==checkpoint)continue
+    for(const field of observedSummaries(fields,checkpoint)){
+      if(field.kind!=='observed')continue
       for(const kind of kinds)if(field.approvedFirst[kind])result.push(field.approvedFirst[kind])
       for(const item of loadedFieldAnchors(pattern.id,field.field)){
         if(item.approved&&kinds.includes(db.get(item.anchor.artifact)?.artifactKind))result.push(item.anchor)
@@ -1192,8 +1190,7 @@ function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
   const cached=svaCache.get(key)
   if(cached){svaCache.delete(key);svaCache.set(key,cached);return cached.value}
   const fields=approvedVerificationByCheckpoint.get(pattern.id), result=[]
-  if(fields)for(const [field,ids] of fields){
-    if(checkpoint&&field!==checkpoint)continue
+  for(const [field,ids] of checkpointEntries(fields,checkpoint)){
     for(const id of ids){
       const anchor=db.get(id)
       if(anchor?.valid&&kinds.includes(db.get(anchor.artifact)?.artifactKind))result.push(anchor)
