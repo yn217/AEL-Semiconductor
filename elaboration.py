@@ -286,6 +286,8 @@ def impact(stored, data):
     if any(part not in ("sources", "includes") for part in changed) or not isinstance(old, dict):
         return everything
     files = sorted(key for key in set(old) | set(now) if old.get(key) != now.get(key))
+    if not files:     # order/path-only change (filelist order, include order): no file to trace from, so no narrowing
+        return everything
     owners = {row.get("artifactId") for row in items}
     edge_maps = [m for m in (stored.get("includeEdges"), data.get("includeEdges")) if isinstance(m, dict)]
     def includers(file):
