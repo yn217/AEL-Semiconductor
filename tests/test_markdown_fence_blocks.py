@@ -134,9 +134,25 @@ class FenceBlockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'spec.md'
             path.write_bytes(b'```sv\n' + b'x\n' * 254 + b'```\rignored\n' + b'x\n' * 256)
+            with self.assertRaises(source_index.UnsupportedNewline):
+                source_index.open_source(path)
+            markers = list(source_index.fence_markers(b'```sv\n```\rignored\n'))
+            state = None
+            for marker, tail in markers:
+                state = source_index.advance_fence(state, marker, tail)
+            self.assertIsNone(state)
+
+    def test_long_fence_tail_is_checked_in_block_and_line_scans(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.md'
+            path.write_bytes(b'```sv\n```' + b' ' * 70000 + b'trailing\n' +
+                             b'body\n' * 300 + b'```' + b' ' * 70000 + b'\nend\n')
             source = source_index.open_source(path)
-            self.assertIsNone(source.markdown_fence(257))
-            self.assertIsNone(source.markdown_fence(513))
+            for line in (3, 257, 303):
+                self.assertEqual(source.markdown_fence(line), ['`', 3])
+                self.assertEqual(source.markdown_blocks(line)['fence'], ['`', 3])
+            self.assertIsNone(source.markdown_fence(304))
+            self.assertIsNone(source.markdown_blocks(304)['fence'])
 
 
 if __name__ == '__main__':

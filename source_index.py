@@ -46,7 +46,7 @@ def fence_markers(raw):
             prefix -= 1
         if start - prefix > 3 or (prefix and raw[prefix - 1] != 10):
             continue
-        end = min(len(raw), prefix + 64 * 1024)
+        end = len(raw)
         marker_end = min(match.end(), end)
         for separator in (b"\n", b"\r"):
             boundary = raw.find(separator, marker_end, end)
@@ -54,6 +54,20 @@ def fence_markers(raw):
                 end = boundary
         tail = raw[marker_end:end]
         yield raw[start:marker_end], tail
+
+
+def fence_tail_content(stream, prefix, tail):
+    """Consume a long physical line and detect content after a fence marker."""
+    content = bool(tail.strip())
+    ended = b'\r' in prefix or b'\n' in prefix
+    chunk = prefix
+    while chunk and not chunk.endswith(b'\n'):
+        chunk = stream.readline(64 * 1024)
+        if not ended:
+            part = re.split(rb'[\r\n]', chunk, maxsplit=1)
+            content = content or bool(part[0].strip())
+            ended = len(part) > 1
+    return content
 
 
 def advance_fence(state, marker, tail):
@@ -924,6 +938,11 @@ class Source:
                     if not prefix:
                         raise Changed("Markdown source ended early")
                     marker = re.match(rb"^ {0,3}(`{3,}|~{3,})([^\r\n]*)", prefix)
+                    if fence and marker and not prefix.endswith(b'\n'):
+                        content = fence_tail_content(stream, prefix, marker[2])
+                        if content:
+                            marker = None
+                        prefix = b'\n'
                     opening = not fence and not comment and re.match(rb"^ {0,3}<!--", prefix)
                     if fence:
                         if marker:
@@ -990,9 +1009,15 @@ class Source:
                         continue
                 prefix = stream.readline(64 * 1024)
                 match = re.match(rb"^ {0,3}(`{3,}|~{3,})([^\r\n]*)", prefix)
-                if match:
+                consumed = False
+                if match and state and not prefix.endswith(b'\n'):
+                    content = fence_tail_content(stream, prefix, match[2])
+                    consumed = True
+                    if not content:
+                        state = advance_fence(state, match[1], b'')
+                elif match:
                     state = advance_fence(state, *match.groups())
-                if prefix and not prefix.endswith(b"\n"):
+                if prefix and not prefix.endswith(b"\n") and not consumed:
                     self._skip_line_tail(stream, line)
                 if line % STRIDE == 0:
                     with self._cache_lock:
