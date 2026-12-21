@@ -91,6 +91,9 @@ def main():
                 state._persist_rtl_job_locked(job)
         _, updates_ms = timed(update)
         restored_state, restore_ms = timed(lambda: serve.State(server))
+        progress, progress_ms = timed(lambda: restored_state.rtl_job_progress("JOB-BENCH", task.snapshot_id))
+        assert progress["completedUnits"] == job["completedUnits"]
+        assert serve.OrderedDict.__getitem__(restored_state.task_jobs, "JOB-BENCH").get("_restorePending")
         restored, first_load_ms = timed(lambda: restored_state.task_jobs["JOB-BENCH"])
         assert restored["_task"].digest == task.digest
         assert restored["_finishedAssignments"] == job["_finishedAssignments"]
@@ -109,7 +112,7 @@ def main():
         scan_sort_ms=round(scan_sort_ms, 2), indexed_sort_ms=round(indexed_sort_ms, 2),
         page_ms=round(page_ms, 2), plan_encode_ms=round(encode_ms, 2), plan_bytes=len(encoded.encode()),
         initial_checkpoint_ms=round(initial_ms, 2), updates=args.updates,
-        startup_ms=round(restore_ms, 2), first_job_load_ms=round(first_load_ms, 2),
+        startup_ms=round(restore_ms, 2), restored_progress_ms=round(progress_ms, 3), first_job_load_ms=round(first_load_ms, 2),
         compact_projection_ms=compact_ms, compact_projection_peak_bytes=compact_peak,
         full_projection_ms=full_ms, full_projection_peak_bytes=full_peak,
         update_mean_ms=round(updates_ms / args.updates, 2), sqlite_bytes=db_bytes), indent=2)
