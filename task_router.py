@@ -688,12 +688,24 @@ class TaskRequest:
         if self.heavy_ranges is not None:
             if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, (frozenset, PackedHeavyRanges)):
                 raise ValueError("invalid RTL routing scope")
-            for position, key in enumerate(self.heavy_ranges):
-                if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
-                    raise source_index.IndexCancelled("task validation canceled")
-                if (not isinstance(key, tuple) or len(key) != 2
-                        or key[1] not in ranges_by_artifact.get(key[0], ())):
+            if (isinstance(self.heavy_ranges, PackedHeavyRanges) and '_sorted_slice_index' in self.__dict__
+                    and len(self.heavy_ranges) * 8 > len(self.slices)):
+                # Slice IDs are already unique. Count intersections in source order
+                # instead of expanding every bitmap key and binary-searching it.
+                matched = 0
+                for position, ref in enumerate(self.slices):
+                    if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled("task validation canceled")
+                    matched += (ref.artifact_id, ref.range_id) in self.heavy_ranges
+                if matched != len(self.heavy_ranges):
                     raise ValueError("unknown RTL routing range")
+            else:
+                for position, key in enumerate(self.heavy_ranges):
+                    if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled("task validation canceled")
+                    if (not isinstance(key, tuple) or len(key) != 2
+                            or key[1] not in ranges_by_artifact.get(key[0], ())):
+                        raise ValueError("unknown RTL routing range")
         if (not isinstance(self.heavy_artifacts, frozenset)
                 or self.heavy_artifacts and self.kind != "propose_rtl_links"
                 or self.heavy_artifacts and not self.heavy_artifacts <= ranges_by_artifact.keys()):

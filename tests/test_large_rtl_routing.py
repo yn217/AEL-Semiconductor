@@ -34,6 +34,17 @@ class LargeRtlRoutingTest(unittest.TestCase):
         with self.assertRaises(task_router.source_index.IndexCancelled):
             task_router._validate_slice_ids(tuple(reversed(refs)), CancelDuringValidation())
 
+    def test_packed_scope_rejects_unknown_ids_in_dense_and_sparse_plans(self):
+        refs = tuple(ContextSlice('ART-RTL', f'RTL-{i:08d}', i, i + 1, 'a' * 64)
+                     for i in range(4096))
+        for count in (2, 2048):
+            with self.subTest(count=count):
+                keys = [('ART-RTL', r.range_id) for r in refs[:count]]
+                keys.append(('ART-OTHER', 'RTL-00000000'))
+                with self.assertRaisesRegex(ValueError, 'unknown RTL routing range'):
+                    TaskRequest('TASK-ONE', 'propose_rtl_links', 'PROJECT-ONE', 'snapshot', 'default',
+                                refs, heavy_ranges=task_router.PackedHeavyRanges(keys))
+
     def test_routing_scope_representation_switches_at_bound(self):
         def keys(count):
             return (("ART-RTL", f"RTL-1-{i:08d}") for i in range(count))
