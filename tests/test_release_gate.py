@@ -1,12 +1,13 @@
 import copy
 import hashlib
+import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from release_gate import REQUIRED_GATES, evaluate, scope_digest
+from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_TASKS, evaluate, scope_digest, m2_policy_digest
 
 
 class ReleaseGateTest(unittest.TestCase):
@@ -19,7 +20,7 @@ class ReleaseGateTest(unittest.TestCase):
                         fixtureDigest="fixture")
         self.scope = dict(identity, requiredGateIds=sorted(REQUIRED_GATES),
                           requirementIds=["PRD-001"], acceptanceIds=["AT-001"], devTaskIds=["DEV-005"],
-                          stage="M2", policyDigest="a"*64, approvalRef="scope-approval")
+                          stage="M0", policyDigest="a"*64, approvalRef="scope-approval")
         self.requirement_gates = [dict(requirementId="PRD-001", acceptanceId="AT-001",
                                        devTaskId="DEV-005", status="pass", evidenceRefs=["must"])]
         self.gates, self.evidence = [], []
@@ -93,3 +94,20 @@ class ReleaseGateTest(unittest.TestCase):
     def test_scope_change_invalidates_human_approval(self):
         self.scope["requirementIds"].clear()
         self.assertIn("SCOPE_APPROVAL_MISSING_OR_STALE", {b["code"] for b in self.run_gate()["blockers"]})
+
+    def test_m2_cannot_omit_mandatory_scope_even_with_approval(self):
+        self.scope.update(stage="M2", policyDigest=m2_policy_digest())
+        self.evidence[-1]["scopeDigest"] = scope_digest(self.scope)
+        blockers = self.run_gate()["blockers"]
+        self.assertTrue(any(b == {"code": "M2_SCOPE_ITEM_OMITTED", "target": "PRD-002"} for b in blockers))
+        self.scope.update(requirementIds=sorted(M2_REQUIREMENTS), devTaskIds=sorted(M2_DEV_TASKS),
+                          acceptanceIds=sorted(M2_ACCEPTANCE))
+        self.evidence[-1]["scopeDigest"] = scope_digest(self.scope)
+        self.assertNotIn("M2_SCOPE_ITEM_OMITTED", {b["code"] for b in self.run_gate()["blockers"]})
+        self.scope["policyDigest"] = "b" * 64
+        self.assertIn("M2_POLICY_MISMATCH", {b["code"] for b in self.run_gate()["blockers"]})
+
+    def test_m2_policy_covers_combination_contract(self):
+        path = Path(__file__).resolve().parent / "contracts/m2-combination-acceptance-map.json"
+        entries = json.loads(path.read_text(encoding="utf8"))["entries"]
+        self.assertTrue({row["id"] for row in entries if row["stage"] == "M2"} <= M2_ACCEPTANCE)

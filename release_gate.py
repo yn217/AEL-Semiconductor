@@ -11,6 +11,24 @@ REQUIRED_GATES = frozenset({
 })
 STATUSES = {"pass", "fail", "incomplete", "not_run", "NA", "stale"}
 
+# Minimum M2 scope from docs/01, 05, 07 and 11. The additional M2
+# acceptance IDs follow the candidate mapping in tests/contracts; inclusion
+# requires evidence and does not confer approval.
+M2_REQUIREMENTS = frozenset(f"PRD-{i:03d}" for i in (*range(1, 16), 24))
+M2_DEV_TASKS = frozenset(f"DEV-{i:03d}" for i in range(1, 21))
+M2_ACCEPTANCE = frozenset(
+    [f"AT-{i:03d}" for i in (*range(1, 28), 30)] +
+    [f"UIA-{i:02d}" for i in range(1, 11)] +
+    [f"DT-AT-{i:02d}" for i in range(1, 9)] +
+    [f"OPC-AT-{i:02d}" for i in (1, 2, 5, 6, 7, 8, 10, 11)] +
+    [f"EXP-AT-{i:02d}" for i in (1, 3, 4, 5, 7, 8, 9, 10)] +
+    [f"GREV-AT-{i:02d}" for i in range(1, 8)])
+
+
+def m2_policy_digest():
+    policy = [sorted(ids) for ids in (M2_REQUIREMENTS, M2_DEV_TASKS, M2_ACCEPTANCE)]
+    return hashlib.sha256(json.dumps(policy, separators=(",", ":")).encode()).hexdigest()
+
 def scope_digest(scope):
     """Bind approval to the declared release scope and its policy."""
     fields = ("baselineCommit", "snapshotId", "profileId", "fixtureDigest", "stage",
@@ -135,6 +153,13 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
             block("SCOPE_MEMBERSHIP_INVALID", field)
             values = []
         memberships[field] = set(values)
+    if scope.get("stage") == "M2":
+        if scope.get("policyDigest") != m2_policy_digest():
+            block("M2_POLICY_MISMATCH", "scope")
+        for field, minimum in (("requirementIds", M2_REQUIREMENTS),
+                               ("acceptanceIds", M2_ACCEPTANCE), ("devTaskIds", M2_DEV_TASKS)):
+            for missing in sorted(minimum - memberships[field]):
+                block("M2_SCOPE_ITEM_OMITTED", missing)
     excluded = scope.get("excludedIds", [])
     if (not isinstance(excluded, list) or any(not isinstance(v, str) for v in excluded)
             or set(excluded) & set().union(*memberships.values())):
