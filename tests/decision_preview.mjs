@@ -109,3 +109,49 @@ assert.equal(resumed.scanned,20000n)
 assert.equal(resumed.complete,true)
 await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next:'0'}),
   {rowAxis:'rst',colAxis:'wr',outputId:'wr_accept',signal}))
+
+// DT-AT-07: partial evaluation, stop, and stale responses
+{
+  const {createEvaluationRun,describeEvaluation}=await import('../viewer/decision-coverage.mjs')
+  const run=createEvaluationRun()
+  const id=run.begin(5000n)
+  assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み なし · 未評価 1–5000 · 評価中')
+  assert.equal(run.record(id,1000n),true)
+  assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み 1–1000 · 未評価 1001–5000 · 評価中')
+  assert.equal(run.stop(id),true)
+  assert.equal(run.record(id,2000n),false)
+  const stopped=run.snapshot()
+  assert.equal(stopped.status,'stopped')
+  assert.equal(stopped.evaluatedEnd,1000n)
+  assert.equal(stopped.unevaluated,4000n)
+  assert.match(describeEvaluation(stopped),/中断.*PASS・仕様欠落ではありません/)
+  const id2=run.begin(300n)
+  assert.equal(run.record(id,3000n),false)
+  assert.equal(run.stop(id),false)
+  assert.equal(run.snapshot().status,'running')
+  assert.equal(run.record(id2,300n),true)
+  assert.equal(run.snapshot().status,'complete')
+  assert.equal(run.record(id2,200n),false)
+
+  const stop=new AbortController(),abort=new AbortController()
+  const seen=[]
+  let release
+  const slow=new Promise(resolve=>{release=resolve})
+  const mkRow=n=>({id:'R'+n,selections:{rst:'0',wr:String(n)},cells:[{outputId:'o',specificationState:'defined'}]})
+  const result=collectDecisionMatrix(async cursor=>{
+    const c=Number(cursor)
+    if(c===2000)await slow
+    return {total:'5000',rows:[mkRow(c)],next:String(c+1000)}
+  },{rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop.signal,
+    onProgress:cursor=>seen.push(cursor)})
+  await new Promise(r=>setTimeout(r,10))
+  stop.abort()
+  release()
+  const partial=await result
+  assert.equal(partial.stopped,true)
+  assert.equal(partial.complete,false)
+  assert.equal(partial.scanned,2000n)
+  assert.deepEqual(seen,[1000n,2000n])
+  assert.equal(partial.cells.size,2)
+  assert.equal(partial.total,5000n)
+}
