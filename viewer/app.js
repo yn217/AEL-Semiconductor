@@ -37,6 +37,7 @@ import {reconcileSourceRows,anchorPreviewWindow} from './source-window.mjs'
 import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
+import {createSourceLoadQueue} from './source-load-queue.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
@@ -1906,7 +1907,20 @@ function rememberDetachedWindow(id,prior,pane){
   if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
   cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens)
 }
-async function load(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
+const sourceLoadQueue=createSourceLoadQueue()
+function cancelSourceLoad(id){
+  sourceLoadQueue.forget(id)
+  sourceLoadTickets.set(id,(sourceLoadTickets.get(id)||0)+1)
+  requests.get(id)?.abort()
+}
+function load(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
+  const reusable=requested==null&&!windowMove&&!requests.get(id)?.signal.aborted
+  const key=[art,active,preserveScroll,archiveFile,current?.id,currentSourcePage(),formattedMarkdown,
+    rightKind,rtlPrimaryAnchor?.id]
+  return sourceLoadQueue.run(id,key,
+    ()=>loadSource(id,art,active,requested,preserveScroll,windowMove,archiveFile),reusable)
+}
+async function loadSource(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
   const page=currentSourcePage()
   const started=renderMetrics?performance.now():0
   const metricSelection=renderMetrics?current?.id:null
@@ -3321,7 +3335,7 @@ for(const [i,h] of [...document.querySelectorAll('#workspace>section>h2')].entri
   b.onclick=()=>{maxPane=maxPane===b.dataset.maxPane?null:b.dataset.maxPane;render()}
   h.append(b)
 }
-const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(id)?.first,cancel:id=>requests.get(id)?.abort()}
+const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(id)?.first,cancel:cancelSourceLoad}
 const artifactTabs=setupArtifactTabs({...tabOptions,onChange:tab=>{
   if(tab){rightKind=tab.kind;assertions=tab.kind==='sva'}
   artifactTabs.invalidate()
@@ -3568,7 +3582,7 @@ function render(jump){
   $('manual-requirement').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
   // A normal raw specification render may still be reading its source.
   // load() cancels it when a different source actually replaces it.
-  if((!raw&&!specTabs.current&&!leftRtlFollow)||leftPattern)requests.get('spec')?.abort()
+  if((!raw&&!specTabs.current&&!leftRtlFollow)||leftPattern)cancelSourceLoad('spec')
   if(leftPattern){
     specTabs.invalidate()
     $('left-label').textContent='01　検証パタン'
@@ -3589,7 +3603,7 @@ function render(jump){
     }
     else{
       leftRtlRanges=[];leftRtlJumpId=null
-      requests.get('spec')?.abort();mounted.delete('spec')
+      cancelSourceLoad('spec');mounted.delete('spec')
       const pane=$('spec'), message=document.createElement('p')
       message.textContent='この要求に承認済みの RTL リンクはありません。'
       pane.replaceChildren(message)
@@ -3796,9 +3810,9 @@ function render(jump){
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{
     artifactTabs.invalidate()
-    requests.get('rtl')?.abort()
+    cancelSourceLoad('rtl')
     $('verification').hidden=false
-    requests.get('verification')?.abort()
+    if(rightKind!=='sva')cancelSourceLoad('verification')
     const key=rightKind+'|'+follow+'|'+r.id+'|'+ps.length+'|'+graphRevision+'|'+selectedPattern+'|'+selectedCheckpoint+'|'+(matrixGap||'')
     if(rightKind==='sva'){
       if(patternKey!==null){patternScroll=$('verification').scrollTop;lastPattern=patternKey}
@@ -4862,7 +4876,7 @@ $('source').onclick=()=>{leftPattern=false;leftRtlFollow=false;leftRtlAnchor=nul
 $('source-format').onclick=()=>{
   formattedMarkdown=!formattedMarkdown
   specTabs.invalidate()
-  requests.get('spec')?.abort()
+  cancelSourceLoad('spec')
   mounted.delete('spec')
   render()
 }

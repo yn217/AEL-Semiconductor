@@ -175,7 +175,9 @@ class MatrixIndex:
             if not approved_na and not checks:
                 flag("観測未リンク")
             evidence = runs[key]
-            if not approved_na and (not evidence or all(e["result"]["status"] == "not_run" for e in evidence)):
+            if not approved_na and not any(
+                    e["run"].get("freshness") == "current" and e["run"]["provenance"] != "synthetic"
+                    and e["result"]["status"] != "not_run" for e in evidence):
                 flag("未実施")
             for result in evidence:
                 run, outcome = result["run"], result["result"]

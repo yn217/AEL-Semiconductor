@@ -58,6 +58,13 @@ def build(directory):
     second = dict(run, id="EV-MIX2", runId="run-mixed-2", results=[dict(results[0], status="not_run")])
     manifest.write_text(json.dumps(second), encoding="utf-8")
     evidence.import_manifest(model_loader.load(project), manifest, False)
+    historical_pass = [dict(results[2], status="pass")]
+    old = dict(run, id="EV-OLD", runId="run-old", results=historical_pass,
+               inputs=dict(run["inputs"], rtlDigest="f" * 64))
+    demo = dict(run, id="EV-DEMO", runId="run-demo", results=historical_pass, provenance="synthetic")
+    for historical in (old, demo):
+        manifest.write_text(json.dumps(historical), encoding="utf-8")
+        evidence.import_manifest(model_loader.load(project), manifest, False)
     return project
 
 
@@ -67,6 +74,8 @@ class MixedStates(unittest.TestCase):
             model = model_loader.load(build(directory))
             self.assertFalse(model.fatal)
             self.assertEqual(model.runs["EV-MIX"], "current")
+            self.assertEqual(model.runs["EV-OLD"], "stale")
+            self.assertEqual(model.runs["EV-DEMO"], "demo")
             with matrix_server(model) as get:
                 everything = get("matrix")
                 total = everything["total"]
@@ -109,7 +118,7 @@ class MixedStates(unittest.TestCase):
                 # unknown and unapproved evidence is never promoted to PASS.
                 self.assertEqual(sorted(rows[PASS_OB]["observations"]), ["current NOT_RUN", "current PASS"])   # both runs stay visible
                 self.assertEqual(rows[FAIL_OB]["observations"], ["current FAIL"])
-                self.assertEqual(rows[NOTRUN_OB]["observations"], ["current NOT_RUN"])
+                self.assertCountEqual(rows[NOTRUN_OB]["observations"], ["current NOT_RUN", "stale PASS", "DEMO PASS"])
                 self.assertIn("パターン未リンク", rows[PASS_OB]["flags"])
                 self.assertEqual((counts["evaluated"], counts["passed"]), (0, 0))
                 self.assertEqual(rates["passed"]["denominator"], counts["applicable"])         # N/A and undecided stay out of the denominator
