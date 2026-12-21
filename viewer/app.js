@@ -7,7 +7,7 @@ import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups} from './span-index.js'
+import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightOnLine} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
@@ -2026,7 +2026,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(!remoteOwner)return null
     const key=remoteOwner+'/'+art+'/'+first
     if(remoteRangePages.has(key))return remoteRangePages.get(key)
-    const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1),columns:'4096',format:'f64le'})
+    const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1),columns:'4096',format:'f64le',includeNext:'1'})
     const packed=prefetchedRangeData.get(key)??await readDisplaySpans(await fetch(rangeUrl(remoteOwner,query),{signal:controller.signal}))
     prefetchedRangeData.delete(key)
     if(controller.signal.aborted)return null
@@ -2374,7 +2374,7 @@ function prefetchSource(view,first){
     if(owner){
       const rangeKey=owner+'/'+file.id+'/'+first
       if(!remoteRangePages.has(rangeKey)&&!prefetchedRangeData.has(rangeKey)){
-        const query=params();query.set('columns','4096');query.set('format','f64le')
+        const query=params();query.set('columns','4096');query.set('format','f64le');query.set('includeNext','1')
         tasks.push(fetch(rangeUrl(owner,query)).then(readDisplaySpans)
           .then(items=>save(prefetchedRangeData,rangeKey,items,8)))
       }
@@ -2516,7 +2516,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
       (indent?' style="--code-indent:'+indent+'ch"':'')+
       (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
-    const beyond=truncated?.has(n)?matched.find(s=>s.startLine===n&&s.startColumn>(columns?.length??sourceColumnLength(text))):null
+    const beyond=truncated?.has(n)?(matched.find(s=>s.startLine===n&&s.startColumn>(columns?.length??sourceColumnLength(text)))||
+      nextHighlightOnLine(selectedIndex,n,columns?.length??sourceColumnLength(text))):null
     const jumpColumn=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===n?
       lastJump.snapshot.span.startColumn:0
     const more=truncated?.has(n)?'<button class="column-more" data-column-art="'+art+'" data-column-line="'+n+

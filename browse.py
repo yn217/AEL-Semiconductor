@@ -1433,13 +1433,15 @@ class BrowseIndex:
 
     def impact_ranges(self, rid, artifact, first, last, columns=None, column_first=None, column_last=None,
                       verification=False, artifact_kind=None, approved_only=False, proposed_only=False,
-                      binary=False):
+                      binary=False, include_next=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid source range")
         if columns is not None and not 1 <= columns <= 8192:
             raise ValueError("Invalid column limit")
+        if include_next and columns is None:
+            raise ValueError("Next column requires a column limit")
         if column_first is not None or column_last is not None:
             if (columns is not None or first != last or column_first is None or column_last is None
                     or not 1 <= column_first < column_last or column_last - column_first > 8192):
@@ -1500,7 +1502,14 @@ class BrowseIndex:
                 begin = bisect_left(index["singleStarts"], (line, 0))
                 stop = bisect_right(index["singleStarts"], (line, columns))
                 result.extend(index["single"][begin:stop])
-            if multi_count and len(result) > multi_count:
+                if include_next:
+                    # Retain one off-screen start per row for the column jump
+                    # control without transferring every span in a long line.
+                    following = bisect_right(index["starts"], (line, columns))
+                    if (following < len(index["ranges"]) and index["starts"][following][0] == line
+                            and index["ranges"][following][2] == line):
+                        result.append(index["ranges"][following])
+            if include_next or multi_count and len(result) > multi_count:
                 result.sort(key=lambda item: item[:4])
         return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]
 

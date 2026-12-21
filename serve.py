@@ -3867,14 +3867,16 @@ class Handler(BaseHTTPRequestHandler):
             if action in {"impact-ranges", "verification-ranges"} and key:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=10)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"artifact", "first", "last", "columns", "columnFirst", "columnLast", "format", "kind", "approved", "proposed"}
+                if (len(params) != len(pairs) or set(params) - {"artifact", "first", "last", "columns", "columnFirst", "columnLast", "format", "kind", "approved", "proposed", "includeNext"}
                         or not {"artifact", "first", "last"} <= set(params)
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
                         or ("kind" in params and (action != "verification-ranges" or params["kind"] not in {"sva", "assertions"}))
                         or ("approved" in params and params["approved"] != "1")
                         or ("proposed" in params and (params["proposed"] != "1" or action != "impact-ranges" or "approved" in params))
+                        or ("includeNext" in params and (params["includeNext"] != "1" or "columns" not in params
+                            or params.get("format") != "f64le" or "columnFirst" in params or "columnLast" in params))
                         or params.get("format", "full") not in {"full", "span4", "f64le"}
-                        or any(not params[n].isdecimal() or len(params[n]) > 10 for n in set(params) - {"artifact", "format", "kind", "approved", "proposed"})):
+                        or any(not params[n].isdecimal() or len(params[n]) > 10 for n in set(params) - {"artifact", "format", "kind", "approved", "proposed", "includeNext"})):
                     return self.error(400, "Invalid source range")
                 try:
                     fmt = params.get("format", "full")
@@ -3886,7 +3888,7 @@ class Handler(BaseHTTPRequestHandler):
                             int(params["columnLast"]) if "columnLast" in params else None,
                             verification=action == "verification-ranges", artifact_kind=params.get("kind"),
                             approved_only=params.get("approved") == "1", proposed_only=params.get("proposed") == "1",
-                            binary=fmt == "f64le")
+                            binary=fmt == "f64le", include_next=params.get("includeNext") == "1")
                         if fmt == "f64le":
                             return ranges
                         if fmt == "span4":

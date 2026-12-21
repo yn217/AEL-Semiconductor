@@ -11,6 +11,24 @@ from browse import (BrowseIndex, SUBTREE_WINDOW_LIMIT, IMPLEMENTATION_WINDOW_LIM
 
 
 class CompactImpactTest(unittest.TestCase):
+    def test_long_line_keeps_only_next_offscreen_start(self):
+        rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[])]
+        spans = [(1, 1, 2, 4), (1, 1, 5000, 5005), (1, 1, 9000, 9005),
+                 (2, 2, 6000, 6004)]
+        for i, (first, last, col, end) in enumerate(spans):
+            aid = f"ANC-{i}"
+            rows.append(dict(id=aid, kind="Anchor", artifact="RTL", valid=True,
+                             snapshot=dict(span=dict(startLine=first, endLine=last,
+                                                     startColumn=col, endColumn=end))))
+            rows.append(dict(id=f"TR-{i}", kind="Trace", relation="implemented_by", reviewState="approved",
+                             **{"from": {"id": "REQ"}, "to": {"id": "RTL"}},
+                             anchors=[dict(anchorId=aid, role="implementation")]))
+        index = BrowseIndex(rows)
+        result = index.impact_ranges("REQ", "RTL", 1, 2, columns=4096, include_next=True)
+        self.assertEqual([(r["snapshot"]["span"]["startLine"], r["snapshot"]["span"]["startColumn"])
+                          for r in result], [(1, 2), (1, 5000), (2, 6000)])
+        self.assertEqual(len(index.impact_ranges("REQ", "RTL", 1, 2, columns=4096)), 1)
+
     def test_impact_uses_relation_index_with_large_verification_fanout(self):
         rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[]),
                 dict(id="ANC", kind="Anchor", valid=True, artifact="RTL",

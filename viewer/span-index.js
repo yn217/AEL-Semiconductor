@@ -248,6 +248,26 @@ export function columnHighlights(index,line,first,last){
   return items
 }
 
+// Find the next span starting on this line without materializing every
+// off-screen span in a long source row. Highlight indexes contain sorted,
+// merged intervals in both packed and object form.
+export function nextHighlightOnLine(index,line,column){
+  if(!index)return null
+  const packed=index.packed, count=packed?packed.length/4:index.items.length
+  const spanAt=i=>packed?{startLine:packed[i*4],startColumn:packed[i*4+1],
+    endLine:packed[i*4+2],endColumn:packed[i*4+3]}:index.items[i].snapshot.span
+  let lo=0,hi=count
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    const span=spanAt(mid)
+    if(span.startLine<line||(span.startLine===line&&span.startColumn<=column))lo=mid+1
+    else hi=mid
+  }
+  if(lo===count)return null
+  const span=spanAt(lo)
+  return span.startLine===line?span:null
+}
+
 export function hasAnchorAt(index,line){
   if(!index)return false
   let lo=0,hi=index.items.length
