@@ -3445,13 +3445,9 @@ function render(jump){
   $('relation-map').onclick=()=>{
     // Include child requirements already present in the index, with their
     // ownership visible on each card. Bound traversal for large hierarchies.
-    const owners=[r.id], visited=new Set(owners), entries=[], patternIds=new Set()
-    for(let i=0;i<owners.length&&i<128&&entries.length<8;i++){
+    const owners=[r.id], visited=new Set(owners)
+    for(let i=0;i<owners.length&&i<128;i++){
       const owner=owners[i]
-      for(const pattern of previewPatterns(owner)){
-        if(!patternIds.has(pattern.id)){entries.push({pattern,owner});patternIds.add(pattern.id)}
-        if(entries.length===8)break
-      }
       for(const child of children.get(owner)||[]){
         if(owners.length>=128)break
         if(!visited.has(child)){visited.add(child);owners.push(child)}
@@ -3464,7 +3460,27 @@ function render(jump){
       const page=await response.json()
       return {targets:page.targets,offset}
     }:null
-    openRelationMap({requirement:r,impact:shownImpact,patterns:entries,fetchTargets,
+    const fetchPatterns=async(owner,start)=>{
+      const offset=Math.floor(start/20)*20
+      if(!snapshot.windowed){
+        const all=patterns({id:owner})
+        return {owner,offset,total:all.length,items:all.slice(offset,offset+20)}
+      }
+      const response=await fetch(browse+'pattern-page/'+owner+'?'+new URLSearchParams({start:String(offset),compact:'1'}))
+      if(!response.ok)throw Error('検証パタンを取得できません。')
+      const page=await response.json()
+      hydrateWindow(page)
+      return {owner,offset:page.offset,total:page.total,items:page.ids.map(id=>db.get(id)).filter(Boolean)}
+    }
+    const fetchChecks=async(pattern,field,start)=>{
+      const response=await fetch(browse+'pattern-field/'+pattern+'?'+new URLSearchParams({kind:'observed',field,start:String(start)}))
+      if(!response.ok)throw Error('観測範囲を取得できません。')
+      const page=await response.json()
+      return {total:page.total,items:page.items.slice(0,10).filter(item=>item.anchor?.valid)
+        .map(item=>({...item.anchor,linkApproved:item.approved}))}
+    }
+    openRelationMap({requirement:r,impact:shownImpact,patterns:[],fetchTargets,fetchPatterns,fetchChecks,
+    patternOwners:owners.map(id=>db.get(id)||known.get(id)||{id}),
     observed:previewObserved,file:id=>db.get(id),select:async(id,owner)=>{
       if(owner&&owner!==current.id){
         const entity=db.get(owner)||known.get(owner)

@@ -3589,10 +3589,10 @@ class Handler(BaseHTTPRequestHandler):
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "relocate-anchors", "anchor-catalog", "pattern-catalog"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "relocate-anchors", "anchor-catalog", "pattern-catalog", "pattern-field"}):
                 return self.error(409,"Reload the snapshot")
             index = (model.browse or model.trace_dock_index) if action == "anchor-catalog" else (
-                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "pattern-catalog"} else model.browse)
+                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "pattern-catalog", "pattern-field"} else model.browse)
             def relocation_baseline(artifact, anchor, current):
                 digest = anchor["snapshot"]["contentHash"]
                 baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)

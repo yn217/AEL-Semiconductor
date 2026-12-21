@@ -28,6 +28,14 @@ from task_router import ProviderSpec
 
 
 class BrowseHTTPTest(unittest.TestCase):
+    def test_pattern_field_on_eager_snapshot(self):
+        base = '/api/browse/' + self.revision
+        index = self.model.trace_dock_index
+        pattern = index.pattern_ids('REQ-FIFO-003-A')[0]
+        with patch.object(self.model, 'browse', None):
+            page = self.get(base + '/pattern-field/' + pattern + '?kind=observed&field=CP-01')
+            self.assertEqual(page, index.pattern_field_page(pattern, 'observed', 'CP-01'))
+
     @classmethod
     def setUpClass(cls):
         base = model_loader.load(ROOT / "examples/sync_fifo")
