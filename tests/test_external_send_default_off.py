@@ -3,11 +3,13 @@ machine in the default path. Real CLI parser, real HTTP, real fixture; a socket 
 import json
 import socket
 import sys
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -112,6 +114,35 @@ class ExternalSend(unittest.TestCase):
         self.assertEqual(plan["assignments"][0]["providerId"], "REMOTE-MODEL")
         self.assertTrue(plan["externalSendEnabled"])
         self.assertEqual((self.spy.calls, self.attempts), (0, []))                         # a plan is not a send
+
+    def post(self, path, **body):
+        request = Request(self.url + path, data=json.dumps(body).encode(), method="POST", headers={
+            "Content-Type": "application/json", "Origin": self.url, "X-SAEL-Session": self.state.token, "X-SAEL-Confirm": "yes"})
+        try:
+            with urlopen(request, timeout=20) as response:
+                return response.status, json.loads(response.read())
+        except HTTPError as error:
+            return error.code, json.loads(error.read() or b"{}")
+
+    def test_execute_is_refused_when_the_server_key_is_gone_after_planning_and_nothing_is_sent(self):
+        self.serve_with(external_send_enabled=True)
+        plan = self.plan(externalAllowed=True)
+        self.assertEqual(plan["status"], "queued")                                         # planned while both keys were set
+        jobs_before = set(self.state.task_jobs)
+        self.state.external_send_enabled = False                                           # the key is revoked before execution
+        status, body = self.post("/api/v1/tasks/rtl/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertEqual(status, 403, body)
+        self.assertEqual((self.spy.calls, self.attempts), (0, []))
+        self.assertEqual(set(self.state.task_jobs), jobs_before)                           # no job was created
+        self.assertIn(plan["taskId"], self.state.task_plans)                               # and the plan is still waiting
+        self.state.external_send_enabled = True                                            # with the key back it is accepted
+        status, body = self.post("/api/v1/tasks/rtl/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertEqual(status, 202, body)
+        for _ in range(100):                                                               # let the worker finish before cleanup
+            with self.state.task_lock:
+                if all(job["state"] not in ("queued", "running") for job in self.state.task_jobs.values()):
+                    break
+            time.sleep(0.05)
 
 
 if __name__ == "__main__":
