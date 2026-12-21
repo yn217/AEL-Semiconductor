@@ -3699,6 +3699,25 @@ function render(jump){
   lastAutoRTL=autoKey
   const codeFile=comparisonSourceFile({jump:jumpRTL?jump.artifact:null,explicit:explicitRTL?.anchor,
     anchor:autoAnchor,follow,mounted:mounted.get('rtl')?.art,fallback:follow?null:defaultFile('rtl')})
+  let independentNotice=$('independent-rtl-notice')
+  if(!independentNotice){
+    independentNotice=document.createElement('div')
+    independentNotice.id='independent-rtl-notice'
+    independentNotice.className='independent-source-notice'
+    $('rtl').before(independentNotice)
+  }
+  independentNotice.hidden=!(rightKind==='rtl'&&follow&&!codeFile&&defaultFile('rtl'))
+  if(!independentNotice.hidden){
+    const label=document.createElement('span')
+    label.textContent='承認済み関連範囲なし · RTL原文を独立表示'
+    independentNotice.replaceChildren(label)
+    if(hasPreview){
+      const candidate=document.createElement('button')
+      candidate.textContent='未承認候補を表示'
+      candidate.onclick=()=>$('candidate-preview').click()
+      independentNotice.append(candidate)
+    }
+  }
   $('right-kind').value=rightKind
   $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
   window.dispatchEvent(new Event('sael:rtl-view'))
@@ -3762,11 +3781,15 @@ function render(jump){
     artifactTabs.invalidate()
     $('verification').hidden=true
     if(!codeFile&&follow){
+      if(defaultFile('rtl')){
+        load('rtl',defaultFile('rtl'),emptyRanges,undefined,true)
+      }else{
       void load('rtl',null,emptyRanges)
       const message=impact.previewAnchor?'承認済み RTL はありません。候補を明示して確認できます。':
         (impact.targetCount??impact.targets.length)?'解決済みの承認 RTL がありません。関連範囲と版を確認してください。':
         'この要求に RTL リンクは登録されていません。'
       showMissingComparison($('rtl'),{message,kinds:['rtl'],label:'RTL',hasCandidate:!!impact.previewAnchor})
+      }
     }else if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
       load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor):previewMode.candidateShown?
         impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
@@ -4723,13 +4746,21 @@ function setMobileSplit(enabled){
   setMobilePane($('workspace').dataset.mobilePane||'spec')
   window.dispatchEvent(new Event('sael:split-measure'))
 }
-$('mobile-split').onclick=()=>setMobileSplit($('workspace').dataset.mobileSplit!=='true')
+const mobileSplitKey='sael:compact-compare:'+snapshot.projectId+':'+snapshot.profileId
+$('mobile-split').onclick=()=>{
+  const enabled=$('workspace').dataset.mobileSplit!=='true'
+  setMobileSplit(enabled)
+  try{localStorage.setItem(mobileSplitKey,String(enabled))}catch{}
+}
 $('mobile-orientation').onclick=()=>$('split-orientation').click()
 window.addEventListener('sael:split-orientation',()=>{
   $('mobile-orientation').textContent=$('workspace').classList.contains('stacked')?'左右分割':'上下分割'
 })
 for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
-  button.onclick=()=>{setMobileSplit(false);setMobilePane(button.dataset.pane)}
+  button.onclick=()=>{
+    setMobileSplit(false);setMobilePane(button.dataset.pane)
+    try{localStorage.setItem(mobileSplitKey,'false')}catch{}
+  }
 $('nav-collapse').onclick=()=>setNavCollapsed(!$('nav-collapse').closest('nav').classList.contains('compact'),true)
 function setNavCollapsed(collapsed,remember=false){
   const button=$('nav-collapse')
@@ -4863,13 +4894,29 @@ function selectRightKind(kind,restoreComparison=false){
 }
 $('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
-const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
-  'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
-  $('split-orientation'))
+const splitKey='sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default')
+const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),splitKey,$('split-orientation'))
 if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
   splitLayout.setOrientation(linkState.get('layout')==='stacked')
 }
 stackedView=splitLayout.isStacked()
+// Keep both artifacts visible on compact screens unless the user chose a
+// single pane. Very narrow screens use the stacked comparison for readability.
+if(narrowViewport.matches){
+  let compactCompare=true
+  let savedOrientation=null
+  try{
+    compactCompare=localStorage.getItem(mobileSplitKey)!=='false'
+    savedOrientation=localStorage.getItem(splitKey+':orientation')
+  }catch{}
+  if(compactCompare){
+    if(matchMedia('(max-width: 700px)').matches&&!linkState.has('layout')&&!savedOrientation&&!stackedView){
+      splitLayout.setOrientation(true)
+      stackedView=splitLayout.isStacked()
+    }
+    setMobileSplit(true)
+  }
+}
 $('split-orientation').addEventListener('click',()=>{
   stackedView=splitLayout.isStacked()
   if(current&&!restoring)recordView(lastJump)
