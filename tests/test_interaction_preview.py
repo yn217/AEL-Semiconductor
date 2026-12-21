@@ -18,6 +18,23 @@ class InteractionPreviewTest(unittest.TestCase):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})
 
+    def test_matrix_and_gap_pages_reuse_snapshot_indexes(self):
+        import interaction_preview as preview
+        preview.load_interaction(self.model, indexed=True)
+        with patch.object(preview, 'sorted', side_effect=AssertionError('unexpected sort'), create=True):
+            first = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=2)
+            second = interaction_page(self.model, matrix=(2, 0, 'same_edge'), size=2)
+            self.assertEqual(first['relationKinds'], second['relationKinds'])
+        with patch.object(preview, 'case_gaps', wraps=preview.case_gaps) as gaps:
+            first = interaction_page(self.model, gaps_only=True, size=1)
+            count = gaps.call_count
+            second = interaction_page(self.model, gaps_only=True, start=1, size=1)
+            pair = interaction_page(self.model, gaps_only=True, pair=('same_edge', 'READ', 'WRITE'))
+            self.assertGreater(count, 0)
+            self.assertEqual(gaps.call_count, count)
+            self.assertEqual(first['total'], second['total'])
+            self.assertLessEqual(pair['total'], first['total'])
+
     def test_continuity_diagnostic_spans_timeline_pages(self):
         data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
         case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')

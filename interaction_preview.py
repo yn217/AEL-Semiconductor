@@ -12,7 +12,7 @@ from combination_preview import related_links
 _gap_cache_lock = Lock()
 
 
-def _gap_index(model, cases, digest):
+def _gap_index(model, cases, pairs, digest):
     """Cache snapshot-specific diagnostics for repeated filtered list queries."""
     key = (model.snapshot_id, model.profile, digest, id(model.records),
            id(getattr(model, 'resolved', None)), id(getattr(model, 'anchor_spans', None)))
@@ -23,7 +23,9 @@ def _gap_index(model, cases, digest):
         if key in cache:
             cache.move_to_end(key)
             return cache[key]
-    result = {key: tuple(case_gaps(model, case)) for key, case in cases.items()}
+    gaps = {key: tuple(case_gaps(model, case)) for key, case in cases.items()}
+    result = (gaps, tuple(key for key in sorted(cases) if gaps[key]),
+              {pair: tuple(key for key in ids if gaps[key]) for pair, ids in pairs.items()})
     with _gap_cache_lock:
         cache[key] = result
         cache.move_to_end(key)
@@ -58,6 +60,15 @@ def _case_index(case):
             sequence, sequence_by_id, expectation_positions)
 
 
+class InteractionIndexes(dict):
+    """Snapshot-local indexes shared by matrix and case-list pages."""
+    def __init__(self, cases, operations, pairs):
+        super().__init__((key, _case_index(case)) for key, case in cases.items())
+        self.operations = sorted(operations)
+        self.relation_kinds = sorted({key[0] for key in pairs})
+        self.case_ids = tuple(sorted(cases))
+
+
 @lru_cache(maxsize=4)
 def _compile(raw):
     data = json.loads(raw)
@@ -81,7 +92,7 @@ def _compile(raw):
                 left, right = sorted((left, right))
             pairs[(relation['kind'], left, right)].add(case['id'])
         cases[case['id']] = case
-    indexes = {key: _case_index(case) for key, case in cases.items()}
+    indexes = InteractionIndexes(cases, data['operations'], pairs)
     return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}, indexes
 
 
@@ -221,41 +232,41 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         row, col, kind = matrix
         if min(row, col) < 0 or size > 50:
             raise ValueError('Invalid matrix window')
-        operations = sorted(data['operations'])
+        operations = indexes.operations
         rows, columns = operations[row:row+size], operations[col:col+size]
         cells = []
         for left in rows:
             for right in columns:
-                a, b = sorted((left, right)) if kind == 'same_edge' else (left, right)
+                a, b = (right, left) if kind == 'same_edge' and right < left else (left, right)
                 count = len(pairs.get((kind, a, b), ()))
                 if count:
                     cells.append(dict(left=left, right=right, count=count))
         return dict(common, rows=rows, columns=columns, cells=cells, total=len(operations),
-                    relationKinds=sorted({key[0] for key in pairs}))
+                    relationKinds=indexes.relation_kinds)
     if pair is not None:
         kind, left, right = pair
         if left not in data['operations'] or right not in data['operations']:
             raise KeyError('Unknown operation')
-        if kind == 'same_edge':
-            left, right = sorted((left, right))
+        if kind == 'same_edge' and right < left:
+            left, right = right, left
         ids = pairs.get((kind, left, right), ())
-        gaps = _gap_index(model, cases, preview_digest) if gaps_only else None
-        if gaps is not None:
-            ids = [key for key in ids if gaps[key]]
+        gaps = None
+        if gaps_only:
+            gaps, _, gap_pairs = _gap_index(model, cases, pairs, preview_digest)
+            ids = gap_pairs.get((kind, left, right), ())
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
                     cases=[dict(id=key, title=cases[key]['title'],
                                 gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key]),
                                 pairs=relation_pairs(cases[key], kind, left, right))
                            for key in ids[start:start+size]])
     if case_id is None:
-        rows = sorted(cases.values(), key=lambda case: case['id'])
-        gaps = _gap_index(model, cases, preview_digest) if gaps_only else None
+        gaps, ids = None, indexes.case_ids
         if gaps_only:
-            rows = [c for c in rows if gaps[c['id']]]
-        return dict(common, total=len(rows), next=start+size if start+size < len(rows) else None,
+            gaps, ids, _ = _gap_index(model, cases, pairs, preview_digest)
+        return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
                     cases=[dict(id=c['id'], title=c['title'],
                                 gaps=list(gaps[c['id']]) if gaps is not None else case_gaps(model, c))
-                           for c in rows[start:start+size]])
+                           for c in (cases[key] for key in ids[start:start+size])])
     if case_id not in cases:
         raise KeyError('Unknown interaction case')
     case = cases[case_id]
