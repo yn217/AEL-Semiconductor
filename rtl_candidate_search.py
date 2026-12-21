@@ -238,10 +238,34 @@ class RtlCandidateIndex:
         entries_by_symbol = (self._module_postings.get((mode, scope), ()) if scope else
             tuple((symbol, entries) for (symbol, entry_mode), entries in self.by_symbol.items()
                   if entry_mode == mode))
-        items = {}
-        for symbol, entries in entries_by_symbol:
-            for key, item in entries:
-                items[key] = item
+        # A heap per identifier becomes expensive for generated RTL with
+        # thousands of distinct targets. Use the keyed path for that shape.
+        if len(entries_by_symbol) > 1024:
+            return self._build_bitmap_keyed(entries_by_symbol)
+        # Merge source-ordered postings directly into blocks. Avoid retaining
+        # a second full key map and ordinal dictionary for large RTL files.
+        def stream(symbol, entries):
+            return ((key, symbol, item) for key, item in entries)
+        rows = merge(*(stream(symbol, entries) for symbol, entries in entries_by_symbol),
+                     key=lambda row: row[0])
+        ordered = []
+        postings, modules = {}, {}
+        for _, group in groupby(rows, key=lambda row: row[0]):
+            block, bit = divmod(len(ordered), POSTING_BITS)
+            for _, symbol, item in group:
+                blocks = postings.setdefault(symbol, {})
+                blocks[block] = blocks.get(block, 0) | (1 << bit)
+            ordered.append(item)
+            target = item['symbol']
+            if '.' in target:
+                module = target.split('.', 1)[0]
+                mask = modules.setdefault(module, {})
+                mask[block] = mask.get(block, 0) | (1 << bit)
+        return ordered, postings, modules
+
+    @staticmethod
+    def _build_bitmap_keyed(entries_by_symbol):
+        items = {key: item for _, entries in entries_by_symbol for key, item in entries}
         keys = sorted(items)
         ordered = [items[key] for key in keys]
         ordinal = {key: i for i, key in enumerate(keys)}

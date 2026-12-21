@@ -10,12 +10,48 @@ from threading import Event
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_index
 import sv_adapter
-from rtl_candidate_search import RtlCandidateIndex
+from rtl_candidate_search import POSTING_BITS, RtlCandidateIndex
 from boolean_trace_check import assignment_source, check_assignment, check_four_state
 
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_high_cardinality_bitmap_uses_keyed_path(self):
+        index = RtlCandidateIndex.__new__(RtlCandidateIndex)
+        entries = []
+        for i in range(1025):
+            key = (i * 10, i * 10 + 5, 'write')
+            entries.append((f'q{i}', [(key, dict(symbol=f'm.q{i}', byteStart=key[0], byteEnd=key[1]))]))
+        index._module_postings = {('write', 'm'): entries}
+        with patch.object(index, '_build_bitmap_keyed', wraps=index._build_bitmap_keyed) as keyed:
+            actual = index._build_bitmap('write', 'm')
+        keyed.assert_called_once_with(entries)
+        self.assertEqual(actual, index._build_bitmap_keyed(entries))
+
+    def test_streamed_bitmap_matches_key_map_for_overlapping_postings(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'overlap.sv'
+            path.write_text('module m; assign q = a & b; assign z = a; endmodule\n'
+                            'module n; assign q = b & c; endmodule', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            for scope in (None, 'm', 'n', 'absent'):
+                entries = (index._module_postings.get(('read', scope), ()) if scope else
+                           [(symbol, rows) for (symbol, mode), rows in index.by_symbol.items() if mode == 'read'])
+                keys = sorted({key for _, rows in entries for key, _ in rows})
+                ordinal = {key: i for i, key in enumerate(keys)}
+                expected = {}
+                for symbol, rows in entries:
+                    blocks = expected[symbol] = {}
+                    for key, _ in rows:
+                        block, bit = divmod(ordinal[key], POSTING_BITS)
+                        blocks[block] = blocks.get(block, 0) | (1 << bit)
+                ordered, postings, modules = index._build_bitmap('read', scope)
+                self.assertEqual(postings, expected)
+                self.assertEqual([(row['byteStart'], row['byteEnd'], 'read') for row in ordered], keys)
+                for i, row in enumerate(ordered):
+                    block, bit = divmod(i, POSTING_BITS)
+                    self.assertTrue(modules[row['symbol'].split('.', 1)[0]][block] & (1 << bit))
+
     def test_identical_searches_share_work_without_blocking_other_queries(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'search.sv'
