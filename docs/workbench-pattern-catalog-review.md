@@ -13,10 +13,13 @@
 実装・実行証跡列は、有効な承認済み実装リンク数とチェックポイント別の状態件数を表示する。
 現在のプロファイルの証跡を使用し、複数実行は単一の PASS に統合しない。
 カバレッジ測定は要求単位の契約のため、パタン単位の値として表示しない。
-連続仮想スクロールとパタン単位のカバレッジ契約は残課題。
+一覧は固定高さの行を仮想表示し、近傍のページを最大6ページ保持する。
+表示を省略したセルはツールチップと詳細画面で確認できる。
+パタン単位のカバレッジ契約は残課題。
 一覧の状態はパタンの lifecycle であり、検証実行の合否を表さない。
 
 確認コマンドは `python -B -m unittest discover -s tests -p test_pattern_catalog.py` と
 `python -B -m unittest discover -s tests -p test_browse_http.py -k test_pattern_catalog_contract`。
 証跡状態とリンクの検査は `python -B -m unittest discover -s tests -p test_pattern_catalog_evidence.py`。
+仮想表示の範囲計算は `node --test tests/catalog-window.test.mjs`。
 ブラウザでは要求を選択し「パタン一覧」から検索、列見出しでソート、ID で詳細へ移動する。

@@ -1,19 +1,22 @@
 import {request as fetch} from './connection.mjs'
+import {catalogWindow,CATALOG_ROW_HEIGHT as HEIGHT,CATALOG_PAGE_SIZE as PAGE} from './catalog-window.mjs'
 
-// The catalog is independent of the current detail page. Only the selected
-// pattern is hydrated in the workbench.
 export function setupPatternCatalog(button,{snapshot,owner,select}){
   const dialog=document.createElement('dialog')
   dialog.className='pattern-catalog-dialog'
   dialog.setAttribute('aria-label','検証パタン一覧')
   dialog.innerHTML='<header><strong>検証パタン一覧</strong><button type="button" data-close>閉じる</button></header>'+
     '<form><label>検索 <input name="q" maxlength="128" placeholder="ID・タイトル・手法"></label><button>検索</button></form>'+
-    '<p role="status"></p><div class="pattern-catalog-scroll"><table><thead><tr></tr></thead><tbody></tbody></table></div>'+
-    '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
+    '<p role="status"></p><div class="pattern-catalog-scroll" tabindex="0" aria-label="パタン一覧のスクロール領域">'+
+    '<table><thead><tr></tr></thead><tbody></tbody></table></div>'+
+    '<nav><button data-prev>前の50件</button><button data-next>次の50件</button></nav>'
   document.body.append(dialog)
   const status=dialog.querySelector('[role=status]'), body=dialog.querySelector('tbody')
   const head=dialog.querySelector('thead tr'), input=dialog.querySelector('input')
-  let requirement=null, query='', sort='id', desc=false, start=0, next=null, controller=null
+  const scroller=dialog.querySelector('.pattern-catalog-scroll')
+  const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
+  let requirement=null,query='',sort='id',desc=false,total=0,generation=0,controller=null
+  let pages=new Map(),pending=new Set(),errors=new Set(),frame=0,renderKey=''
   const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],
     ['profiles','Profile',120],['preconditions','前提（先頭2件）',180],['stimulus','刺激（先頭2件）',180],
     ['expected','期待結果',250],['verification','実装・実行証跡',220],['lifecycle','状態',100]]
@@ -24,7 +27,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
       const title=document.createElement(['id','title','method'].includes(key)?'button':'span')
       title.textContent=label+(sort===key?(desc?' ↓':' ↑'):'')
       if(title.tagName==='BUTTON'){
-        title.type='button';title.onclick=()=>{desc=sort===key?!desc:false;sort=key;start=0;headers();load()}
+        title.type='button';title.onclick=()=>{desc=sort===key?!desc:false;sort=key;headers();reset()}
         th.setAttribute('aria-sort',sort===key?(desc?'descending':'ascending'):'none')
       }
       const handle=document.createElement('span');handle.className='catalog-resize';handle.tabIndex=0
@@ -41,51 +44,98 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
       th.append(title,handle);head.append(th)
     }
   }
-  async function load(){
-    controller?.abort();const request=controller=new AbortController()
-    status.textContent='取得中…';body.replaceChildren()
-    dialog.querySelector('[data-prev]').disabled=true;dialog.querySelector('[data-next]').disabled=true
+  function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;render()})}
+  function reset(){
+    controller?.abort();controller=new AbortController();generation++
+    pages=new Map();pending=new Set();errors=new Set();total=0;renderKey=''
+    body.replaceChildren();scroller.scrollTop=0
+    load(0)
+  }
+  async function load(offset){
+    if(pending.has(offset)||pages.has(offset)||errors.has(offset))return
+    const ticket=generation, signal=controller.signal
+    pending.add(offset)
     try{
-      const params=new URLSearchParams({q:query,sort,desc:desc?'1':'0',start:String(start)})
-      const response=await fetch('/api/browse/'+snapshot.snapshotId+'/pattern-catalog/'+requirement+'?'+params,{signal:request.signal})
+      const params=new URLSearchParams({q:query,sort,desc:desc?'1':'0',start:String(offset)})
+      const response=await fetch('/api/browse/'+snapshot.snapshotId+'/pattern-catalog/'+requirement+'?'+params,{signal})
       if(!response.ok)throw Error('パタン一覧を取得できません。')
-      const page=await response.json();if(request.signal.aborted)return
-      next=page.next;status.textContent=requirement+' · '+page.total+' 件'+(page.items.length?' · '+(start+1)+'–'+(start+page.items.length):'')
-      for(const item of page.items){
-        const tr=document.createElement('tr')
-        for(const [key] of columns){
-          const td=document.createElement('td')
-          if(key==='id'){
-            const link=document.createElement('button');link.textContent=item.id
-            link.onclick=async()=>{
-              if(owner()!==requirement){status.textContent='対象要求が変わりました。開き直してください。';return}
-              link.disabled=true
-              try{if(await select(item.id,requirement))dialog.close()}
-              catch(error){status.textContent=error.message}
-              finally{link.disabled=false}
-            }
-            td.append(link)
-          }else if(key==='verification'){
-            const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',stale:'旧版',demo:'DEMO',
-              blocked:'保留',inconclusive:'判定不能',multiple:'複数実行'}
-            const v=item.verification
-            td.textContent='承認済み実装リンク '+v.approvedImplementationLinks+' · '+
-              (Object.entries(v.checkpointStates).map(([state,count])=>(labels[state]||state)+' '+count).join(' / ')||'期待なし')
-            td.title='チェックポイント別の状態件数。カバレッジは要求単位の測定を参照。'
-          }else td.textContent=Array.isArray(item[key])?item[key].join(' / ')+(key==='expected'&&item.expectedCount>2?' …':''):item[key]
-          tr.append(td)
-        }
-        body.append(tr)
+      const page=await response.json()
+      if(ticket!==generation)return
+      total=page.total;pages.set(offset,page.items)
+      // Keep the nearest pages and bound memory when scrolling large catalogs.
+      const center=Math.floor(scroller.scrollTop/HEIGHT/PAGE)*PAGE
+      while(pages.size>6){
+        const farthest=[...pages.keys()].sort((a,b)=>Math.abs(b-center)-Math.abs(a-center))[0]
+        pages.delete(farthest)
       }
-      dialog.querySelector('[data-prev]').disabled=start===0
-      dialog.querySelector('[data-next]').disabled=next===null
-    }catch(error){if(!request.signal.aborted)status.textContent=error.message}
+    }catch(error){if(ticket===generation&&!signal.aborted){errors.add(offset);status.textContent=error.message+' 再検索してください。'}}
+    finally{if(ticket===generation){pending.delete(offset);renderKey='';schedule()}}
+  }
+  function spacer(height){
+    const tr=document.createElement('tr'),td=document.createElement('td')
+    tr.setAttribute('aria-hidden','true');td.colSpan=columns.length;td.className='catalog-spacer'
+    td.style.height=height+'px';tr.append(td);return tr
+  }
+  function row(item,i){
+    const tr=document.createElement('tr');tr.className='catalog-row';tr.setAttribute('aria-rowindex',String(i+2))
+    for(const [key] of columns){
+      const td=document.createElement('td'),content=document.createElement('div')
+      content.className='catalog-cell'
+      if(key==='id'){
+        const link=document.createElement('button');link.textContent=item.id
+        link.onclick=async()=>{
+          if(owner()!==requirement){status.textContent='対象要求が変わりました。開き直してください。';return}
+          link.disabled=true
+          try{if(await select(item.id,requirement))dialog.close()}
+          catch(error){status.textContent=error.message}
+          finally{link.disabled=false}
+        }
+        content.append(link)
+      }else if(key==='verification'){
+        const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',stale:'旧版',demo:'DEMO',
+          blocked:'保留',inconclusive:'判定不能',multiple:'複数実行'}
+        const v=item.verification
+        content.textContent='承認済み実装リンク '+v.approvedImplementationLinks+' · '+
+          (Object.entries(v.checkpointStates).map(([state,count])=>(labels[state]||state)+' '+count).join(' / ')||'期待なし')
+      }else content.textContent=Array.isArray(item[key])?item[key].join(' / ')+(key==='expected'&&item.expectedCount>2?' …':''):item[key]
+      content.title=content.textContent;td.append(content);tr.append(td)
+    }
+    return tr
+  }
+  function render(){
+    if(!controller||controller.signal.aborted)return
+    const window=catalogWindow(scroller.scrollTop,scroller.clientHeight||400,total,head.getBoundingClientRect().height)
+    const {start,end,top,bottom}=window
+    const needed=new Set()
+    for(let i=start;i<end;i++)needed.add(Math.floor(i/PAGE)*PAGE)
+    for(const offset of needed)if(!pages.has(offset))load(offset)
+    const key=[generation,start,end,[...needed].map(n=>pages.has(n)?'1':errors.has(n)?'E':'0').join('')].join(':')
+    if(key===renderKey)return
+    renderKey=key
+    const focused=body.contains(document.activeElement)?document.activeElement.textContent:null
+    const fragment=document.createDocumentFragment()
+    if(top)fragment.append(spacer(top))
+    for(let i=start;i<end;i++){
+      const offset=Math.floor(i/PAGE)*PAGE,item=pages.get(offset)?.[i-offset]
+      if(item)fragment.append(row(item,i))
+      else{const tr=document.createElement('tr'),td=document.createElement('td')
+        td.colSpan=columns.length;td.className='catalog-placeholder';td.textContent=errors.has(offset)?'取得失敗':'取得中…'
+        tr.append(td);fragment.append(tr)}
+    }
+    if(bottom)fragment.append(spacer(bottom))
+    body.replaceChildren(fragment)
+    if(focused){for(const b of body.querySelectorAll('button'))if(b.textContent===focused){b.focus({preventScroll:true});break}}
+    if(!errors.size)status.textContent=requirement+' · '+total+' 件'+(total?' · 表示 '+(start+1)+'–'+end:'')
+    prev.disabled=scroller.scrollTop===0;next.disabled=end>=total
+    scroller.querySelector('table').setAttribute('aria-rowcount',String(total+1))
   }
   button.onclick=()=>{requirement=owner();if(!requirement)return
-    query='';input.value='';start=0;sort='id';desc=false;headers();dialog.showModal();load()}
+    query='';input.value='';sort='id';desc=false;headers();dialog.showModal();reset()}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>controller?.abort())
-  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();query=input.value.trim();start=0;load()}
-  dialog.querySelector('[data-prev]').onclick=()=>{start=Math.max(0,start-50);load()}
-  dialog.querySelector('[data-next]').onclick=()=>{if(next!==null){start=next;load()}}
+  dialog.addEventListener('close',()=>{controller?.abort();if(frame)cancelAnimationFrame(frame);frame=0})
+  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();query=input.value.trim();reset()}
+  scroller.addEventListener('scroll',schedule,{passive:true})
+  new ResizeObserver(schedule).observe(scroller)
+  prev.onclick=()=>scroller.scrollBy(0,-PAGE*HEIGHT)
+  next.onclick=()=>scroller.scrollBy(0,PAGE*HEIGHT)
 }

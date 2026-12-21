@@ -619,3 +619,8 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 .pattern-catalog-scroll th{position:sticky;top:0;background:var(--bar);z-index:1;padding-right:12px}
 .catalog-resize{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}
 .catalog-resize:focus-visible{outline:2px solid var(--a)}
+.pattern-catalog-scroll{overflow-anchor:none}
+.pattern-catalog-scroll .catalog-row{height:88px}
+.pattern-catalog-scroll .catalog-row td{height:88px;box-sizing:border-box;overflow:hidden}
+.pattern-catalog-scroll .catalog-cell{height:70px;overflow:hidden;overflow-wrap:anywhere}
+.pattern-catalog-scroll td.catalog-spacer{padding:0;border:0;line-height:0}
