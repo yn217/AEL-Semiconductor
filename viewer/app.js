@@ -23,7 +23,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceColumnForTextNode,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -4938,6 +4938,12 @@ if(snapshot.session){
       const element=node.nodeType===1?node:node.parentElement
       const row=element?.closest('#rtl .row,#verification .row,#spec .raw,#spec .row')
       if(!row||row.firstChild.contains(node))return
+      // Code rows share the trace index. Avoid materializing the entire
+      // prefix of a generated line when capturing a selection endpoint.
+      if(node.nodeType===3&&row.classList.contains('row')){
+        const position=sourceColumnForTextNode(row,node,offset)
+        if(position)return {row,line:row.querySelector('.num').textContent,column:position.column}
+      }
       const prefix=document.createRange()
       const mapped=element.closest('[data-source-start]')
       if(mapped&&row.contains(mapped)){
