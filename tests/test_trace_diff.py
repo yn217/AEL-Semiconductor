@@ -36,6 +36,18 @@ class TraceDiffTest(unittest.TestCase):
             new_path = path.with_name("new.json")
             model.inputs = {new_path: (None, current)}
             self.assertEqual(trace_diff.compare(model, root, current["id"], "HEAD")["changes"][0]["kind"], "add")
+            explicit = trace_diff.compare(model, root, current["id"], "HEAD", old_path=".sael/traces/link.json")
+            self.assertEqual(explicit["scope"], "explicit_path")
+            self.assertEqual(explicit["changes"][0]["path"], "/rationale")
+            removed = SimpleNamespace(root=root, records={}, inputs={}, snapshot_id="snapshot")
+            result = trace_diff.compare(removed, root, current["id"], "HEAD", old_path=".sael/traces/link.json")
+            self.assertEqual(result["changes"][0]["kind"], "remove")
+            for invalid in ("../link.json", ".sael/../link.json", "/.sael/link.json",
+                            ".sael\\traces\\link.json", "other/link.json", ".sael/missing.json"):
+                with self.assertRaises(ValueError):
+                    trace_diff.compare(removed, root, current["id"], "HEAD", old_path=invalid)
+            with self.assertRaises(ValueError):
+                trace_diff.compare(removed, root, current["id"], "HEAD")
             with self.assertRaises(ValueError):
                 trace_diff.compare(model, root, current["id"], "--help")
             model.inputs = {path: (None, current)}
@@ -43,6 +55,8 @@ class TraceDiffTest(unittest.TestCase):
             model.records = {"TR-DIFFERENT": current}
             with self.assertRaises(ValueError):
                 trace_diff.compare(model, root, "TR-DIFFERENT", "HEAD")
+            with self.assertRaises(ValueError):
+                trace_diff.compare(removed, root, "TR-DIFFERENT", "HEAD", old_path=".sael/traces/link.json")
 
 
 if __name__ == "__main__":

@@ -98,9 +98,11 @@ RTL / テストでは要求に結び付く test・uvm の `observed_by` と `rea
 「ツール → 版を比較」で関連付け ID と Git 版を指定すると、登録済み Trace の
 端点、役割、アンカー、根拠などの変更を左右に表示する。現在の登録ファイルと
 同一パスを比較し、そのパスが Git 版にない場合は追加として表示する。
-改名・移動の推定や削除済み ID の検索は対象外。Review レコードの承認状態は
+改名・移動・削除時は旧版の sidecar 相対パスを指定できる。旧版の Trace ID を
+照合し、現行に ID がない場合は削除として表示する。自動推定は行わない。
+Review レコードの承認状態は
 別の記録であり、この比較から承認は変更しない。
 
 ローカル画面用の読取経路は `GET /api/v1/trace-diff`。入力は snapshot、
-trace、revision、任意の start。snapshot 不一致は競合として扱う。
+trace、revision、任意の start と oldPath。snapshot 不一致は競合として扱う。
 正式な外部 API 契約への追加は契約レビューの対象とする。
