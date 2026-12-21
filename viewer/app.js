@@ -2,6 +2,7 @@ import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
+import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
@@ -1677,6 +1678,8 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
+const sourceLocations=setupSourceLocations({spec:$('spec'),rtl:$('rtl')},id=>mounted.get(id),
+  (id,view,anchor)=>load(id,view.art,view.inputActive,anchor.snapshot.span.startLine))
 const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
   jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
 $('rtl').addEventListener('sv-fold-changed',()=>{
@@ -2245,6 +2248,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
   mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  sourceLocations.schedule()
   if(id==='rtl')window.dispatchEvent(new Event('sael:rtl-view'))
   if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
   if(id==='rtl'||id==='spec')queueRemoteEdges()
@@ -3429,6 +3433,8 @@ function render(jump){
   $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
+  sourceLocations.set('spec',raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current?(jumpSpec?jump:spec(r)[0]):null)
+  sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
   // An explicit jump ends multi-candidate preview, but doesn't approve the link.
   // Keep its one proposed endpoint eligible without exposing other candidates.
   const explicitTarget=rightKind==='rtl'&&explicitRTL&&impact.targets.find(

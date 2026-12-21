@@ -59,6 +59,38 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
+  const {setupSourceLocations}=await import('/source-location.mjs')
+  const host=document.createElement('div'),pane=document.createElement('div')
+  host.style.cssText='position:fixed;top:0;left:0;width:100px;z-index:99999'
+  pane.style.cssText='height:40px;overflow:auto;display:block;flex:none'
+  for(let i=1;i<=20;i++){
+    const row=document.createElement('div');row.dataset.sourceLine=String(i);row.style.height='20px';pane.append(row)
+  }
+  host.append(pane);document.body.append(host)
+  const view={art:'RTL',first:1,rows:Array(20)},anchor={artifact:'RTL',snapshot:{span:{startLine:15}}}
+  let revealed=false
+  const locations=setupSourceLocations({rtl:pane},()=>view,()=>{revealed=true;pane.scrollTop=280})
+  try{
+    locations.set('rtl',anchor)
+    const button=host.querySelector('button')
+    await wait(()=>!button.hidden&&button.textContent.includes('↓'),'Selected range below viewport')
+    button.click()
+    await wait(()=>revealed&&button.hidden,'Selected range revealed')
+    pane.scrollTop=0
+    await wait(()=>!button.hidden&&button.textContent.includes('↓'),'Offscreen indicator restored')
+  }finally{locations.dispose();host.remove()}
+  if(params.has('locationIntegrationProbe')){
+    const jump=document.querySelector('#jump'),spec=document.querySelector('#spec')
+    jump.value='REQ-FIFO-003-A';jump.dispatchEvent(new Event('change'))
+    await wait(()=>spec.querySelector('[data-source-line]')&&document.querySelector('#status')?.textContent.includes('REQ-FIFO-003-A'),
+      'Selected specification mounted')
+    const indicator=spec.previousElementSibling
+    if(!indicator?.classList.contains('source-location-jump'))throw Error('Specification indicator missing')
+    spec.scrollTop=0
+    await wait(()=>!indicator.hidden,'Selected specification outside viewport')
+    indicator.click()
+    await wait(()=>indicator.hidden&&jump.value==='REQ-FIFO-003-A','Specification selection restored')
+  }
   if(params.has('keyboardSearchProbe')){
     const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
     if(narrow)document.querySelector('#mobile-split').click()

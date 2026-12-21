@@ -167,6 +167,8 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 #related-stepper[hidden]{display:none}
 #related-stepper button,#related-stepper small{font-size:12px}
 #related-stepper small{color:var(--dim)}
+.source-location-jump{align-self:flex-start;margin:3px 10px;font-size:12px;flex-shrink:0}
+.source-location-jump[hidden]{display:none}
 .linked-column-panel{flex-shrink:0;max-height:110px;overflow:auto;padding:5px 10px;border-bottom:1px solid var(--line)}
 .linked-column-panel[hidden]{display:none}
 .linked-column-panel small{color:var(--dim)}
