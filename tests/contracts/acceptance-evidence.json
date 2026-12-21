@@ -245,7 +245,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-026": {
+    "focusedUnit": {
+      "module": "test_coverage_report.py",
+      "selectors": ["CoverageReportTest.test_mixed_and_zero_applicable_denominators"]
+    },
     "tests": [
+      "test_coverage_report.py",
       "test_matrix_index.py",
       "test_evidence.py"
     ],

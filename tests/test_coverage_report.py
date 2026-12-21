@@ -30,6 +30,22 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_mixed_and_zero_applicable_denominators(self):
+        model = fixture()
+        rates = report(model)["summary"]["rates"]
+        self.assertEqual(rates["applicability"], dict(numerator=2, denominator=3, percent=66.67))
+        for metric in ("plan", "implementation", "evaluated", "passed"):
+            self.assertEqual(rates[metric], dict(numerator=1, denominator=1, percent=100.0))
+        model.by_kind["VerificationObligation"][0].update(applicability="NA", reviewId="REV-OB-0")
+        model.reviews["OB-0"] = dict(id="REV-OB-0", decision="approved")
+        summary_result = report(model)["summary"]
+        self.assertEqual(summary_result["counts"]["na"], 2)
+        self.assertEqual(summary_result["counts"]["undecided"], 1)
+        self.assertEqual(summary_result["rates"]["passed"], dict(numerator=0, denominator=0, percent=None))
+        model.by_kind["Requirement"] = []
+        self.assertEqual(report(model)["summary"]["rates"]["applicability"],
+                         dict(numerator=0, denominator=0, percent=None))
+
     def test_denominators_and_approved_na(self):
         model = fixture()
         result = report(model, "obligation")
