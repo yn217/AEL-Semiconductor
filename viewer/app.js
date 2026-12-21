@@ -7,7 +7,7 @@ import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightOnLine} from './span-index.js'
+import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
@@ -2516,12 +2516,18 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
       (indent?' style="--code-indent:'+indent+'ch"':'')+
       (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
-    const beyond=truncated?.has(n)?(matched.find(s=>s.startLine===n&&s.startColumn>(columns?.length??sourceColumnLength(text)))||
-      nextHighlightOnLine(selectedIndex,n,columns?.length??sourceColumnLength(text))):null
+    let beyond=null
+    if(truncated?.has(n)){
+      const visible=columns?.length??sourceColumnLength(text)
+      const crosses=matched.some(s=>s.startLine<=n&&(s.startLine<n||s.startColumn<=visible+1)&&
+        (s.endLine>n||s.endColumn>visible+1))
+      beyond=crosses?visible+1:(matched.find(s=>s.startLine===n&&s.startColumn>visible)?.startColumn||
+        nextHighlightColumn(selectedIndex,n,visible))
+    }
     const jumpColumn=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===n?
       lastJump.snapshot.span.startColumn:0
     const more=truncated?.has(n)?'<button class="column-more" data-column-art="'+art+'" data-column-line="'+n+
-      '" data-column-start="'+(jumpColumn>4096?jumpColumn:beyond?.startColumn||1)+'">列を開く…</button>':''
+      '" data-column-start="'+(jumpColumn>4096?jumpColumn:beyond||1)+'">列を開く…</button>':''
     if(markdown&&formattedMarkdown&&!truncated?.has(n)){
       const length=columns?.length??sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])

@@ -268,6 +268,13 @@ export function nextHighlightOnLine(index,line,column){
   return span.startLine===line?span:null
 }
 
+// A span may cross the preview boundary. In that case open the first
+// unrendered column rather than jumping to a later span or the file start.
+export function nextHighlightColumn(index,line,visible){
+  if(columnHighlights(index,line,visible+1,visible+2).length)return visible+1
+  return nextHighlightOnLine(index,line,visible)?.startColumn||null
+}
+
 export function hasAnchorAt(index,line){
   if(!index)return false
   let lo=0,hi=index.items.length
