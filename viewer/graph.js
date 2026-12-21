@@ -77,11 +77,24 @@ self.onmessage=async()=>{
     const spans=snapshot.lazyAnchors?new Map():buildSpanIndexes(snapshot.records)
     const searchRows=snapshot.records.filter(r=>r.kind==='Requirement')
     const searchRequirements=createRequirementSearcher(searchRows,snapshot.windowed)
-    const rtlRecords=new Map(snapshot.records.filter(r=>r.kind==='Artifact'&&r.artifactKind==='rtl'&&r.hash)
-      .map(r=>[r.id,{id:r.id,path:r.path,hash:r.hash,artifactKind:r.artifactKind}]))
+    let rtlCatalog=null
+    function getRtlCatalog(){
+      if(rtlCatalog)return rtlCatalog
+      rtlCatalog=(async()=>{
+        const records=new Map()
+        for(let i=0;i<navigationRows.length;i++){
+          const r=navigationRows[i]
+          if(r.kind==='Artifact'&&r.artifactKind==='rtl'&&r.hash)
+            records.set(r.id,{id:r.id,path:r.path,hash:r.hash,artifactKind:r.artifactKind})
+          if(i&&i%8192===0)await new Promise(resolve=>setTimeout(resolve,0))
+        }
+        const rows=[...records.values()].sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id))
+        return {records,files:fileCatalog(rows.map(r=>({...r,kind:'Artifact'})))}
+      })().catch(error=>{rtlCatalog=null;throw error})
+      return rtlCatalog
+    }
     const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true),
-      rtlFiles=fileCatalog([...rtlRecords.values()].sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id))
-        .map(r=>({...r,kind:'Artifact'}))), fileTickets=new Map(), fileCaches=new Map()
+      fileTickets=new Map(), fileCaches=new Map()
     const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
       .map(r=>({id:r.id,text:(r.id+' '+r.title).toLocaleLowerCase()})).concat(files)
     let paletteTicket=-1
@@ -131,9 +144,11 @@ self.onmessage=async()=>{
         if(!['left','right','diff','rtl-dialog'].includes(side))return
         fileTickets.set(side,ticket)
         if(!fileCaches.has(side))fileCaches.set(side,{})
-        const result=await searchFiles(side==='diff'?diffFiles:side==='rtl-dialog'?rtlFiles:files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side),event.data.offset??0)
+        const rtl=side==='rtl-dialog'?await getRtlCatalog():null
+        if(fileTickets.get(side)!==ticket)return
+        const result=await searchFiles(side==='diff'?diffFiles:rtl?rtl.files:files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side),event.data.offset??0)
         if(result)self.postMessage({type:'file-search',side,ticket,offset:event.data.offset??0,...result,
-          ...(side==='rtl-dialog'?{entries:result.ids.map(id=>rtlRecords.get(id))}:{})})
+          ...(rtl?{entries:result.ids.map(id=>rtl.records.get(id))}:{})})
         return
       }
       if(event.data?.type==='matrix-cancel'){
