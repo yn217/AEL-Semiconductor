@@ -20,6 +20,22 @@ import sael
 
 
 class TestModelCLI(unittest.TestCase):
+    def test_bundle_missing_expectations_reports_pattern_ids(self):
+        paths = [self.side / 'patterns' / f'{pid}.json'
+                 for pid in ('VP-FIFO-003-01', 'VP-FIFO-003-02')]
+        records = [json.loads(path.read_text('utf8')) for path in paths]
+        del records[0]['expected']
+        del records[1]['expected'][0]['observables']
+        for path in paths:
+            path.unlink()
+        (self.side / 'patterns/BUNDLE-TEST.json').write_text(
+            json.dumps(dict(schemaVersion=1, records=records)), encoding='utf8')
+        model = model_loader.load(self.root, allow_bundles=True)
+        self.assertTrue(model.fatal)
+        self.assertEqual({d['entityId'] for d in model.diagnostics if d['ruleId'] == 'VP-001'},
+                         {'VP-FIFO-003-01', 'VP-FIFO-003-02'})
+        self.assertTrue(any(d['ruleId'] == 'SCH-001' for d in model.diagnostics))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

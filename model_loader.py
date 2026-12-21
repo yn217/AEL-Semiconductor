@@ -344,6 +344,17 @@ def fields(record):
             for item in record.get(key, [])}
 
 
+def missing_pattern_expectation(record):
+    """Identify AT-013 omissions even when schema validation rejects the record."""
+    if not isinstance(record, dict) or record.get("kind") != "VerificationPattern":
+        return False
+    expected = record.get("expected")
+    return ("expected" not in record or expected == [] or isinstance(expected, list) and any(
+        isinstance(cp, dict) and ("expected" not in cp or cp["expected"] == "" or
+                                  "observables" not in cp or cp["observables"] == [])
+        for cp in expected))
+
+
 def profiles(record):
     if record["kind"] == "Requirement":
         return record["applicability"]["profiles"]
@@ -517,17 +528,12 @@ class Model:
                 self.manifest[path] = content_digest
             if validation_error:
                 self.report("SCH-001", entity, str(validation_error), fatal=True)
-                # These malformed patterns cannot reach the semantic checks.
-                # Keep the schema rejection and add the AT-013 diagnostic.
-                if record.get("kind") == "VerificationPattern":
-                    expected = record.get("expected")
-                    if ("expected" not in record or expected == [] or
-                            isinstance(expected, list) and any(
-                                isinstance(cp, dict) and (
-                                    "expected" not in cp or cp["expected"] == "" or
-                                    "observables" not in cp or cp["observables"] == [])
-                                for cp in expected)):
-                        pattern_id = record.get("id")
+                # A rejected bundle remains atomic. Surface missing expectations
+                # by pattern ID as well as the bundle's schema error.
+                members = record.get("records") if "kind" not in record else [record]
+                for member in members if isinstance(members, list) else [record]:
+                    if missing_pattern_expectation(member):
+                        pattern_id = member.get("id")
                         self.report("VP-001", pattern_id if isinstance(pattern_id, str) else entity,
                                     "Missing expectation or observable")
                 return
