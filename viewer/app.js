@@ -855,7 +855,9 @@ async function showHitPage(){
 function chooseLinkedRequirement(target){
   const fromSpec=db.get(hitArtifact)?.artifactKind==='spec'
   const fromSearch=hitFromSearch
-  if(fromSearch)preserveRTLScroll=true
+  // A unique reverse match navigates automatically. Keep the source viewport
+  // just as when the user chooses an owner from the result list.
+  if(fromSearch||(hitArtifact&&hitArtifact===mounted.get('rtl')?.art))preserveRTLScroll=true
   hitFromSearch=false
   choose(target)
   if(fromSearch&&matchMedia('(max-width: 900px)').matches)setMobilePane('spec')

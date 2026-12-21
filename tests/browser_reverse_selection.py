@@ -82,6 +82,17 @@ def main():
                     expect(dialog).not_to_be_visible()
                     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
                     assert page.locator("#rtl").evaluate("e => e.scrollTop") == scroll
+                    page.locator("#jump").select_option("REQ-FIFO-002")
+                    valid = page.locator("#rtl [data-hit]").filter(has_text="rd_valid <= rd_accept;").first
+                    valid.wait_for(state="attached")
+                    valid.evaluate("e => e.focus({preventScroll:true})")
+                    scroll = page.locator("#rtl").evaluate(
+                        "e => {e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight); return e.scrollTop}")
+                    assert scroll > 0
+                    page.keyboard.press("Enter")
+                    expect(page.locator("#jump")).to_have_value("REQ-FIFO-008")
+                    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                    assert page.locator("#rtl").evaluate("e => e.scrollTop") == scroll
                 finally:
                     browser.close()
         finally:
