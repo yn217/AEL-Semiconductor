@@ -3147,7 +3147,8 @@ function renderComparePatterns(r,allPatterns){
     pick.dataset.compareCp=cp.id
     pick.setAttribute('aria-pressed',String(selectedPattern===selected.id&&selectedCheckpoint===cp.id))
     pick.onclick=()=>{
-      selectedPattern=selected.id;selectedCheckpoint=cp.id;preserveSpecScroll=true;render()
+      selectedPattern=selected.id;selectedCheckpoint=cp.id
+      if(!refreshRtlComparisonSelection(r,allPatterns)){preserveSpecScroll=true;render()}
       ;[...comparePanel.querySelectorAll('[data-compare-cp]')].find(b=>b.dataset.compareCp===cp.id)?.focus({preventScroll:true})
     }
     const stimulus=stimulusForCheckpoint(selected,cp)
@@ -3254,6 +3255,27 @@ function renderComparePatterns(r,allPatterns){
   }
   body.append(svaButton);comparePanel.append(body)
   comparePanel.scrollTop=scroll
+}
+// Checkpoint selection in the RTL comparison does not change either source
+// pane. Update the dependent controls without remounting the source windows.
+function refreshRtlComparisonSelection(r,ps){
+  if(!comparePatterns||rightKind!=='rtl'||current!==r||leftPattern||leftRtlFollow||
+     specTabs.current||artifactTabs.current||restoring)return false
+  recordView(undefined)
+  updateSelectionDock(r,ps)
+  renderComparePatterns(r,ps)
+  workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady,
+    !$('candidate-preview').hidden&&!candidatePreview)
+  return true
+}
+function updateSelectionDock(r,ps){
+  const observedPattern=selectedCheckpoint&&ps.find(p=>p.id===selectedPattern&&
+    itemPosition(p.expected,selectedCheckpoint)>=0)
+  const observedCount=observedPattern&&(deferredPatterns.has(observedPattern.id)?
+    deferredPatterns.get(observedPattern.id).get('observed/'+selectedCheckpoint)?.total??0:
+    sva(observedPattern,selectedCheckpoint).length)
+  traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
+    observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
 }
 const pendingFocus=new Set()
 let rendering=false
@@ -3870,13 +3892,7 @@ function render(jump){
   $('interface').hidden=rightKind!=='rtl'
   $('links').hidden=rightKind==='test'
   $('pin').hidden=rightKind!=='rtl'
-  const observedPattern=selectedCheckpoint&&ps.find(p=>p.id===selectedPattern&&
-    itemPosition(p.expected,selectedCheckpoint)>=0)
-  const observedCount=observedPattern&&(deferredPatterns.has(observedPattern.id)?
-    deferredPatterns.get(observedPattern.id).get('observed/'+selectedCheckpoint)?.total??0:
-    sva(observedPattern,selectedCheckpoint).length)
-  traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
-    observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
+  updateSelectionDock(r,ps)
   renderComparePatterns(r,ps)
   document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
   $('status').textContent=r.id+'　'+r.title
