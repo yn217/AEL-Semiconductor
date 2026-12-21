@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T18:51:42.029056+00:00",
+  "generatedAt": "2026-12-21T19:00:48.231128+00:00",
   "cases": {
     "AT-027": {
       "focusedUnit": {
@@ -26,8 +26,8 @@
             "ReviewTests.test_changed_spec_source_invalidates_trace_approval"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-21T18:51:46.186587+00:00",
-          "endedAt": "2026-12-21T18:51:53.074254+00:00",
+          "startedAt": "2026-12-21T19:00:52.258942+00:00",
+          "endedAt": "2026-12-21T19:01:01.636780+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -47,11 +47,11 @@
       ]
     }
   },
-  "sourceFingerprint": "21665816133bc29bee73d0eb63de9ff884b71a7185a2b147eb72a57679d3f60e",
+  "sourceFingerprint": "2a0a6a29ac5cd06a130320f0f7fe7dfa9d895bc5c556f5420f5cadb7e1382c1c",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "21665816133bc29bee73d0eb63de9ff884b71a7185a2b147eb72a57679d3f60e",
+  "finalSourceFingerprint": "2a0a6a29ac5cd06a130320f0f7fe7dfa9d895bc5c556f5420f5cadb7e1382c1c",
   "sourceUnchanged": true
 }

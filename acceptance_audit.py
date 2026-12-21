@@ -104,10 +104,48 @@ def evidence_fingerprint():
     return digest.hexdigest()
 
 
+def focused_evidence_state(case, entry, recorded, fingerprint):
+    """Check execution provenance without granting acceptance approval."""
+    if not isinstance(recorded, dict) or recorded.get("sourceUnchanged") is not True:
+        return "invalid"
+    if (recorded.get("sourceFingerprint") != fingerprint or
+            recorded.get("finalSourceFingerprint") != fingerprint):
+        return "stale"
+    focus = entry.get("focusedUnit")
+    result = recorded.get("cases", {}).get(case, {})
+    if not focus or result.get("focusedUnit") != focus or result.get("acceptance") != "unverified":
+        return "invalid"
+    executions = result.get("executions", [])
+    if len(executions) != 1:
+        return "invalid"
+    execution = executions[0]
+    command_expected = ["python", "unittest_evidence.py", focus["module"], *focus["selectors"]]
+    counts = execution.get("counts", {})
+    if (execution.get("test") != focus["module"] or execution.get("scope") != "focused"
+            or execution.get("command") != command_expected or execution.get("exitCode") != 0
+            or execution.get("executionComplete") is not True
+            or type(counts.get("run")) is not int or counts["run"] != len(focus["selectors"])
+            or any(counts.get(k) != 0 for k in
+                   ("skipped", "failures", "errors", "expectedFailures", "unexpectedSuccesses"))):
+        return "invalid"
+    return "current_focused"
+
+
+def recorded_focused_state(case, entry, fingerprint):
+    if not re.fullmatch(r"AT-\d{3}", case) or "focusedUnit" not in entry:
+        return "missing"
+    path = ROOT / "evidence/core" / (case.lower().replace("-", "") + "-focused-current.json")
+    try:
+        return focused_evidence_state(case, entry, json.loads(path.read_text("utf8")), fingerprint)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return "missing_or_invalid"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", metavar="ID", help="Run the referenced checks for one acceptance ID")
     parser.add_argument("--report", type=Path, help="Write the inventory or execution report as JSON")
+    parser.add_argument("--recorded", action="store_true", help="Inspect saved focused evidence without running tests")
     args = parser.parse_args()
     entries = load_map()
     if args.run and args.run not in entries:
@@ -115,7 +153,7 @@ def main():
     selected = {args.run: entries[args.run]} if args.run else entries
     report = {"generatedAt": datetime.now(timezone.utc).isoformat(), "cases": {}}
     failed = False
-    if args.run or args.report:
+    if args.run or args.report or args.recorded:
         report["sourceFingerprint"] = evidence_fingerprint()
         report["environment"] = {"platform": platform.platform(), "python": platform.python_version()}
     if args.run and not entries[args.run]["tests"]:
@@ -124,6 +162,8 @@ def main():
         parser.error("Run the embedded-browser probe and record its report for this case")
     for case, entry in selected.items():
         result = dict(entry, acceptance="unverified", executions=[])
+        if args.recorded:
+            result["focusedEvidenceState"] = recorded_focused_state(case, entry, report["sourceFingerprint"])
         if entry.get("recordedBrowser") and "sourceFingerprint" in report:
             recorded = json.loads((ROOT / entry["recordedBrowser"]).read_text("utf8"))
             result["browserEvidenceCurrent"] = (recorded.get("passed") is True
@@ -167,7 +207,8 @@ def main():
                 result["executions"].append(execution)
                 failed |= proc.returncode != 0
         report["cases"][case] = result
-        print(case, "checks=" + str(len(entry["tests"])), "review=" + entry["review"])
+        print(case, "checks=" + str(len(entry["tests"])), "review=" + entry["review"],
+              *( ["focused=" + result["focusedEvidenceState"]] if args.recorded else [] ))
     if args.run:
         report["finalSourceFingerprint"] = evidence_fingerprint()
         report["sourceUnchanged"] = report["sourceFingerprint"] == report["finalSourceFingerprint"]

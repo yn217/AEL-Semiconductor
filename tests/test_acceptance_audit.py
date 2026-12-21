@@ -13,6 +13,22 @@ import acceptance_audit as audit
 
 
 class AcceptanceAuditTest(unittest.TestCase):
+    def test_focused_record_requires_current_matching_execution(self):
+        focus = {'module': 'test_x.py', 'selectors': ['X.test_one']}
+        entry = {'focusedUnit': focus}
+        counts = dict(run=1, skipped=0, failures=0, errors=0, expectedFailures=0, unexpectedSuccesses=0)
+        execution = dict(test='test_x.py', scope='focused', exitCode=0, executionComplete=True,
+                         command=['python', 'unittest_evidence.py', 'test_x.py', 'X.test_one'], counts=counts)
+        record = dict(sourceUnchanged=True, sourceFingerprint='a', finalSourceFingerprint='a',
+                      cases={'AT-001': dict(focusedUnit=focus, acceptance='unverified', executions=[execution])})
+        self.assertEqual(audit.focused_evidence_state('AT-001', entry, record, 'a'), 'current_focused')
+        self.assertEqual(audit.focused_evidence_state('AT-001', entry, record, 'b'), 'stale')
+        counts['skipped'] = 1
+        self.assertEqual(audit.focused_evidence_state('AT-001', entry, record, 'a'), 'invalid')
+        counts['skipped'] = 0
+        execution['command'][-1] = 'X.test_other'
+        self.assertEqual(audit.focused_evidence_state('AT-001', entry, record, 'a'), 'invalid')
+
     def test_report_commands_are_portable(self):
         argv = [sys.executable, str(audit.ROOT / "tests" / "browser_acceptance_compare.py"),
                 "--case", "AT-003"]
