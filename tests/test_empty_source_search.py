@@ -7,6 +7,21 @@ from source_index import Changed, Source, open_source, version
 
 
 class EmptySourceSearchTests(unittest.TestCase):
+    def test_cached_hits_and_absence_validate_path_without_reopening(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "source.sv"
+            path.write_bytes(b"wire needle;\n")
+            source = open_source(path)
+            hit = source.search_page("needle")
+            self.assertEqual(source.search_page("missing"), {"items": [], "next": None})
+            with patch.object(Path, "open", side_effect=AssertionError("cached search reopened source")):
+                self.assertEqual(source.search_page("needle"), hit)
+                self.assertEqual(source.search_page("missing"), {"items": [], "next": None})
+            path.write_bytes(b"wire changed and longer;\n")
+            for term in ("needle", "missing"):
+                with self.assertRaises(Changed):
+                    source.search_page(term)
+
     def test_only_complete_contiguous_absence_is_cached(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "large.sv"

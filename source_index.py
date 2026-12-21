@@ -466,6 +466,12 @@ class Source:
         if version(os.fstat(stream.fileno())) != self.stamp or version(self.path.stat()) != self.stamp:
             raise Changed
 
+    def check_cached_path(self):
+        # Cached search results have no open stream to validate. Check the
+        # current path identity before returning data from the indexed version.
+        if version(self.path.stat()) != self.stamp:
+            raise Changed
+
     def coordinate_at_byte(self, offset):
         """Translate a UTF-8 byte boundary to its 1-based line and Unicode column."""
         if not isinstance(offset, int) or isinstance(offset, bool) or not 0 <= offset <= self.stamp[2]:
@@ -1065,8 +1071,7 @@ class Source:
             if known_empty:
                 self._empty_searches.move_to_end(term)
         if known_empty:
-            with self.path.open("rb") as stream:
-                self.check(stream)
+            self.check_cached_path()
             if cancel is not None and cancel.is_set():
                 raise IndexCancelled("source search canceled")
             return dict(items=[], next=None)
@@ -1105,8 +1110,7 @@ class Source:
                 continue
         if entry is not None:
             # A cached result must never mask a changed or replaced source.
-            with self.path.open("rb") as stream:
-                self.check(stream)
+            self.check_cached_path()
             if cancel is not None and cancel.is_set():
                 raise IndexCancelled("source search canceled")
             items, next_position, checkpoint = entry
