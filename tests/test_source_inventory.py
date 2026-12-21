@@ -209,6 +209,30 @@ class Disposition(unittest.TestCase):
         self.assertFalse(si.build("A", [], [])["complete"])             # nothing inventoried is never 'complete'
 
 
+class IndexedLineWindows(unittest.TestCase):
+    def test_inventory_matches_eager_input_across_blocks(self):
+        lines = ["# Header", ""] + ["paragraph " + str(i) if i % 3 else "" for i in range(210)]
+        lines += ["", "```sv"] + ["assign a = b;"] * 45 + ["```", "", "| A | B |", "| --- | --- |", "| x | y |"]
+
+        class Source:
+            def __init__(self):
+                self.lines = len(lines)
+
+            def read(self, first, size):
+                # Exercise adaptive reads as well as the parser's lookahead.
+                if size > 7:
+                    raise ValueError("Line window exceeds 1 MiB")
+                return lines[first - 1:first - 1 + size]
+
+        windows = si.IndexedLines(Source())
+        windows.CACHE_BLOCKS = 2
+        self.assertEqual(si.build("A", windows, []), si.build("A", lines, []))
+        self.assertLessEqual(len(windows.blocks), 2)
+        self.assertEqual(windows[-2:], lines[-2:])
+        with self.assertRaises(IndexError):
+            _ = windows[len(lines)]
+
+
 class Route(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

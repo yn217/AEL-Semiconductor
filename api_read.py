@@ -188,21 +188,14 @@ class View:
             return future.result()
         try:
             with self.inventory_slots:
-                lines, first = [], 1
-                while first <= source.lines:
-                    size = min(PAGE, source.lines - first + 1)
-                    while True:
-                        try:
-                            chunk = source.read(first, size)
-                            break
-                        except ValueError:
-                            if size == 1:
-                                raise RequestError(422, "Specification line exceeds the inventory window")
-                            size = max(1, size // 2)
-                    lines.extend(chunk)
-                    first += len(chunk)
+                lines = source_inventory.IndexedLines(source)
                 spans = self.inventory_spans.get(artifact, ())
-                built = source_inventory.build(artifact, lines, spans)
+                try:
+                    built = source_inventory.build(artifact, lines, spans)
+                except ValueError as exc:
+                    if str(exc) == "Line window exceeds 1 MiB":
+                        raise RequestError(422, "Specification line exceeds the inventory window") from exc
+                    raise
                 built["_byDisposition"] = {state: [] for state in ("extracted", "partial", "unprocessed")}
                 for unit in built["units"]:
                     built["_byDisposition"][unit["disposition"]].append(unit)

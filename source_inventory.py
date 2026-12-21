@@ -9,11 +9,71 @@ written. Candidate contract: the unit kinds and fields follow the docs, which ar
 """
 import hashlib
 import re
+import sys
+from collections import OrderedDict
 from interval_index import IntervalIndex
 
 import source_completeness
 
 PARSER_VERSION = "md-inventory-4"
+
+
+class IndexedLines:
+    """Bounded, random-access line windows for the inventory parser.
+
+    The parser needs lookahead and slices for multiline units. Keep only
+    recently visited blocks instead of copying the entire source into RAM.
+    """
+    BLOCK = 32
+    CACHE_BYTES = 8 * 1024 * 1024
+    CACHE_BLOCKS = 64
+
+    def __init__(self, source):
+        self.source = source
+        self.blocks = OrderedDict()
+        self.bytes = 0
+
+    def __len__(self):
+        return self.source.lines
+
+    def _block(self, number):
+        if number in self.blocks:
+            self.blocks.move_to_end(number)
+            return self.blocks[number][0]
+        first = number * self.BLOCK + 1
+        stop = min(first + self.BLOCK, len(self) + 1)
+        lines = []
+        while first < stop:
+            size = stop - first
+            while True:
+                try:
+                    chunk = self.source.read(first, size)
+                    break
+                except ValueError:
+                    if size == 1:
+                        raise
+                    size //= 2
+            if not chunk:
+                raise ValueError("Source returned an empty line window")
+            lines.extend(chunk)
+            first += len(chunk)
+        weight = sys.getsizeof(lines) + sum(sys.getsizeof(line) for line in lines)
+        self.blocks[number] = lines, weight
+        self.bytes += weight
+        while len(self.blocks) > 1 and (self.bytes > self.CACHE_BYTES or len(self.blocks) > self.CACHE_BLOCKS):
+            _, (_, removed) = self.blocks.popitem(last=False)
+            self.bytes -= removed
+        return lines
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[i] for i in range(*index.indices(len(self)))]
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        block, row = divmod(index, self.BLOCK)
+        return self._block(block)[row]
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 LIST_ITEM = re.compile(r"^\s{0,6}(?:[-*+]|\d{1,9}[.)])\s+\S")
