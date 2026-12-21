@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 from contextlib import nullcontext
-from concurrent.futures import ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor, TimeoutError, wait
 from array import array
 from bisect import bisect_left, bisect_right, insort
 from collections import OrderedDict
@@ -1374,7 +1374,35 @@ class Source:
 
 
 _global_search_slots = threading.BoundedSemaphore(2)
+_global_search_work_slots = threading.BoundedSemaphore(8)
 _global_search_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="sael-source-search")
+
+
+def _submit_source_search(source, term, line, column, token, speculative=False):
+    """Bound queued and running work, including abandoned speculative reads."""
+    acquired = speculative and _global_search_work_slots.acquire(blocking=False)
+    if speculative and not acquired:
+        return None
+    while not acquired and not _global_search_work_slots.acquire(timeout=0.05):
+        if token.is_set():
+            raise IndexCancelled("source search canceled")
+    if token.is_set():
+        _global_search_work_slots.release()
+        raise IndexCancelled("source search canceled")
+
+    def run():
+        try:
+            if token.is_set():
+                raise IndexCancelled("source search canceled")
+            return source.search_page(term, line, column, cancel=token)
+        finally:
+            _global_search_work_slots.release()
+
+    try:
+        return _global_search_pool.submit(run)
+    except BaseException:
+        _global_search_work_slots.release()
+        raise
 
 
 def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
@@ -1404,7 +1432,6 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
     token = SearchCancellation()
     # Reuse worker threads across cursor pages. The two request slots each
     # submit at most four tasks, keeping the shared pool bounded.
-    pool = _global_search_pool
     tasks = []
     try:
         end = min(index + 32, len(catalog))
@@ -1417,13 +1444,25 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
             tasks = []
             for i in range(index, min(index + 4, end)):
                 start_line, start_column = (line, column) if i == index else (1, 1)
-                tasks.append(pool.submit(sources[catalog[i]["id"]].search_page,
-                                         term, start_line, start_column, cancel=token))
+                task = _submit_source_search(sources[catalog[i]["id"]], term,
+                                             start_line, start_column, token, speculative=bool(tasks))
+                if task is None:
+                    break
+                tasks.append(task)
             for task in tasks:
                 if token.is_set():
                     raise IndexCancelled("source search canceled")
                 file = catalog[index]
-                page = task.result()
+                while True:
+                    if token.is_set():
+                        raise IndexCancelled("source search canceled")
+                    try:
+                        page = task.result(timeout=0.05)
+                        break
+                    except TimeoutError:
+                        if task.done():
+                            page = task.result()  # Propagate a worker error, if any.
+                            break
                 windows += 1
                 file_windows = 1
                 # Empty windows in a large file need no browser round trip.
@@ -1454,11 +1493,8 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
                     return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
     finally:
         stop.set()
-        for task in tasks:
-            task.cancel()
-        # Running speculative reads observe token cancellation. Do not delay
-        # an earlier result on unrelated I/O or a long source seek. The shared
-        # executor still bounds the number of running reads.
+        # Queued work must run its cancellation check to release its slot.
+        # Running reads observe the same token. Neither delays this response.
     if cancel is not None and cancel.is_set():
         raise IndexCancelled("source search canceled")
     cursor = dict(index=index, position=dict(line=line, column=column)) if index < len(catalog) else None

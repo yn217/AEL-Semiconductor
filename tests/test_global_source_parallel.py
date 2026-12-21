@@ -8,9 +8,57 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import IndexCancelled, global_source_page
+import source_index as index
 
 
 class GlobalSourceParallelTest(unittest.TestCase):
+    def test_abandoned_work_keeps_slot_until_dequeued(self):
+        started, release, canceled = (threading.Event() for _ in range(3))
+        slots = threading.BoundedSemaphore(2)
+
+        class Slow:
+            def search_page(self, term, line, column, cancel):
+                started.set()
+                release.wait(5)
+                return dict(items=[], next=None)
+
+        with ThreadPoolExecutor(1) as workers, patch.object(index, '_global_search_pool', workers), \
+                patch.object(index, '_global_search_work_slots', slots):
+            first = index._submit_source_search(Slow(), 'x', 1, 1, canceled)
+            try:
+                self.assertTrue(started.wait(3))
+                queued = index._submit_source_search(Slow(), 'x', 1, 1, canceled, speculative=True)
+                canceled.set()
+                self.assertIsNone(index._submit_source_search(Slow(), 'x', 1, 1, canceled, speculative=True))
+            finally:
+                release.set()
+            first.result(timeout=3)
+            with self.assertRaises(IndexCancelled):
+                queued.result(timeout=3)
+            self.assertTrue(slots.acquire(blocking=False))
+            self.assertTrue(slots.acquire(blocking=False))
+            slots.release()
+            slots.release()
+
+    def test_cancel_while_worker_is_blocked_releases_request(self):
+        started, release, canceled = (threading.Event() for _ in range(3))
+
+        class Slow:
+            def search_page(self, term, line, column, cancel):
+                started.set()
+                release.wait(5)
+                return dict(items=[], next=None)
+
+        with ThreadPoolExecutor(1) as requests:
+            result = requests.submit(global_source_page, [dict(id='a')], dict(a=Slow()), 'x', cancel=canceled)
+            try:
+                self.assertTrue(started.wait(3))
+                canceled.set()
+                with self.assertRaises(IndexCancelled):
+                    result.result(timeout=2)
+            finally:
+                release.set()
+
     def test_cursor_pages_reuse_worker_pool(self):
         class Source:
             def search_page(self, term, line, column, cancel):
