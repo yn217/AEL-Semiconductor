@@ -444,6 +444,47 @@ class TaskExecutionTests(unittest.TestCase):
         self.assertEqual(calls.count(0), 1)
         self.assertEqual(calls.count(1), 1)
 
+    def test_partial_rtl_retry_after_restart_skips_completed_assignments(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "c" * 64) for i in range(2))
+        task = TaskRequest("TASK-PARTIAL", "propose_rtl_links", "IP-FIFO", "snap", "default", refs,
+                           external_allowed=True)
+        provider = ProviderSpec("ASTRA", "Astra-Large", frozenset({"propose_rtl_links"}),
+                                1, frozenset({"internal"}), is_local=False)
+        plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(
+            task, [provider], external_send_enabled=True)
+        adapter = SimpleNamespace(provider_id="ASTRA", model_id=provider.model_id, is_local=False)
+        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
+                                profile="default", sources={})
+        with TemporaryDirectory() as temporary:
+            server = SimpleNamespace(project=ROOT / "examples/sync_fifo", task_cache=Path(temporary) / "jobs.sqlite",
+                task_providers=(provider,), task_adapters={"ASTRA": adapter}, external_send_enabled=True)
+            first = serve.State(server)
+            first.rtl_results.put("JOB-PARTIAL", [(0, {"proposals": [{"id": "CAND-0"}], "unresolved": []})])
+            first.task_jobs["JOB-PARTIAL"] = dict(jobId="JOB-PARTIAL", taskId=task.task_id,
+                snapshotId="snap", profileId="default", state="completed", completedUnits=1, totalUnits=2,
+                message="partial", data={"status": "incomplete_search", "resultStoreVersion": 1,
+                    "proposals": [{"id": "CAND-0"}], "unresolved": [], "searchedArtifactIds": []},
+                diagnostics=[], _task=task, _plan=plan, _model=model, _finishedAssignments={0}, _cancelRequested=False)
+            with first.task_lock:
+                first._persist_rtl_job_locked(first.task_jobs["JOB-PARTIAL"])
+            restarted = serve.State(server)
+            restarted.versions = (model,)
+            restarted._attach_task_models(model)
+            calls = []
+            def execute(_model, _task, _plan, assignment, _reader, _adapter, **_kwargs):
+                calls.append(assignment.slices[0].range_id)
+                return {"proposals": [{"id": "CAND-1"}], "unresolved": [], "searchedArtifactIds": []}
+            with patch.object(serve.task_router, "execute_assignment", side_effect=execute):
+                restarted.resume_rtl_job("JOB-PARTIAL", "snap")
+                deadline = __import__('time').monotonic() + 3
+                while restarted.task_job("JOB-PARTIAL", "snap")["state"] in {"queued", "running"}:
+                    if __import__('time').monotonic() > deadline:
+                        self.fail('restored retry did not finish')
+                    __import__('time').sleep(.01)
+            self.assertEqual(calls, ["RANGE-1"])
+            self.assertEqual(restarted.task_job("JOB-PARTIAL", "snap")["completedUnits"], 2)
+            self.assertEqual(restarted.rtl_results.count("JOB-PARTIAL", "proposals"), 2)
+
     def test_canceled_rtl_checkpoint_restores_after_state_restart(self):
         ref = ContextSlice("ART-RTL", "RANGE-0", 0, 1, "c" * 64)
         task = TaskRequest("TASK-DURABLE", "propose_rtl_links", "IP-FIFO", "snap", "default",
