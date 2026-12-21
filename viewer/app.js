@@ -4938,9 +4938,9 @@ if(snapshot.session){
       const element=node.nodeType===1?node:node.parentElement
       const row=element?.closest('#rtl .row,#verification .row,#spec .raw,#spec .row')
       if(!row||row.firstChild.contains(node))return
-      // Code rows share the trace index. Avoid materializing the entire
-      // prefix of a generated line when capturing a selection endpoint.
-      if(node.nodeType===3&&row.classList.contains('row')){
+      // Reuse the trace index for code and rendered Markdown source spans.
+      // Rendered text outside a mapped span still uses the fallback below.
+      if(node.nodeType===3&&(row.classList.contains('row')||element.closest('[data-source-start]'))){
         const position=sourceColumnForTextNode(row,node,offset)
         if(position)return {row,line:row.querySelector('.num').textContent,column:position.column}
       }
