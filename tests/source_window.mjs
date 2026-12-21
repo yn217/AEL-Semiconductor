@@ -2,6 +2,19 @@ import assert from 'node:assert/strict'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {sourceColumns} from '../viewer/source-window.mjs'
 
+// Long Unicode lines reuse their sparse column checkpoints across repaints.
+{
+  const text='甲😀乙'.repeat(1000)
+  const first=sourceColumns(text), second=sourceColumns(text)
+  assert.equal(first,second)
+  assert.equal(second.length,3000)
+  for(const column of [0,1,2,255,256,257,2999,3000,2]){
+    assert.equal(second.offsetAt(column),[...text].slice(0,column).join('').length)
+  }
+  for(let i=0;i<129;i++)sourceColumns('😀'+String(i).padStart(4,'0').repeat(150))
+  assert.notEqual(sourceColumns(text),first)
+}
+
 // Identical immutable paint indexes need no per-row queries.
 {
   const index={}

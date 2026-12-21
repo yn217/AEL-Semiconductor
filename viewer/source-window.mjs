@@ -225,9 +225,7 @@ export function slidingSourceFirst(first,anchor,lines,page,direction){
 // Source columns count Unicode code points, while String.length counts UTF-16 units.
 export function sourceColumnLength(text){
   if(!/[\uD800-\uDBFF]/.test(text))return text.length
-  let length=0
-  for(const _ of text)length++
-  return length
+  return sourceColumns(text).length
 }
 
 // ASCII and BMP text already use the same offsets as Unicode columns. Build
@@ -242,8 +240,15 @@ export function sourceColumnOffsets(text){
 
 // Sparse code-point checkpoints avoid allocating one JS number per character
 // for long Unicode source lines. DOM slices still use exact UTF-16 offsets.
+// Repainting a selected Unicode line should reuse its checkpoints. Bound
+// retained strings and checkpoint arrays so scrolling large files stays bounded.
+const unicodeColumns=new Map()
+let unicodeColumnBytes=0
+const unicodeColumnBudget=2*1024*1024
 export function sourceColumns(text){
   if(!/[\uD800-\uDBFF]/.test(text))return {length:text.length,offsetAt:n=>Math.max(0,Math.min(text.length,n))}
+  const cached=unicodeColumns.get(text)
+  if(cached){unicodeColumns.delete(text);unicodeColumns.set(text,cached);return cached.columns}
   const stride=256, checkpoints=[0]
   let length=0, offset=0
   for(const character of text){
@@ -264,7 +269,16 @@ export function sourceColumns(text){
     previousColumn=column;previousOffset=pos
     return pos
   }
-  return {length,offsetAt}
+  const columns={length,offsetAt}
+  const bytes=2*text.length+8*checkpoints.length+128
+  if(text.length>512&&bytes<=unicodeColumnBudget){
+    while(unicodeColumns.size&&(unicodeColumnBytes+bytes>unicodeColumnBudget||unicodeColumns.size>=128)){
+      const oldest=unicodeColumns.keys().next().value
+      unicodeColumnBytes-=unicodeColumns.get(oldest).bytes;unicodeColumns.delete(oldest)
+    }
+    unicodeColumns.set(text,{columns,bytes});unicodeColumnBytes+=bytes
+  }
+  return columns
 }
 
 // A bounded inline excerpt keeps a linked column visible in the comparison
