@@ -10,6 +10,16 @@ spec.loader.exec_module(module)
 
 
 class SectionInventoryTests(unittest.TestCase):
+    def test_review_digests_survive_git_line_ending_conversion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            docs = Path(folder) / "docs"
+            docs.mkdir()
+            path = docs / "01-a.md"
+            path.write_bytes("# 要求\r\n本文\r\n".encode())
+            windows = module.inventory(folder)
+            path.write_bytes("# 要求\n本文\n".encode())
+            self.assertEqual(windows, module.inventory(folder))
+
     def test_partition_fences_and_duplicate_document_numbers(self):
         with tempfile.TemporaryDirectory() as folder:
             docs = Path(folder) / "docs"

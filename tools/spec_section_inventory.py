@@ -17,6 +17,11 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def review_bytes(raw):
+    """Match Git text checkout line endings across Windows and Unix."""
+    return raw.replace(b"\r\n", b"\n")
+
+
 def sections(path, raw):
     """Partition every source line once, including text preceding the first heading."""
     lines = raw.decode("utf8").splitlines(keepends=True)
@@ -46,7 +51,7 @@ def sections(path, raw):
             continue
         content = "".join(lines[start:end]).encode("utf8")
         result.append(dict(id=f"{path}#section-{n + 1}", title=title, level=level,
-                           startLine=start + 1, endLine=end, sectionDigest=digest(content)))
+                           startLine=start + 1, endLine=end, sectionDigest=digest(review_bytes(content))))
     return result
 
 
@@ -69,7 +74,7 @@ def inventory(root, receipts=()):
             continue
         path = file.relative_to(root).as_posix()
         raw = file.read_bytes()
-        document_digest = digest(raw)
+        document_digest = digest(review_bytes(raw))
         items = sections(path, raw)
         for item in items:
             key = item["id"]
