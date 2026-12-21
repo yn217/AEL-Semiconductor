@@ -16,27 +16,60 @@ export async function analyzeSvCooperatively(rows,initial,signal,
   return {states,tokens}
 }
 
-// Keep dense source windows off the interaction thread. Abort terminates the
-// worker because a synchronous lexer cannot receive a cancellation message.
-export function prepareSvAnalysis(rows,initial,signal,makeWorker=()=>new Worker('/sv-lex-worker.mjs',{type:'module'})){
+// Reuse completed workers across dense windows. An active synchronous lexer
+// cannot receive cancellation, so superseded jobs must terminate their worker.
+export function createSvAnalysisPool(makeWorker,maxIdle=2){
+  const idle=[]
+  function dispose(){for(const entry of idle){clearTimeout(entry.timer);entry.worker.terminate()}idle.length=0}
+  function take(){
+    const entry=idle.pop()
+    if(!entry)return makeWorker()
+    clearTimeout(entry.timer);return entry.worker
+  }
+  function release(worker){
+    if(idle.length>=maxIdle){worker.terminate();return}
+    const entry={worker,timer:null}
+    entry.timer=setTimeout(()=>{
+      const index=idle.indexOf(entry)
+      if(index>=0){idle.splice(index,1);worker.terminate()}
+    },30000)
+    idle.push(entry)
+  }
+  function prepare(rows,initial,signal){
   if(signal?.aborted)return Promise.reject(new DOMException('Superseded','AbortError'))
   let size=0
   for(const row of rows)size+=row.length
   if(size<32768)return Promise.resolve(svWindowAnalysis(rows,initial))
   return new Promise((resolve,reject)=>{
-    let worker
+    let worker,finished=false
     const fallback=()=>{analyzeSvCooperatively(rows,initial,signal).then(resolve,reject)}
-    try{worker=makeWorker()}catch{fallback();return}
-    function finish(){signal?.removeEventListener('abort',abort);worker.terminate()}
-    function abort(){finish();reject(new DOMException('Superseded','AbortError'))}
+    try{worker=take()}catch{fallback();return}
+    function finish(reuse){
+      if(finished)return false
+      finished=true
+      signal?.removeEventListener('abort',abort)
+      worker.onmessage=worker.onerror=null
+      if(reuse)release(worker);else worker.terminate()
+      return true
+    }
+    function abort(){if(finish(false))reject(new DOMException('Superseded','AbortError'))}
     signal?.addEventListener('abort',abort,{once:true})
     worker.onmessage=({data})=>{
-      finish()
+      if(!finish(!!(data.packed||data.analysis)))return
       if(data.packed)resolve(unpackSvAnalysis(data.packed))
       else if(data.analysis)resolve(data.analysis)
       else fallback()
     }
-    worker.onerror=()=>{finish();fallback()}
-    try{worker.postMessage({rows,initial})}catch{finish();fallback()}
+    worker.onerror=()=>{if(finish(false))fallback()}
+    try{worker.postMessage({rows,initial})}catch{if(finish(false))fallback()}
   })
+  }
+  return {prepare,dispose}
+}
+
+const defaultPool=createSvAnalysisPool(()=>new Worker('/sv-lex-worker.mjs',{type:'module'}))
+
+export function prepareSvAnalysis(rows,initial,signal,makeWorker){
+  // An explicitly supplied factory has a private, non-retained worker.
+  return (makeWorker?createSvAnalysisPool(makeWorker,0):defaultPool).prepare(rows,initial,signal)
 }
