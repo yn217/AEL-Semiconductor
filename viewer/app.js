@@ -3542,8 +3542,11 @@ function render(jump){
   }else if(rightKind==='test'){
     artifactTabs.invalidate()
     $('verification').hidden=true
-    const linked=follow&&leftPattern&&chosenPattern?approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):[]
-    const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||linked[0]?.artifact||mounted.get('rtl')?.art||defaultFile('test')||defaultFile('uvm')
+    const linked=follow?(chosenPattern&&(leftPattern||leftRtlFollow)?
+      approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):leftRtlFollow&&!remotePattern?
+      visiblePatterns.flatMap(p=>approvedChecks(p,null,['test','uvm'])).sort(compareSourceAnchors):[]):[]
+    const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||linked[0]?.artifact||
+      (leftRtlFollow&&follow?null:mounted.get('rtl')?.art||defaultFile('test')||defaultFile('uvm'))
     const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:linked
     load('rtl',file,ranges,jumpRTL?line(jump):undefined)
   }else if(rightKind==='evidence'){
@@ -4544,7 +4547,7 @@ $('compare-preset').onchange=async e=>{
   if(preset.leftRtl){
     const anchor=implementation(current).followAnchor
     artifactTabs.follow();artifactTabs.invalidate()
-    leftPattern=false;rightKind='pattern';raw=true;follow=true;assertions=false;pinned=null
+    leftPattern=false;rightKind=preset.rightKind;raw=true;follow=true;assertions=rightKind==='sva';pinned=null
     leftRtlFollow=true;leftRtlAnchor=anchor||null;leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
     cancelNavigation()
     preserveSpecScroll=false;preserveRightScroll=false

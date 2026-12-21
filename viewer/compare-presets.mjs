@@ -5,13 +5,19 @@ export const comparePresets = Object.freeze({
   'spec-pattern': {leftPattern:false,rightKind:'pattern'},
   'spec-sva': {leftPattern:false,rightKind:'sva'},
   'rtl-pattern': {leftRtl:true,leftPattern:false,rightKind:'pattern'},
+  'rtl-sva': {leftRtl:true,leftPattern:false,rightKind:'sva'},
+  'rtl-test': {leftRtl:true,leftPattern:false,rightKind:'test'},
+  'rtl-evidence': {leftRtl:true,leftPattern:false,rightKind:'evidence'},
   'pattern-sva': {leftPattern:true,rightKind:'sva'},
   'pattern-test': {leftPattern:true,rightKind:'test'},
   'pattern-evidence': {leftPattern:true,rightKind:'evidence'}
 })
 
 export function comparisonPreset(leftPattern,rightKind,manualLeft=false,leftKind=null){
-  if(manualLeft)return leftKind==='rtl'&&rightKind==='pattern'?'rtl-pattern':''
+  if(manualLeft)return Object.keys(comparePresets).find(key=>{
+    const preset=comparePresets[key]
+    return preset.leftRtl&&leftKind==='rtl'&&preset.rightKind===rightKind
+  })||''
   return Object.keys(comparePresets).find(key=>{
     const preset=comparePresets[key]
     return !preset.leftRtl&&preset.leftPattern===leftPattern&&preset.rightKind===rightKind
