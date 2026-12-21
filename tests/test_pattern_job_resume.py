@@ -39,6 +39,33 @@ def make(count=160):
 
 
 class PatternJobResume(unittest.TestCase):
+    def test_cancel_while_waiting_for_provider_slot(self):
+        state, model, task, plan, ranges = make()
+        slot = BoundedSemaphore(1)
+        slot.acquire()
+        state.local_adapter_locks["MODEL-B"] = slot
+        with patch.object(serve.task_router, "execute_pattern_assignment") as provider:
+            worker = Thread(target=state._run_pattern_task, args=("JOB", model, task, plan, ranges))
+            worker.start()
+            try:
+                end = time.monotonic() + 5
+                while True:
+                    with state.provider_load_lock:
+                        waiting = state.provider_load.get("MODEL-B", 0)
+                    if waiting:
+                        break
+                    self.assertLess(time.monotonic(), end)
+                    time.sleep(0.01)
+                state.cancel_pattern_job("JOB", "snap")
+                worker.join(3)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(state.task_jobs["JOB"]["state"], "canceled")
+                self.assertEqual(state.task_jobs["JOB"]["_pat"]["finished"], set())
+                provider.assert_not_called()
+            finally:
+                slot.release()
+                worker.join(5)
+
     def test_resume_rejects_changed_provider_identity_before_dispatch(self):
         for field, value in (("provider_id", "OTHER"), ("model_id", "new-model"), ("is_local", False)):
             with self.subTest(field=field):

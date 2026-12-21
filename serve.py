@@ -2318,11 +2318,14 @@ class State:
         diagnostics = list(plan.diagnostics)
         canceled = False
 
-        def stop_if_canceled():
+        def is_canceled():
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
-                if current is None or current.get("_cancelRequested"):
-                    raise _PatternCanceled()
+                return current is None or bool(current.get("_cancelRequested"))
+
+        def stop_if_canceled():
+            if is_canceled():
+                raise _PatternCanceled()
 
         try:
             def execute_one(assignment):
@@ -2335,7 +2338,7 @@ class State:
                         raise Changed("task context digest changed")
                     return payload
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with self.provider_execution(assignment.provider_id):
+                with self.provider_execution(assignment.provider_id, is_canceled):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_pattern_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -2360,7 +2363,7 @@ class State:
                                     state["unresolved"].update({item["requirementId"]: item for item in result["unresolved"]})
                                     state["searched"].update(result["searchedArtifactIds"])
                                     state["finished"].add(real)
-                                except _PatternCanceled:
+                                except (_PatternCanceled, source_index.IndexCancelled):
                                     canceled = True       # never started: neither done nor failed, resume runs it
                                 except Exception:
                                     state["failed"].add(real)
