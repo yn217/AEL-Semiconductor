@@ -127,7 +127,7 @@ def main():
         actual = model_loader.digest({key: pattern[key] for key in ("preconditions", "stimulus", "expected")})
         if actual != expected[pid]:
             raise ValueError("Pattern changed; review the scoreboard mapping before running: " + pid)
-    register_links(project, [initial.records[pid] for pid in CASES])
+    register_links(project, [initial.records[pid] for pid in CASES], reproduce=True)
     linked = model_loader.load(project)
     if linked.fatal:
         raise ValueError("Generated scoreboard links failed project validation")

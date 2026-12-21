@@ -44,7 +44,7 @@ def restore(archive, fixture, destination):
             shutil.copyfile(archive / name, target)
             register(project, rid, kind, "verif/" + name)
         initial = model_loader.load(project)
-        register_links(project, [initial.records[pid] for pid in CASES])
+        register_links(project, [initial.records[pid] for pid in CASES], reproduce=True)
         model = model_loader.load(project)
         if model.fatal:
             raise ValueError("Restored project failed validation")
