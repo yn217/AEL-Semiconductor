@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/semiconductor-ir-candidate.schema.json",
+  "title": "SAEL M3 semiconductor IR common record (candidate, docs/89 8.2)",
+  "type": "object",
+  "required": ["id", "kind", "layer", "origin", "quality", "diagnosticRefs"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["DesignUnit", "Instance", "Port", "Signal", "Type", "Endpoint", "Connection", "Process", "Assignment", "Domain", "Operation", "Resource", "Dependency"]},
+    "layer": {"enum": ["intent", "syntax", "elaborated", "evidence"]},
+    "snapshotId": {"type": "string", "minLength": 1},
+    "profileId": {"type": "string", "minLength": 1},
+    "origin": {
+      "type": "object",
+      "required": ["adapter", "version", "inputDigest", "sourceSpans"],
+      "properties": {
+        "adapter": {"type": "string", "minLength": 1},
+        "version": {"type": "string", "minLength": 1},
+        "inputDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "sourceSpans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["artifactId", "start", "end"],
+            "properties": {
+              "artifactId": {"type": "string", "minLength": 1},
+              "start": {"type": "integer", "minimum": 0},
+              "end": {"type": "integer", "minimum": 1}
+            },
+            "additionalProperties": false
+          }
+        },
+        "generatedReason": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
+    "diagnosticRefs": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+  },
+  "additionalProperties": true
+}
