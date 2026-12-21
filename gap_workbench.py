@@ -167,7 +167,35 @@ def evaluate_basis(model, gap):
     return GapEvaluation(model).evaluate(gap)
 
 
-def downstream(model, gap):
+class DownstreamIndex:
+    """Request-local reverse postings for reviewing several source anchors."""
+    def __init__(self, model):
+        self.postings = {kind: {} for kind in ('Requirement', 'VerificationObligation', 'VerificationPattern', 'Trace')}
+        by_kind = getattr(model, 'by_kind', None)
+        records = getattr(model, 'records', None) or {}
+        for kind, index in self.postings.items():
+            rows = by_kind.get(kind, ()) if by_kind is not None else (r for r in records.values() if r.get('kind') == kind)
+            for row in rows:
+                if kind == 'Requirement':
+                    keys = row.get('sourceAnchors') or ()
+                elif kind == 'VerificationObligation':
+                    keys = (row.get('requirementId'),)
+                elif kind == 'VerificationPattern':
+                    keys = row.get('requirements') or ()
+                else:
+                    keys = ((row.get('from') or {}).get('id'),)
+                for key in keys:
+                    if key is not None:
+                        index.setdefault(key, set()).add(row['id'])
+        self.records = records
+
+    def rows(self, kind, keys):
+        index = self.postings[kind]
+        ids = {rid for key in keys for rid in index.get(key, ())}
+        return ((rid, self.records[rid]) for rid in ids)
+
+
+def downstream(model, gap, index=None):
     """RTL and verification standing of what a gap's source anchors feed (GREV-AT-06, GREV-D05, GREV-D06).
 
     Independent of the gap's own state: a gap that is `resolved` (or `accepted_risk`) says nothing about whether the RTL
@@ -179,7 +207,9 @@ def downstream(model, gap):
     reviews = getattr(model, 'reviews', None) or {}
     profile = getattr(model, 'profile', None)
     by_kind = getattr(model, 'by_kind', None)
-    def rows(kind):
+    def rows(kind, keys):
+        if index is not None:
+            return index.rows(kind, keys)
         if by_kind is not None:
             return ((r['id'], r) for r in by_kind.get(kind, ()))
         return ((rid, r) for rid, r in records.items() if r.get('kind') == kind)
@@ -190,13 +220,13 @@ def downstream(model, gap):
         if 'profileId' in r:
             declared = [r['profileId']]
         return r.get('lifecycle') != 'deprecated' and (not profile or declared is None or profile in declared)
-    requirements = sorted(rid for rid, r in rows('Requirement')
+    requirements = sorted(rid for rid, r in rows('Requirement', anchors)
                           if applicable(r)
                           and anchors & set(r.get('sourceAnchors') or ()))
     owned = set(requirements)
-    obligations = sorted(rid for rid, r in rows('VerificationObligation')
+    obligations = sorted(rid for rid, r in rows('VerificationObligation', owned)
                          if applicable(r) and r.get('requirementId') in owned)
-    patterns = sorted(rid for rid, r in rows('VerificationPattern')
+    patterns = sorted(rid for rid, r in rows('VerificationPattern', owned)
                       if applicable(r)
                       and owned & set(r.get('requirements') or ()))
     valid = getattr(model, 'valid_traces', None)
@@ -204,7 +234,7 @@ def downstream(model, gap):
     def standing(relation, origins):
         # Like the Core (model_loader coverage), only traces that passed validation count; an approved review on a
         # trace that is no longer valid (deprecated endpoint, unresolved anchor, ...) is stale, not approved.
-        links = [rid for rid, r in rows('Trace') if applicable(r) and r.get('relation') == relation
+        links = [rid for rid, r in rows('Trace', origins) if applicable(r) and r.get('relation') == relation
                  and (r.get('from') or {}).get('id') in origins and (valid is None or rid in valid)]
         decisions = {rid: (reviews.get(rid) or {}).get('decision') for rid in links}
         live = [rid for rid in links if decisions[rid] != 'rejected']

@@ -84,7 +84,7 @@ def draft_history(model, case_id, expectation_id, draft_id, before=None):
     return [json.loads(row[1]) for row in rows[:20]], rows[19][0] if len(rows) > 20 else None
 
 
-def export_review(model, case_id, expectation_id, draft_id, revision):
+def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_index=None, review_cache=None):
     """Export a current draft as review material. Never publish or edit source."""
     if type(revision) is not int or not 1 <= revision < 9007199254740991:
         raise ValueError('Invalid revision')
@@ -92,7 +92,13 @@ def export_review(model, case_id, expectation_id, draft_id, revision):
     if not history or history[0]['revision'] != revision:
         raise DraftConflict('Draft revision changed')
     draft = history[0]
-    ctx = context(model, case_id, expectation_id)
+    context_key = ('context', case_id, expectation_id)
+    if review_cache is not None and context_key in review_cache:
+        ctx = review_cache[context_key]
+    else:
+        ctx = context(model, case_id, expectation_id)
+        if review_cache is not None:
+            review_cache[context_key] = ctx
     if (draft['snapshotId'], draft['profileId'], draft['previewDigest']) != (
             ctx['snapshotId'], ctx['profileId'], ctx['previewDigest']):
         raise DraftConflict('Draft basis changed')
@@ -104,9 +110,16 @@ def export_review(model, case_id, expectation_id, draft_id, revision):
         draft['replacement'].splitlines(keepends=True), fromfile='original anchor', tofile='proposed anchor')
     diff = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of anchor\n' for line in lines)
     from gap_workbench import downstream
-    gaps = [g['id'] for g in gap_candidates(model, case_id=case_id)
+    gap_key = ('gaps', case_id)
+    if review_cache is not None and gap_key in review_cache:
+        candidates = review_cache[gap_key]
+    else:
+        candidates = gap_candidates(model, case_id=case_id)
+        if review_cache is not None:
+            review_cache[gap_key] = candidates
+    gaps = [g['id'] for g in candidates
             if expectation_id in g['expectationRefs'] and draft['anchorId'] in g['sourceAnchorRefs']]
-    standing = downstream(model, dict(sourceAnchorRefs=[draft['anchorId']]))
+    standing = downstream(model, dict(sourceAnchorRefs=[draft['anchorId']]), index=impact_index)
     impact = dict(basis='shared-source-anchor', impactType='candidate', gapRefs=sorted(gaps)[:50], gapCount=len(gaps),
                   executed='not_assessed', unassessed=['operation', 'diagram', 'timing'])
     for name in ('requirements', 'obligations', 'patterns'):
@@ -123,6 +136,9 @@ def export_bundle(model, entries):
     fields = {'caseId', 'expectationId', 'draftId', 'revision'}
     if not isinstance(entries, list) or not 1 <= len(entries) <= 20:
         raise ValueError('Expected 1–20 drafts')
+    from gap_workbench import DownstreamIndex
+    impact_index = DownstreamIndex(model) if len(entries) > 1 else None
+    review_cache = {}
     seen, packets, spans = set(), [], {}
     for entry in entries:
         if (not isinstance(entry, dict) or set(entry) != fields or
@@ -130,7 +146,8 @@ def export_bundle(model, entries):
                     for k in ('caseId', 'expectationId', 'draftId')) or entry['draftId'] in seen):
             raise ValueError('Invalid or duplicate draft')
         seen.add(entry['draftId'])
-        packet = export_review(model, entry['caseId'], entry['expectationId'], entry['draftId'], entry['revision'])
+        packet = export_review(model, entry['caseId'], entry['expectationId'], entry['draftId'], entry['revision'],
+                               impact_index=impact_index, review_cache=review_cache)
         anchor = packet['draft']['anchor']
         span = anchor['span']
         start = (span['startLine'], span['startColumn'])

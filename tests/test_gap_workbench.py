@@ -30,6 +30,24 @@ class GapWorkbenchTest(unittest.TestCase):
             snapshotId='S', profileId='P', action='confirm', reason='Inspected source',
             relatedRefs=[], actorId='reviewer', limitedScopeAcknowledged=True, confirmedByUser=True)
 
+    def test_indexed_downstream_matches_scan_for_shared_and_filtered_links(self):
+        rows = [dict(id='R1', kind='Requirement', sourceAnchors=['A', 'B']),
+                dict(id='R2', kind='Requirement', sourceAnchors=['A'], profiles=['other']),
+                dict(id='O1', kind='VerificationObligation', requirementId='R1'),
+                dict(id='P1', kind='VerificationPattern', requirements=['R1']),
+                dict(id='T1', kind='Trace', relation='implemented_by', **{'from': {'id': 'R1'}},
+                     anchors=[dict(anchorId='A')]),
+                dict(id='T2', kind='Trace', relation='verified_by', **{'from': {'id': 'P1'}}, anchors=[]),
+                dict(id='T3', kind='Trace', relation='implemented_by', **{'from': {'id': 'R1'}}, anchors=[])]
+        self.model.records.update({r['id']: r for r in rows})
+        self.model.reviews = {'T1': dict(decision='approved'), 'T3': dict(decision='rejected')}
+        self.model.valid_traces = {'T1', 'T2', 'T3'}
+        index = gap_workbench.DownstreamIndex(self.model)
+        for anchors in (['A'], ['B'], ['A', 'B'], ['missing']):
+            gap = dict(sourceAnchorRefs=anchors)
+            self.assertEqual(gap_workbench.downstream(self.model, gap, index),
+                             gap_workbench.downstream(self.model, gap))
+
     def test_review_and_replay_are_local_and_counted(self):
         view = gap_workbench.view(self.model, self.gap['id'])
         self.assertFalse((self.model.root / '.sael-workbench').exists())

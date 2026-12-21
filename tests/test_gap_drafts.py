@@ -100,8 +100,10 @@ class GapDraftTest(unittest.TestCase):
             entries.append(dict(caseId='C', expectationId='E', draftId=draft['draftId'], revision=1))
         with patch('gap_workbench.downstream', return_value=dict(requirements=[], obligations=[], patterns=[],
                 rtl=dict(status='unknown', targets=[], targetCount=0), verification=dict(status='unknown', targets=[], targetCount=0))):
+            _gaps.reset_mock()
             bundle = gap_drafts.export_bundle(self.model, entries[:2])
             self.assertEqual(len(bundle['packets']), 2)
+            _gaps.assert_called_once_with(self.model, case_id='C')
             with self.assertRaises(gap_drafts.DraftConflict):
                 gap_drafts.export_bundle(self.model, [entries[0], entries[2]])
             with self.assertRaises(gap_drafts.DraftConflict):
