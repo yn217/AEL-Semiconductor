@@ -328,6 +328,9 @@ class Source:
 
     def _init_caches(self):
         self._cache_lock = threading.Lock()
+        # Limit independent searches on one immutable source. Identical keys
+        # still share a future and do not consume additional scan slots.
+        self._search_slots = threading.BoundedSemaphore(2)
         self._preview_bytes = 0
 
     def _init_lex_state(self, name):
@@ -1056,8 +1059,18 @@ class Source:
                     break
                 future = self._search_builds.get(key)
                 if future is None:
-                    future = self._search_builds[key] = Future()
-                    break
+                    if self._search_slots.acquire(blocking=False):
+                        future = self._search_builds[key] = Future()
+                        break
+                    # Wait outside the cache lock. Recheck the key after a
+                    # slot becomes available so concurrent callers can join.
+                    waiting_for_slot = True
+                else:
+                    waiting_for_slot = False
+            if waiting_for_slot:
+                if self._search_slots.acquire(timeout=0.05):
+                    self._search_slots.release()
+                continue
             # A canceled caller must not cancel the shared scan. If its owner
             # canceled, retry the scan with this caller's cancellation token.
             try:
@@ -1089,6 +1102,7 @@ class Source:
             with self._cache_lock:
                 self._search_builds.pop(key, None)
                 future.set_exception(error)
+            self._search_slots.release()
             raise
         next_position = page["next"]
         with self._cache_lock:
@@ -1102,6 +1116,7 @@ class Source:
                 self._search_pages.popitem(last=False)
             self._search_builds.pop(key, None)
             future.set_result(None)
+        self._search_slots.release()
         self._record_empty_search_page(term, line, column, page)
         return page
 
