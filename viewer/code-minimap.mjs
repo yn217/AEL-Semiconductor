@@ -38,7 +38,7 @@ export async function overviewAnchorBuckets(anchors,artifact,lines,{cancel=()=>f
   let current=0
   return Array.from(delta.subarray(0,count),value=>(current+=value))
 }
-export function setupCodeMinimap(button,getView,jumpToLine,session){
+export function setupCodeMinimap(button,getView,jumpToLine,session,impactOverviewUrl=()=>null){
   const pane=document.getElementById('rtl'), map=document.createElement('div')
   map.className='code-minimap';map.hidden=true
   map.innerHTML='<canvas tabindex="0" role="slider" aria-label="RTL全体のミニマップ" aria-valuemin="1"></canvas><small></small>'
@@ -55,10 +55,29 @@ export function setupCodeMinimap(button,getView,jumpToLine,session){
   }
   function clearRequest(){
     pending?.abort();pending=null;key=null;overview=null;failed=false;drawn=null;drag=null
+    anchorJob?.controller?.abort()
     anchorJob=null;anchorBuckets=null
   }
   function updateAnchors(view){
+    const url=impactOverviewUrl(view)
+    if(url){
+      if(anchorJob?.url===url)return
+      anchorJob?.controller?.abort()
+      const controller=new AbortController(), job={url,controller}
+      anchorJob=job;anchorBuckets=null
+      fetch(url,{signal:controller.signal,headers:{'X-SAEL-Session':session()||''}})
+        .then(r=>{if(!r.ok)throw Error('impact overview');return r.json()})
+        .then(data=>{
+          if(anchorJob!==job||controller.signal.aborted)return
+          if(data.artifactId!==view.file.id||data.contentHash!==view.file.hash||data.lines!==view.file.lines||
+             !Array.isArray(data.buckets)||data.buckets.length!==Math.min(512,view.file.lines)||
+             data.buckets.some(value=>typeof value!=='boolean'))throw Error('invalid impact overview')
+          anchorBuckets=data.buckets;schedule()
+        }).catch(()=>{if(anchorJob===job&&!controller.signal.aborted){job.failed=true;schedule()}})
+      return
+    }
     if(anchorJob?.active===view.active&&anchorJob?.key===key&&anchorJob?.input===view.inputActive)return
+    anchorJob?.controller?.abort()
     const job={active:view.active,key,input:view.inputActive}
     anchorJob=job;anchorBuckets=null
     if(!job.active?.length)return
@@ -139,7 +158,8 @@ export function setupCodeMinimap(button,getView,jumpToLine,session){
     canvas.setAttribute('aria-description',global&&anchorBuckets?
       '関連範囲を含む区画 '+anchorBuckets.filter(Boolean).length+' 件。右端に表示。':'')
     label.textContent=global?(failed?'概要取得失敗':!overview?'概要読込中':'全体 L1–'+last):first+'–'+last
-    canvas.title=global?'RTL全体の行あたりバイト量。右端は関連範囲。':'表示範囲'
+    canvas.title=global?'RTL全体の行あたりバイト量。右端は関連範囲。'+
+      (anchorJob?.failed?' 関連範囲の取得に失敗しました。':''):'表示範囲'
   }
   function go(line){
     const view=getView();if(!view||canvas.getAttribute('aria-disabled')==='true')return

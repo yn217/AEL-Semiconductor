@@ -11,6 +11,29 @@ from browse import (BrowseIndex, SUBTREE_WINDOW_LIMIT, IMPLEMENTATION_WINDOW_LIM
 
 
 class CompactImpactTest(unittest.TestCase):
+    def test_impact_overview_covers_whole_file_and_respects_review_state(self):
+        rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[])]
+        for aid, start, end, column, state in [("A", 2, 5, 1, "approved"),
+                                               ("B", 900, 900, 4, "proposed")]:
+            rows.append(dict(id=aid, kind="Anchor", valid=True, artifact="RTL",
+                             snapshot=dict(span=dict(startLine=start, startColumn=1,
+                                                     endLine=end, endColumn=column))))
+            rows.append(dict(id="TR-" + aid, kind="Trace", relation="implemented_by", reviewState=state,
+                             **{"from": {"id": "REQ"}, "to": {"id": "RTL"}}, anchors=[dict(anchorId=aid)]))
+        index = BrowseIndex(rows)
+        all_ranges = index.impact_overview("REQ", "RTL", 1000)
+        approved = index.impact_overview("REQ", "RTL", 1000, approved_only=True)
+        proposed = index.impact_overview("REQ", "RTL", 1000, proposed_only=True)
+        self.assertEqual(len(all_ranges), 512)
+        self.assertTrue(all_ranges[0])
+        self.assertTrue(all_ranges[460])
+        self.assertFalse(approved[460])
+        self.assertFalse(proposed[0])
+        self.assertTrue(proposed[460])
+        self.assertIs(all_ranges, index.impact_overview("REQ", "RTL", 1000))
+        with self.assertRaises(ValueError):
+            index.impact_overview("REQ", "RTL", 1000, approved_only=True, proposed_only=True)
+
     def test_long_line_keeps_only_next_offscreen_start(self):
         rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[])]
         spans = [(1, 1, 2, 4), (1, 1, 5000, 5005), (1, 1, 9000, 9005),

@@ -1762,7 +1762,13 @@ bindLazyButton($('sv-outline-open'),async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton($('code-minimap-toggle'),async()=>{
   const {setupCodeMinimap}=await import('./code-minimap.mjs')
-  setupCodeMinimap($('code-minimap-toggle'),()=>rightKind==='rtl'?mounted.get('rtl'):null,(view,line)=>load('rtl',view.art,view.inputActive,line,false,null,view.archiveFile),()=>snapshot.session)
+  setupCodeMinimap($('code-minimap-toggle'),()=>rightKind==='rtl'?mounted.get('rtl'):null,(view,line)=>load('rtl',view.art,view.inputActive,line,false,null,view.archiveFile),()=>snapshot.session,view=>{
+    const owner=remoteRangeOwners.get(view.inputActive)
+    if(!owner||!/^(?:(?:ia|ip):)?[A-Z][A-Z0-9_-]*$/.test(owner))return null
+    const state=owner.startsWith('ia:')?'approved':owner.startsWith('ip:')?'proposed':'all'
+    const rid=owner.replace(/^(?:ia|ip):/,'')
+    return browse+'impact-overview/'+rid+'?'+new URLSearchParams({artifact:view.file.id,hash:view.file.hash,state})
+  })
 },error=>{$('notice').textContent=error.message})
 const detachedWindows=new Map()
 let searchHighlight=null

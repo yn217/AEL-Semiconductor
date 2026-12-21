@@ -1560,6 +1560,75 @@ class BrowseIndex:
         return dict(id=aid, kind="Anchor", valid=True, artifact=artifact,
                     snapshot={"span": dict(startLine=sl, startColumn=sc, endLine=el, endColumn=ec)})
 
+    def _paint_impact(self, rid, *, source_only=False, verification=False, artifact_kind=None,
+                      approved_only=False, proposed_only=False):
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if source_only:
+            return self._cached_impact(("source-paint", rid), lambda: {
+                "sourceAnchorIds": self.records[rid].get("sourceAnchors", ())})
+        if verification:
+            return self.verification_impact(rid, artifact_kind, approved_only)
+        source = self.implementation(rid)
+        if not (proposed_only or approved_only):
+            return source
+        key = "proposedImpact" if proposed_only else "approvedImpact"
+        with source["_rangeLock"]:
+            if key not in source:
+                targets = [target for target in source["targets"] if (
+                    any(ref["t"]["reviewState"] == "proposed" for ref in target["refs"])
+                    if proposed_only else target["anyApproved"])]
+                source[key] = {"targets": targets, "_rangeLock": Lock()}
+            return source[key]
+
+    def impact_overview(self, rid, artifact, lines, *, approved_only=False, proposed_only=False):
+        """Return bounded whole-file occupancy buckets for linked paint ranges."""
+        if type(lines) is not int or lines < 1 or (approved_only and proposed_only):
+            raise ValueError("Invalid impact overview")
+        impact = self._paint_impact(rid, approved_only=approved_only, proposed_only=proposed_only)
+        self.prepare_ranges(impact, artifact)
+        with impact["_rangeLock"]:
+            cache = impact.setdefault("overviewCache", {})
+            key = artifact, lines
+            if key in cache:
+                return cache[key]
+            index = impact["rangeIndexes"].get(artifact)
+            builds = impact.setdefault("overviewBuilds", {})
+            future = builds.get(key)
+            owner = future is None
+            if owner:
+                future = builds[key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            count = min(512, lines)
+            # Difference array marks occupied buckets without expanding long spans.
+            delta = [0] * (count + 1)
+            for sl, sc, el, ec, *_ in index["ranges"] if index else ():
+                last = el - int(el > sl and ec == 1)
+                if sl > lines or last < 1:
+                    continue
+                a = min(count - 1, (sl - 1) * count // lines)
+                b = min(count - 1, (last - 1) * count // lines)
+                delta[a] += 1
+                delta[b + 1] -= 1
+            result, active = [], 0
+            for i in range(count):
+                active += delta[i]
+                result.append(bool(active))
+        except BaseException as exc:
+            with impact["_rangeLock"]:
+                builds.pop(key, None)
+                future.set_exception(exc)
+            raise
+        with impact["_rangeLock"]:
+            if len(cache) >= 8:
+                cache.pop(next(iter(cache)))
+            cache[key] = result
+            builds.pop(key, None)
+            future.set_result(result)
+        return result
+
     def impact_ranges(self, rid, artifact, first, last, columns=None, column_first=None, column_last=None,
                       verification=False, artifact_kind=None, approved_only=False, proposed_only=False,
                       binary=False, include_next=False, source_only=False):
@@ -1577,33 +1646,9 @@ class BrowseIndex:
                 raise ValueError("Invalid column window")
         if proposed_only and (verification or approved_only):
             raise ValueError("Conflicting range states")
-        if source_only:
-            def build_sources():
-                return {"sourceAnchorIds": self.records[rid].get("sourceAnchors", ())}
-            impact = self._cached_impact(("source-paint", rid), build_sources)
-        elif verification:
-            impact = self.verification_impact(rid, artifact_kind, approved_only)
-        elif proposed_only:
-            source = self.implementation(rid)
-            with source["_rangeLock"]:
-                if "proposedImpact" not in source:
-                    source["proposedImpact"] = {
-                        "targets": [target for target in source["targets"]
-                                    if any(ref["t"]["reviewState"] == "proposed" for ref in target["refs"])],
-                        "_rangeLock": Lock(),
-                    }
-                impact = source["proposedImpact"]
-        elif approved_only:
-            source = self.implementation(rid)
-            with source["_rangeLock"]:
-                if "approvedImpact" not in source:
-                    source["approvedImpact"] = {
-                        "targets": [target for target in source["targets"] if target["anyApproved"]],
-                        "_rangeLock": Lock(),
-                    }
-                impact = source["approvedImpact"]
-        else:
-            impact = self.implementation(rid)
+        impact = self._paint_impact(rid, source_only=source_only, verification=verification,
+                                    artifact_kind=artifact_kind, approved_only=approved_only,
+                                    proposed_only=proposed_only)
         self.prepare_ranges(impact, artifact)
         index = impact["rangeIndexes"].get(artifact)
         if not index:

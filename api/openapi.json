@@ -4874,6 +4874,105 @@
         }
       }
     },
+    "/api/browse/{snapshot}/impact-overview/{requirement}": {
+      "get": {
+        "summary": "Whole-file linked-range occupancy for the RTL minimap",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "artifact",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hash",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "approved",
+                "proposed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Occupied intervals in source order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "artifactId",
+                    "contentHash",
+                    "lines",
+                    "buckets"
+                  ],
+                  "properties": {
+                    "artifactId": {
+                      "type": "string"
+                    },
+                    "contentHash": {
+                      "type": "string"
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "buckets": {
+                      "type": "array",
+                      "minItems": 1,
+                      "maxItems": 512,
+                      "items": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown requirement"
+          },
+          "409": {
+            "description": "Snapshot or source hash mismatch"
+          }
+        }
+      }
+    },
     "/api/browse/{snapshot}/impact-ranges/{requirement}": {
       "get": {
         "operationId": "readImpactRanges",

@@ -72,6 +72,18 @@ class BrowseRangeResponses(unittest.TestCase):
         self.assertEqual((status, media), (200, 'application/json'), body[:200])
         return json.loads(body)
 
+    def test_impact_overview_is_version_bound_and_bounded(self):
+        source = self.model.sources['ART-RTL']
+        path = '/impact-overview/REQ-FIFO-002?artifact=ART-RTL&hash=' + source.hash + '&state=all'
+        data = self.json(path)
+        validator('/api/browse/{snapshot}/impact-overview/{requirement}').validate(data)
+        self.assertEqual((data['artifactId'], data['contentHash'], data['lines']),
+                         ('ART-RTL', source.hash, source.lines))
+        self.assertEqual(len(data['buckets']), min(512, source.lines))
+        self.assertTrue(any(data['buckets']))
+        self.assertEqual(self.get(path.replace(source.hash, '0' * 64))[0], 409)
+        self.assertEqual(self.get(path.replace('state=all', 'state=invalid'))[0], 400)
+
     def test_source_map(self):
         window = self.json('/source-map?artifact=ART-RTL&first=20&last=30')
         validator(SOURCE_MAP).validate(window)

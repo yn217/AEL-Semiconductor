@@ -3561,6 +3561,29 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
+        overview_route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/impact-overview/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if overview_route:
+            revision, rid = overview_route.groups()
+            model = next((m for m in versions if m.snapshot_id == revision), None)
+            if not model or not model.browse:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if (len(params) != len(pairs) or set(params) != {"artifact", "hash", "state"}
+                        or params["state"] not in {"all", "approved", "proposed"}):
+                    raise ValueError()
+                source = model.sources.get(params["artifact"])
+                if not source or source.hash != params["hash"]:
+                    return self.error(409, "Snapshot changed")
+                buckets = model.browse.impact_overview(rid, params["artifact"], source.lines,
+                    approved_only=params["state"] == "approved", proposed_only=params["state"] == "proposed")
+                return self.send(encode(dict(artifactId=params["artifact"], contentHash=source.hash,
+                                             lines=source.lines, buckets=buckets)))
+            except KeyError:
+                return self.error(404, "Unknown requirement")
+            except ValueError:
+                return self.error(400, "Invalid impact overview")
         route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
