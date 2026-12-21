@@ -563,6 +563,14 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-scroll table{border-collapse:collapse;width:100%;font-size:13px}
 .decision-scroll th,.decision-scroll td{border:1px solid var(--line);padding:5px;text-align:left}
 .decision-scroll th{position:sticky;top:0;background:var(--bar)}
+.decision-case-table tr > :first-child,.decision-case-table tr > :nth-child(2){
+  position:sticky;background:var(--panel);z-index:1;overflow-wrap:anywhere
+}
+.decision-case-table tr > :first-child{left:0}
+.decision-case-table tr > :nth-child(2){left:var(--decision-id-width,150px)}
+.decision-case-table thead tr > :first-child,.decision-case-table thead tr > :nth-child(2){
+  background:var(--bar);z-index:3
+}
 .decision-preview table{table-layout:fixed}
 .decision-preview th{position:sticky;padding-right:12px}
 .decision-preview td{overflow-wrap:anywhere}

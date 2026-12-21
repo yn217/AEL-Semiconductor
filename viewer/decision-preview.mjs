@@ -438,6 +438,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const width=widths.get(i)||150;col.style.width=width+'px';total+=width
     }
     table.style.width=total+'px'
+    table.style.setProperty('--decision-id-width',(widths.get(0)||150)+'px')
   }
   function resizeHandle(th,i){
     const handle=document.createElement('span')
@@ -536,6 +537,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   function renderRows(data,start){
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
+    table.classList.toggle('decision-case-table',!(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1))
     axisNav.hidden=true
     selected.clear();pivot=null
     const visible=data.rows
@@ -611,7 +613,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       return
     }
     const header=document.createElement('tr')
-    for(const [i,label] of [...data.axes,...data.outputs].entries()){
+    for(const [i,label] of ['ケース ID','仕様の記述状態',...data.axes,...data.outputs].entries()){
       const col=document.createElement('col');cols.append(col)
       const th=document.createElement('th');th.textContent=label;th.scope='col';header.append(th);resizeHandle(th,i)
     }
@@ -619,6 +621,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
     head.append(header)
     for(const row of visible){
       const tr=document.createElement('tr')
+      const id=document.createElement('td'),state=document.createElement('td')
+      id.textContent=row.id;id.title=row.id
+      const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
+      state.textContent=states.map(s=>stateLabels[s]||s).join(' / ')
+      tr.append(id,state)
       for(const axis of data.axes){
         const td=document.createElement('td');td.textContent=row.selections[axis];tr.append(td)
       }
@@ -632,9 +639,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
       td.tabIndex=0;td.setAttribute('aria-selected','false')
-      const show=()=>c<data.axes.length?
-        (detail.textContent=data.axes[c]+' = '+visible[r].selections[data.axes[c]]):
-        inspect(visible[r].cells[c-data.axes.length],data.anchors,data.relatedLinks)
+      const show=()=>c===0?(detail.textContent='ケース '+visible[r].id):
+        c===1?(detail.textContent=[...new Set(visible[r].cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))].join(' / ')):
+        c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
+        inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks)
       td.onclick=event=>selectCell(td,r,c,event,show)
       td.onkeydown=event=>{
         if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}

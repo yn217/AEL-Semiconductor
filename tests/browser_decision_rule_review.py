@@ -43,6 +43,23 @@ def main():
                         page.locator("#decision-preview-open").click()
                         dialog = page.get_by_role("dialog", name="決定表の候補評価")
                         expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+                        expect(dialog.locator('thead th').nth(0)).to_have_text('ケース ID')
+                        expect(dialog.locator('thead th').nth(1)).to_have_text('仕様の記述状態')
+                        sticky = dialog.locator('.decision-scroll').evaluate("""el => {
+                          const oldWidth=el.style.width
+                          el.style.width='450px'
+                          const first=el.querySelector('tbody tr td')
+                          const second=first.nextElementSibling
+                          const before=[first.getBoundingClientRect().left,second.getBoundingClientRect().left]
+                          el.scrollLeft=el.scrollWidth
+                          const scroll=el.scrollLeft
+                          const after=[first.getBoundingClientRect().left,second.getBoundingClientRect().left]
+                          el.scrollLeft=0
+                          el.style.width=oldWidth
+                          return {before,after,scroll}
+                        }""")
+                        assert sticky['scroll'] > 0 and all(abs(a-b) <= 1 for a,b in
+                            zip(sticky['before'], sticky['after'])), sticky
                         for candidate in dialog.locator('tbody td button').all():
                             candidate.click()
                             compare = dialog.get_by_role('button', name='適用規則と根拠を比較')
