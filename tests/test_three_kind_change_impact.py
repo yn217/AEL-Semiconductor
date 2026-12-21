@@ -19,6 +19,8 @@ import reviews
 TARGET = "TR-RTL-003-B"          # REQ-FIFO-003-B implemented_by ART-RTL, anchored in the spec and the RTL
 
 
+# Note: the review is stale after ANY change to a file its anchors rest on (the design is file-hash based and conservative), so
+# these edits prove "an evidenced file moved", not that the anchored text itself was hit.
 def edit_spec(text):
     return text.replace("Full", "Fully", 1)
 
