@@ -257,6 +257,13 @@ def main():
             record = json.loads(artifact.read_text(encoding='utf8'))
             record['contentHash'] = sha256(source.read_bytes()).hexdigest()
             artifact.write_text(json.dumps(record, indent=2) + '\n', encoding='utf8')
+            # The synthetic suffix leaves the existing source ranges unchanged.
+            # Bind the isolated fixture's anchors to this new source version.
+            for anchor_path in (server.project / '.sael/anchors').glob('*.json'):
+                anchor = json.loads(anchor_path.read_text(encoding='utf8'))
+                if anchor.get('artifact') == 'ART-RTL':
+                    anchor['snapshot']['contentHash'] = record['contentHash']
+                    anchor_path.write_text(json.dumps(anchor, indent=2) + '\n', encoding='utf8')
         if args.long_source_sandbox:
             source = server.project / 'specs/fifo.md'
             with source.open('a', encoding='utf8') as stream:

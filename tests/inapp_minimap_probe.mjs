@@ -13,12 +13,19 @@ function check(value,label){
   if(!value)throw Error(label)
 }
 try{
+  await wait(()=>find('#jump option[value="REQ-FIFO-003"]')&&find('#rtl [data-source-line]'),'requirements ready')
+  find('#jump').value='REQ-FIFO-003'
+  find('#jump').dispatchEvent(new Event('change',{bubbles:true}))
+  await wait(()=>find('#candidate-preview')&&!find('#candidate-preview').hidden,'candidate preview')
+  find('#candidate-preview').click()
   await wait(()=>find('#code-minimap-toggle')&&!find('#code-minimap-toggle').disabled&&find('#rtl [data-source-line]'),'RTL ready')
   if(!find('#rtl').getClientRects().length&&find('#mobile-split')?.getAttribute('aria-pressed')!=='true')find('#mobile-split')?.click()
   find('#code-minimap-toggle').click()
   await wait(()=>Number(find('.code-minimap canvas')?.getAttribute('aria-valuemax'))>1000&&find('.code-minimap small')?.textContent.includes('全体'),'global overview')
   const canvas=find('.code-minimap canvas'), last=Number(canvas.getAttribute('aria-valuemax'))
   check(canvas.getAttribute('aria-disabled')==='false','Global overview loaded')
+  await wait(()=>/区画 [1-9]/.test(canvas.getAttribute('aria-description')||''),'linked ranges')
+  check(true,'Selected links appear in global overview')
   canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'End',bubbles:true}))
   await wait(()=>find('#rtl [data-source-line="'+last+'"]'),'last source line')
   check(!!find('#rtl [data-source-line="'+last+'"]'),'Global keyboard jump reaches last line')
