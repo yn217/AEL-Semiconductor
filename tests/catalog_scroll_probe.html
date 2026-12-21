@@ -6,17 +6,27 @@
 <output id="selected"></output>
 <script type="module">
 import {setupPatternCatalog} from '/pattern-catalog.mjs'
+const nativeFetch=window.fetch.bind(window)
+let inFlight=0,peak=0,aborted=0
+window.fetch=async(...args)=>{
+  if(!String(args[0]).includes('/pattern-catalog/'))return nativeFetch(...args)
+  inFlight++;peak=Math.max(peak,inFlight)
+  try{return await nativeFetch(...args)}
+  catch(error){if(error.name==='AbortError')aborted++;throw error}
+  finally{inFlight--}
+}
 setupPatternCatalog(document.querySelector('#open'), {
   snapshot:{snapshotId:'probe'},owner:()=> 'REQ-PROBE',
   select:async id=>{document.querySelector('#selected').textContent=id;return true}
 })
 const dialog=document.querySelector('dialog')
 const controls=document.createElement('section')
-controls.innerHTML='<button type="button">中央へ移動</button> <button type="button" data-bench disabled>30回計測</button> <output aria-live="polite"></output><output data-report aria-live="polite"></output>'
+controls.innerHTML='<button type="button">中央へ移動</button> <button type="button" data-bench disabled>30回計測</button> <button type="button" data-stress disabled>連続移動</button> <output aria-live="polite"></output><output data-report aria-live="polite"></output>'
 dialog.prepend(controls)
 const scroller=dialog.querySelector('.pattern-catalog-scroll')
 controls.querySelector('button').onclick=()=>{scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)/2}
 const report=()=>{controls.querySelector('[data-bench]').disabled=!dialog.querySelector('.catalog-row')
+  controls.querySelector('[data-stress]').disabled=!dialog.querySelector('.catalog-row')
   controls.querySelector('output').textContent=
   '描画行 '+dialog.querySelectorAll('.catalog-row').length+' · 先頭 '+
   (dialog.querySelector('.catalog-row button')?.textContent||'読込中')}
@@ -51,6 +61,13 @@ controls.querySelector('[data-bench]').onclick=async e=>{
       ' / API取得 '+performance.getEntriesByType('resource').filter(r=>r.name.includes('/pattern-catalog/')).length+' 回'
   }catch(error){output.textContent=error.message+' ('+samples.length+' 回完了)'}
   finally{button.disabled=false}
+}
+controls.querySelector('[data-stress]').onclick=async()=>{
+  for(let i=0;i<100;i++){
+    scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)*((i*37)%100)/100
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+  }
+  controls.querySelector('[data-report]').textContent='100回移動 / 同時取得最大 '+peak+' / 中止 '+aborted+' 回'
 }
 </script>
 </body></html>

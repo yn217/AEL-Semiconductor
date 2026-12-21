@@ -16,7 +16,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   const scroller=dialog.querySelector('.pattern-catalog-scroll')
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   let requirement=null,query='',sort='id',desc=false,total=0,generation=0,controller=null
-  let pages=new Map(),pending=new Set(),errors=new Set(),frame=0,renderKey=''
+  let pages=new Map(),pending=new Map(),errors=new Set(),frame=0,renderKey='',activeRequests=0
   const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],['viewpoints','観点',120],
     ['profiles','Profile',120],['preconditions','前提（先頭2件）',180],['stimulus','刺激（先頭2件）',180],
     ['expected','期待結果',250],['verification','実装・実行証跡',220],['lifecycle','状態',100]]
@@ -45,22 +45,26 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     }
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;render()})}
+  function cancelPending(){
+    for(const request of pending.values())request.abort()
+    pending.clear()
+  }
   function reset(){
-    controller?.abort();controller=new AbortController();generation++
-    pages=new Map();pending=new Set();errors=new Set();total=0;renderKey=''
+    controller?.abort();cancelPending();controller=new AbortController();generation++
+    pages=new Map();pending=new Map();errors=new Set();total=0;renderKey=''
     body.replaceChildren();scroller.scrollTop=0
     load(0)
   }
   async function load(offset){
-    if(pending.has(offset)||pages.has(offset)||errors.has(offset))return
-    const ticket=generation, signal=controller.signal
-    pending.add(offset)
+    if(pending.has(offset)||pages.has(offset)||errors.has(offset)||activeRequests>=3)return
+    const ticket=generation, request=new AbortController(), signal=request.signal
+    pending.set(offset,request);activeRequests++
     try{
       const params=new URLSearchParams({q:query,sort,desc:desc?'1':'0',start:String(offset)})
       const response=await fetch('/api/browse/'+snapshot.snapshotId+'/pattern-catalog/'+requirement+'?'+params,{signal})
       if(!response.ok)throw Error('パタン一覧を取得できません。')
       const page=await response.json()
-      if(ticket!==generation)return
+      if(ticket!==generation||signal.aborted)return
       total=page.total;pages.set(offset,page.items)
       // Keep the nearest pages and bound memory when scrolling large catalogs.
       const center=Math.floor(scroller.scrollTop/HEIGHT/PAGE)*PAGE
@@ -69,7 +73,14 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
         pages.delete(farthest)
       }
     }catch(error){if(ticket===generation&&!signal.aborted){errors.add(offset);status.textContent=error.message+' 再検索してください。'}}
-    finally{if(ticket===generation){pending.delete(offset);renderKey='';schedule()}}
+    finally{
+      activeRequests--
+      if(ticket===generation&&pending.get(offset)===request){pending.delete(offset);renderKey=''}
+      if(controller&&!controller.signal.aborted){
+        if(!total&&!pages.has(0))load(0)
+        schedule()
+      }
+    }
   }
   function spacer(height){
     const tr=document.createElement('tr'),td=document.createElement('td')
@@ -108,6 +119,10 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     const {start,end,top,bottom}=window
     const needed=new Set()
     for(let i=start;i<end;i++)needed.add(Math.floor(i/PAGE)*PAGE)
+    // Keep the initial request while the total is still unknown.
+    if(total||pages.has(0))for(const [offset,request] of pending){
+      if(!needed.has(offset)){request.abort();pending.delete(offset)}
+    }
     for(const offset of needed)if(!pages.has(offset))load(offset)
     const key=[generation,start,end,[...needed].map(n=>pages.has(n)?'1':errors.has(n)?'E':'0').join('')].join(':')
     if(key===renderKey)return
@@ -132,7 +147,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   button.onclick=()=>{requirement=owner();if(!requirement)return
     query='';input.value='';sort='id';desc=false;headers();dialog.showModal();reset()}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>{controller?.abort();if(frame)cancelAnimationFrame(frame);frame=0})
+  dialog.addEventListener('close',()=>{controller?.abort();cancelPending();if(frame)cancelAnimationFrame(frame);frame=0})
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();query=input.value.trim();reset()}
   scroller.addEventListener('scroll',schedule,{passive:true})
   new ResizeObserver(schedule).observe(scroller)

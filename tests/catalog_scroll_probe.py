@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import sys
+import time
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +16,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--count', type=int, default=10000)
     parser.add_argument('--port', type=int, default=8798)
+    parser.add_argument('--delay-ms', type=int, default=0, help='Simulated API latency')
     args = parser.parse_args()
+    if not 0 <= args.delay_ms <= 2000:
+        parser.error('delay must be between 0 and 2000 ms')
     if not 1 <= args.count <= 100000:
         parser.error('count must be between 1 and 100000')
     rows = [dict(id='REQ-PROBE', kind='Requirement', title='Probe', sourceAnchors=[])]
@@ -32,6 +36,7 @@ def main():
         def do_GET(self):
             url = urlsplit(self.path)
             if url.path == '/api/browse/probe/pattern-catalog/REQ-PROBE':
+                time.sleep(args.delay_ms / 1000)
                 q = parse_qs(url.query)
                 try:
                     page = index.pattern_catalog('REQ-PROBE', q.get('q', [''])[0],
@@ -50,11 +55,14 @@ def main():
             else:
                 self.send_error(404)
                 return
-            self.send_response(200)
-            self.send_header('Content-Type', mime + '; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.send_response(200)
+                self.send_header('Content-Type', mime + '; charset=utf-8')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            except ConnectionError:
+                pass  # The viewport moved before the response was consumed.
 
         def log_message(self, *_):
             pass
