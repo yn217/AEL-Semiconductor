@@ -5,7 +5,10 @@ import hashlib
 import heapq
 import json
 import os
+from bisect import bisect_left
+from collections import OrderedDict
 from pathlib import Path
+from threading import Lock
 
 from model_loader import Model, safe_path
 from source_index import Changed, version
@@ -13,6 +16,47 @@ from source_index import Changed, version
 WINDOW = 64 * 1024
 EXTENSIONS = {".md", ".markdown"}
 RTL_EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
+
+# Cache directory listings across cursor pages. Directory metadata invalidates
+# entries after additions, removals and renames. Oversized directories use the
+# bounded batch scanner below instead of retaining an unbounded listing.
+_directory_cache = OrderedDict()
+_directory_lock = Lock()
+_directory_name_limit = 200_000
+_directory_entry_limit = 64
+_directory_weight = 0
+
+
+def _directory_listing(directory):
+    global _directory_weight
+    stamp = lambda stat: (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns)
+    before = stamp(directory.stat())
+    with _directory_lock:
+        cached = _directory_cache.get(directory)
+        if cached and cached[0] == before:
+            _directory_cache.move_to_end(directory)
+            return cached[1]
+    names = []
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            if len(names) >= _directory_name_limit:
+                names = None
+                break
+            if not entry.is_symlink():
+                names.append((entry.name, entry.is_dir(follow_symlinks=False)))
+    listing = tuple(sorted(names)) if names is not None else None
+    if stamp(directory.stat()) != before:
+        return listing  # Do not publish a listing collected during a change.
+    with _directory_lock:
+        old = _directory_cache.pop(directory, None)
+        if old:
+            _directory_weight -= len(old[1] or ())
+        _directory_cache[directory] = (before, listing)
+        _directory_weight += len(listing or ())
+        while len(_directory_cache) > _directory_entry_limit or _directory_weight > _directory_name_limit:
+            _, (_, removed) = _directory_cache.popitem(last=False)
+            _directory_weight -= len(removed or ())
+    return listing
 
 
 def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limit=200, budget=2000):
@@ -54,6 +98,16 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
         else:
             def children(directory, prefix):
                 lower = after[len(prefix)] if len(prefix) < len(after) and prefix == after[:len(prefix)] else None
+                try:
+                    listing = _directory_listing(directory)
+                except (FileNotFoundError, NotADirectoryError, PermissionError):
+                    return
+                if listing is not None:
+                    start = bisect_left(listing, (lower, False)) if lower is not None else 0
+                    for position in range(start, len(listing)):
+                        name, is_directory = listing[position]
+                        yield directory / name, prefix + (name,), is_directory
+                    return
                 exclusive = False
                 while True:
                     try:

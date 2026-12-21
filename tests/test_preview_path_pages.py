@@ -1,4 +1,5 @@
 import sys
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,10 +7,37 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_preview import path_page
+from source_preview import path_page, _directory_listing
 
 
 class PreviewPathPages(unittest.TestCase):
+    def test_directory_listing_reused_and_invalidated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            (directory / 'a.md').touch()
+            with patch('source_preview.os.scandir', wraps=os.scandir) as scan:
+                first = _directory_listing(directory)
+                self.assertIs(_directory_listing(directory), first)
+                self.assertEqual(scan.call_count, 1)
+                (directory / 'b.md').touch()
+                stat = directory.stat()
+                os.utime(directory, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000_000))
+                self.assertEqual(_directory_listing(directory), (('a.md', False), ('b.md', False)))
+                self.assertEqual(scan.call_count, 2)
+
+    def test_oversized_directory_uses_bounded_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            directory = root / 'specs'
+            directory.mkdir()
+            for name in ('a.md', 'b.md', 'c.md'):
+                (directory / name).touch()
+            model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs']}}, ignored=lambda path: False)
+            with patch('source_preview._directory_name_limit', 2), patch('source_preview.Model', return_value=model):
+                first = path_page(root, limit=2)
+                second = path_page(root, limit=2, cursor=first['nextCursor'])
+                self.assertEqual(first['items'] + second['items'], ['specs/a.md', 'specs/b.md', 'specs/c.md'])
+
     def test_large_directory_batches_reach_last_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
