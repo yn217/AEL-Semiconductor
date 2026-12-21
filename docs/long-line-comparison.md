@@ -10,3 +10,9 @@
 対象試験 `node tests/range_reader.mjs`、`node tests/source_window.mjs`。
 Edgeでの日本語・絵文字・CRLFを含む長行ジャンプ、列表示、ペイン交換は
 `python -B tests/browser_long_line_unicode.py` で確認できる。
+
+1000行を超える原文には、ファイル全体の行位置スライダーを表示する。
+ドラッグ中は行番号を表示し、確定時に該当範囲を取得する。
+既存の行番号入力と前後移動も使用できる。
+内蔵ブラウザの確認には `python tests/inapp_workbench_server.py --long-source-sandbox --port 0`
+で起動したURLに `?layoutChild=1&overviewProbe=1` を付ける。

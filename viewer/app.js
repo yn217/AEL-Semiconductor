@@ -2176,7 +2176,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       cache.delete(windowKey)
     }
   }
-  const controls=file.lines>page?'<form class="paging"><button type="button" data-step="-1">‹</button><input type="number" aria-label="行番号" min="1" max="'+file.lines+'" value="'+target+'"> / '+file.lines+' <button>移動</button><button type="button" data-step="1">›</button></form>':''
+  const controls=file.lines>page?'<form class="paging"><button type="button" data-step="-1">‹</button><input type="number" aria-label="行番号" min="1" max="'+file.lines+'" value="'+target+'"> / '+file.lines+' <button>移動</button><button type="button" data-step="1">›</button>'+(file.lines>1000?'<input type="range" class="source-overview" aria-label="ファイル全体の行位置" min="1" max="'+file.lines+'" value="'+target+'">':'')+'</form>':''
   let syntaxAnalysis=null
   try{
     const result=await syntaxTask
@@ -2265,6 +2265,14 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   if(controls){
     const form=pane.firstElementChild
     form.querySelector('input').value=target
+    const overview=form.querySelector('.source-overview')
+    if(overview){
+      overview.value=target
+      overview.oninput=()=>{form.querySelector('input[type=number]').value=overview.value}
+      // Fetch only when the drag is committed. Intermediate positions do not
+      // start requests or change the active trace selection.
+      overview.onchange=()=>load(id,art,inputActive,Number(overview.value),false,null,archiveFile)
+    }
     form.onsubmit=e=>{e.preventDefault();load(id,art,inputActive,Number(form.querySelector('input').value),false,null,archiveFile)}
     for(const b of form.querySelectorAll('[data-step]')){
       b.onclick=()=>load(id,art,inputActive,Math.min(file.lines,Math.max(1,target+Number(b.dataset.step)*(page-12))),false,null,archiveFile)

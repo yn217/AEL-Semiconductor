@@ -298,7 +298,9 @@ mark{font-weight:bold;background:color-mix(in srgb,var(--a) 11%,var(--panel));te
 p{margin:5px 0}
 footer{justify-content:space-between}
 .paging{position:sticky;top:0;left:0;z-index:1;background:var(--bar);padding:4px 10px}
-.paging input{appearance:auto;writing-mode:horizontal-tb;width:95px;background:var(--panel);color:inherit;border:1px solid var(--line);cursor:text;padding:5px}
+.paging{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.paging input[type=number]{appearance:auto;writing-mode:horizontal-tb;width:95px;background:var(--panel);color:inherit;border:1px solid var(--line);cursor:text;padding:5px}
+.paging .source-overview{appearance:auto;writing-mode:horizontal-tb;flex:1;min-width:40px;width:80px;max-width:240px;cursor:ew-resize;accent-color:var(--accent,#3977bb)}
 .num{min-width:5em}
 header input[type=search]{appearance:auto;writing-mode:horizontal-tb;width:150px;color:inherit;background:var(--bar);padding:5px;border:1px solid var(--line);cursor:text}
 section{contain:layout paint}#spec article{contain:layout paint}#rtl,.code{overflow-anchor:none}
