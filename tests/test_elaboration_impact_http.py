@@ -68,6 +68,9 @@ class ElaborationImpactHttp(unittest.TestCase):
         self.assertTrue(set(impact['affectedPaths']) <= paths)
         self.assertEqual(impact['affectedPathsTotal'] + impact['unaffectedPathsTotal'], len(paths))
         self.assertTrue(impact['affectedPaths'])                    # the edited file defines the top instance
+        if impact['scope'] == 'instances':
+            self.assertEqual(impact['connectionPathsTotal'], len(impact['connectionPaths']))
+            self.assertTrue(set(impact['connectionPaths']) <= paths)
 
         self.assertEqual(self.elaborate(second_id)['impact']['changedFiles'], impact['changedFiles'])  # cached, stable
         # The older snapshot has nothing newer to be judged against: no impact is reported for it (no reversed direction).
