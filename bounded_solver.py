@@ -17,7 +17,7 @@ import time
 from expr_eval import evaluate_condition
 
 SOLVER_VERSION = 'enum-1'
-KINDS = ('satisfiability', 'overlap', 'gap', 'inclusion', 'equivalence')
+KINDS = ('satisfiability', 'overlap', 'gap', 'inclusion', 'equivalence', 'expectation_conflict')
 
 
 def _size(variable):
@@ -80,9 +80,14 @@ def solve(task):
         raise ValueError('Unknown task kind')
     variables = task.get('variables') or {}
     queries = list(task.get('queries') or [])
-    need = {'satisfiability': 1, 'gap': 1, 'inclusion': 2, 'equivalence': 2, 'overlap': 2}[task['kind']]
-    if len(queries) < need or (task['kind'] in ('inclusion', 'equivalence') and len(queries) != 2):
+    need = {'satisfiability': 1, 'gap': 0, 'inclusion': 2, 'equivalence': 2, 'overlap': 2,
+            'expectation_conflict': 2}[task['kind']]  # an empty rule set is allowed for gap: OR() is false
+    if len(queries) < need or (task['kind'] in ('inclusion', 'equivalence', 'satisfiability') and len(queries) != need):
         raise ValueError('Wrong number of queries')
+    expectations = task.get('expectations')
+    if task['kind'] == 'expectation_conflict' and (not isinstance(expectations, list)
+                                                    or len(expectations) != len(queries)):
+        raise ValueError('expectation_conflict needs one expectation per condition')
     names = sorted(variables)
     size = 1
     for name in names:
@@ -98,8 +103,24 @@ def solve(task):
                 inputDigest=digest, usedAssumptions=[a.get('id') for a in approved], searchSpace=size)
 
     def finish(status, assumption_status, witness=None, scanned=0):
+        # Downstream coverage PASS is allowed only when D and A are known to be jointly satisfiable.
         return dict(base, status=status, assumptionStatus=assumption_status, witness=witness,
-                    diagnostics=diagnostics, scanned=scanned)
+                    diagnostics=diagnostics, scanned=scanned,
+                    downstreamCoverageAllowed=assumption_status == 'consistent' and status in ('sat', 'unsat'),
+                    regionNote='result holds only inside the stated legal region D and approved assumptions A')
+
+    # Expectations are compared only for the same observation point, type and time; nothing is inferred.
+    comparable = []
+    if task['kind'] == 'expectation_conflict':
+        keys = [tuple(e.get(k) if isinstance(e, dict) else None for k in ('observation', 'type', 'time'))
+                for e in expectations]
+        for i in range(len(queries)):
+            for j in range(i + 1, len(queries)):
+                if None not in keys[i] and keys[i] == keys[j] and 'value' in expectations[i]                         and 'value' in expectations[j]:
+                    if expectations[i]['value'] != expectations[j]['value']:
+                        comparable.append((i, j))
+                else:
+                    diagnostics.append(dict(code='EXPECTATION_NOT_COMPARABLE', pair=[i, j]))
 
     if size > limit:
         diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=size, limit=limit))
@@ -125,7 +146,10 @@ def solve(task):
             undecided = True
             continue
         kind = task['kind']
-        hit = {'satisfiability': lambda: values[0], 'overlap': lambda: all(values), 'gap': lambda: not any(values),
+        pairs = [(i, j) for i in range(len(values)) for j in range(i + 1, len(values))]
+        hit = {'satisfiability': lambda: values[0], 'gap': lambda: not any(values),
+               'overlap': lambda: any(values[i] and values[j] for i, j in pairs),
+               'expectation_conflict': lambda: any(values[i] and values[j] for i, j in comparable),
                'inclusion': lambda: values[0] and not values[1],
                'equivalence': lambda: values[0] != values[1]}[kind]()
         if hit:
@@ -137,6 +161,9 @@ def solve(task):
         status = 'unknown' if undecided else 'unsat'
         diagnostics.append(dict(code='EMPTY_LEGAL_REGION' if not undecided else 'LEGAL_REGION_UNDECIDED'))
         return finish(status, 'unknown' if undecided else 'inconsistent', scanned=scanned)
+    if task['kind'] == 'expectation_conflict' and not comparable:
+        diagnostics.append(dict(code='NO_COMPARABLE_EXPECTATIONS'))
+        return finish('unknown', 'consistent', scanned=scanned)  # nothing was evaluated, so not unsat
     return finish('unknown' if undecided else 'unsat', 'consistent', scanned=scanned)
 
 

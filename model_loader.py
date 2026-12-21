@@ -1637,3 +1637,17 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+def load_solver_query(task):
+    """Validate a solver query candidate (docs/91 8.3) and return it unchanged. Not a record kind."""
+    from jsonschema import Draft202012Validator
+    schema = json.loads((Path(__file__).resolve().parent / "schemas/solver-reachability-candidate.schema.json")
+                        .read_text(encoding="utf-8"))
+    error = next(Draft202012Validator(schema).iter_errors(task), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    expectations = task.get("expectations")
+    if expectations is not None and len(expectations) != len(task["queries"]):
+        raise ValueError("$.expectations: one expectation per condition required")
+    return task
