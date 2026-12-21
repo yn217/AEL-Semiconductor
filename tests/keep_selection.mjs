@@ -22,7 +22,9 @@ assert.equal(revealOffset(pane,{top:-500,bottom:-480},100,true),0)
 assert.equal(revealOffset(pane,{top:600,bottom:1000},0,true),500)
 // Garbage geometry yields no scroll instead of NaN.
 assert.equal(revealOffset(pane,{top:NaN,bottom:NaN},0,true),null)
-let height=300, onScroll
+globalThis.MutationObserver=class { observe(){} }
+let height=300
+const listeners=new Map()
 const rows=Array.from({length:10},(_,i)=>({
   getBoundingClientRect(){return {top:i*20-viewport.scrollTop,bottom:i*20+20-viewport.scrollTop}},
   matches:()=>true
@@ -30,7 +32,7 @@ const rows=Array.from({length:10},(_,i)=>({
 const viewport={
   scrollTop:80, getBoundingClientRect:()=>({top:0,bottom:height,left:0,right:100}),
   querySelectorAll:()=>rows, contains:row=>rows.includes(row),
-  addEventListener:(_,fn)=>{onScroll=fn}
+  addEventListener:(event,fn)=>{listeners.set(event,fn)}
 }
 assert.equal(findVisibleSelection(viewport),rows[4])
 const keeper=keepSelectionVisible(viewport,()=>findVisibleSelection(viewport))
@@ -46,6 +48,6 @@ height=60
 assert.equal(fixed.restore(),true)
 assert.equal(isVisible(viewport.getBoundingClientRect(),selected.getBoundingClientRect()),true)
 // Deliberately scrolling away disables restoration.
-viewport.scrollTop=0;onScroll()
+viewport.scrollTop=0;listeners.get('wheel')();listeners.get('scroll')()
 assert.equal(fixed.restore(),false)
 console.log('keep selection ok')
