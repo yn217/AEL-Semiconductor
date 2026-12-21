@@ -132,6 +132,7 @@ function queueRemoteEdges(){
     }catch{
       if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
         remoteEdgeKey='';emitEdges(true,[])
+        window.dispatchEvent(new CustomEvent('sael:trace-index-state',{detail:{pending:0,error:true,retryable:true}}))
       }
     }finally{
       if(remoteEdgeRequest===controller){
@@ -141,6 +142,10 @@ function queueRemoteEdges(){
     }
   },50)
 }
+window.addEventListener('sael:trace-retry',()=>{
+  remoteEdgeKey=''
+  queueRemoteEdges()
+})
 function setRemoteEdges(context){
   const prior=remoteEdgeContext
   if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state){

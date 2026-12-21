@@ -42,6 +42,11 @@ export function affectsConnectorRows(change){
 export function setupLinkOverlay(){
   const workspace=document.getElementById('workspace')
   const button=document.getElementById('link-lines')
+  const retry=document.createElement('button')
+  retry.textContent='関連線を再試行'
+  retry.hidden=true
+  button.after(retry)
+  retry.onclick=()=>window.dispatchEvent(new CustomEvent('sael:trace-retry'))
   const panes=['spec','rtl','verification'].map(id=>document.getElementById(id))
   const ns='http://www.w3.org/2000/svg'
   const svg=document.createElementNS(ns,'svg')
@@ -273,11 +278,13 @@ export function setupLinkOverlay(){
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-orientation',schedule)
   window.addEventListener('sael:trace-edges',event=>{
+    retry.hidden=true
     traceState=event.detail;indexPending=event.detail.indexState?.pending||0;indexError=!!event.detail.indexState?.error
     if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
     traceResolution.clear();schedule()
   })
   window.addEventListener('sael:trace-index-state',event=>{
+    retry.hidden=!event.detail.retryable
     indexPending=event.detail.pending;indexError ||= event.detail.error
     button.setAttribute('aria-busy',String(indexPending>0))
     traceResolution.clear();schedule()
