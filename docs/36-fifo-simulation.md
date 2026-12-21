@@ -56,3 +56,12 @@ python tests/run_fifo_sim.py <未作成の出力先> --coverage \
 変更後の Verilator 5.052 実行でも 32 checkpoint が成功し、取り込みは `current`、`commandDigestVerified=true` となった。
 
 runner は `commandArtifactId` も保存する。再読込時に参照先とダイジェストを照合し、不一致の run は blocked とする。Verilator 5.052 の実行コピーを再読込して `current` と一致を確認した。
+
+## 刺激到達の検査
+
+スコアボードはケース成功行を出す前に、空・満杯・同時要求・reset・pointer wrap 等の
+対象条件が実際の入力と事前状態で発生したことを検査する。条件未到達では実行を失敗させる。
+共有チェッカーによるデータ検査と刺激到達の両方が必要になる。
+変更に伴い draft のアンカー位置と登録ハッシュを更新した。過去の実行記録は更新しない。
+実 RTL の再実行には Verilator が必要。アンカー確認には
+`python -m unittest discover -s tests -p test_fifo_scoreboard_links.py` を使用する。

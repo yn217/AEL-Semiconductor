@@ -5,3 +5,5 @@ evidence/core/fifo-verilator-current/fifo_simulation.log whitespace=-trailing-sp
 examples/async_fifo/specs/*.md text eol=lf
 examples/async_fifo/rtl/*.sv text eol=lf
 examples/async_fifo/verif/*.sv text eol=lf
+examples/sync_fifo/verif/fifo_verilator.cpp text eol=lf
+tests/rtl/fifo_verilator.cpp text eol=lf

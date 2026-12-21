@@ -3,12 +3,12 @@
   "kind": "Artifact",
   "id": "ART-FIFO-SCOREBOARD",
   "title": "verif/fifo_verilator.cpp",
-  "revision": 1,
+  "revision": 2,
   "lifecycle": "draft",
   "owner": "fifo-simulation",
   "artifactKind": "test",
   "path": "verif/fifo_verilator.cpp",
-  "contentHash": "1018eddc7e648a91ef6244022180c8db6c73542b9e98e2d67e62f1de5378c9dd",
+  "contentHash": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0",
   "profiles": [
     "default"
   ]
