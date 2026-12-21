@@ -234,6 +234,10 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-025": {
+    "focusedUnit": {
+      "module": "test_model_cli.py",
+      "selectors": ["TestModelCLI.test_strict_check_is_deterministic_across_processes"]
+    },
     "tests": [
       "test_model_cli.py"
     ],
