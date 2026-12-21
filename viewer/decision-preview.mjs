@@ -399,7 +399,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
-  let partitions={}, pivot=null, axisSignature=null
+  let partitions={}, pivot=null, axisSignature=null, retainedCell=null
   const table=dialog.querySelector('table'), cols=table.querySelector('colgroup')
   function suggestions(){
     const term=valueInput.value.toLocaleLowerCase(),matches=[]
@@ -474,8 +474,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     for(const cell of selected.values())cell.setAttribute('aria-selected','true')
-    if(selected.size===1&&selected.has(key))show()
+    if(selected.size===1&&selected.has(key)){
+      show()
+      retainedCell={id:td.parentElement.dataset.caseId,col,nodes:[...detail.childNodes]}
+    }
     else{
+      retainedCell=null
       detail.replaceChildren()
       const summary=document.createElement('strong');summary.textContent=selected.size+' セル選択中';detail.append(summary)
     }
@@ -621,6 +625,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     head.append(header)
     for(const row of visible){
       const tr=document.createElement('tr')
+      tr.dataset.caseId=row.id
       const id=document.createElement('td'),state=document.createElement('td')
       id.textContent=row.id;id.title=row.id
       const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
@@ -649,6 +654,16 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
         const target=move&&body.rows[r+move[0]]?.cells[c+move[1]]
         if(target){event.preventDefault();target.focus();if(event.shiftKey)selectCell(target,r+move[0],c+move[1],event,()=>{})}
+      }
+    }
+    if(retainedCell){
+      const row=[...body.rows].find(row=>row.dataset.caseId===retainedCell.id)
+      const cell=row?.cells[retainedCell.col]
+      if(cell)cell.click()
+      else{
+        const notice=document.createElement('p')
+        notice.textContent='選択したケース '+retainedCell.id+' は現在のフィルタまたはページの表示範囲外です。'
+        detail.replaceChildren(notice,...retainedCell.nodes)
       }
     }
   }
@@ -734,7 +749,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(matrixData&&!matrixData.complete){matrixHistory.push(matrixStart);moveMatrix(matrixData.scanned)}
   }
   gapsOnly.onchange=()=>page(0n)
-  matrixToggle.onchange=()=>page(0n)
+  matrixToggle.onchange=()=>{retainedCell=null;page(0n)}
   matrixRow.onchange=()=>{
     if(matrixRow.value===matrixCol.value)matrixCol.value=[...matrixCol.options].find(o=>o.value!==matrixRow.value)?.value||''
     page(0n)
@@ -810,13 +825,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
-  button.onclick=()=>{digest=null;reviewDigest=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
+  button.onclick=()=>{digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{
     if(detail.childNodes.length||selected.size){
       event.preventDefault()
       detail.replaceChildren()
-      selected.clear();pivot=null
+      selected.clear();pivot=null;retainedCell=null
       for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     }
   })

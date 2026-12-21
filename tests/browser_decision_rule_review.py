@@ -60,6 +60,18 @@ def main():
                         }""")
                         assert sticky['scroll'] > 0 and all(abs(a-b) <= 1 for a,b in
                             zip(sticky['before'], sticky['after'])), sticky
+                        dialog.locator('tbody td button').first.click()
+                        axis = dialog.locator('[data-axis]')
+                        axis.select_option(index=0)
+                        current_value = dialog.locator('tbody tr').first.locator('td').nth(2).inner_text()
+                        other = dialog.locator('#decision-values option').evaluate_all(
+                            '(options, current) => options.map(o=>o.value).find(v=>v!==current)', current_value)
+                        assert other
+                        dialog.locator('[data-value]').fill(other)
+                        dialog.locator('[data-add]').click()
+                        expect(dialog.locator('[data-detail]')).to_contain_text('現在のフィルタまたはページの表示範囲外')
+                        dialog.locator('[data-clear]').click()
+                        expect(dialog.locator('[data-detail]')).not_to_contain_text('現在のフィルタまたはページの表示範囲外')
                         for candidate in dialog.locator('tbody td button').all():
                             candidate.click()
                             compare = dialog.get_by_role('button', name='適用規則と根拠を比較')
