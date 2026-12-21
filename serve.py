@@ -7,7 +7,7 @@ import getpass
 import base64
 import sqlite3
 from array import array
-from itertools import chain, islice
+from itertools import chain
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
@@ -2737,25 +2737,28 @@ class State:
                           for spec in self.task_providers if spec.provider_id in providers}
             parallelism = max(1, min(16, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-provider") as pool:
-                # Assignment positions are bounded integers. Avoid retaining a
-                # Python integer and list slot for every pending assignment.
-                pending = array('I' if len(plan.assignments) < 2**32 else 'Q',
-                                (index for index in range(len(plan.assignments)) if index not in finished))
+                # Keep positions only in provider queues. A separate iterator
+                # preserves commit order without another full pending array.
+                position_type = 'I' if len(plan.assignments) < 2**32 else 'Q'
+                pending = (index for index in range(len(plan.assignments)) if index not in finished)
                 # Index pending positions by provider so a long run for one
                 # model cannot hide other models beyond the lookahead window.
                 queues, cursors = {}, {}
-                for index in pending:
+                for index in range(len(plan.assignments)):
+                    if index in finished:
+                        continue
                     provider = plan.assignments[index].provider_id
                     if provider not in queues:
-                        queues[provider] = array(pending.typecode)
+                        queues[provider] = array(position_type)
                         cursors[provider] = 0
                     queues[provider].append(index)
                 # Bound submitted and buffered replies while retaining the
                 # original order for checkpoint commits.
                 limit = parallelism
-                offset = outstanding = 0
+                head = next(pending, None)
+                outstanding = 0
                 futures, ready, active = {}, {}, {}
-                while offset < len(pending):
+                while head is not None:
                     with self.task_lock:
                         if not self.task_jobs[job_id]["_cancelRequested"]:
                             while len(futures) < limit:
@@ -2767,7 +2770,7 @@ class State:
                                     index = queue[cursor]
                                     # Always admit the earliest unsubmitted
                                     # range, even when later replies fill the buffer.
-                                    if outstanding < 2 * limit or index == pending[offset]:
+                                    if outstanding < 2 * limit or index == head:
                                         eligible.append((index, provider))
                                 if not eligible:
                                     break
@@ -2792,13 +2795,13 @@ class State:
                         except Exception:
                             # Never include provider credentials or prompts in diagnostics.
                             ready[index] = None
-                    if pending[offset] not in ready and not draining:
+                    if head not in ready and not draining:
                         continue
 
                     completed, stored = [], []
-                    while offset < len(pending) and (pending[offset] in ready or draining and ready):
-                        index = pending[offset]
-                        offset += 1
+                    while head is not None and (head in ready or draining and ready):
+                        index = head
+                        head = next(pending, None)
                         if index not in ready:
                             # Cancellation can leave an earlier assignment unsubmitted.
                             # Keep later validated replies and retain this gap for resume.
@@ -2862,7 +2865,8 @@ class State:
                 # Failed assignments are already represented by failed, including
                 # truncated ranges. Only append the untouched suffix once.
                 remaining = tuple(dict.fromkeys(chain(plan.unprocessed, failed_ranges(),
-                    (ref for index in islice(pending, offset, None) for ref in plan.assignments[index].slices))))
+                    (ref for index in chain(() if head is None else (head,), pending)
+                     for ref in plan.assignments[index].slices))))
                 data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": "canceled", "proposals": proposals,
                     "resultStoreVersion": 1,
