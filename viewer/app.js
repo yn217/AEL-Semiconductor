@@ -4780,6 +4780,15 @@ if(snapshot.session){
     parent.append(node)
     return node
   }
+  function chooseSelectionTarget(target,range){
+    const keepSource=range.pane==='rtl'&&mounted.get('rtl')?.art===range.art
+    const keepVerification=range.pane==='verification'&&mounted.get('verification')?.art===range.art
+    selectionDialog.close()
+    if(keepSource)preserveRTLScroll=true
+    if(keepVerification)preserveRightScroll=true
+    choose(target)
+    if(keepSource||keepVerification)setMobilePane('right')
+  }
   async function showSelectionPage(range,start=0){
     selectionRequest?.abort()
     const controller=new AbortController()
@@ -4852,7 +4861,7 @@ if(snapshot.session){
                 if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
                 if(controller.signal.aborted)return
                 const target=known.get(id)||db.get(id)
-                if(target){selectionDialog.close();choose(target)}
+                if(target)chooseSelectionTarget(target,range)
               }catch(error){if(!controller.signal.aborted)ownerBody.textContent=error.message}
             }
           }
@@ -4882,7 +4891,7 @@ if(snapshot.session){
                 try{
                   if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
                   const target=known.get(id)||db.get(id)
-                  if(target){selectionDialog.close();choose(target)}
+                  if(target)chooseSelectionTarget(target,range)
                 }catch(error){$('notice').textContent=error.message}
               }
             }
@@ -4921,7 +4930,7 @@ if(snapshot.session){
       const values=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,Number(input.value)]))
       const {first,column,last,endColumn}=values
       if(first>last||first===last&&column>=endColumn){$('notice').textContent='終了位置は開始位置より後に指定してください。';return}
-      showSelectionPage({...values,art:view.art,range:`${first}:${column}–${last}:${endColumn}`})
+      showSelectionPage({...values,pane:'rtl',art:view.art,range:first+':'+column+'–'+last+':'+endColumn})
     }
   }
   const open=$('review-open')

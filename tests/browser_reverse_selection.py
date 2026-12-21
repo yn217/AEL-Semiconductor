@@ -5,7 +5,7 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -71,6 +71,17 @@ def main():
                     assert response.value.status == 200
                     dialog.locator("details small").first.wait_for()
                     assert len(attempts) == 3, attempts
+                    owner = dialog.locator("details div button").first
+                    owner.wait_for()
+                    owner_id = owner.inner_text()
+                    scroll = page.locator("#rtl").evaluate(
+                        "e => {e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight); return e.scrollTop}")
+                    assert scroll > 0
+                    owner.click()
+                    expect(page.locator("#jump")).to_have_value(owner_id)
+                    expect(dialog).not_to_be_visible()
+                    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                    assert page.locator("#rtl").evaluate("e => e.scrollTop") == scroll
                 finally:
                     browser.close()
         finally:
