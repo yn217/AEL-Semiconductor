@@ -1,8 +1,9 @@
 // File-local interval indexes for precise source highlighting.
 // Memory is O(anchor count), independent of file length and span width.
-export async function groupRangesByArtifact(ranges,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+export async function groupRangesByArtifact(ranges,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),signal=null){
   const groups=new Map()
   for(let first=0;first<ranges.length;first+=8192){
+    signal?.throwIfAborted()
     const end=Math.min(ranges.length,first+8192)
     for(let i=first;i<end;i++){
       const range=ranges[i]
@@ -12,7 +13,43 @@ export async function groupRangesByArtifact(ranges,yieldControl=()=>new Promise(
     }
     if(end<ranges.length)await yieldControl()
   }
+  signal?.throwIfAborted()
   return groups
+}
+
+// Share a grouping while panes need it. Superseded selections release their
+// interest so an abandoned large grouping can stop at its next yield.
+export function createArtifactGroups(group=groupRangesByArtifact){
+  const cache=new WeakMap(), consumers=new Map()
+  function release(pane,ticket){
+    const use=consumers.get(pane)
+    if(!use||(ticket!==undefined&&use.ticket!==ticket))return
+    consumers.delete(pane);use.entry.users.delete(pane)
+    if(!use.entry.done&&!use.entry.users.size){
+      use.entry.controller.abort()
+      if(cache.get(use.owner)===use.entry)cache.delete(use.owner)
+    }
+  }
+  return {
+    supersede(pane,owner){if(consumers.get(pane)?.owner!==owner)release(pane)},
+    async read(pane,owner,ticket){
+      if(consumers.get(pane)?.owner!==owner)release(pane)
+      let entry=cache.get(owner)
+      if(!entry){
+        const controller=new AbortController()
+        entry={controller,users:new Set(),done:false}
+        entry.promise=group(owner,undefined,controller.signal).then(value=>{
+          entry.done=true;return value
+        },error=>{
+          if(cache.get(owner)===entry)cache.delete(owner)
+          throw error
+        })
+        cache.set(owner,entry)
+      }
+      entry.users.add(pane);consumers.set(pane,{owner,entry,ticket})
+      try{return await entry.promise}finally{release(pane,ticket)}
+    }
+  }
 }
 // Packed paint indexes cross the worker boundary as a transferable buffer.
 export function buildPackedHighlight(artifact,coordinates) {

@@ -6,7 +6,7 @@ import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,groupRangesByArtifact} from './span-index.js'
+import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
@@ -1742,7 +1742,7 @@ const pages=createSourcePageCache({maxPages:64,maxBytes:8*1024*1024}), requests=
 // Reuse its per-file filter and high-fanout interval index across selections;
 // WeakMap keeps old graph revisions collectible when their cache entries age out.
 const rangeRenderCache=new WeakMap()
-const rangeArtifactGroups=new WeakMap()
+const rangeArtifactGroups=createArtifactGroups()
 let renderMetrics=false
 async function enableRenderMetrics(initialStartup){
   const {setupRenderMetrics}=await import('./render-metrics.mjs')
@@ -1845,6 +1845,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const metricHydrated=renderMetrics&&(!snapshot.windowed||loaded.has(metricSelection))
   const loadTicket=(sourceLoadTickets.get(id)||0)+1
   sourceLoadTickets.set(id,loadTicket)
+  rangeArtifactGroups.supersede(id,active)
   const notifyRendered=(first,linked)=>{
     if(renderMetrics)requestAnimationFrame(()=>requestAnimationFrame(()=>{
       if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket)
@@ -1891,9 +1892,9 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   if(!renderedRanges){
     let ranges
     if(active.length>5000){
-      let groups=rangeArtifactGroups.get(active)
-      if(!groups){groups=groupRangesByArtifact(active);rangeArtifactGroups.set(active,groups)}
-      groups=await groups
+      let groups
+      try{groups=await rangeArtifactGroups.read(id,active,loadTicket)}
+      catch(error){if(error.name==='AbortError')return;throw error}
       if(sourceLoadTickets.get(id)!==loadTicket)return
       ranges=groups.get(art)||[]
     }else ranges=active.filter(a=>a.artifact===art)
