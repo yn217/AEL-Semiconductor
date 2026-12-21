@@ -1,0 +1,51 @@
+import sys
+import unittest
+from collections import OrderedDict
+from pathlib import Path
+from threading import Lock
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browse import BrowseIndex
+from interval_index import IntervalIndex
+
+
+class InverseTraceTest(unittest.TestCase):
+    def test_dense_destination_seeks_sparse_source(self):
+        index = BrowseIndex.__new__(BrowseIndex)
+        index.records, index.anchors, index.impact_links = {}, {}, {}
+        index.trace_edge_cache = OrderedDict()
+        index.impact_builds, index.impact_lock = {}, Lock()
+        index.parents = {"ROOT": []}
+
+        def anchor(name, artifact, line):
+            return dict(id=name, artifact=artifact, valid=True, snapshot=dict(span=dict(
+                startLine=line, startColumn=1, endLine=line, endColumn=4)))
+
+        for i in range(2000):
+            owner, src, dst = f"REQ-{i}", f"S-{i}", f"D-{i}"
+            index.parents["ROOT"].append(owner)
+            index.records[owner] = dict(kind="Requirement", sourceAnchors=[src])
+            index.anchors[src] = anchor(src, "SPEC", i + 1)
+            index.anchors[dst] = anchor(dst, "RTL", 1)
+            index.impact_links[owner] = [dict(id=f"T-{i}", relation="implemented_by",
+                reviewState="approved", anchors=[dict(anchorId=dst)])]
+        index.records["ROOT"] = dict(kind="Requirement", sourceAnchors=[])
+        expected = index.trace_edge_window("ROOT", "RTL", 1, 1, "approved", "SPEC", 1999, 1999)
+        self.assertEqual([(e["source"]["id"], e["dest"]["id"]) for e in expected], [("S-1998", "D-1998")])
+        visits = []
+        overlap = IntervalIndex.overlap
+
+        def counted(tree, first, stop):
+            for row in overlap(tree, first, stop):
+                visits.append(row)
+                yield row
+
+        with patch.object(IntervalIndex, "overlap", counted):
+            actual = index.trace_edge_window("ROOT", "RTL", 1, 1, "approved", "SPEC", 1999, 1999)
+        self.assertEqual(actual, expected)
+        self.assertLessEqual(len(visits), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

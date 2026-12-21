@@ -1617,7 +1617,49 @@ class BrowseIndex:
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
         groups, source_count, dest_count = {}, 0, 0
-        for start, end, anchor, trace, owner in edge_index.overlap((first, 1), (last + 1, 1)):
+        edge_rows = edge_index.overlap((first, 1), (last + 1, 1))
+        if source_first is not None and len(edge_index.rows) > 1024:
+            # A dense RTL line may reference thousands of unrelated source
+            # owners. Seek the source window first, then visit only their
+            # destination intervals. Preserve the original edge order.
+            inverse_key = (key, source_artifact)
+            with impact["_rangeLock"]:
+                inverse = impact.setdefault("inverseEdgeIndexes", OrderedDict())
+                if inverse_key not in inverse:
+                    by_owner = defaultdict(list)
+                    for ordinal, row in enumerate(edge_index.rows):
+                        by_owner[row[4]].append((row[0], row[1], ordinal, row))
+                    source_rows = []
+                    for owner in by_owner:
+                        for aid in self.records.get(owner, {}).get("sourceAnchors", ()):
+                            anchor = self.anchors.get(aid)
+                            if anchor and anchor["valid"] and anchor["artifact"] == source_artifact:
+                                span = anchor["snapshot"]["span"]
+                                source_rows.append(((span["startLine"], span["startColumn"]),
+                                                    (span["endLine"], span["endColumn"]), owner))
+                    source_rows.sort()
+                    owner_indexes = {owner: IntervalIndex(rows) if len(rows) > 256 else rows
+                                     for owner, rows in by_owner.items()}
+                    inverse[inverse_key] = IntervalIndex(source_rows), owner_indexes
+                    while len(inverse) > 4:
+                        inverse.popitem(last=False)
+                inverse.move_to_end(inverse_key)
+                source_index, owner_indexes = inverse[inverse_key]
+            owners = set()
+            for n, row in enumerate(source_index.overlap((source_first, 1), (source_last + 1, 1))):
+                owners.add(row[2])
+                if n >= 1023 or len(owners) > 256:
+                    owners = None
+                    break
+            def matching_rows(owner):
+                rows = owner_indexes[owner]
+                if isinstance(rows, IntervalIndex):
+                    return rows.overlap((first, 1), (last + 1, 1))
+                return (row for row in rows if row[0] < (last + 1, 1) and row[1] > (first, 1))
+            from heapq import merge
+            if owners is not None:
+                edge_rows = (item[3] for item in merge(*(matching_rows(owner) for owner in owners), key=lambda item: item[2]))
+        for start, end, anchor, trace, owner in edge_rows:
             if anchor["id"] in excluded_destinations:
                 continue
             if direct_only and owner != rid:
