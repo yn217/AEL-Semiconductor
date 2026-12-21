@@ -109,6 +109,37 @@ class GlobalSourceParallelTest(unittest.TestCase):
         self.assertEqual(page["next"], dict(index=0, position=dict(line=12, column=2)))
         self.assertIn((4, 3), calls)
 
+    def test_earlier_hit_does_not_wait_for_unrelated_speculative_io(self):
+        started, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+        class Hit:
+            def search_page(self, term, line, column, cancel):
+                if not started.wait(3):
+                    raise TimeoutError('speculative read did not start')
+                return dict(items=[dict(line=1, column=1)], next=None)
+
+        class Slow:
+            def search_page(self, term, line, column, cancel):
+                started.set()
+                try:
+                    release.wait(5)
+                    self.canceled = cancel.is_set()
+                    return dict(items=[], next=None)
+                finally:
+                    finished.set()
+
+        slow = Slow()
+        with ThreadPoolExecutor(1) as pool:
+            result = pool.submit(global_source_page, [dict(id='a'), dict(id='b')],
+                                 dict(a=Hit(), b=slow), 'x')
+            try:
+                self.assertTrue(started.wait(3))
+                self.assertEqual(result.result(timeout=2)['file']['id'], 'a')
+            finally:
+                release.set()
+            self.assertTrue(finished.wait(3))
+            self.assertTrue(slow.canceled)
+
     def test_hit_after_empty_windows_and_resume(self):
         class Source:
             def search_page(self, term, line, column, cancel):

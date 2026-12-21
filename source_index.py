@@ -1414,7 +1414,9 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
         stop.set()
         for task in tasks:
             task.cancel()
-        wait(tasks)
+        # Running speculative reads observe token cancellation. Do not delay
+        # an earlier result on unrelated I/O or a long source seek. The shared
+        # executor still bounds the number of running reads.
     if cancel is not None and cancel.is_set():
         raise IndexCancelled("source search canceled")
     cursor = dict(index=index, position=dict(line=line, column=column)) if index < len(catalog) else None
