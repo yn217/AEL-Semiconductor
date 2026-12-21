@@ -67,7 +67,9 @@ def review_counts(model, gaps):
         else:
             if state['digest'] != _digest(gap):
                 continue
-            current_resolution = True
+            # A current diagnostic is still present. A stored resolution must
+            # never count as resolved while that diagnostic is in this list.
+            current_resolution = False
         counts['confirmed'] += state['review'] == 'confirmed'
         counts['resolved'] += current_resolution and state['review'] == 'confirmed' and state['disposition'] == 'resolved'
         counts['acceptedRisk'] += (not gap.get('archived') and state['review'] == 'confirmed'
@@ -289,9 +291,15 @@ def view(model, gap_id):
                 actions.append('resolve')
         elif stored.disposition == 'resolved':
             actions = ['reopen']
+        # Keep the historical head for reopening, but never present an old
+        # resolution as current after the snapshot or diagnostic changes.
+        displayed = stored
+        if stored.disposition == 'resolved' and (present or stored.recheck_snapshot != model.snapshot_id
+                                                  or stored.recheck_digest != digest):
+            displayed = replace(stored, review='stale')
         anchors = {key: dict(artifact=model.records[key]['artifact'], span=model.anchor_spans[key])
                    for key in gap['sourceAnchorRefs'] if key in model.resolved and key in model.anchor_spans}
-        return dict(gap=dict(gap, archived=True), state=asdict(stored), currentDigest=stored.digest,
+        return dict(gap=dict(gap, archived=True), state=asdict(displayed), currentDigest=stored.digest,
                     actions=actions, snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors,
                     recheck=dict(digest=digest, diagnosticPresent=present), downstream=downstream(model, gap))
     try:

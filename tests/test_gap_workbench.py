@@ -131,8 +131,14 @@ class GapWorkbenchTest(unittest.TestCase):
                 expectedCurrentDigest=ready['recheck']['digest']))
             archived_rows = gap_workbench.archived_gaps(self.model, [])
             self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 1)
+            # If the current diagnostics contain the gap again, the historical
+            # resolution cannot contribute to the current resolved count.
+            self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['resolved'], 0)
             self.model.snapshot_id = 'S2'
             self.assertEqual(gap_workbench.review_counts(self.model, archived_rows)['resolved'], 0)
+            historical = gap_workbench.view(self.model, self.gap['id'])
+            self.assertEqual(historical['state']['review'], 'stale')
+            self.assertEqual(historical['actions'], ['reopen'])
 
     def test_evaluation_shares_preview_and_case_diagnostics(self):
         expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
