@@ -1248,7 +1248,7 @@ bindLazyButton($('export-open'),async()=>{
   setupReviewExport(snapshot,()=>current)
 },error=>{$('notice').textContent=error.message})
 let selectedPattern=null, selectedCheckpoint=null, matrixGap=null, leftPattern=false
-let leftRtlFollow=false, leftRtlAnchor=null, leftRtlRanges=[]
+let leftRtlFollow=false, leftRtlAnchor=null, leftRtlRanges=[], leftRtlJumpId=null
 let formattedMarkdown=true
 const linkState=new URLSearchParams(location.hash.slice(1))
 if((linkState.has('project')&&linkState.get('project')!==snapshot.projectId)||
@@ -3212,7 +3212,10 @@ function render(jump){
   if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
   if(explicitTest?.owner!==r.id)explicitTest=null
   const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
-  if(leftRtlFollow&&(follow||!leftRtlAnchor))leftRtlAnchor=shownImpact.followAnchor||null
+  if(leftRtlFollow&&(follow||!leftRtlAnchor)){
+    leftRtlAnchor=shownImpact.followAnchor||null
+    leftRtlRanges=shownImpact.followRanges||emptyRanges
+  }
   inspector.update(r,shownImpact,jump)
   aiDock.update(r.id)
   const stepper=$('related-stepper')
@@ -3307,12 +3310,12 @@ function render(jump){
     const anchor=leftRtlAnchor
     $('spec').parentNode.querySelector('h2 small').textContent=anchor?db.get(anchor.artifact)?.path||anchor.artifact:'承認済みリンクなし'
     if(anchor){
-      const changed=leftRtlRanges[0]?.id!==anchor.id
-      if(changed)leftRtlRanges=[anchor]
+      const changed=leftRtlJumpId!==anchor.id
+      leftRtlJumpId=anchor.id
       load('spec',anchor.artifact,leftRtlRanges,changed?line(anchor):undefined)
     }
     else{
-      leftRtlRanges=[]
+      leftRtlRanges=[];leftRtlJumpId=null
       requests.get('spec')?.abort();mounted.delete('spec')
       $('spec').textContent='この要求に承認済みの RTL リンクはありません。候補は関連付けから確認できます。'
     }
@@ -4413,7 +4416,7 @@ $('compare-preset').onchange=async e=>{
     }
     artifactTabs.follow();artifactTabs.invalidate()
     leftPattern=false;rightKind='pattern';raw=true;follow=true;assertions=false;pinned=null
-    leftRtlFollow=!!anchor;leftRtlAnchor=anchor||null;leftRtlRanges=[]
+    leftRtlFollow=!!anchor;leftRtlAnchor=anchor||null;leftRtlRanges=[];leftRtlJumpId=null
     cancelNavigation()
     preserveSpecScroll=false;preserveRightScroll=false
     specTabs.follow();specTabs.invalidate()

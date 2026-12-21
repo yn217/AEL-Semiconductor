@@ -39,7 +39,8 @@ def main():
                 jump.select_option('REQ-FIFO-002')
                 page.locator('#compare-preset').select_option('rtl-pattern')
                 expect(page.locator('#left-label')).to_have_text('01　関連 RTL')
-                expect(page.locator('#spec mark').first).to_contain_text('rd_accept')
+                expect(page.locator('#spec mark').filter(has_text='rd_accept').first).to_be_attached()
+                expect(page.locator('#spec mark').filter(has_text='rd_ptr').first).to_be_attached()
                 expect(page.locator('#verification article').first).to_be_attached()
                 if os.environ.get('SAEL_UI_EVIDENCE'):
                     output = Path(os.environ['SAEL_UI_EVIDENCE'])
@@ -52,7 +53,7 @@ def main():
                         menu.locator('summary').click()
                     page.screenshot(path=str(output / 'linked-rtl-pattern-light.png'))
                 jump.select_option('REQ-FIFO-003-A')
-                expect(page.locator('#spec mark').first).to_contain_text('wr_accept')
+                expect(page.locator('#spec mark').filter(has_text='wr_accept').first).to_be_attached()
                 expect(page.locator('#verification article').first).to_be_attached()
                 jump.select_option('REQ-FIFO-001')
                 expect(page.locator('#spec')).to_contain_text('承認済みの RTL リンクはありません')
