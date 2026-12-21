@@ -154,6 +154,20 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertTrue(all(c['gaps'] for c in gaps['cases']))
         self.assertLessEqual(gaps['total'], everything['total'])
 
+    def test_gap_filter_reuses_diagnostics_for_snapshot(self):
+        import interaction_preview
+        with patch('interaction_preview.case_gaps', wraps=interaction_preview.case_gaps) as diagnose:
+            first = interaction_page(self.model, gaps_only=True)
+            calls = diagnose.call_count
+            self.assertGreater(calls, 0)
+            interaction_page(self.model, gaps_only=True, start=1)
+            interaction_page(self.model, gaps_only=True, pair=('same_edge', 'WRITE', 'READ'))
+            self.assertEqual(diagnose.call_count, calls)
+            self.model.snapshot_id = 'new-snapshot'
+            second = interaction_page(self.model, gaps_only=True)
+            self.assertGreater(diagnose.call_count, calls)
+            self.assertEqual(first['cases'], second['cases'])
+
     def test_gap_candidates_keep_undefined_unconfirmed_basis_and_conflict_apart(self):
         data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
         anchor = 'ANC-TEST'

@@ -1,12 +1,35 @@
 """Read-only, bounded manual interaction scenarios for the Workbench."""
 from functools import lru_cache
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
+from threading import Lock
 import json
 from hashlib import sha256
 from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import validate_interaction, interaction_diagnostics
 from combination_preview import related_links
+
+_gap_cache_lock = Lock()
+
+
+def _gap_index(model, cases, digest):
+    """Cache snapshot-specific diagnostics for repeated filtered list queries."""
+    key = (model.snapshot_id, model.profile, digest, id(model.records),
+           id(getattr(model, 'resolved', None)), id(getattr(model, 'anchor_spans', None)))
+    with _gap_cache_lock:
+        cache = getattr(model, '_interaction_gap_cache', None)
+        if cache is None:
+            cache = model._interaction_gap_cache = OrderedDict()
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    result = {key: tuple(case_gaps(model, case)) for key, case in cases.items()}
+    with _gap_cache_lock:
+        cache[key] = result
+        cache.move_to_end(key)
+        while len(cache) > 4:
+            cache.popitem(last=False)
+    return result
 
 
 def _case_index(case):
@@ -136,6 +159,7 @@ def gap_candidates(model, group=None):
     for case_id in sorted(cases):
         case = cases[case_id]
         expectations = case['expectations']
+        by_id = {e['id']: (i, e) for i, e in enumerate(expectations)}
         if not expectations:
             findings = [dict(code='no_expectation', expectationIds=[])]
         else:
@@ -150,14 +174,15 @@ def gap_candidates(model, group=None):
             if group and kind != group:
                 continue
             refs = sorted(finding['expectationIds'])
-            basis = sorted({a for e in expectations if e['id'] in refs for a in e['sourceAnchorRefs']})
+            selected = [e for _, e in sorted(by_id[key] for key in refs)]
+            basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
             seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
             records.append(dict(
                 id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
                 expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
                                    value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])
-                              for e in expectations if e['id'] in refs],
+                              for e in selected],
                 priorityBasis=None,
                 snapshotId=model.snapshot_id, profileId=model.profile, interactionDigest=digest,
                 reviewState='candidate', disposition='open', generated=True))
@@ -201,18 +226,23 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if kind == 'same_edge':
             left, right = sorted((left, right))
         ids = pairs.get((kind, left, right), ())
-        if gaps_only:
-            ids = [key for key in ids if case_gaps(model, cases[key])]
+        gaps = _gap_index(model, cases, preview_digest) if gaps_only else None
+        if gaps is not None:
+            ids = [key for key in ids if gaps[key]]
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[dict(id=key, title=cases[key]['title'], gaps=case_gaps(model, cases[key]),
+                    cases=[dict(id=key, title=cases[key]['title'],
+                                gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key]),
                                 pairs=relation_pairs(cases[key], kind, left, right))
                            for key in ids[start:start+size]])
     if case_id is None:
         rows = sorted(cases.values(), key=lambda case: case['id'])
+        gaps = _gap_index(model, cases, preview_digest) if gaps_only else None
         if gaps_only:
-            rows = [c for c in rows if case_gaps(model, c)]
+            rows = [c for c in rows if gaps[c['id']]]
         return dict(common, total=len(rows), next=start+size if start+size < len(rows) else None,
-                    cases=[dict(id=c['id'], title=c['title'], gaps=case_gaps(model, c)) for c in rows[start:start+size]])
+                    cases=[dict(id=c['id'], title=c['title'],
+                                gaps=list(gaps[c['id']]) if gaps is not None else case_gaps(model, c))
+                           for c in rows[start:start+size]])
     if case_id not in cases:
         raise KeyError('Unknown interaction case')
     case = cases[case_id]

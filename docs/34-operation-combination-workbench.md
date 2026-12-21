@@ -180,5 +180,9 @@ OPC-D01 同edge A/BとB/Aは同一参照、beforeは別。OPC-D02 同一動作2t
 索引は候補ファイルの変更時に再構築し、元ファイルは変更しない。
 検査には `python -m unittest discover -s tests -p test_interaction_preview.py` を使用する。
 
+不足フィルタの診断は snapshot、profile、プレビュー版ごとに保持する。
+一覧とペア選択で同じ診断を再利用し、版変更時は再計算する。
+キャッシュはプロセス内の最大4版で、承認や実行証跡は生成しない。
+
 ## v0.26 追加型の統一候補
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
