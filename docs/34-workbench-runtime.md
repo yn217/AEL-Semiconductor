@@ -968,3 +968,11 @@ Windows 10 / Python 3.10.9 の合成10万範囲、6250割当の単回測定で�
 Provider 設定の `reasoningEffort` で low / medium / high / xhigh / max を指定できる。省略時は API の既定値を使用する。設定例では Astra を high、Sol を medium とする。処理時間や品質は実 API で未測定。外部送信許可は従来どおり必要。
 
 [OpenAI モデル仕様](https://developers.openai.com/api/docs/models)
+
+### RTL 計画のストリーム切替
+
+RTL 候補計画では 512 KiB 超を設計単位のストリーム走査へ切り替える。全 byte を保持し、必要な単位の解析は別に実行する。SV アンカー解決の閾値は独立している。
+
+Windows / Python 3.10.9 の合成 1,045,768 byte で、従来の全体解析を含む計画準備は 18,827 ms、切替後は 1,589 ms だった。各単回の測定で、実プロジェクトやモデル通信時間を含まない。[切替後](../evidence/core/rtl-workbench-routing-1mib.json) · [16 MiB](../evidence/core/rtl-workbench-routing-16mib.json)
+
+`python tests/rtl_wire_scale.py --mib 16 --workbench-route` は実際の計画準備、モデル割当、全範囲のハッシュと連続性を検査する。モデル呼出しは行わない。
