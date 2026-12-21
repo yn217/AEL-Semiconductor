@@ -1,0 +1,500 @@
+{
+  "status": "candidate_pending_review",
+  "sources": [
+    "docs/01-product-requirements.md",
+    "docs/05-acceptance.md",
+    "docs/07-workbench-interaction-detail.md",
+    "docs/11-mvp-implementation-plan.md",
+    "docs/33-decision-table-workbench.md",
+    "docs/34-operation-combination-workbench.md",
+    "docs/35-operation-extraction-and-exploration.md",
+    "docs/36-specification-gap-review-workbench.md"
+  ],
+  "rows": [
+    {
+      "requirementId": "PRD-001",
+      "devTaskId": "DEV-003",
+      "acceptanceId": "AT-001"
+    },
+    {
+      "requirementId": "PRD-001",
+      "devTaskId": "DEV-003",
+      "acceptanceId": "AT-021"
+    },
+    {
+      "requirementId": "PRD-001",
+      "devTaskId": "DEV-005",
+      "acceptanceId": "AT-001"
+    },
+    {
+      "requirementId": "PRD-001",
+      "devTaskId": "DEV-005",
+      "acceptanceId": "UIA-01"
+    },
+    {
+      "requirementId": "PRD-001",
+      "devTaskId": "DEV-008",
+      "acceptanceId": "AT-021"
+    },
+    {
+      "requirementId": "PRD-001",
+      "devTaskId": "DEV-008",
+      "acceptanceId": "UIA-08"
+    },
+    {
+      "requirementId": "PRD-002",
+      "devTaskId": "DEV-007",
+      "acceptanceId": "AT-017"
+    },
+    {
+      "requirementId": "PRD-002",
+      "devTaskId": "DEV-012",
+      "acceptanceId": "AT-024"
+    },
+    {
+      "requirementId": "PRD-002",
+      "devTaskId": "DEV-013",
+      "acceptanceId": "AT-019"
+    },
+    {
+      "requirementId": "PRD-003",
+      "devTaskId": "DEV-006",
+      "acceptanceId": "AT-005"
+    },
+    {
+      "requirementId": "PRD-003",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-003"
+    },
+    {
+      "requirementId": "PRD-003",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "AT-026"
+    },
+    {
+      "requirementId": "PRD-003",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "UIA-05"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-002",
+      "acceptanceId": "UIA-06"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-004",
+      "acceptanceId": "AT-006"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-004",
+      "acceptanceId": "AT-007"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-004",
+      "acceptanceId": "UIA-03"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-005",
+      "acceptanceId": "AT-001"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-005",
+      "acceptanceId": "AT-002"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-005",
+      "acceptanceId": "UIA-02"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-013",
+      "acceptanceId": "AT-004"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "AT-022"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "AT-023"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "UIA-10"
+    },
+    {
+      "requirementId": "PRD-005",
+      "devTaskId": "DEV-009",
+      "acceptanceId": "AT-010"
+    },
+    {
+      "requirementId": "PRD-005",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-003"
+    },
+    {
+      "requirementId": "PRD-005",
+      "devTaskId": "DEV-013",
+      "acceptanceId": "UIA-04"
+    },
+    {
+      "requirementId": "PRD-006",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-003"
+    },
+    {
+      "requirementId": "PRD-007",
+      "devTaskId": "DEV-001",
+      "acceptanceId": "AT-021"
+    },
+    {
+      "requirementId": "PRD-007",
+      "devTaskId": "DEV-009",
+      "acceptanceId": "AT-008"
+    },
+    {
+      "requirementId": "PRD-007",
+      "devTaskId": "DEV-009",
+      "acceptanceId": "AT-009"
+    },
+    {
+      "requirementId": "PRD-007",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-010"
+    },
+    {
+      "requirementId": "PRD-008",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-011"
+    },
+    {
+      "requirementId": "PRD-008",
+      "devTaskId": "DEV-015",
+      "acceptanceId": "AT-012"
+    },
+    {
+      "requirementId": "PRD-008",
+      "devTaskId": "DEV-015",
+      "acceptanceId": "AT-018"
+    },
+    {
+      "requirementId": "PRD-008",
+      "devTaskId": "DEV-015",
+      "acceptanceId": "AT-027"
+    },
+    {
+      "requirementId": "PRD-008",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "AT-024"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-006",
+      "acceptanceId": "AT-013"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "AT-014"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "AT-026"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "UIA-07"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-016",
+      "acceptanceId": "AT-015"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-016",
+      "acceptanceId": "AT-016"
+    },
+    {
+      "requirementId": "PRD-009",
+      "devTaskId": "DEV-016",
+      "acceptanceId": "AT-030"
+    },
+    {
+      "requirementId": "PRD-010",
+      "devTaskId": "DEV-007",
+      "acceptanceId": "AT-017"
+    },
+    {
+      "requirementId": "PRD-010",
+      "devTaskId": "DEV-016",
+      "acceptanceId": "AT-014"
+    },
+    {
+      "requirementId": "PRD-010",
+      "devTaskId": "DEV-016",
+      "acceptanceId": "AT-016"
+    },
+    {
+      "requirementId": "PRD-010",
+      "devTaskId": "DEV-016",
+      "acceptanceId": "AT-030"
+    },
+    {
+      "requirementId": "PRD-011",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-009"
+    },
+    {
+      "requirementId": "PRD-011",
+      "devTaskId": "DEV-010",
+      "acceptanceId": "AT-027"
+    },
+    {
+      "requirementId": "PRD-011",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "OPC-AT-10"
+    },
+    {
+      "requirementId": "PRD-011",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "GREV-AT-05"
+    },
+    {
+      "requirementId": "PRD-011",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "GREV-AT-06"
+    },
+    {
+      "requirementId": "PRD-012",
+      "devTaskId": "DEV-011",
+      "acceptanceId": "AT-025"
+    },
+    {
+      "requirementId": "PRD-012",
+      "devTaskId": "DEV-011",
+      "acceptanceId": "AT-017"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "AT-011"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "AT-026"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-014",
+      "acceptanceId": "UIA-07"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-01"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-02"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-03"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-04"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-05"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-06"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-07"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "DT-AT-08"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-01"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-03"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-04"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-05"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-07"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-08"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-09"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-019",
+      "acceptanceId": "EXP-AT-10"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-01"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-02"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-05"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-06"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-07"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-08"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-10"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "OPC-AT-11"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-01"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-02"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-03"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-04"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-05"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-06"
+    },
+    {
+      "requirementId": "PRD-013",
+      "devTaskId": "DEV-020",
+      "acceptanceId": "GREV-AT-07"
+    },
+    {
+      "requirementId": "PRD-014",
+      "devTaskId": "DEV-015",
+      "acceptanceId": "AT-018"
+    },
+    {
+      "requirementId": "PRD-015",
+      "devTaskId": "DEV-001",
+      "acceptanceId": "AT-020"
+    },
+    {
+      "requirementId": "PRD-015",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "AT-020"
+    },
+    {
+      "requirementId": "PRD-015",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "UIA-09"
+    },
+    {
+      "requirementId": "PRD-024",
+      "devTaskId": "DEV-003",
+      "acceptanceId": "AT-024"
+    },
+    {
+      "requirementId": "PRD-024",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "AT-024"
+    },
+    {
+      "requirementId": "PRD-024",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "UIA-09"
+    },
+    {
+      "requirementId": "PRD-024",
+      "devTaskId": "DEV-018",
+      "acceptanceId": "UIA-10"
+    }
+  ]
+}

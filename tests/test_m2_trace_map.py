@@ -1,0 +1,33 @@
+import copy
+import json
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from m2_trace_map import DEFAULT, validate
+
+
+class M2TraceMapTest(unittest.TestCase):
+    def setUp(self):
+        self.document = json.loads(DEFAULT.read_text(encoding='utf8'))
+
+    def test_candidate_covers_policy_without_approving_it(self):
+        result = validate(self.document)
+        self.assertEqual(result['status'], 'candidate_pending_review')
+        self.assertEqual(len(result['mappingDigest']), 64)
+
+    def test_missing_duplicate_and_unknown_rows_are_rejected(self):
+        for mutation in ('missing', 'duplicate', 'unknown', 'approved'):
+            with self.subTest(mutation=mutation):
+                document = copy.deepcopy(self.document)
+                if mutation == 'missing':
+                    document['rows'] = [r for r in document['rows'] if r['requirementId'] != 'PRD-024']
+                elif mutation == 'duplicate':
+                    document['rows'].append(document['rows'][0])
+                elif mutation == 'unknown':
+                    document['rows'][0]['acceptanceId'] = 'AT-999'
+                else:
+                    document['status'] = 'approved'
+                with self.assertRaises(ValueError):
+                    validate(document)
