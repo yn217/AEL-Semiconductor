@@ -226,11 +226,32 @@ def anchor_locator_validators():
     return result
 
 
+@lru_cache(maxsize=1)
+def non_ai_trace_validator():
+    """Skip the AI-only conditional for explicitly non-AI trace origins."""
+    base = validators()['Trace']
+    schema = base.schema
+    branches = schema.get('allOf')
+    if (not isinstance(branches, list) or len(branches) != 1 or not isinstance(branches[0], dict)
+            or set(branches[0]) != {'if', 'then'}
+            or branches[0].get('if') != {'properties': {'origin': {'const': 'ai'}}}
+            or 'origin' not in schema.get('required', [])
+            or schema.get('properties', {}).get('origin', {}).get('enum') != ['manual', 'imported', 'ai']):
+        return None
+    specialized = dict(schema)
+    del specialized['allOf']
+    return base.evolve(schema=specialized)
+
+
 def validate(obj, project=False):
     kind = obj.get("kind")
     if not project and (not isinstance(kind, str) or kind not in validators()):
         raise ValueError("unknown record kind")
     validator = validators()[None if project else kind]
+    if not project and kind == 'Trace' and obj.get('origin') in ('manual', 'imported'):
+        specialized = non_ai_trace_validator()
+        if specialized is not None and specialized.is_valid(obj):
+            return
     if not project and kind == "Anchor" and isinstance(obj.get("locator"), dict):
         tag = obj["locator"].get("type")
         specialized = anchor_locator_validators().get(tag) if isinstance(tag, str) else None
