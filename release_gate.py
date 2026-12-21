@@ -182,6 +182,8 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
             values = []
         memberships[field] = set(values)
     stage = scope.get("stage")
+    if stage in ("M0", "M1"):
+        block("STAGE_POLICY_NOT_IMPLEMENTED", stage)
     if stage in ("M2", "M3", "M4", "M5"):
         # Later stages retain MVP obligations and need their own reviewed
         # policy before this evaluator can establish readiness for them.

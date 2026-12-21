@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_TASKS, evaluate, scope_digest, m2_policy_digest, mapping_digest
@@ -12,6 +13,12 @@ from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_
 
 class ReleaseGateTest(unittest.TestCase):
     def setUp(self):
+        # Small reviewed policy for generic gate behavior. Policy tests below
+        # restore the production constants before checking the real scope.
+        self.policy = patch.multiple('release_gate', M2_REQUIREMENTS=frozenset({'PRD-001'}),
+                                     M2_ACCEPTANCE=frozenset({'AT-001'}), M2_DEV_TASKS=frozenset({'DEV-005'}))
+        self.policy.start()
+        self.addCleanup(self.policy.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -20,9 +27,10 @@ class ReleaseGateTest(unittest.TestCase):
                         fixtureDigest="fixture")
         self.scope = dict(identity, requiredGateIds=sorted(REQUIRED_GATES),
                           requirementIds=["PRD-001"], acceptanceIds=["AT-001"], devTaskIds=["DEV-005"],
-                          stage="M0", policyDigest="a"*64, approvalRef="scope-approval")
+                          stage="M2", policyDigest=m2_policy_digest(), approvalRef="scope-approval")
         self.requirement_gates = [dict(requirementId="PRD-001", acceptanceId="AT-001",
                                        devTaskId="DEV-005", status="pass", evidenceRefs=["must"])]
+        self.scope['requirementMappingDigest'] = mapping_digest(self.requirement_gates)
         self.gates, self.evidence = [], []
         for gate in sorted(REQUIRED_GATES):
             self.gates.append(dict(id=gate, status="pass", evidenceRefs=[gate]))
@@ -77,7 +85,7 @@ class ReleaseGateTest(unittest.TestCase):
                         reviewerId="waiver-reviewer", scopeDigest=scope_digest(self.scope))
         self.evidence.append(approval)
         self.assertEqual(self.run_gate()["decision"], "ready_for_review")
-        self.scope["policyDigest"] = "b" * 64
+        self.scope["excludedIds"] = ["POST-MVP"]
         next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
         self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         approval["scopeDigest"] = scope_digest(self.scope)
@@ -128,6 +136,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
 
     def test_m2_cannot_omit_mandatory_scope_even_with_approval(self):
+        self.policy.stop()
         self.scope.update(stage="M2", policyDigest=m2_policy_digest())
         next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
         blockers = self.run_gate()["blockers"]
@@ -145,6 +154,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertTrue({row["id"] for row in entries if row["stage"] == "M2"} <= M2_ACCEPTANCE)
 
     def test_later_stages_cannot_drop_mvp_obligations(self):
+        self.policy.stop()
         for stage in ("M3", "M4", "M5"):
             with self.subTest(stage=stage):
                 self.scope["stage"] = stage
@@ -154,6 +164,7 @@ class ReleaseGateTest(unittest.TestCase):
                               self.run_gate()["blockers"])
 
     def test_later_stage_cannot_use_m2_policy_as_release_proof(self):
+        self.policy.stop()
         self.scope.update(requirementIds=sorted(M2_REQUIREMENTS), devTaskIds=sorted(M2_DEV_TASKS),
                           acceptanceIds=sorted(M2_ACCEPTANCE), policyDigest=m2_policy_digest())
         for stage in ("M3", "M4", "M5"):
@@ -161,6 +172,14 @@ class ReleaseGateTest(unittest.TestCase):
                 self.scope["stage"] = stage
                 self.assertIn({"code": "STAGE_POLICY_NOT_IMPLEMENTED", "target": stage},
                               self.run_gate()["blockers"])
+
+    def test_unimplemented_early_stage_cannot_claim_readiness(self):
+        for stage in ('M0', 'M1'):
+            with self.subTest(stage=stage):
+                self.scope['stage'] = stage
+                next(e for e in self.evidence if e['id'] == 'scope-approval')['scopeDigest'] = scope_digest(self.scope)
+                self.refresh_review_scope()
+                self.assertIn({'code': 'STAGE_POLICY_NOT_IMPLEMENTED', 'target': stage}, self.run_gate()['blockers'])
 
     def test_mapping_is_bound_to_scope_approval(self):
         self.scope.update(stage="M2", policyDigest=m2_policy_digest(),
