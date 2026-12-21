@@ -48,14 +48,15 @@ def load(model, requirement, acceptance, viewpoint):
                 sourceAnchorRefs=anchors, snapshotId=model.snapshot_id)
 
 
-def current(model):
-    """Latest local entries for this exact snapshot. Older revisions remain in the journal."""
+def iter_current(model):
+    """Stream latest local entries for this snapshot from one read transaction."""
     path = _path(model.root)
     if not path.exists():
-        return {}
+        return
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assessment'").fetchone():
-            return {}
+            return
         rows = db.execute("""
             SELECT requirement,acceptance,viewpoint,payload FROM (
               SELECT requirement,acceptance,viewpoint,payload,
@@ -63,7 +64,29 @@ def current(model):
               FROM assessment WHERE profile=? AND snapshot=?
             ) WHERE n=1
         """, (model.profile, model.snapshot_id))
-        return {(r, a, v): json.loads(payload) for r, a, v, payload in rows}
+        for r, a, v, payload in rows:
+            yield (r, a, v), json.loads(payload)
+
+
+def current(model):
+    """Materialized form for callers that need the complete assessment map."""
+    return dict(iter_current(model))
+
+
+def projection(model, keys, visible_pairs):
+    """Count all applicable entries while retaining only the requested page."""
+    counts = dict(not_assessed=len(keys) * len(VIEWPOINT_ORDER), candidate=0, applicable=0, NA=0)
+    visible = {}
+    for key, value in iter_current(model):
+        if key[:2] not in keys or key[2] not in VIEWPOINT_ORDER:
+            continue
+        status = state(value)
+        if status != "not_assessed":
+            counts["not_assessed"] -= 1
+            counts[status] += 1
+        if key[:2] in visible_pairs:
+            visible[key] = status
+    return counts, visible
 
 
 def state(assessment):

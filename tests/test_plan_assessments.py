@@ -57,3 +57,15 @@ class AssessmentTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ledger.submit(self.model, dict(self.body, sourceAnchorRefs=refs))
         self.assertFalse((Path(self.temp.name) / ".sael-workbench").exists())
+
+    def test_projection_counts_hidden_entries_without_retaining_their_payloads(self):
+        ledger.submit(self.model, self.body)
+        ledger.submit(self.model, dict(self.body, viewpoint="BND"))
+        pair = self.key[:2]
+        counts, visible = ledger.projection(self.model, {pair}, set())
+        self.assertEqual(counts, dict(not_assessed=15, candidate=2, applicable=0, NA=0))
+        self.assertEqual(visible, {})
+        counts, visible = ledger.projection(self.model, {pair}, {pair})
+        self.assertEqual(visible, {self.key: "candidate", (*pair, "BND"): "candidate"})
+        self.assertEqual(counts["candidate"], 2)
+        self.assertEqual(len(ledger.current(self.model)), 2)

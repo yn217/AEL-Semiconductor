@@ -379,18 +379,13 @@ class View:
                     self.plan_projection = verification_plan.build(m)
                 plan = self.plan_projection
             page(plan["rows"])
-            assessments = {key: value for key, value in plan_assessments.current(m).items() if key[:2] in plan["keys"]}
-            counts = dict(not_assessed=plan["denominator"], candidate=0, applicable=0, NA=0)
-            for assessment in assessments.values():
-                state = plan_assessments.state(assessment)
-                if state != "not_assessed":
-                    counts["not_assessed"] -= 1
-                    counts[state] += 1
             rows = verification_plan.page(plan, offset, limit)
+            visible_pairs = {(row["requirementId"], row["acceptanceId"]) for row in rows}
+            counts, assessments = plan_assessments.projection(m, plan["keys"], visible_pairs)
             for row in rows:
                 for cell in row["cells"]:
-                    cell["assessmentState"] = plan_assessments.state(
-                        assessments.get((row["requirementId"], row["acceptanceId"], cell["viewpoint"])))
+                    cell["assessmentState"] = assessments.get(
+                        (row["requirementId"], row["acceptanceId"], cell["viewpoint"]), "not_assessed")
             data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys")},
                         rows=rows, assessmentCounts=counts)
         elif route == "plan-assessment":
