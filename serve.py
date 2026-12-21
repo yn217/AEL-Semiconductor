@@ -2730,9 +2730,10 @@ class State:
                                 active[provider] = active.get(provider, 0) + 1
                                 outstanding += 1
                                 futures[pool.submit(execute_one, index, assignment)] = index
-                    if not futures:
+                    draining = not futures
+                    if draining and not ready:
                         break
-                    done, _ = wait(futures, return_when=FIRST_COMPLETED)
+                    done = set() if draining else wait(futures, return_when=FIRST_COMPLETED)[0]
                     for future in done:
                         index = futures.pop(future)
                         provider = plan.assignments[index].provider_id
@@ -2744,13 +2745,18 @@ class State:
                         except Exception:
                             # Never include provider credentials or prompts in diagnostics.
                             ready[index] = None
-                    if pending[offset] not in ready:
+                    if pending[offset] not in ready and not draining:
                         continue
 
                     completed, stored = [], []
-                    while offset < len(pending) and pending[offset] in ready:
+                    while offset < len(pending) and (pending[offset] in ready or draining and ready):
                         index = pending[offset]
                         offset += 1
+                        if index not in ready:
+                            # Cancellation can leave an earlier assignment unsubmitted.
+                            # Keep later validated replies and retain this gap for resume.
+                            mark_failed(index)
+                            continue
                         outstanding -= 1
                         assignment = plan.assignments[index]
                         result = ready.pop(index)

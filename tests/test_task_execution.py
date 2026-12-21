@@ -17,6 +17,55 @@ from task_router import ContextSlice, ProviderSpec, TaskRequest, TaskRouter
 
 
 class TaskExecutionTests(unittest.TestCase):
+    def test_cancel_keeps_later_provider_results_for_resume(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(3))
+        task = TaskRequest("TASK-DRAIN", "propose_rtl_links", "IP-FIFO", "snap", "default",
+                           refs, external_allowed=True)
+        astra = ProviderSpec("ASTRA", "A", frozenset({task.kind}), 1, frozenset({"internal"}),
+                             is_local=False, max_concurrent_requests=1)
+        other = replace(astra, provider_id="MODEL-B", model_id="B")
+        plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(task, [astra], external_send_enabled=True)
+        plan = replace(plan, assignments=(*plan.assignments[:2],
+            replace(plan.assignments[2], provider_id=other.provider_id, model_id=other.model_id)))
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        adapters = {p.provider_id: SimpleNamespace(provider_id=p.provider_id, model_id=p.model_id,
+                    is_local=False) for p in (astra, other)}
+        state = serve.State(SimpleNamespace(project=ROOT / "examples/sync_fifo",
+            task_cache=Path(temporary.name) / "jobs.sqlite", task_providers=(astra, other),
+            task_adapters=adapters, external_send_enabled=True))
+        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
+                                profile="default", sources={})
+        state.versions = (model,)
+        self.assertTrue(state.task_slots.acquire(blocking=False))
+        state.task_jobs["JOB"] = dict(jobId="JOB", taskId=task.task_id, snapshotId="snap",
+            profileId="default", state="queued", completedUnits=0, totalUnits=3, message="queued",
+            data=None, diagnostics=[], _task=task, _plan=plan, _model=model,
+            _finishedAssignments=set(), _cancelRequested=False)
+        later, release = Event(), Event()
+        def execute(_model, _task, _plan, assignment, *args, **kwargs):
+            if assignment.provider_id == "MODEL-B":
+                later.set()
+            elif assignment.slices[0].range_id == "RANGE-0":
+                if not release.wait(5):
+                    raise TimeoutError("test did not release first assignment")
+            return {"proposals": [], "unresolved": [], "searchedArtifactIds": ["ART-RTL"]}
+        with patch.object(serve.task_router, "execute_assignment", side_effect=execute):
+            runner = Thread(target=state._run_rtl_task, args=("JOB",))
+            runner.start()
+            try:
+                self.assertTrue(later.wait(3))
+                with state.task_lock:
+                    state.task_jobs["JOB"]["_cancelRequested"] = True
+            finally:
+                release.set()
+                runner.join(5)
+        self.assertFalse(runner.is_alive())
+        job = state.task_jobs["JOB"]
+        self.assertEqual(job["state"], "canceled")
+        self.assertEqual(job["_finishedAssignments"], {0, 2})
+        self.assertEqual([r.range_id for r in job["_unprocessedRefs"]], ["RANGE-1"])
+
     def test_rtl_other_provider_runs_when_astra_slot_is_busy(self):
         refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(51))
         task = TaskRequest("TASK-FAIR", "propose_rtl_links", "IP-FIFO", "snap", "default",
