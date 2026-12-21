@@ -36,7 +36,7 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -1245,7 +1245,7 @@ const line = a=>a.snapshot.span.startLine
 const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
 const short = r=>r.id.replace('REQ-FIFO-','')
 let current=known.get('REQ-FIFO-003-A')||reqs[0]||records.find(r=>r.kind==='Requirement'), follow=true, pinned=null, raw=true, assertions=false
-let candidatePreview=false, candidateOwner=null, candidateFocus=null
+let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
 let workNav=null
 bindLazyButton($('export-open'),async()=>{
   const {setupReviewExport}=await import('./review-export.js')
@@ -1861,6 +1861,8 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const running=highlightJobs.get(id)
   if(running&&(running.owner!==active||running.artifact!==art))cancelHighlight(id)
   const file=archiveFile||db.get(art), pane=$(id)
+  const primary=id==='rtl'&&rightKind==='rtl'&&!artifactTabs.current&&rtlPrimaryAnchor?.artifact===art?
+    rtlPrimaryAnchor:null
   if(!file){
     requests.get(id)?.abort();mounted.delete(id);pane.textContent='対象ファイルなし'
     const name=pane.parentNode.querySelector('h2 small')
@@ -1940,7 +1942,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   if(!windowMove&&requested==null&&pending?.jump&&pending.jumpArt===art&&pending.jumpOwner===current?.id)
     requested=pending.jumpLine
   if(!windowMove&&requested==null&&prior?.pageSize===page&&prior.art===art&&prior.hash===file.hash&&
-    prior.formattedMarkdown===formattedMarkdown&&prior.inputActive===inputActive&&pane.contains(prior.node)&&
+    prior.formattedMarkdown===formattedMarkdown&&prior.inputActive===inputActive&&prior.primary?.id===primary?.id&&pane.contains(prior.node)&&
     (!pending?.loading||pending.renderActive===inputActive)){
     notifyRendered(prior.first,prior.active.length>0||!!prior.highlightIndex?.packed?.length)
     return
@@ -2165,7 +2167,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   if(epochs.get(id)!==epoch||controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket)return
   const key=sourceWindowKey(art,file.hash,first,active,formattedMarkdown,selectedIndex,
     searchHighlight||truncated?.size)
-  const windowKey=key?key+'|'+page:null
+  const windowKey=key?key+'|'+page+'|'+(primary?.id||''):null
   let cachedNodes=null
   if(!keep&&!windowMove){
     let cache=detachedWindows.get(id)
@@ -2199,10 +2201,18 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       for(const line of highlightLinesInWindow(after,first,first+rows.length-1))candidates.add(line)
       dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
     }
+    if(prior.primary?.id!==primary?.id){
+      for(const anchor of [prior.primary,primary]){
+        const s=anchor?.snapshot?.span
+        if(!s)continue
+        const last=s.endLine-Number(s.endLine>s.startLine&&s.endColumn===1)
+        for(let n=Math.max(first,s.startLine);n<=Math.min(first+rows.length-1,last);n++)dirty.add(n)
+      }
+    }
     for(const [lo,hi] of dirtyRowRuns(dirty,first,rows.length)){
       const offset=lo-first, end=hi-first, controlCount=Number(!!controls)
       const template=document.createElement('template')
-      template.innerHTML=source(art,active,rows.slice(offset,end),lo,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens?.slice(offset,end),tables)
+      template.innerHTML=source(art,active,rows.slice(offset,end),lo,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens?.slice(offset,end),tables,primary)
       const range=document.createRange()
       range.setStartBefore(pane.children[offset+controlCount])
       range.setEndAfter(pane.children[end-1+controlCount])
@@ -2211,7 +2221,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     }
     if(controls)pane.querySelector('input').value=target
   }else if(windowMove&&controls&&pane.firstElementChild?.classList.contains('paging')&&prior?.art===art&&prior.hash===file.hash&&
-    prior.inputActive===inputActive&&prior.formattedMarkdown===formattedMarkdown&&pane.contains(prior.node)){
+    prior.inputActive===inputActive&&prior.primary?.id===primary?.id&&prior.formattedMarkdown===formattedMarkdown&&pane.contains(prior.node)){
     // Preserve the overlapping rows, including selection and DOM identity.
     // Newly exposed runs are parsed together in a detached template.
     const old=Array.from(pane.children), nodes=[old[0]]
@@ -2228,7 +2238,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
       let end=i+1
       while(end<rows.length&&reuse[end]<0)end++
       const template=document.createElement('template')
-      template.innerHTML=source(art,active,rows.slice(i,end),first+i,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens?.slice(i,end),tables)
+      template.innerHTML=source(art,active,rows.slice(i,end),first+i,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens?.slice(i,end),tables,primary)
       nodes.push(...template.content.children)
       i=end
     }
@@ -2236,7 +2246,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     reconcileSourceRows(pane,nodes)
     if(focused&&pane.contains(focused))focused.focus({preventScroll:true})
   }else if(cachedNodes)pane.replaceChildren(...cachedNodes)
-  else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables)
+  else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables,primary)
   invalidateMappedRows(pane)
   syncMappedTabStop(pane)
   if(renderMetrics){
@@ -2247,7 +2257,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     const button=pane.querySelector('[data-column-line="'+target+'"]')
     if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
   }
-  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,primary,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
   sourceLocations.schedule()
   if(id==='rtl')window.dispatchEvent(new Event('sael:rtl-view'))
   if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
@@ -2481,7 +2491,7 @@ window.addEventListener('resize',()=>{
   keepTimer=setTimeout(()=>{for(const keeper of selectionKeepers)keeper.restore()},300)
 },{passive:true})
 const markdownRenderCache=createMarkdownRenderCache()
-function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null){
+function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null,primary=null){
   const sourceKind=artifactKind||db.get(art)?.artifactKind
   const markdown=sourceKind==='spec', plain=sourceKind==='log'
   const index=spans.get(art)
@@ -2541,6 +2551,16 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       events.set(start,(events.get(start)||0)+1)
       events.set(end,(events.get(end)||0)-1)
     }
+    const primarySpan=primary?.snapshot?.span
+    let primaryStart=0,primaryEnd=0
+    if(primarySpan&&primarySpan.startLine<=n&&primarySpan.endLine>=n){
+      primaryStart=Math.max(0,primarySpan.startLine===n?primarySpan.startColumn-1:0)
+      primaryEnd=Math.min(length,primarySpan.endLine===n?primarySpan.endColumn-1:length)
+      if(primaryEnd>primaryStart){
+        if(!events.has(primaryStart))events.set(primaryStart,0)
+        if(!events.has(primaryEnd))events.set(primaryEnd,0)
+      }
+    }
     const cuts=[...new Set([0,length,...events.keys()])].sort((a,b)=>a-b)
     let covering=0
     const content=cuts.slice(1).map((end,j)=>{
@@ -2548,7 +2568,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       covering+=events.get(start)||0
       const from=columns.offsetAt(start), to=columns.offsetAt(end)
       const rendered=markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
-      return covering>0?'<mark>'+rendered+'</mark>':rendered
+      return covering>0?'<mark'+(start>=primaryStart&&start<primaryEnd?' class="primary-link"':'')+'>'+rendered+'</mark>':rendered
     }).join('')
     return prefix+content+more+'</div>'
   }).join('')
@@ -3441,6 +3461,7 @@ function render(jump){
   $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
+  rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
   sourceLocations.set('spec',raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current?(jumpSpec?jump:spec(r)[0]):null)
   sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
   // An explicit jump ends multi-candidate preview, but doesn't approve the link.
@@ -3513,7 +3534,7 @@ function render(jump){
     artifactTabs.invalidate()
     $('verification').hidden=true
     if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
-      load('rtl',codeFile,explicitRTL?[explicitRTL.anchor]:previewMode.candidateShown?
+      load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor):previewMode.candidateShown?
         impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{

@@ -314,6 +314,21 @@ export function sourceWindowKey(artifact,hash,first,active,formatted,index,searc
   })])
 }
 
+// Preserve the stable range array across repeated visits to the same explicit
+// endpoint. The selected endpoint can be a proposal alongside approved ranges.
+const primaryRangeSets=new WeakMap()
+export function withPrimaryRange(ranges,anchor){
+  if(!anchor?.valid)return ranges
+  let entries=primaryRangeSets.get(ranges)
+  if(!entries){entries=new WeakMap();primaryRangeSets.set(ranges,entries)}
+  let result=entries.get(anchor)
+  if(!result){
+    result=ranges.some(a=>a.id===anchor.id)?ranges:[anchor,...ranges]
+    entries.set(anchor,result)
+  }
+  return result
+}
+
 // Bound source retention by estimated UTF-16 payload and row overhead.
 // Map insertion order supplies least-recently-used eviction.
 export function createSourcePageCache({maxBytes=2*1024*1024,maxPages=8}={}){

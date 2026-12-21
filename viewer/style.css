@@ -293,6 +293,8 @@ dialog[aria-label="原文の列表示"] input{width:140px}
 .candidate-long-lines pre{min-height:0;white-space:pre;overflow:auto}
 @media(max-width:800px){.candidate-compare-columns{grid-template-columns:1fr}.candidate-compare pre{max-height:18vh}}
 mark{font-weight:bold;background:color-mix(in srgb,var(--a) 11%,var(--panel));text-decoration:underline;text-decoration-color:var(--a);text-underline-offset:2px}
+.row[data-linked] mark{font-weight:inherit;background:color-mix(in srgb,var(--a) 9%,var(--panel));text-decoration:none}
+.row[data-linked] mark.primary-link{font-weight:bold;background:color-mix(in srgb,var(--a) 24%,var(--panel));text-decoration:underline;text-decoration-color:var(--a)}
 .cp{margin-top:12px;padding-top:9px;border-top:1px dashed var(--line)}
 .pattern-pages{display:flex;align-items:center;justify-content:center;gap:10px;position:sticky;top:0;z-index:2;padding:6px;background:var(--panel);border-bottom:1px solid var(--line)}
 p{margin:5px 0}

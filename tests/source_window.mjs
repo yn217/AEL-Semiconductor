@@ -133,3 +133,14 @@ for(const [line,expected] of [[3,false],[4,true],[5,true],[6,true],[7,false],[8,
   if(spanTouchesLine(multiline,line)!==expected)throw Error('Incorrect span intersection at '+line)
 }
 if(!spanTouchesLine({...multiline,endColumn:3},7))throw Error('Missing final partial line')
+
+import {withPrimaryRange} from '../viewer/source-window.mjs'
+{
+  const a={id:'A',valid:true}, b={id:'B',valid:true}, c={id:'C',valid:false}
+  const approved=[a]
+  assert.equal(withPrimaryRange(approved,a),approved)
+  const selected=withPrimaryRange(approved,b)
+  assert.deepEqual(selected,[b,a])
+  assert.equal(withPrimaryRange(approved,b),selected)
+  assert.equal(withPrimaryRange(approved,c),approved)
+}
