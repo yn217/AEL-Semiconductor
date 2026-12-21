@@ -573,6 +573,12 @@ export function createTextColumnIndex(text){
 
 const nodeColumns=new WeakMap()
 const rowTextIndexes=new WeakMap()
+// These characters preserve logical left-to-right order in an unwrapped
+// LTR code row. Keep bidi controls, RTL scripts and combining marks out of
+// the binary-search path. Japanese RTL comments are common in source files.
+export function isMonotoneCodeText(text){
+  return /^[\x09\x20-\x7e\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\uff01-\uff60]*$/u.test(text)
+}
 export function invalidateSourceRange(row){
   const entry=rowTextIndexes.get(row)
   if(!entry)return false
@@ -611,7 +617,7 @@ function rowTextIndex(row){
   // Only seek horizontally for unwrapped LTR code without bidi controls.
   const horizontal=nodes.length>128&&row.classList?.contains('row')&&
     getComputedStyle(row).whiteSpace==='pre'&&getComputedStyle(row).direction==='ltr'&&
-    nodes.every(({node})=>/^[\x09\x20-\x7e]*$/.test(node.data))
+    nodes.every(({node})=>isMonotoneCodeText(node.data))
   rowTextIndexes.set(row,{nodes,observer,horizontal})
   return nodes
 }
