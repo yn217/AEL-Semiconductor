@@ -1350,8 +1350,36 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
 
 
 @lru_cache(maxsize=32)
-def indexed(path, stamp):
+def _indexed_cached(path, stamp):
     return Source(path, stamp)
+
+
+_indexed_lock = threading.Lock()
+_indexed_builds = {}
+
+
+def indexed(path, stamp):
+    """Share an in-flight source scan without serializing unrelated files."""
+    from concurrent.futures import Future
+    key = (path, stamp)
+    with _indexed_lock:
+        future = _indexed_builds.get(key)
+        owner = future is None
+        if owner:
+            future = _indexed_builds[key] = Future()
+    if not owner:
+        return future.result()
+    try:
+        result = _indexed_cached(path, stamp)
+    except BaseException as error:
+        with _indexed_lock:
+            _indexed_builds.pop(key, None)
+            future.set_exception(error)
+        raise
+    with _indexed_lock:
+        _indexed_builds.pop(key, None)
+        future.set_result(result)
+    return result
 
 
 def open_source(path):
