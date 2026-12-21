@@ -9,7 +9,7 @@ import re
 from collections import OrderedDict
 from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
-from concurrent.futures import Future, ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeout
+from concurrent.futures import Future, ThreadPoolExecutor, wait, FIRST_COMPLETED, TimeoutError as FutureTimeout
 from threading import Event, Lock
 from weakref import ref
 from typing import Callable, Iterable, Protocol
@@ -1549,6 +1549,33 @@ def rtl_symbol_hints(root, source, units=None):
         return ()
 
 
+def _bounded_rtl_scans(jobs, scan, stop):
+    """Run independent file scans with bounded futures and stable output order."""
+    if not jobs:
+        return []
+    missing = object()
+    results = [missing] * len(jobs)
+    with ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="sael-rtl-scan") as pool:
+        pending, submitted, consumed = {}, 0, 0
+        try:
+            while consumed < len(jobs):
+                while len(pending) < 4 and submitted < min(len(jobs), consumed + 8):
+                    pending[pool.submit(scan, jobs[submitted])] = submitted
+                    submitted += 1
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    index = pending.pop(future)
+                    results[index] = future.result()
+                while consumed < submitted and results[consumed] is not missing:
+                    consumed += 1
+        except BaseException:
+            stop.set()
+            for future in pending:
+                future.cancel()
+            raise
+    return results
+
+
 def _rtl_planning_units(model, artifact_id, cancel_event=None):
     """Reuse the model's single-flight index without caching failed scans."""
     indexed = getattr(model, "sv_units", None)
@@ -1756,20 +1783,9 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                  + [(start, end) for _, start, end in dependencies])
         return selected_id, spans, [*module_hints, *lexical, *dependencies]
     if scan_jobs:
-        with ThreadPoolExecutor(max_workers=min(4, len(scan_jobs)), thread_name_prefix="sael-rtl-scan") as pool:
-            futures = {pool.submit(scan_file, job): i for i, job in enumerate(scan_jobs)}
-            results = [None] * len(scan_jobs)
-            try:
-                for future in as_completed(futures):
-                    results[futures[future]] = future.result()
-                for selected_id, spans, hints in results:
-                    routing_spans[selected_id] = spans
-                    priority_hints[selected_id] = hints
-            except BaseException:
-                stop_scans.set()
-                for future in futures:
-                    future.cancel()
-                raise
+        for selected_id, spans, hints in _bounded_rtl_scans(scan_jobs, scan_file, stop_scans):
+            routing_spans[selected_id] = spans
+            priority_hints[selected_id] = hints
     combined = ContextSliceSet(tuple(ref for context in contexts for ref in context.slices),
         sum(context.source_bytes for context in contexts),
         sum(context.covered_bytes for context in contexts),

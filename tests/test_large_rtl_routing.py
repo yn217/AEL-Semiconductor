@@ -2,7 +2,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import Future, ThreadPoolExecutor
-from threading import Barrier, Event
+from threading import Barrier, Event, Lock
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,6 +17,27 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_file_scan_lookahead_is_bounded_and_ordered(self):
+        release, window_done, lock = Event(), Event(), Lock()
+        started = []
+        def scan(index):
+            with lock:
+                started.append(index)
+                if len(started) == 8:
+                    window_done.set()
+            if index == 0 and not release.wait(5):
+                raise TimeoutError("first scan was not released")
+            return index
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            result = executor.submit(task_router._bounded_rtl_scans, list(range(100)), scan, Event())
+            try:
+                self.assertTrue(window_done.wait(3))
+                with lock:
+                    self.assertEqual(sorted(started), list(range(8)))
+            finally:
+                release.set()
+            self.assertEqual(result.result(timeout=5), list(range(100)))
+
     def test_multi_file_planning_scans_independently_and_keeps_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             sources = {}
