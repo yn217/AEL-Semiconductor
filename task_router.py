@@ -1747,7 +1747,8 @@ def prioritize_rtl_slices(model, slices, requirements, cancel_event=None, hints=
             preferred.append(ref)
         else:
             remainder.append(ref)
-    return tuple(linked + preferred + remainder)
+    # Avoid allocating concatenated lists for up to a million references.
+    return tuple(chain(linked, preferred, remainder))
 
 
 def rtl_symbol_hints(root, source, units=None):
@@ -2046,11 +2047,13 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
         for selected_id, spans, hints in _bounded_rtl_scans(scan_jobs, scan_file, stop_scans):
             routing_spans[selected_id] = spans
             priority_hints[selected_id] = hints
-    combined = ContextSliceSet(tuple(ref for context in contexts for ref in context.slices),
-        sum(context.source_bytes for context in contexts),
-        sum(context.covered_bytes for context in contexts),
-        all(context.complete for context in contexts),
-        contexts[0].strategy if len(contexts) == 1 else "multi_artifact_module_hybrid")
+    if len(contexts) == 1:
+        combined = contexts[0]
+    else:
+        combined = ContextSliceSet(tuple(chain.from_iterable(context.slices for context in contexts)),
+            sum(context.source_bytes for context in contexts),
+            sum(context.covered_bytes for context in contexts),
+            all(context.complete for context in contexts), "multi_artifact_module_hybrid")
     if not combined.complete:
         raise ValueError("failed to cover every registered RTL source")
     known_spans = approved_rtl_spans(model, seen_requirements, artifact_ids, cancel_event)
