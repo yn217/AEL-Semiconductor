@@ -42,6 +42,7 @@ class SemiconductorModelTest(unittest.TestCase):
 
     def test_profile_module_catalog_is_shared_and_rejects_ambiguous_paths(self):
         model = model_loader.Model.__new__(model_loader.Model)
+        model._sv_unit_lock = threading.Lock()
         model._profile_module_sources = {}
         model.sv_module_names = {}
         model.profiles = {"default": {"orderedSources": ["rtl/a.sv", "rtl/b.sv"]}}

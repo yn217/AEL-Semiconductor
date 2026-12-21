@@ -679,7 +679,7 @@ class Model:
         return index
 
     def sv_units(self, art, cancel_event=None):
-        from sv_adapter import module_units
+        from sv_adapter import module_units, cached_module_units, MODULE_CACHE_MIN_BYTES
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("SV unit indexing canceled")
@@ -692,7 +692,11 @@ class Model:
                     future = self._sv_unit_builds[art] = Future()
             if owner:
                 try:
-                    units = module_units(self.sources[art], cancel_event)
+                    source = self.sources[art]
+                    if getattr(self, 'root', None) is not None and source.stamp[2] > MODULE_CACHE_MIN_BYTES:
+                        units = cached_module_units(self.root, source, cancel_event)
+                    else:
+                        units = module_units(source, cancel_event)
                 except BaseException as error:
                     with self._sv_unit_lock:
                         self._sv_unit_builds.pop(art, None)

@@ -14,6 +14,7 @@ MAX_BYTES = 8 * 1024**2
 SELECTIVE_INDEX_BYTES = 1024**2
 MAX_SELECTED_UNIT_BYTES = 32 * 1024**2
 MAX_LINE_BYTES = 8 * 1024**2
+MODULE_CACHE_MIN_BYTES = 512 * 1024
 MAX_NODES = 100_000
 _SAFE_DIRECTIVE = re.compile(
     rb"[ \t]*`(?:timescale[ \t]+(?:1|10|100)[ \t]*(?:s|ms|us|ns|ps|fs)"
@@ -867,6 +868,69 @@ def module_units(source, cancel_event=None):
                 found[name].append((start, end, line, column))
         source.check(stream)
     return dict(found)
+
+
+def cached_module_units(project, source, cancel_event=None):
+    """Reuse complete lexical module boundaries across server restarts."""
+    import json
+    import sqlite3
+    import time
+    from contextlib import closing
+    from source_index import cache_dir
+
+    limit, max_units = 16 * 1024 * 1024, 100_000
+    def check():
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled('SV unit indexing canceled')
+        with source.path.open('rb') as stream:
+            source.check(stream)
+
+    check()
+    key = 'module-units-v1:' + source.hash
+    database = None
+    try:
+        database = cache_dir(project) / 'sv-module-units-v1.sqlite'
+        with closing(sqlite3.connect(database, timeout=2)) as db, db:
+            db.execute('CREATE TABLE IF NOT EXISTS units (key TEXT PRIMARY KEY, data BLOB, digest TEXT, used REAL)')
+            row = db.execute('SELECT data,digest FROM units WHERE key=? AND length(data)<=?', (key, limit)).fetchone()
+        if row and isinstance(row[0], bytes) and sha256(key.encode() + row[0]).hexdigest() == row[1]:
+            entries = json.loads(row[0])
+            if not isinstance(entries, list) or len(entries) > max_units:
+                raise ValueError('invalid unit cache')
+            result, previous = {}, 0
+            for i, entry in enumerate(entries):
+                if i % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise IndexCancelled('SV unit indexing canceled')
+                name, start, end, line, column = entry
+                if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_$]*', name)
+                        or any(type(v) is not int for v in (start, end, line, column))
+                        or not previous <= start < end <= source.stamp[2]
+                        or not 1 <= line <= source.lines or not 1 <= column <= 2**31):
+                    raise ValueError('invalid unit cache entry')
+                result.setdefault(name, []).append((start, end, line, column))
+                previous = end
+            check()
+            return result
+    except (OSError, sqlite3.Error, ValueError, TypeError, UnicodeError):
+        pass  # Cache failure must never replace the source scan.
+
+    result = module_units(source, cancel_event)
+    check()
+    if database is not None and sum(map(len, result.values())) <= max_units:
+        entries = sorted((start, end, line, column, name) for name, ranges in result.items()
+                         for start, end, line, column in ranges)
+        data = json.dumps([[name, start, end, line, column] for start, end, line, column, name in entries],
+                          separators=(',', ':')).encode()
+        if len(data) <= limit:
+            try:
+                with closing(sqlite3.connect(database, timeout=2)) as db, db:
+                    db.execute('CREATE TABLE IF NOT EXISTS units (key TEXT PRIMARY KEY, data BLOB, digest TEXT, used REAL)')
+                    db.execute('INSERT OR REPLACE INTO units VALUES (?,?,?,?)',
+                               (key, data, sha256(key.encode() + data).hexdigest(), time.time()))
+                    db.execute('DELETE FROM units WHERE key NOT IN (SELECT key FROM units ORDER BY used DESC LIMIT 8)')
+            except (OSError, sqlite3.Error):
+                pass
+    return result
 
 
 def named_design_units(source, cancel_event=None):

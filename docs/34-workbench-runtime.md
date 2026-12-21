@@ -982,3 +982,9 @@ Windows / Python 3.10.9 の合成 1,045,768 byte で、従来の全体解析を�
 ストリーム境界走査は、行コメント前のコードに文字列・エスケープ・ブロックコメント等の境界がなければ、反復行をまとめて読み飛ばす。特殊文字を含むコードは通常の字句解析へ戻す。
 
 Windows / Python 3.10.9 の合成16 MiBで計画準備は 4,583 ms から 2,830 ms だった。各単回の測定で、同じ行を繰り返す生成入力に限る。[測定記録](../evidence/core/rtl-workbench-routing-bulk-comments.json)。実RTLの速度は未検証。
+
+### RTL 設計単位索引の再利用
+
+512 KiB 超の RTL の完全なモジュール境界を、内容ハッシュと索引形式版をキーにローカル SQLite へ保存する。再利用時は checksum、座標、原文の版を確認する。破損・未対応・キャッシュ障害時は原文を再走査する。中断・不完全な走査は保存しない。最大8件、1件16 MiBまで保持する。
+
+Windows / Python 3.10.9 の合成16 MiB、334単位の単回測定は初回635 ms、再利用12 msだった。原文索引作成時間は含まない。[測定記録](../evidence/core/sv-unit-cache-16mib.json)。再測定は `python tests/sv_unit_cache_scale.py --mib 16` を使用する。
