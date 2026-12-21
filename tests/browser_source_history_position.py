@@ -63,6 +63,12 @@ def main():
                         }""", arg=before, timeout=30000)
                         after = position(page)
                         assert abs(after["line"] - before["line"]) <= 1, (before, after)
+                        page.reload()
+                        page.wait_for_function("""p => {
+                          const pane=document.querySelector('#rtl')
+                          const row=pane.querySelector('[data-source-line="'+p.line+'"]')
+                          return row && Math.abs(row.getBoundingClientRect().top-pane.getBoundingClientRect().top-p.offset)<3
+                        }""", arg=before, timeout=30000)
                         page.locator("#artifact-tabs").get_by_role("button", name="＋ ファイル").click()
                         picker = page.get_by_role("dialog", name="比較ファイルを開く")
                         picker.locator("input").fill("rtl/sync_fifo.sv")
@@ -76,6 +82,12 @@ def main():
                         page.locator("#jump").select_option("REQ-FIFO-003-A")
                         page.locator("#back").click()
                         expect(page.locator("#jump")).to_have_value("REQ-FIFO-002")
+                        page.wait_for_function("""p => {
+                          const pane=document.querySelector('#rtl')
+                          const row=pane.querySelector('[data-source-line="'+p.line+'"]')
+                          return row && Math.abs(row.getBoundingClientRect().top-pane.getBoundingClientRect().top-p.offset)<3
+                        }""", arg=pinned, timeout=30000)
+                        page.reload()
                         page.wait_for_function("""p => {
                           const pane=document.querySelector('#rtl')
                           const row=pane.querySelector('[data-source-line="'+p.line+'"]')

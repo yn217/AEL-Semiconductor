@@ -1,5 +1,5 @@
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
-import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
+import {setupWorkGuide,setupWorkModes,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
@@ -1472,7 +1472,18 @@ async function restore(index){
   }
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
 }
-window.addEventListener('pagehide',()=>{if(!workGuide.leaving()){bookmark();workGuide.flush()}})
+window.addEventListener('pagehide',()=>{
+  if(workGuide.leaving())return
+  bookmark();workGuide.flush();storeScroll()
+  const positions={}
+  for(const [id,p] of Object.entries(visits[pos]?.sourcePositions||{})){
+    positions[id]={art:p.art,hash:p.hash,line:p.line,offset:p.scroll[1],x:p.scroll[0],y:0}
+  }
+  try{
+    sessionStorage.setItem('sael.source-reload',JSON.stringify({
+      revision:snapshot.snapshotId,hash:location.hash,positions}))
+  }catch{}
+})
 window.addEventListener('popstate',event=>{
   const index=visits.findIndex(view=>view.key===event.state?.saelView)
   if(index>=0){if(index!==pos)restore(index)}
@@ -4490,6 +4501,22 @@ if(initial?.valid&&!initialLinked&&implementation(current).remoteId){
     const response=await fetch(browse+'impact-anchor/'+current.id+'?'+new URLSearchParams({anchorId:initial.id}))
     if(response.ok)initialLinked=await response.json()
   }catch{}
+}
+// Only restore on reload for this exact URL and snapshot.
+// A copied URL starts at its explicit linked location.
+const navigationType=performance.getEntriesByType('navigation')[0]?.type
+let savedPositions=null
+try{
+  savedPositions=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
+  sessionStorage.removeItem('sael.source-reload')
+}catch{}
+if(navigationType==='reload'&&savedPositions?.revision===snapshot.snapshotId&&savedPositions.hash===location.hash){
+  for(const [id,p] of Object.entries(resumePanes(savedPositions.positions))){
+    if(!p.art)continue
+    const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
+    historySourcePositions.set(id,position)
+    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
+  }
 }
 scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
 
