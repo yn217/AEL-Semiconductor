@@ -12,6 +12,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
+from task_router import _validate_slice_ids
 from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
@@ -42,6 +43,8 @@ def main():
         parser.error("ranges must be 1..100000 and updates 1..1000")
     refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i * 1024, (i + 1) * 1024, "a" * 64)
                  for i in range(args.ranges))
+    _, validation_ms, validation_peak = measured_allocation(lambda: _validate_slice_ids(refs))
+    _, legacy_validation_ms, legacy_validation_peak = measured_allocation(lambda: {r.range_id for r in refs})
     task = TaskRequest("TASK-BENCH", "propose_rtl_links", "IP-BENCH", "snapshot", "default", refs)
     _, dense_ms, dense_peak = measured_allocation(lambda: task.contains_slices((refs[-1],)))
     full_set_task = TaskRequest("TASK-SET", "propose_rtl_links", "IP-BENCH", "snapshot", "default", refs)
@@ -96,6 +99,8 @@ def main():
         "machine": platform.machine(), "logicalCpus": os.cpu_count()},
         scope="Synthetic plan, SQLite checkpoint and Python response projection; excludes browser and provider latency. Projection timing includes tracemalloc overhead; peaks exclude pre-existing inputs.",
         ranges=args.ranges, assignments=len(plan.assignments), plan_ms=round(plan_ms, 2),
+        validation_ms=validation_ms, validation_peak_bytes=validation_peak,
+        legacy_id_set_ms=legacy_validation_ms, legacy_id_set_peak_bytes=legacy_validation_peak,
         membership_index_mode="dense" if task._dense_slice_index is not None else "full_set",
         dense_membership_index_ms=dense_ms, dense_membership_index_peak_bytes=dense_peak,
         full_membership_set_ms=set_ms, full_membership_set_peak_bytes=set_peak,

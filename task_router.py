@@ -9,6 +9,7 @@ import re
 from collections import OrderedDict
 from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
+from operator import attrgetter
 from concurrent.futures import Future, ThreadPoolExecutor, wait, FIRST_COMPLETED, TimeoutError as FutureTimeout
 from threading import Event, Lock
 from weakref import ref
@@ -463,6 +464,88 @@ def _json_text_bytes(payload):
     return len(payload) + payload.count(b'"') + payload.count(b"\\") + 5 * len(controls) - 4 * short
 
 
+class _DenseRangeIds:
+    __slots__ = ("prefix", "seen")
+
+    def __init__(self, prefix, count):
+        self.prefix, self.seen = prefix, bytearray(count)
+
+    def __contains__(self, value):
+        if not isinstance(value, str):
+            return False
+        prefix, sep, suffix = value.rpartition("-")
+        if prefix != self.prefix or not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+            return False
+        index = int(suffix)
+        return index < len(self.seen) and bool(self.seen[index])
+
+
+_range_id = attrgetter("range_id")
+
+
+class _SortedRangeIds:
+    __slots__ = ("slices", "start", "end")
+
+    def __init__(self, slices, start):
+        self.slices, self.start, self.end = slices, start, start
+
+    def __contains__(self, value):
+        if not isinstance(value, str):
+            return False
+        index = bisect_left(self.slices, value, self.start, self.end, key=_range_id)
+        return index < self.end and self.slices[index].range_id == value
+
+
+def _validate_slice_ids(slices):
+    # Generated RTL ranges have dense eight-digit suffixes. Avoid a hash-set
+    # entry per range while validating large plans and their routing scopes.
+    if len(slices) >= 4096:
+        ordered, previous_artifact, previous_id = {}, None, None
+        for position, ref in enumerate(slices):
+            group = ordered.get(ref.artifact_id)
+            if ref.artifact_id != previous_artifact:
+                if group is not None:
+                    break
+                group = ordered[ref.artifact_id] = _SortedRangeIds(slices, position)
+                previous_id = None
+            if previous_id is not None and ref.range_id <= previous_id:
+                break
+            group.end = position + 1
+            previous_artifact, previous_id = ref.artifact_id, ref.range_id
+        else:
+            return ordered
+        groups = {}
+        for ref in slices:
+            prefix, sep, suffix = ref.range_id.rpartition("-")
+            if not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+                break
+            group = groups.setdefault(ref.artifact_id, [prefix, 0])
+            if group[0] != prefix:
+                break
+            group[1] += 1
+        else:
+            dense = {artifact: _DenseRangeIds(prefix, count) for artifact, (prefix, count) in groups.items()}
+            for ref in slices:
+                group = dense[ref.artifact_id]
+                index = int(ref.range_id[-8:])
+                if index >= len(group.seen):
+                    break  # Sparse IDs use the general validation path.
+                if group.seen[index]:
+                    raise ValueError("duplicate context reference")
+                group.seen[index] = 1
+            else:
+                return dense
+    groups = {}
+    for ref in slices:
+        ids = groups.get(ref.artifact_id)
+        if ids is None:
+            ids = groups[ref.artifact_id] = set()
+        if ref.range_id in ids:
+            raise ValueError("duplicate context reference")
+        ids.add(ref.range_id)
+    return groups
+
+
 @dataclass(frozen=True)
 class TaskRequest:
     task_id: str
@@ -491,16 +574,7 @@ class TaskRequest:
             raise ValueError("invalid or oversized structured task context")
         if not self.slices:
             raise ValueError("task requires bounded context references")
-        # Group IDs by artifact while checking uniqueness. A separate tuple
-        # allocation per range is costly for million-range RTL plans.
-        ranges_by_artifact = {}
-        for ref in self.slices:
-            ids = ranges_by_artifact.get(ref.artifact_id)
-            if ids is None:
-                ids = ranges_by_artifact[ref.artifact_id] = set()
-            if ref.range_id in ids:
-                raise ValueError("duplicate context reference")
-            ids.add(ref.range_id)
+        ranges_by_artifact = _validate_slice_ids(self.slices)
         if self.heavy_ranges is not None:
             if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, frozenset):
                 raise ValueError("invalid RTL routing scope")

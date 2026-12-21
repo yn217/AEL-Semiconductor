@@ -17,6 +17,22 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_dense_range_validation_and_sparse_fallback(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i, i + 1, "a" * 64) for i in range(4096))
+        dense = task_router._validate_slice_ids(refs)["ART-RTL"]
+        self.assertIsInstance(dense, task_router._SortedRangeIds)
+        self.assertIn("RTL-00004095", dense)
+        self.assertNotIn("RTL-00004096", dense)
+        self.assertNotIn(1, dense)
+        shuffled = task_router._validate_slice_ids(tuple(reversed(refs)))["ART-RTL"]
+        self.assertIsInstance(shuffled, task_router._DenseRangeIds)
+        self.assertIn("RTL-00004095", shuffled)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            task_router._validate_slice_ids((*refs[:-1], refs[0]))
+        sparse = (*refs[:-1], ContextSlice("ART-RTL", "RTL-00009000", 9000, 9001, "a" * 64))
+        self.assertIn("RTL-00009000", task_router._validate_slice_ids(sparse)["ART-RTL"])
+        self.assertIsInstance(task_router._validate_slice_ids(tuple(reversed(sparse)))["ART-RTL"], set)
+
     def test_file_scan_lookahead_is_bounded_and_ordered(self):
         release, window_done, lock = Event(), Event(), Lock()
         started = []
