@@ -6,6 +6,7 @@ per request; do not run it in a listing or rendering loop.
 """
 from collections import OrderedDict, deque
 from hashlib import sha256
+from io import TextIOWrapper
 import re
 from threading import Lock
 
@@ -207,7 +208,7 @@ def relocate_from_baseline(source, anchor, baseline, cancel_event=None):
         return (line + count, len(text) - text.rfind("\n")) if count else (line, column + len(text))
 
     candidates = []
-    carry, origin, parts, size = "", (1, 1), [], 0
+    carry, origin = "", (1, 1)
 
     def consume(chunk):
         nonlocal carry, origin
@@ -226,27 +227,22 @@ def relocate_from_baseline(source, anchor, baseline, cancel_event=None):
         return False
 
     truncated = False
-    with source.path.open("rb") as stream:
-        source.check(stream)
-        for _ in range(source.lines):
+    with source.path.open("rb") as raw_stream:
+        source.check(raw_stream)
+        # Decode incrementally so even a generated line larger than the
+        # preview limit can be searched without allocating the whole line.
+        stream = TextIOWrapper(raw_stream, encoding="utf8", newline=None)
+        while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("Anchor relocation canceled")
-            raw = stream.readline(LIMIT + 1)
-            if len(raw) > LIMIT:
-                raise ValueError("Source line exceeds 1 MiB")
-            text = raw.removesuffix(b"\n").removesuffix(b"\r").decode("utf8")
-            if raw.endswith(b"\n"):
-                text += "\n"
-            parts.append(text)
-            size += len(text)
-            if size >= 262144:
-                truncated = consume("".join(parts))
-                parts, size = [], 0
-                if truncated:
-                    break
-        if not truncated and parts:
-            truncated = consume("".join(parts))
-        source.check(stream)
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            truncated = consume(chunk)
+            if truncated:
+                break
+        source.check(raw_stream)
+        stream.detach()
     return dict(status="ambiguous" if len(candidates) > 1 else "candidate" if candidates else "missing",
                 candidates=candidates, truncated=truncated, candidateOnly=True,
                 baselineHash=baseline.hash, contentHash=source.hash)

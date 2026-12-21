@@ -30,6 +30,13 @@ class AnchorRelocationTest(unittest.TestCase):
         self.assertEqual(result['candidates'], [dict(startLine=2, startColumn=3, endLine=3, endColumn=3)])
         self.assertTrue(result['candidateOnly'])
 
+    def test_generated_line_exceeding_preview_limit_is_searchable(self):
+        prefix = '😀' * 300000
+        self.new.write_bytes((prefix + '要件😀\r\n次行末').encode('utf8'))
+        result = relocate_from_baseline(open_source(self.new), self.anchor, self.baseline)
+        self.assertEqual(result['candidates'], [dict(startLine=1, startColumn=len(prefix)+1,
+                                                     endLine=2, endColumn=3)])
+
     def test_duplicates_missing_and_wrong_baseline(self):
         self.new.write_text('要件😀\n次行\n要件😀\n次行', encoding='utf8')
         result = relocate_from_baseline(open_source(self.new), self.anchor, self.baseline)
