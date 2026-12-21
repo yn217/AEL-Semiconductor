@@ -110,6 +110,31 @@ class RecordedFields(unittest.TestCase):
         self.assertEqual((loaded.runs["EV-01"], loaded.runs["EV-WIDE"]), ("current", "other_profile"))
         self.assertEqual(CheckpointEvidence(loaded).page("VP-FIFO-003-01", "CP-01")["currentCount"], 1)
 
+    def test_a_result_artifact_for_another_profile_cannot_prove_a_current_pass(self):
+        config = self.root / "sael.project.yaml"
+        project = json.loads(config.read_text(encoding="utf-8"))
+        project["profiles"].append(dict(project["profiles"][0], id="wide"))
+        config.write_text(json.dumps(project), "utf8")
+        artifact_path = self.root / ".sael" / "artifacts" / "ART-LOG.json"
+        artifact = json.loads(artifact_path.read_text(encoding="utf-8"))
+        artifact["profiles"] = ["wide"]
+        artifact_path.write_text(json.dumps(artifact), "utf8")
+        self.model = model_loader.load(self.root)
+        self.run["inputs"] = dict(evidence.input_digests(self.model), commandDigest="0" * 64)
+        self.write_manifest(self.run)
+        with self.assertRaisesRegex(ValueError, "EV-002: Result artifact outside run profile"):
+            evidence.import_manifest(self.model, self.manifest, False)
+        self.assertFalse((self.root / ".sael" / "evidence").exists())
+
+        # A manifest already stored on disk must be classified the same way.
+        folder = self.root / ".sael" / "evidence"
+        folder.mkdir()
+        (folder / "run.json").write_text(json.dumps(self.run), "utf8")
+        loaded = model_loader.load(self.root)
+        self.assertEqual(loaded.runs["EV-01"], "blocked")
+        self.assertEqual(CheckpointEvidence(loaded).page("VP-FIFO-003-01", "CP-01")["currentCount"], 0)
+        self.assertNotEqual(loaded.execution["REQ-FIFO-003-A"], "pass")
+
     def test_changing_the_original_log_or_a_bad_time_order_or_deprecation_removes_current_status(self):
         self.assertEqual(self.imported().runs["EV-01"], "current")
         log = self.root / "verif" / "result.log"

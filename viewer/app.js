@@ -3013,7 +3013,9 @@ async function loadCompareSva(container,anchor,nav,page=0){
     container.innerHTML=source(file.id,[anchor],visible,first,index,new Set(),truncated,null,'sva')
   }catch(error){
     if(!controller.signal.aborted)container.textContent=error.message
-  }finally{container.setAttribute('aria-busy','false')}
+  }finally{
+    if(comparePreviewRequest===controller)container.setAttribute('aria-busy','false')
+  }
 }
 compareToggle.onclick=()=>{
   comparePatterns=!comparePatterns
