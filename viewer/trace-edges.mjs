@@ -68,8 +68,12 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     }
     if(disposed)return
     const index=new Map()
+    let artifacts=0
     for(const [id,rows] of byArtifact){
       index.set(id,await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed))
+      // Many small artifacts otherwise drain as microtasks without giving
+      // input or painting a chance to run.
+      if(++artifacts%128===0){await yieldControl();if(disposed)return}
     }
     if(disposed)return
     indexes.set(ids,index);pending.delete(ids);pendingCount--;onReady?.(pendingCount)

@@ -9,8 +9,15 @@ const compareRows=(a,b)=>a.start-b.start||a.ordinal-b.ordinal
 // Bound sorting, merging and tree construction for large interactive indexes.
 export async function createIntervalWindowCooperatively(rows,yieldControl,stopped=()=>false){
   const check=()=>{if(stopped())throw Error('Index cancelled')}
-  let runs=[]
-  for(let i=0;i<rows.length;i+=2048){
+  // Source anchors commonly arrive in source order. Avoid allocating runs
+  // and repeatedly merging the same ordered rows in that case.
+  let ordered=true
+  for(let i=1;i<rows.length;i++){
+    if(compareRows(rows[i-1],rows[i])>0){ordered=false;break}
+    if(i%4096===0){check();await yieldControl()}
+  }
+  let runs=ordered?[rows]:[]
+  if(!ordered)for(let i=0;i<rows.length;i+=2048){
     check();runs.push(rows.slice(i,i+2048).sort(compareRows));await yieldControl()
   }
   async function merge(a,b){

@@ -9,10 +9,15 @@ let turns=0
 const asyncIndex=await createIntervalWindowCooperatively(rows,async()=>{turns++})
 const syncIndex=createIntervalWindow(rows)
 assert.ok(turns>10)
+const ordered=[...rows].sort((a,b)=>a.start-b.start||a.ordinal-b.ordinal)
+let orderedTurns=0
+const orderedIndex=await createIntervalWindowCooperatively(ordered,async()=>{orderedTurns++})
+assert.ok(orderedTurns<turns,'ordered input should avoid merge passes')
 for(const first of [0,1,500,9000,16999,18000]){
   const expected=syncIndex.query(first,first+10).map(r=>r.ordinal)
   assert.deepEqual(asyncIndex.query(first,first+10).map(r=>r.ordinal),expected)
   assert.deepEqual([...asyncIndex.iterate(first,first+10)].map(r=>r.ordinal),expected)
+  assert.deepEqual([...orderedIndex.iterate(first,first+10)].map(r=>r.ordinal),expected)
 }
 let cancelled=false
 await assert.rejects(createIntervalWindowCooperatively(rows,async()=>{cancelled=true},()=>cancelled),/cancelled/)
