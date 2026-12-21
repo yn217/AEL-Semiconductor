@@ -3860,7 +3860,7 @@ class Handler(BaseHTTPRequestHandler):
             if action == "verification" and key:
                 try:
                     params = dict(parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1))
-                    if set(params) - {"kind"} or params.get("kind") not in {None, "sva", "assertions"}:
+                    if set(params) - {"kind"} or params.get("kind") not in {None, "sva", "assertions", "tests"}:
                         return self.error(400, "Invalid verification kind")
                     return self.send(encode(index.verification_page(key, params.get("kind"))))
                 except KeyError:
@@ -3871,7 +3871,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (len(params) != len(pairs) or set(params) - {"artifact", "first", "last", "columns", "columnFirst", "columnLast", "format", "kind", "approved", "proposed", "includeNext"}
                         or not {"artifact", "first", "last"} <= set(params)
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params["artifact"])
-                        or ("kind" in params and (action != "verification-ranges" or params["kind"] not in {"sva", "assertions"}))
+                        or ("kind" in params and (action != "verification-ranges" or params["kind"] not in {"sva", "assertions", "tests"}))
                         or ("approved" in params and params["approved"] != "1")
                         or ("proposed" in params and (params["proposed"] != "1" or action != "impact-ranges" or "approved" in params))
                         or ("includeNext" in params and (params["includeNext"] != "1" or "columns" not in params

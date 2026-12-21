@@ -1783,12 +1783,13 @@ class BrowseIndex:
 
         def build():
             anchors = {}
-            kinds = {"sva", "checker", "coverage"} if artifact_kind == "assertions" else {artifact_kind}
+            kinds = ({"sva", "checker", "coverage"} if artifact_kind == "assertions" else
+                     {"test", "uvm"} if artifact_kind == "tests" else {artifact_kind})
             for pattern in self.pattern_ids(rid):
                 for trace in self.non_implementation_links.get(pattern, ()):
                     if approved_only and trace["reviewState"] != "approved":
                         continue
-                    relations = {"observed_by", "realized_by"} if artifact_kind in {"test", "uvm"} else {"observed_by"}
+                    relations = {"observed_by", "realized_by"} if artifact_kind in {"test", "uvm", "tests"} else {"observed_by"}
                     if trace["relation"] not in relations or trace["reviewState"] in ("rejected", "stale"):
                         continue
                     for ref in trace["anchors"]:

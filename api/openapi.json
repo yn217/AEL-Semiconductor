@@ -4412,7 +4412,8 @@
               "type": "string",
               "enum": [
                 "sva",
-                "assertions"
+                "assertions",
+                "tests"
               ]
             }
           }
@@ -4683,7 +4684,8 @@
               "type": "string",
               "enum": [
                 "sva",
-                "assertions"
+                "assertions",
+                "tests"
               ]
             }
           },

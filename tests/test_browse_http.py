@@ -505,6 +505,13 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query.replace("approved=1", "approved=0"))
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_verification_tests_group_contract(self):
+        base = "/api/browse/" + self.revision
+        page = self.get(base + "/verification/REQ-FIFO-003-A?kind=tests")
+        self.assertLessEqual(page['followCount'], page['activeCount'])
+        query = urlencode(dict(artifact='ART-SVA', first=1, last=100, kind='tests', approved=1))
+        self.assertEqual(self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query), [])
+
     def test_candidate_preview_is_not_an_approved_follow(self):
         page = self.model.browse.impact_page("REQ-FIFO-003-A")
         self.assertIsNone(page["followAnchor"])

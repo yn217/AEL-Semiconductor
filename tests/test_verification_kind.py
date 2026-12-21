@@ -41,6 +41,30 @@ class VerificationKindTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             index.verification_step('REQ-1', 'sva', 'ANC-TEST')
 
+    def test_tests_group_includes_uvm_and_realized_links_without_assertions(self):
+        rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[]),
+                dict(id='VP-1', kind='VerificationPattern', title='Case', profiles=[],
+                     lifecycle='draft', requirements=['REQ-1'])]
+        for kind, relation, state in [('test', 'realized_by', 'approved'),
+                                      ('uvm', 'observed_by', 'proposed'),
+                                      ('sva', 'observed_by', 'approved')]:
+            aid, anchor = 'ART-' + kind.upper(), 'ANC-' + kind.upper()
+            rows.extend([dict(id=aid, kind='Artifact', artifactKind=kind),
+                         dict(id=anchor, kind='Anchor', valid=True, artifact=aid,
+                              snapshot=dict(span=dict(startLine=5, endLine=5, startColumn=1, endColumn=4))),
+                         dict(id='TR-' + kind.upper(), kind='Trace', **{'from': {'id': 'VP-1'}, 'to': {'id': aid}},
+                              relation=relation, reviewState=state, anchors=[dict(anchorId=anchor)])])
+        index = BrowseIndex(rows)
+        page = index.verification_page('REQ-1', 'tests')
+        self.assertEqual(page['activeCount'], 2)
+        self.assertEqual([a['id'] for a in page['followActive']], ['ANC-TEST'])
+        for kind in ('TEST', 'UVM'):
+            ranges = index.impact_ranges('REQ-1', 'ART-' + kind, 1, 10,
+                                         verification=True, artifact_kind='tests')
+            self.assertEqual(ranges[0]['id'], 'ANC-' + kind)
+        self.assertEqual(index.impact_ranges('REQ-1', 'ART-SVA', 1, 10,
+                                             verification=True, artifact_kind='tests'), [])
+
 
 if __name__ == '__main__':
     unittest.main()

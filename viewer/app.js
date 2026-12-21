@@ -529,30 +529,33 @@ const remoteRangeOwners=new WeakMap(), remoteRangePages=new Map()
 const verificationRanges=new Map()
 let verificationRequest=null
 function rangeEndpoint(owner){
-  return owner.startsWith('v:')||owner.startsWith('va:')?
+  return /^(v|va|vt|vta):/.test(owner)?
     browse+'verification-ranges/'+owner.slice(owner.indexOf(':')+1):
     browse+'impact-ranges/'+(/^(ia|ip):/.test(owner)?owner.slice(3):owner)
 }
 function rangeUrl(owner,params){
   if(owner.startsWith('v:'))params.set('kind','assertions')
   if(owner.startsWith('va:')){params.set('kind','assertions');params.set('approved','1')}
+  if(owner.startsWith('vt:'))params.set('kind','tests')
+  if(owner.startsWith('vta:')){params.set('kind','tests');params.set('approved','1')}
   if(owner.startsWith('ia:'))params.set('approved','1')
   if(owner.startsWith('ip:'))params.set('proposed','1')
   return rangeEndpoint(owner)+'?'+params
 }
-function requestVerificationRanges(id){
-  if(verificationRanges.has(id)||verificationRequest?.id===id)return
+function requestVerificationRanges(id,kind='assertions'){
+  const key=kind==='tests'?'tests:'+id:id
+  if(verificationRanges.has(key)||verificationRequest?.key===key)return
   verificationRequest?.controller.abort()
   const controller=new AbortController()
-  verificationRequest={id,controller}
-  fetch(browse+'verification/'+id+'?kind=assertions',{signal:controller.signal}).then(response=>{
-    if(!response.ok)throw Error('SVA対応範囲を取得できません。')
+  verificationRequest={key,controller}
+  fetch(browse+'verification/'+id+'?kind='+kind,{signal:controller.signal}).then(response=>{
+    if(!response.ok)throw Error('検証対応範囲を取得できません。')
     return response.json()
   }).then(data=>{
     if(controller.signal.aborted)return
-    remoteRangeOwners.set(data.active,'v:'+id)
-    remoteRangeOwners.set(data.followActive,'va:'+id)
-    verificationRanges.set(id,data)
+    remoteRangeOwners.set(data.active,(kind==='tests'?'vt:':'v:')+id)
+    remoteRangeOwners.set(data.followActive,(kind==='tests'?'vta:':'va:')+id)
+    verificationRanges.set(key,data)
     while(verificationRanges.size>4)verificationRanges.delete(verificationRanges.keys().next().value)
     if(current?.id===id)scheduleRender()
   }).catch(error=>{
@@ -3357,6 +3360,9 @@ function render(jump){
   const visiblePatterns=remotePattern?ps:ps.slice(patternOffset,patternOffset+patternPageSize)
   const remoteVerification=remotePattern&&!chosenPattern?verificationRanges.get(r.id):null
   if(remotePattern&&!chosenPattern&&rightKind==='sva'&&!remoteVerification)requestVerificationRanges(r.id)
+  const remoteTests=remotePattern&&!chosenPattern?verificationRanges.get('tests:'+r.id):null
+  if(remotePattern&&!chosenPattern&&leftRtlFollow&&rightKind==='test'&&follow&&!remoteTests)
+    requestVerificationRanges(r.id,'tests')
   const cs=rightKind==='sva'&&follow?(chosenPattern?approvedChecks(chosenPattern,selectedCheckpoint):
     remotePattern?(remoteVerification?.followActive||[]):visiblePatterns.flatMap(p=>approvedChecks(p))):[]
   const partialSva=chosenPattern?deferredPatterns.has(chosenPattern.id):
@@ -3543,7 +3549,8 @@ function render(jump){
     artifactTabs.invalidate()
     $('verification').hidden=true
     const linked=follow?(chosenPattern&&(leftPattern||leftRtlFollow)?
-      approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):leftRtlFollow&&!remotePattern?
+      approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):leftRtlFollow?
+      remotePattern?(remoteTests?.followActive||[]):
       visiblePatterns.flatMap(p=>approvedChecks(p,null,['test','uvm'])).sort(compareSourceAnchors):[]):[]
     const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||linked[0]?.artifact||
       (leftRtlFollow&&follow?null:mounted.get('rtl')?.art||defaultFile('test')||defaultFile('uvm'))

@@ -85,3 +85,10 @@ WEB-AT-10: 本番用のWeb UI配信でNode.js開発サーバーや専用GUIの�
 上下分割は共有URLの `layout=stacked` に記録する。戻る・進むでは対象の
 左右／上下分割を復元する。共有URLからの復元はローカルの既定配置を変更しない。
 ログ原文の比較も前回作業の再開対象とする。
+
+## RTL とテストの比較
+
+RTL / テストでは要求に結び付く test・uvm の `observed_by` と `realized_by` を対象とする。
+`verification` と `verification-ranges` の `kind=tests` は両種別の集約を返す。
+追従表示には承認済み範囲のみを使用し、候補は承認済み範囲に加えない。
+要求に関連するテストがない場合は別のテストを自動選択しない。
