@@ -81,6 +81,8 @@ def parse(argv):
     continuation = skeletons.add_mutually_exclusive_group()
     continuation.add_argument("--cursor", help="JSON cursor returned by the preceding page")
     continuation.add_argument("--run-id", help="create or resume a local durable enumeration")
+    skeletons.add_argument("--inspect", action="store_true", help="read registered targets for --run-id without advancing")
+    skeletons.add_argument("--start", help="decimal ordinal for --inspect")
     skeletons.add_argument("--size", type=int, default=100)
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
@@ -299,19 +301,30 @@ def execute(args):
             operations = [key for key in catalog.records if catalog.get(key, "OperationDefinition")]
         else:
             operations = args.operation
-        if args.run_id:
+        if args.inspect and not args.run_id or args.start is not None and not args.inspect:
+            raise ValueError("--inspect requires --run-id; --start requires --inspect")
+        if args.run_id is not None:
             from contextlib import closing
-            from combination_skeletons import register_page
+            from combination_skeletons import inspect_run, register_page
             import exploration_queue as queue
             suffixes = ("", "-journal", "-wal", "-shm")
             for suffix in suffixes:
                 loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite" + suffix)
             path = loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
-            path.parent.mkdir(exist_ok=True)
-            loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
             try:
-                with closing(queue.open_queue(path)) as conn:
-                    data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size)
+                if args.inspect:
+                    if not path.is_file():
+                        raise ValueError("No local operation queue")
+                    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+                        conn.row_factory = sqlite3.Row
+                        conn.execute("BEGIN")
+                        data = inspect_run(m, entries, args.kind, operations, conn, args.run_id,
+                                           args.start if args.start is not None else "0", args.size)
+                else:
+                    path.parent.mkdir(exist_ok=True)
+                    loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
+                    with closing(queue.open_queue(path)) as conn:
+                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size)
             except queue.QueueError as exc:
                 raise ValueError(str(exc)) from exc
         else:

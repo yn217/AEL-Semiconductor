@@ -5,6 +5,7 @@ from integer_partitions import digest
 import exploration_queue as queue
 from datetime import datetime, timezone
 import json
+import re
 
 
 def register_page(model, entries, kind, operations, conn, run_id, size=100):
@@ -50,6 +51,40 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
     items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
     queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
     return dict(runId=run_id, progress=queue.progress(conn, run_id), page=result, evaluated=False)
+
+
+def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=100):
+    """Read registered targets without advancing the queue or changing a run."""
+    if (not isinstance(start, str) or not re.fullmatch(r"0|[1-9][0-9]{0,255}", start)
+            or type(size) is not int or not 1 <= size <= 200):
+        raise ValueError("Invalid inspection page")
+    run = conn.execute("SELECT * FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+    if not run or run["project_id"] != model.config["projectId"]:
+        raise queue.QueueError("Unknown run for this project")
+    if run["snapshot_id"] != model.snapshot_id or run["profile_id"] != model.profile:
+        raise queue.QueueError("Run snapshot or profile changed")
+    first = explore(model, entries, kind, operations, size=1)
+    if run["input_digest"] != first["plan"]["id"] or run["state"] == "stale":
+        raise queue.QueueError("Run input changed")
+    state = queue.progress(conn, run_id)
+    offset, registered = int(start), int(state["enumerated"])
+    if offset > registered:
+        raise ValueError("Page starts beyond registered targets")
+    count = min(size, registered - offset)
+    rows = []
+    if count:
+        plan = first["plan"]
+        cursor = dict(planId=plan["id"], revision=plan["revision"], nextOrdinal=start, exhausted=False)
+        for item in explore(model, entries, kind, operations, cursor, count)["rows"]:
+            stored = conn.execute("SELECT target_key,status,output_json FROM exploration_item "
+                                  "WHERE run_id=? AND ordinal=?", (run_id, item["ordinal"])).fetchone()
+            if not stored or stored["target_key"] != digest([plan["id"], item["ordinal"]]):
+                raise queue.QueueError("Registered target is missing or inconsistent")
+            rows.append(dict(item, targetKey=stored["target_key"], state=stored["status"],
+                             output=json.loads(stored["output_json"]) if stored["output_json"] else None))
+    end = offset + count
+    return dict(runId=run_id, progress=state, rows=rows,
+                next=str(end) if end < registered else None, readOnly=True)
 
 
 def explore(model, entries, kind, operation_ids, cursor=None, size=100):

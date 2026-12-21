@@ -9,7 +9,7 @@ from contextlib import closing
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from combination_skeletons import explore, register_page
+from combination_skeletons import explore, inspect_run, register_page
 import exploration_queue as queue
 from test_combination_catalog import fixture
 import model_loader
@@ -30,6 +30,12 @@ class CombinationSkeletonTests(unittest.TestCase):
                 self.assertEqual(queue.progress(conn, "R")["enumerated"], "0")
                 first = register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
                 self.assertEqual(first["progress"]["items"], {"queued": 2})
+                view = inspect_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "1", 2)
+                self.assertEqual([r["ordinal"] for r in view["rows"]], ["1"])
+                self.assertEqual(view["rows"][0]["state"], "queued")
+                self.assertEqual(queue.progress(conn, "R")["enumerated"], "2")
+                with self.assertRaises(ValueError):
+                    inspect_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "3")
             with closing(queue.open_queue(path)) as conn:
                 second = register_page(model, entries, "ordered_pair", ["OP-WR", "OP-RD"], conn, "R", 2)
                 self.assertTrue(second["progress"]["exhausted"])
@@ -81,6 +87,9 @@ class CombinationSkeletonTests(unittest.TestCase):
             resumed = call(["--run-id", "real-run"])
             self.assertEqual(saved["progress"]["enumerated"], "2")
             self.assertEqual(resumed["progress"]["enumerated"], "4")
+            inspected = call(["--run-id", "real-run", "--inspect", "--start", "2"])
+            self.assertEqual([row["ordinal"] for row in inspected["rows"]], ["2", "3"])
+            self.assertEqual(inspected["progress"]["enumerated"], "4")
 
     def test_catalog_paging_and_scope_binding(self):
         model, entries, _, _ = fixture()
