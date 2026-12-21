@@ -5,6 +5,7 @@ import time
 from threading import BoundedSemaphore, Event, Lock, Thread
 from types import SimpleNamespace
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -39,6 +40,33 @@ def make(count=160):
 
 
 class PatternJobResume(unittest.TestCase):
+    def test_ordered_batches_stop_submitting_and_drain_started_work(self):
+        stop, started, release = Event(), Event(), Event()
+        calls = []
+        def execute(index):
+            calls.append(index)
+            if index == 0:
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError("test gate")
+            return index
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            batches = serve.ordered_assignment_batches(executor, execute, list(range(100)),
+                limit=1, stop_requested=stop.is_set)
+            def cancel():
+                if started.wait(5):
+                    stop.set()
+                release.set()
+            worker = Thread(target=cancel)
+            worker.start()
+            try:
+                results = [(i, future.result()) for _, batch in batches for i, future in batch]
+            finally:
+                release.set()
+                worker.join(5)
+        self.assertEqual(results, [(0, 0)])
+        self.assertEqual(calls, [0])
+
     def test_cancel_while_waiting_for_provider_slot(self):
         state, model, task, plan, ranges = make()
         slot = BoundedSemaphore(1)

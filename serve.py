@@ -397,7 +397,7 @@ def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMEN
 
 
 def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
-                               before_submit=None):
+                               before_submit=None, stop_requested=None):
     """Refill idle workers while yielding contiguous results in source order.
 
     Bound both submitted work and completed replies behind a slow assignment.
@@ -406,13 +406,21 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
         raise ValueError("assignment concurrency must be positive")
     pending, ready = {}, {}
     submitted = offset = 0
+    stopping = False
     while offset < len(assignments):
+        if stop_requested is not None and stop_requested():
+            stopping = True
         while (offset not in ready and len(pending) < limit
-               and submitted < min(len(assignments), offset + 2 * limit)):
+               and not stopping and submitted < min(len(assignments), offset + 2 * limit)):
+            if stop_requested is not None and stop_requested():
+                stopping = True
+                break
             if before_submit is not None:
                 before_submit()
             pending[pool.submit(execute, assignments[submitted])] = submitted
             submitted += 1
+        if stopping and offset == submitted:
+            return
         if offset not in ready:
             done, _ = wait(pending, return_when=FIRST_COMPLETED)
             for future in done:
@@ -2348,7 +2356,8 @@ class State:
                                         thread_name_prefix="sael-pattern") as pool:
                     for end, batch in ordered_assignment_batches(pool, execute_one,
                             [plan.assignments[i] for i in remaining],
-                            before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                            before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                            stop_requested=is_canceled):
                         with self.task_lock:
                             for index, future in batch:
                                 real = remaining[index]
