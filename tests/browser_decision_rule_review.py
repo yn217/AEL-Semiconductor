@@ -1,5 +1,7 @@
 """Review one local candidate in an isolated FIFO project."""
 from pathlib import Path
+import copy
+import json
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -17,6 +19,14 @@ def main():
         project = Path(folder) / "fifo"
         shutil.copytree(ROOT / "examples/sync_fifo", project,
                         ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+        table_path = project / 'analysis/decision-table-preview.json'
+        table = json.loads(table_path.read_text(encoding='utf8'))
+        competing = copy.deepcopy(table['rules'][0])
+        competing['id'] = 'RESET-FULL-CONFLICT'
+        competing['selector']['occ'] = ['full']
+        competing['expectations']['wr_accept']['value']['value'] = '1'
+        table['rules'].append(competing)
+        table_path.write_text(json.dumps(table, ensure_ascii=False), encoding='utf8')
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.project = project
             server.state = serve.State(server)
@@ -32,6 +42,19 @@ def main():
                         page.locator("details:has(#decision-preview-open) > summary").click()
                         page.locator("#decision-preview-open").click()
                         dialog = page.get_by_role("dialog", name="決定表の候補評価")
+                        expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+                        for candidate in dialog.locator('tbody td button').all():
+                            candidate.click()
+                            compare = dialog.get_by_role('button', name='適用規則と根拠を比較')
+                            if compare.count():
+                                compare.click()
+                                comparison = page.get_by_role('dialog', name='適用規則の比較')
+                                expect(comparison.locator('[data-cards] section')).to_have_count(2)
+                                expect(comparison.locator('[data-cards] section pre').first).to_be_visible()
+                                comparison.get_by_role('button', name='閉じる').click()
+                                break
+                        else:
+                            raise AssertionError('競合規則が表示されません')
                         cell = dialog.locator("tbody td button").first
                         expect(cell).to_be_visible(timeout=30000)
                         cell.click()

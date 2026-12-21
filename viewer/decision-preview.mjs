@@ -242,6 +242,42 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<label>理由 <textarea data-reason maxlength="2000"></textarea></label>'+
     '<button data-approve>候補を承認</button><button data-reject>候補を却下</button><p data-message role="status"></p>'
   document.body.append(ruleDialog)
+  const compareDialog=document.createElement('dialog')
+  compareDialog.className='decision-preview rule-comparison'
+  compareDialog.setAttribute('aria-label','適用規則の比較')
+  compareDialog.innerHTML='<header><strong>適用規則の比較</strong><button data-close>閉じる</button></header>'+
+    '<p data-status role="status"></p><div data-cards></div>'
+  document.body.append(compareDialog)
+  let compareTicket=0
+  compareDialog.addEventListener('close',()=>compareTicket++)
+  compareDialog.querySelector('[data-close]').onclick=()=>compareDialog.close()
+  async function compareRules(ids){
+    const ticket=++compareTicket, cards=compareDialog.querySelector('[data-cards]')
+    const status=compareDialog.querySelector('[data-status]')
+    cards.replaceChildren();status.textContent='読み込み中…';compareDialog.showModal()
+    const list=ids.slice(0,8)
+    for(const id of list){
+      try{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,rule:id})
+        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+        const response=await request('/api/v1/decision-rule-review?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('規則を取得できません。')
+        const ctx=await response.json()
+        if(ticket!==compareTicket||!compareDialog.open)return
+        if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+        const card=document.createElement('section'), heading=document.createElement('strong')
+        heading.textContent=id+' · 優先順位 '+(ctx.rule.priority??'未定義');card.append(heading)
+        const value=document.createElement('pre');value.textContent=JSON.stringify(ctx.rule.expectations,null,2);card.append(value)
+        for(const [anchorId,anchor] of Object.entries(ctx.anchors)){
+          const label=document.createElement('small');label.textContent=anchorId;card.append(label)
+          if(anchor.excerpt!==undefined){const pre=document.createElement('pre');pre.textContent=anchor.excerpt;card.append(pre)}
+        }
+        const review=document.createElement('button');review.textContent='規則をレビュー'
+        review.onclick=()=>{compareDialog.close();openRuleReview(id)};card.append(review);cards.append(card)
+      }catch(error){if(ticket!==compareTicket)return;status.textContent=id+' · '+error.message;return}
+    }
+    status.textContent=ids.length>8?'先頭8件を表示しています。':'規則と根拠を比較してください。'
+  }
   const ruleEl=name=>ruleDialog.querySelector('[data-'+name+']')
   let ruleContext=null,ruleTicket=0
   ruleDialog.addEventListener('close',()=>{ruleTicket++;ruleContext=null})
@@ -409,6 +445,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
     detail.append(title)
+    if((cell.matchedRuleIds||[]).length>1){
+      const compare=document.createElement('button');compare.textContent='適用規則と根拠を比較'
+      compare.onclick=()=>compareRules(cell.matchedRuleIds);detail.append(compare)
+    }
     for(const id of cell.matchedRuleIds||[]){
       const button=document.createElement('button')
       button.textContent=id+' · 規則をレビュー'

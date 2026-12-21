@@ -571,6 +571,9 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-resize:focus{outline:2px solid var(--accent,#3977bb)}
 .decision-filters,.decision-filters [data-filters]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .decision-preview [data-detail]{max-height:20vh;overflow:auto;padding:8px}
+.rule-comparison [data-cards]{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:12px;overflow:auto;align-items:start}
+.rule-comparison [data-cards] section{border:1px solid var(--line);padding:10px;min-width:0}
+.rule-comparison pre,.decision-preview [data-anchors] pre{white-space:pre-wrap;overflow-wrap:anywhere}
 dialog[aria-label="RTL 設計単位"]{width:min(560px,92vw);max-height:80vh;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:8px}
 dialog[aria-label="RTL 設計単位"] header{display:flex;justify-content:space-between;align-items:center}
 dialog[aria-label="RTL 設計単位"] [data-units]{display:grid;gap:4px;max-height:55vh;overflow:auto}
