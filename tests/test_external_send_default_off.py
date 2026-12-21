@@ -210,6 +210,20 @@ class ExternalSend(unittest.TestCase):
                 self.assertEqual(status, 403, body)
                 self.assertEqual((self.spy.calls, self.attempts, set(self.state.task_jobs)), (0, [], jobs_before))
 
+    def test_resume_provider_check_refuses_remote_assignments_when_either_key_is_gone(self):
+        import dataclasses
+        self.serve_with(external_send_enabled=True)
+        plan = self.plan(externalAllowed=True)
+        _model, task, stored = self.state.task_plans[plan["taskId"]][:3]
+        self.assertTrue(any(not a.is_local for a in stored.assignments))
+        self.state._check_resume_providers(stored.assignments, task)                       # both keys: allowed
+        with self.assertRaises(PermissionError):
+            self.state._check_resume_providers(stored.assignments, dataclasses.replace(task, external_allowed=False))
+        self.state.external_send_enabled = False
+        with self.assertRaises(PermissionError):
+            self.state._check_resume_providers(stored.assignments, task)
+        self.assertEqual((self.spy.calls, self.attempts), (0, []))
+
 
 if __name__ == "__main__":
     unittest.main()
