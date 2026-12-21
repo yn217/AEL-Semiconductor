@@ -20,11 +20,18 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     if(Number.isFinite(settings.rightSize))rightSize=Math.max(240,Math.min(320,settings.rightSize))
   }catch{}
   function save(){try{localStorage.setItem(storageKey,JSON.stringify({placement,size,rightSize}))}catch{}}
+  function availableWidth(){
+    return workspace.getBoundingClientRect().width+
+      (panel.parentElement===area&&!panel.hidden&&!maximized?panel.getBoundingClientRect().width:0)
+  }
+  function minimumWorkspace(){return workspace.classList.contains('three-pane')?1040:776}
+  function canPlaceRight(){return availableWidth()>=minimumWorkspace()+240}
   function layout(){
-    const canRight=window.innerWidth>=1700
+    const canRight=canPlaceRight()
     if(placement==='right'&&!canRight){placement='bottom';maximized=false}
-    if(placement==='right'&&!maximized)workspace.after(panel)
-    else area.after(panel)
+    if(placement==='right')rightSize=Math.min(rightSize,Math.floor(availableWidth()-minimumWorkspace()))
+    const anchor=placement==='right'&&!maximized?workspace:area
+    if(anchor.nextElementSibling!==panel)anchor.after(panel)
     panel.dataset.placement=placement;panel.classList.toggle('maximized',maximized)
     panel.style.setProperty('--ai-dock-size',(placement==='right'?rightSize:size)+'px')
   }
@@ -33,7 +40,9 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     if(panel.hidden)return
     const header=node('header',''), title=node('strong','AI判断候補 · 実行証跡とは別管理')
     const right=button('右',()=>{placement='right';maximized=false;save();layout();render()})
-    right.disabled=window.innerWidth<1700
+    right.disabled=!canPlaceRight()
+    right.title=right.disabled?'比較領域の幅が不足しています':''
+    right.dataset.aiRight='true'
     const bottom=button('下',()=>{placement='bottom';maximized=false;save();layout();render()})
     const maximize=button(maximized?'元に戻す':'最大化',()=>{maximized=!maximized;layout();render()})
     const close=button('閉じる',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus()})
@@ -132,7 +141,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     }
     content.append(importBox)
     const resize=document.createElement('input');resize.type='range'
-    resize.min=placement==='right'?'240':'120';resize.max=placement==='right'?'320':'480'
+    resize.min=placement==='right'?'240':'120';resize.max=placement==='right'?String(Math.min(320,Math.floor(availableWidth()-minimumWorkspace()))):'480'
     resize.value=String(placement==='right'?rightSize:size)
     resize.setAttribute('aria-label','AI判断パネルの寸法')
     resize.oninput=()=>{
@@ -144,7 +153,19 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   }
   function show(){panel.hidden=false;toggle.setAttribute('aria-expanded','true');layout();render()}
   toggle.onclick=()=>panel.hidden?(show()):(()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false')})()
-  window.addEventListener('resize',()=>{if(placement==='right'&&window.innerWidth<1700){layout();render()}})
+  function refreshLayout(){
+    if(panel.hidden)return
+    const wasRight=placement==='right'
+    layout()
+    if(wasRight&&placement!=='right')render()
+    const right=panel.querySelector('[data-ai-right]')
+    if(right){right.disabled=!canPlaceRight();right.title=right.disabled?'比較領域の幅が不足しています':''}
+  }
+  let frame=0
+  const scheduleLayout=()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;refreshLayout()})}
+  new ResizeObserver(scheduleLayout).observe(area)
+  new MutationObserver(scheduleLayout).observe(workspace,{attributes:true,attributeFilter:['class']})
+  window.addEventListener('resize',scheduleLayout)
   window.addEventListener('sael:ai-review',({detail:result})=>{
     if(!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
     const scope=key(result.requirementId), rows=results.get(scope)||[]
