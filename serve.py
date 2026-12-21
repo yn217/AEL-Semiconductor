@@ -730,6 +730,8 @@ class State:
         self.search_slots = threading.BoundedSemaphore(4)
         self.source_searches = MatrixSearches()
         self.definition_slots = threading.BoundedSemaphore(2)
+        from definition_jobs import DefinitionJobs
+        self.definition_jobs = DefinitionJobs()
         self.task_plans = OrderedDict()
         self._attached_task_model = None
         self.task_jobs = RestoredJobStore(self._restore_one_job)
@@ -4438,7 +4440,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.state.definition_slots.release()
                 return self.send(encode(result))
             if url.path == "/api/v1/sv-definition":
-                if set(params) != {"artifact", "hash", "line", "column"} or any(
+                required = {"artifact", "hash", "line", "column"}
+                if set(params) not in (required, required | {"deferred"}) or params.get("deferred", "1") != "1" or any(
                         not params[k].isdecimal() or len(params[k]) > 12 for k in ("line", "column")):
                     return self.error(400, "Invalid definition coordinates")
                 src = self.state.source_for(params["artifact"], params["hash"])
@@ -4446,6 +4449,21 @@ class Handler(BaseHTTPRequestHandler):
                 artifact = model.records.get(params["artifact"]) if model else None
                 if src is None or not artifact or artifact.get("artifactKind") != "rtl":
                     return self.error(409, "RTL snapshot unavailable")
+                if "deferred" in params:
+                    from sv_adapter import definition_in_profile
+                    try:
+                        with src.path.open("rb") as stream:
+                            src.check(stream)
+                        key = (model.snapshot_id, params["artifact"], int(params["line"]), int(params["column"]))
+                        status, result = self.state.definition_jobs.lookup(key, lambda:
+                            definition_in_profile(model, params["artifact"], key[2], key[3]))
+                    except (ValueError, OSError, source_index.Changed):
+                        return self.error(409, "RTL definition unavailable")
+                    if status == "busy":
+                        return self.error(429, "Definition lookup is busy")
+                    if status == "running":
+                        return self.send(encode(dict(state="running")), 202)
+                    return self.send(encode(result))
                 if not self.state.definition_slots.acquire(blocking=False):
                     return self.error(429, "Definition lookup is busy")
                 try:

@@ -3047,6 +3047,7 @@
         "operationId": "findModuleLocalDefinition",
         "description": "Resolve a simple SystemVerilog identifier in the same module. Returns null for unsupported, missing or ambiguous names. The source hash fixes the version.",
         "parameters": [
+          {"name": "deferred", "in": "query", "required": false, "description": "Set to 1 to use a shared background lookup. Repeat the same request after 202 or 429.", "schema": {"type": "string", "enum": ["1"]}},
           {
             "name": "artifact",
             "in": "query",
@@ -3142,6 +3143,10 @@
                 }
               }
             }
+          },
+          "202": {
+            "description": "The definition index is being prepared. Repeat the same deferred request.",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["state"], "properties": {"state": {"const": "running"}}}}}
           },
           "400": {
             "description": "Invalid coordinates.",

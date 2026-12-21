@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
+import time
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -100,6 +101,35 @@ class SourceReadResponses(unittest.TestCase):
         found = self.check('/api/v1/sv-definition', f'?artifact=ART-RTL&hash={h}&line=26&column=10')
         self.assertIsNotNone(found)
         self.assertEqual(self.check('/api/v1/sv-definition', f'?artifact=ART-RTL&hash={h}&line=1&column=1'), None)
+
+    def test_deferred_definition_returns_running_then_shared_result(self):
+        release, started = Event(), Event()
+        calls = []
+        def compute(*_args):
+            calls.append(1)
+            started.set()
+            release.wait(5)
+            return {"name": "clk", "span": dict(startLine=1, startColumn=1, endLine=1, endColumn=4)}
+        path = f'/api/v1/sv-definition?artifact=ART-RTL&hash={self.src("ART-RTL")}&line=26&column=10&deferred=1'
+        try:
+            with patch('sv_adapter.definition_in_profile', side_effect=compute):
+                status, body = self.get(path)
+                self.assertEqual(status, 202)
+                validator('/api/v1/sv-definition', 202).validate(body)
+                self.assertTrue(started.wait(2))
+                self.assertEqual(self.get(path)[0], 202)
+                release.set()
+                deadline = time.monotonic() + 3
+                while True:
+                    status, body = self.get(path)
+                    if status == 200:
+                        break
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.01)
+                validator('/api/v1/sv-definition', 200).validate(body)
+                self.assertEqual(len(calls), 1)
+        finally:
+            release.set()
 
     def test_markdown_context_outside_a_fence_is_null(self):
         # sync_fifo's spec has no fenced code, so only the null form is exercised against a real response.

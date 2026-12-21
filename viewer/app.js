@@ -3614,12 +3614,24 @@ async function requestDefinition(view,line,column){
   const controller=new AbortController()
   definitionRequest=controller
   const query=new URLSearchParams({artifact:view.art,hash:view.hash,
-    line:String(line),column:String(column)})
+    line:String(line),column:String(column),deferred:'1'})
   try{
-    const response=await fetch('/api/v1/sv-definition?'+query,{signal:controller.signal,
-      headers:{'X-SAEL-Session':snapshot.session||''}})
-    if(!response.ok)throw Error('定義を取得できません。')
-    const result=await response.json()
+    let result
+    while(true){
+      const response=await fetch('/api/v1/sv-definition?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(response.status!==202&&response.status!==429){
+        if(!response.ok)throw Error('定義を取得できません。')
+        result=await response.json();break
+      }
+      if(controller.signal.aborted||mounted.get('rtl')!==view)return true
+      $('notice').textContent='RTL定義索引を準備中…'
+      await new Promise((resolve,reject)=>{
+        const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+        const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},750)
+        controller.signal.addEventListener('abort',abort,{once:true})
+      })
+    }
     if(controller.signal.aborted||mounted.get('rtl')!==view)return true
     if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
     const label=result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義'

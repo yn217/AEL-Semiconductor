@@ -4,6 +4,8 @@ from collections import defaultdict, OrderedDict
 from hashlib import sha256
 from array import array
 from functools import lru_cache
+from concurrent.futures import Future
+from threading import Lock
 import re
 from source_index import Changed, IndexCancelled
 from analysis_budget import SV_PARSE_BUDGET
@@ -1010,8 +1012,34 @@ def _navigation_units(source):
     return sorted((start, end) for entries in units.values() for start, end, _, _ in entries)
 
 
-@lru_cache(maxsize=4)
+_navigation_lock = Lock()
+_navigation_builds = {}
+
+
 def _navigation_module(source, start, end):
+    key = (source, start, end)
+    with _navigation_lock:
+        future = _navigation_builds.get(key)
+        owner = future is None
+        if owner:
+            future = _navigation_builds[key] = Future()
+    if not owner:
+        return future.result()
+    try:
+        result = _navigation_module_cached(source, start, end)
+    except BaseException as error:
+        with _navigation_lock:
+            _navigation_builds.pop(key, None)
+            future.set_exception(error)
+        raise
+    with _navigation_lock:
+        _navigation_builds.pop(key, None)
+        future.set_result(result)
+    return result
+
+
+@lru_cache(maxsize=4)
+def _navigation_module_cached(source, start, end):
     if not 0 <= end - start <= MAX_SELECTED_UNIT_BYTES:
         return None
     with SV_PARSE_BUDGET.reserve(end - start):
@@ -1069,21 +1097,23 @@ def _navigation_module_impl(source, start, end):
             declare(node)
 
     definitions, blocked = defaultdict(list), set()
-    module_references = []
-    reference_offsets, reference_names = array("Q"), array("I")
-    names, name_ids = [], {}
-    ordered = True
+    # One bit per source byte bounds the navigation index even for millions
+    # of repeated identifiers. Token text is read only for the clicked range.
+    reference_starts = bytearray((end - start + 7) // 8)
+    module_starts = bytearray((end - start + 7) // 8)
+    def mark(bits, offset):
+        if 0 <= offset < end - start:
+            bits[offset >> 3] |= 1 << (offset & 7)
     for offset, name in declarations.items():
         definitions[name].append(offset)
 
     def visit(node):
-        nonlocal ordered
         kind = getattr(getattr(node, "kind", None), "name", "")
         if kind == "HierarchyInstantiation":
             token = node.type
             name = token.valueText
             if token.kind.name == "Identifier" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
-                module_references.append((token.location.offset, name))
+                mark(module_starts, token.location.offset)
         if kind == "Declarator":
             token = node.name
             if token.location.offset not in declarations:
@@ -1099,28 +1129,38 @@ def _navigation_module_impl(source, start, end):
                     return
                 scope = getattr(scope, "parent", None)
             token = node.getFirstToken()
-            offset, name = token.location.offset, token.valueText
-            if reference_offsets and offset < reference_offsets[-1]:
-                ordered = False
-            name_id = name_ids.get(name)
-            if name_id is None:
-                name_id = len(names)
-                name_ids[name] = name_id
-                names.append(name)
-            reference_offsets.append(offset)
-            reference_names.append(name_id)
-            if len(reference_offsets) > 200_000:
-                raise NodeBudgetExceeded("Navigation reference budget exceeded")
+            mark(reference_starts, token.location.offset)
 
-    try:
-        module.visit(visit)
-    except NodeBudgetExceeded:
+    module.visit(visit)
+    return definitions, blocked, reference_starts, module_starts
+
+
+def _navigation_name(source, start, end, offset, starts):
+    """Read a bounded ASCII identifier and require an AST-marked token start."""
+    if not start <= offset < end:
         return None
-    if not ordered:
-        pairs = sorted(zip(reference_offsets, reference_names))
-        reference_offsets = array("Q", (offset for offset, _ in pairs))
-        reference_names = array("I", (name_id for _, name_id in pairs))
-    return definitions, blocked, reference_offsets, reference_names, names, sorted(module_references)
+    first, last = max(start, offset - 256), min(end, offset + 257)
+    with source.path.open("rb") as stream:
+        source.check(stream)
+        stream.seek(first)
+        raw = stream.read(last - first)
+        source.check(stream)
+    index = offset - first
+    word = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$"
+    if index >= len(raw) or raw[index] not in word:
+        return None
+    lo, hi = index, index + 1
+    while lo > 0 and raw[lo - 1] in word:
+        lo -= 1
+    while hi < len(raw) and raw[hi] in word:
+        hi += 1
+    if hi - lo > 256 or (lo == 0 and first > start) or (hi == len(raw) and last < end):
+        return None
+    relative = first + lo - start
+    if not starts[relative >> 3] & (1 << (relative & 7)):
+        return None
+    name = raw[lo:hi].decode("ascii")
+    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name) else None
 
 
 def definition_at(source, line, column, units=None):
@@ -1141,15 +1181,9 @@ def definition_at(source, line, column, units=None):
         return None
     if data is None:
         return None
-    definitions, blocked, offsets, reference_names, names, _module_references = data
-    offset -= start
-    i = bisect_right(offsets, offset) - 1
-    if i < 0:
-        return None
-    ref_offset, name = offsets[i], names[reference_names[i]]
-    if not name.isascii() or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
-        return None
-    if not ref_offset <= offset < ref_offset + len(name) or name in blocked:
+    definitions, blocked, references, _module_references = data
+    name = _navigation_name(source, start, end, offset, references)
+    if name is None or name in blocked:
         return None
     matches = definitions.get(name, ())
     if len(matches) != 1:
@@ -1173,13 +1207,7 @@ def module_reference_at(source, line, column, units=None):
         data = _navigation_module(source, start, end)
         if data is None:
             return None
-        refs = data[5]
-        relative = offset - start
-        i = bisect_right(refs, (relative, chr(0x10ffff))) - 1
-        if i >= 0:
-            at, name = refs[i]
-            if at <= relative < at + len(name):
-                return name
+        return _navigation_name(source, start, end, offset, data[3])
     except (ValueError, UnicodeError):
         return None
     return None
