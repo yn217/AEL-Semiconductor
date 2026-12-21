@@ -52,6 +52,15 @@ class ReviewTests(unittest.TestCase):
     def test_named_sv_cache_reused_only_for_unchanged_source(self):
         art = "ART-RTL"
         named = self.model.sv_named_units(art)
+        lock = self.model._sv_unit_lock
+        class GuardedCache(dict):
+            def items(self):
+                if not lock.locked():
+                    raise AssertionError("Snapshot cache copied without its lock")
+                return super().items()
+        self.model.sv_module_names = GuardedCache(self.model.sv_module_names)
+        self.model.sv_unit_ranges = GuardedCache(self.model.sv_unit_ranges)
+        self.model._sv_named_cache = GuardedCache(self.model._sv_named_cache)
         warm = model_loader.load(self.project, previous=self.model)
         self.assertIs(warm.sv_named_units(art), named)
         rtl = self.project / self.model.records[art]["path"]

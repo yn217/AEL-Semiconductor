@@ -1251,12 +1251,15 @@ class Model:
                 break
             source_id = candidates[0]
             try:
-                if source_id not in self.sv_module_names:
+                with self._sv_unit_lock:
+                    names = self.sv_module_names.get(source_id)
+                if names is None:
                     # Share the single-flight unit scan with outline and definition lookup.
                     units = self.sv_units(source_id)
-                    self.sv_module_names[source_id] = tuple(
-                        name for name, entries in units.items() for _ in entries)
-                for name in self.sv_module_names[source_id]:
+                    names = tuple(name for name, entries in units.items() for _ in entries)
+                    with self._sv_unit_lock:
+                        names = self.sv_module_names.setdefault(source_id, names)
+                for name in names:
                     modules[name].append(source_id)
             except (OSError, UnicodeError, ValueError) as exc:
                 error = "bounded module scan failed for " + normalized + ": " + str(exc)
@@ -1501,7 +1504,13 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
                 model.sv_indexes[art] = index
-        for art, names in getattr(previous, "sv_module_names", {}).items():
+        # The previous snapshot can still serve requests while the new one
+        # builds. Copy mutable unit caches under their owning lock.
+        with previous._sv_unit_lock:
+            previous_names = list(previous.sv_module_names.items())
+            previous_units = list(previous.sv_unit_ranges.items())
+            previous_named = list(previous._sv_named_cache.items())
+        for art, names in previous_names:
             if (art in model.sources and art in previous.sources
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
@@ -1511,13 +1520,11 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
                 model.sv_module_indexes[(art, name)] = index
-        for art, units in getattr(previous, "sv_unit_ranges", {}).items():
+        for art, units in previous_units:
             if (art in model.sources and art in previous.sources
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
                 model.sv_unit_ranges[art] = units
-        with previous._sv_unit_lock:
-            previous_named = list(previous._sv_named_cache.items())
         for art, named in previous_named:
             if (art in model.sources and art in previous.sources
                     and model.sources[art].hash == previous.sources[art].hash
