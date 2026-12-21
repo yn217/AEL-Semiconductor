@@ -16,9 +16,11 @@ export function createInteractionEditor(root,raw){
     input.value=kind==='json'?JSON.stringify(value??{},null,2):value??''
     if(kind==='json'){input.rows=4;input.style.width='100%'}
     wrap.append(input);form.append(wrap,node('br'))
-    return ()=>kind==='json'?JSON.parse(input.value):kind==='number'?
+    const read=()=>kind==='json'?JSON.parse(input.value):kind==='number'?
       (input.value.trim()===''?undefined:Number(input.value)):kind==='list'?
         input.value.split(/[\s,]+/).filter(Boolean):input.value.trim()
+    read.input=input
+    return read
   }
   function button(label,fn){
     const b=node('button',label);b.type='button';b.onclick=fn;form.append(b);return b
@@ -34,14 +36,24 @@ export function createInteractionEditor(root,raw){
     select.value=String(index);form.append(select,node('br'))
     const item=items[index],readers={}
     const ids=key=>(candidate[key]||[]).map(x=>x.id)
-    const add=(key,label,kind='text',options=[])=>{readers[key]=field(label,item[key],kind,options)}
+    const add=(key,label,kind='text',options=[])=>readers[key]=field(label,item[key],kind,options)
     if(item){
       if(group==='steps'){
         add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain');add('stimuli','入力刺激（JSON）','json')
       }else if(group==='occurrences'){
-        add('id','ID');add('operationId','動作','select',Object.keys(operations))
-        const phases=Object.values(operations).flatMap(op=>op.phases.map(p=>p.id))
-        add('phaseId','Phase','select',phases);add('stepRef','ステップ','select',ids('steps'))
+        add('id','ID')
+        const operation=add('operationId','動作','select',Object.keys(operations)).input
+        const phasesFor=id=>(operations[id]?.phases||[]).map(p=>p.id)
+        const phase=add('phaseId','Phase','select',phasesFor(item.operationId)).input
+        operation.onchange=()=>{
+          const previous=phase.value,choices=phasesFor(operation.value)
+          phase.replaceChildren()
+          for(const value of ['',...choices]){
+            const option=node('option',value||'未指定');option.value=value;phase.append(option)
+          }
+          phase.value=choices.includes(previous)?previous:''
+        }
+        add('stepRef','ステップ','select',ids('steps'))
         add('transactionRef','Transaction');add('resourceLabel','資源ラベル')
       }else if(group==='relations'){
         add('kind','関係','select',['same_edge','before','during','overlap','interrupted_by'])
@@ -52,7 +64,7 @@ export function createInteractionEditor(root,raw){
       }else if(group==='resourceBindings'){
         add('label','ラベル');add('resourceRef','資源 ID');add('coordinates','座標（JSON）','json')
       }else if(group==='resourceRelations'){
-        add('kind','関係','select',['same','distinct']);add('leftLabel','左の資源');add('rightLabel','右の資源')
+        add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源');add('rightLabel','右の資源')
       }else{
         add('id','ID');add('stepRef','ステップ','select',ids('steps'))
         add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象')

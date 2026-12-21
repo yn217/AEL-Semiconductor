@@ -28,3 +28,19 @@ toggle.onclick()
 assert.equal(JSON.parse(raw.value).id,original.id)
 toggle.onclick()
 assert.equal(editor.read().title,'Edited')
+
+// A phase belongs to its operation; changing the operation must not retain
+// an unrelated phase or offer phases from other operations.
+const operations={A:{phases:[{id:'start'}]},B:{phases:[{id:'complete'}]}}
+const sample=structuredClone(original)
+sample.occurrences[0].operationId='A';sample.occurrences[0].phaseId='start'
+editor.load(sample,operations)
+selects()[0].value='occurrences';selects()[0].onchange()
+const operation=labels().find(n=>n.textContent==='動作 ').children[0]
+const phase=labels().find(n=>n.textContent==='Phase ').children[0]
+assert.deepEqual(phase.children.map(n=>n.value),['','start'])
+operation.value='B';operation.onchange()
+assert.deepEqual(phase.children.map(n=>n.value),['','complete'])
+assert.equal(phase.value,'')
+phase.value='complete'
+assert.equal(editor.read().occurrences[0].phaseId,'complete')
