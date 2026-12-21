@@ -49,6 +49,17 @@ class LargeAnchorUpgradeTest(unittest.TestCase):
 
 
 class ReviewTests(unittest.TestCase):
+    def test_named_sv_cache_reused_only_for_unchanged_source(self):
+        art = "ART-RTL"
+        named = self.model.sv_named_units(art)
+        warm = model_loader.load(self.project, previous=self.model)
+        self.assertIs(warm.sv_named_units(art), named)
+        rtl = self.project / self.model.records[art]["path"]
+        rtl.write_text("// changed source\n" + rtl.read_text(encoding="utf8"), encoding="utf8")
+        changed = model_loader.load(self.project, previous=warm)
+        self.assertNotIn(art, changed._sv_named_cache)
+        self.assertIsNot(changed.sv_named_units(art), named)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

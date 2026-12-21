@@ -12,6 +12,30 @@ from source_index import IndexCancelled
 
 
 class SvUnitSingleFlightTest(unittest.TestCase):
+    def test_named_unit_canceled_owner_allows_waiter_retry(self):
+        model = self.model()
+        model._sv_named_builds = {}
+        model._sv_named_cache = {}
+        entered, release, cancel = Event(), Event(), Event()
+        def scan(source, token):
+            if token is cancel:
+                entered.set()
+                release.wait(5)
+                raise IndexCancelled('canceled')
+            return {'m': [(1, 2, 1, 1)]}
+        with patch('sv_adapter.named_design_units', side_effect=scan) as mocked:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                owner = pool.submit(model.sv_named_units, 'RTL', cancel)
+                self.assertTrue(entered.wait(2))
+                waiter = pool.submit(model.sv_named_units, 'RTL')
+                cancel.set()
+                release.set()
+                with self.assertRaises(IndexCancelled):
+                    owner.result(timeout=3)
+                self.assertIn('m', waiter.result(timeout=3)[0])
+            self.assertEqual(mocked.call_count, 2)
+        self.assertFalse(model._sv_named_builds)
+
     def test_named_unit_scan_shared_by_concurrent_requests(self):
         model = self.model()
         model._sv_named_builds = {}
