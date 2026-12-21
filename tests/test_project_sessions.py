@@ -1,8 +1,12 @@
 import json
+import os
 from pathlib import Path
+import socket
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+import time
 from types import SimpleNamespace
 import unittest
 from urllib.error import HTTPError
@@ -14,6 +18,62 @@ import serve
 
 
 class ProjectSessionsTest(unittest.TestCase):
+    def test_real_core_opens_separate_project_session(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            first, second = root / 'first', root / 'second'
+            env = dict(os.environ, LOCALAPPDATA=str(root / 'local'), PYTHONUTF8='1')
+            flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+            cli = [sys.executable, str(Path(serve.__file__).with_name('sael.py'))]
+            for project in (first, second):
+                subprocess.run([*cli, 'init', '--root', str(project)], env=env,
+                               check=True, capture_output=True, creationflags=flags, timeout=30)
+            spec = second / 'specs' / 'sael_gate.md'
+            with spec.open('a', encoding='utf8') as stream:
+                stream.write('\nSecond project only.\n')
+            with socket.socket() as listener:
+                listener.bind(('127.0.0.1', 0))
+                port = listener.getsockname()[1]
+            origin = f'http://127.0.0.1:{port}'
+            with (root / 'core.log').open('wb') as log:
+                process = subprocess.Popen([*cli, '--project', str(first), 'serve', '--no-open',
+                    '--port', str(port), '--project-to-open', str(second)], env=env,
+                    stdout=log, stderr=log, creationflags=flags)
+                try:
+                    def snapshot(base):
+                        deadline = time.monotonic() + 40
+                        while time.monotonic() < deadline:
+                            if process.poll() is not None:
+                                self.fail('Core exited before responding')
+                            try:
+                                with urlopen(base + '/api/snapshot', timeout=2) as response:
+                                    data = json.load(response)
+                                    if response.status == 200:
+                                        return data
+                            except OSError:
+                                pass
+                            time.sleep(.1)
+                        self.fail('Core snapshot did not become available')
+                    initial = snapshot(origin)
+                    req = Request(origin + '/api/v1/projects',
+                        json.dumps(dict(action='open', projectId='1')).encode(),
+                        headers={'Content-Type': 'application/json', 'Origin': origin,
+                                 'X-SAEL-Session': initial['session'], 'X-SAEL-Confirm': 'yes'})
+                    with urlopen(req, timeout=15) as response:
+                        target = json.load(response)['data']['url'].rstrip('/')
+                    other = snapshot(target)
+                    self.assertNotEqual(initial['session'], other['session'])
+                    self.assertNotEqual(initial['instanceId'], other['instanceId'])
+                    self.assertNotEqual(initial['snapshotId'], other['snapshotId'])
+                    with self.assertRaises(HTTPError) as denied:
+                        urlopen(Request(target + '/api/v1/projects', b'{"action":"list"}',
+                            headers={'Content-Type': 'application/json', 'Origin': target,
+                                     'X-SAEL-Session': initial['session'], 'X-SAEL-Confirm': 'yes'}), timeout=5)
+                    self.assertEqual(denied.exception.code, 401)
+                finally:
+                    process.terminate()
+                    process.wait(timeout=10)
+
     def test_registered_projects_open_in_isolated_servers(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
