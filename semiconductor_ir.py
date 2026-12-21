@@ -1,0 +1,385 @@
+"""Candidate node-type contract for the common semiconductor IR (docs/89 section 8.3).
+
+Pure data checks. Nothing here parses RTL, evaluates expressions or approves records.
+"""
+import re
+
+LAYERS = ("intent", "syntax", "elaborated", "evidence")
+QUALITIES = ("complete", "partial", "unsupported", "unresolved")
+ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]*\Z")
+WIDTH_PATTERN = re.compile(r"[1-9][0-9]*\Z")
+TYPE_KINDS = ("Bool", "Int", "UInt", "Bits", "Enum", "Quantity", "Ref", "Array", "Record", "Text", "Unknown")
+COMMON = ("id", "kind", "layer", "snapshotId", "profileId", "origin", "quality", "diagnosticRefs")
+
+ENUMS = {
+    "unitKind": ("module", "interface", "package", "unknown"),
+    "direction": ("input", "output", "inout", "ref", "unsupported"),
+    "storageKind": ("net", "variable", "parameter"),
+    "widthState": ("known", "unknown", "unsupported"),
+    "signedness": ("signed", "unsigned", "unknown"),
+    "logicStates": ("2-state", "4-state", "unknown"),
+    "selectionKind": ("whole", "packed_slice", "unpacked_index", "dynamic"),
+    "processKind": ("comb", "ff", "latch", "continuous", "unknown"),
+    "updatePhase": ("blocking", "nba", "continuous", "unknown"),
+    "domainKind": ("clock", "reset", "unknown"),
+    "edge": ("posedge", "negedge", "none", "unknown"),
+    "resourceKind": ("bank", "entry", "VC", "queue", "other"),
+    "dependencyKind": ("data", "control", "connect", "clock", "reset"),
+    "certainty": ("definite", "conservative", "unknown"),
+    "conversion": ("none", "sign_extend", "zero_extend", "truncate", "cast"),
+    "order": ("forward", "reverse"),
+    "indexDirection": ("ascending", "descending"),
+}
+
+# kind -> (required fields, fields that hold references to other nodes)
+SPECS = {
+    "DesignUnit": (("name", "unitKind", "declarationRefs", "parameterRefs", "portRefs"), ("portRefs", "parameterRefs")),
+    "Instance": (("pathSegments", "parentRef", "parameterBindings"), ("parentRef", "definitionRef")),
+    "Port": (("ownerRef", "name", "direction", "typeRef", "domainRefs"), ("ownerRef", "typeRef", "domainRefs")),
+    "Signal": (("ownerRef", "name", "typeRef", "storageKind"), ("ownerRef", "typeRef")),
+    "Type": (("typeKind", "widthState", "signedness", "logicStates", "dimensions"), ()),
+    "Endpoint": (("instanceRef", "portOrSignalRef", "selection"), ("instanceRef", "portOrSignalRef")),
+    "Connection": (("sourceEndpoints", "targetEndpoints", "bitMapping", "conversion", "sourceSpans"),
+                   ("sourceEndpoints", "targetEndpoints")),
+    "Process": (("ownerRef", "processKind", "eventRefs", "assignmentRefs"), ("ownerRef", "assignmentRefs")),
+    "Assignment": (("targetRef", "exprRef", "guardRefs", "updatePhase", "processRef"), ("targetRef", "processRef")),
+    "Domain": (("domainKind", "signalRef", "edge", "relationRefs"), ("signalRef", "relationRefs")),
+    "Operation": (("phaseRefs", "resourceRefs", "guardRefs", "effectRefs"), ("resourceRefs",)),
+    "Resource": (("ownerRef", "resourceKind", "identityKeys"), ("ownerRef",)),
+    "Dependency": (("fromRef", "toRef", "kind", "certainty", "guardRefs"), ("fromRef", "toRef")),
+}
+OPTIONAL = {
+    "Instance": ("definitionRef", "unresolvedReason"),
+    "Type": ("width", "widthReason"),
+    "Port": ("unsupportedReason",),
+}
+# Dependency uses "kind" for the node kind; its dependency kind is carried in "dependencyKind".
+SPECS["Dependency"] = (("fromRef", "toRef", "dependencyKind", "certainty", "guardRefs"), ("fromRef", "toRef"))
+
+
+def _is_id(value):
+    return isinstance(value, str) and ID_PATTERN.fullmatch(value) is not None
+
+
+def _is_int(value):
+    return type(value) is int
+
+
+def _nonempty(value):
+    return isinstance(value, str) and value.strip() != ""
+
+
+def _id_list(value):
+    return isinstance(value, list) and all(_is_id(v) for v in value)
+
+
+def _type_errors(node, err):
+    if node["typeKind"] not in TYPE_KINDS:
+        err("typeKind", "unknown typeKind %r" % (node["typeKind"],))
+    for field in ("widthState", "signedness", "logicStates"):
+        if node[field] not in ENUMS[field]:
+            err(field, "must be one of %s" % ", ".join(ENUMS[field]))
+    dims = node["dimensions"]
+    packed_width = None
+    if not isinstance(dims, dict) or set(dims) != {"packed", "unpacked"} \
+            or not isinstance(dims["packed"], list) or not isinstance(dims["unpacked"], list):
+        err("dimensions", "must be an object with packed and unpacked lists")
+    else:
+        packed_width = 1
+        for i, d in enumerate(dims["packed"]):
+            if not isinstance(d, dict) or set(d) != {"left", "right"} or not _is_int(d["left"]) or not _is_int(d["right"]):
+                err("dimensions.packed[%d]" % i, "needs integer left and right only")
+                packed_width = None
+            elif packed_width is not None:
+                packed_width *= abs(d["left"] - d["right"]) + 1
+        for i, d in enumerate(dims["unpacked"]):
+            if not isinstance(d, dict) or set(d) != {"count", "direction"} or not _is_int(d["count"]) \
+                    or d["count"] < 1 or d["direction"] not in ENUMS["indexDirection"]:
+                err("dimensions.unpacked[%d]" % i, "needs positive integer count and direction ascending/descending")
+        if not dims["packed"]:
+            packed_width = None
+    state, width = node["widthState"], node.get("width")
+    if state == "known":
+        if not isinstance(width, str) or not WIDTH_PATTERN.fullmatch(width):
+            err("width", "known width must be a positive decimal string; width 0 is an error")
+        elif packed_width is not None and int(width) != packed_width:
+            err("width", "width %s does not match packed dimensions (%d)" % (width, packed_width))
+        if "widthReason" in node:
+            err("widthReason", "only allowed when width is not known")
+    elif state in ("unknown", "unsupported"):
+        if width is not None:
+            err("width", "must be null when widthState is %s" % state)
+        if "width" not in node:
+            err("width", "must be explicitly null when widthState is %s" % state)
+        if not _nonempty(node.get("widthReason")):
+            err("widthReason", "a reason is required when width is not known")
+
+
+def _selection_errors(sel, err):
+    kind = sel.get("selectionKind") if isinstance(sel, dict) else None
+    if kind not in ENUMS["selectionKind"]:
+        err("selection", "selectionKind must be one of %s" % ", ".join(ENUMS["selectionKind"]))
+        return
+    expected = {"whole": set(), "packed_slice": {"left", "right"}, "unpacked_index": {"index"},
+                "dynamic": {"certainty", "rangeLeft", "rangeRight"}}[kind]
+    if set(sel) - {"selectionKind"} != expected:
+        err("selection", "%s selection needs exactly %s" % (kind, sorted(expected) or "no extra fields"))
+        return
+    for field in ("left", "right", "index", "rangeLeft", "rangeRight"):
+        if field in sel and not _is_int(sel[field]):
+            err("selection." + field, "must be an integer")
+    if kind == "dynamic" and sel["certainty"] not in ("conservative", "unknown"):
+        err("selection.certainty", "dynamic select must be conservative or unknown")
+
+
+def _connection_errors(node, err):
+    for field in ("sourceEndpoints", "targetEndpoints"):
+        if not _id_list(node[field]) or not node[field]:
+            err(field, "must be a non-empty list of IDs")
+    conv = node["conversion"]
+    if not isinstance(conv, dict) or set(conv) != {"kind", "sourceWidth", "targetWidth"} \
+            or conv["kind"] not in ENUMS["conversion"]:
+        err("conversion", "needs kind, sourceWidth and targetWidth")
+    else:
+        for field in ("sourceWidth", "targetWidth"):
+            v = conv[field]
+            if v is not None and not (isinstance(v, str) and WIDTH_PATTERN.fullmatch(v)):
+                err("conversion." + field, "must be a positive decimal string or null (unknown)")
+    if not isinstance(node["bitMapping"], list):
+        err("bitMapping", "must be a list of segments")
+    else:
+        keys = {"sourceEndpointId", "targetEndpointId", "sourceLsbOffset", "targetLsbOffset", "length", "order"}
+        for i, seg in enumerate(node["bitMapping"]):
+            p = "bitMapping[%d]" % i
+            if not isinstance(seg, dict) or set(seg) != keys:
+                err(p, "segment needs exactly %s" % sorted(keys))
+                continue
+            if not _is_id(seg["sourceEndpointId"]) or not _is_id(seg["targetEndpointId"]):
+                err(p, "endpoint IDs must be IDs")
+            for f in ("sourceLsbOffset", "targetLsbOffset"):
+                if not _is_int(seg[f]) or seg[f] < 0:
+                    err(p + "." + f, "must be a non-negative integer")
+            if not _is_int(seg["length"]) or seg["length"] < 1:
+                err(p + ".length", "must be a positive integer (length 0 is an error)")
+            if seg["order"] not in ENUMS["order"]:
+                err(p + ".order", "must be forward or reverse")
+    if not isinstance(node["sourceSpans"], list):
+        err("sourceSpans", "must be a list")
+
+
+def _origin_errors(node, err):
+    origin = node.get("origin")
+    keys = {"adapter", "version", "inputDigest", "sourceSpans", "reason"}
+    if not isinstance(origin, dict) or not keys >= set(origin) or not {"adapter", "version", "inputDigest", "sourceSpans"} <= set(origin):
+        err("origin", "needs adapter, version, inputDigest, sourceSpans (reason optional)")
+        return
+    for f in ("adapter", "version", "inputDigest"):
+        if not _nonempty(origin[f]):
+            err("origin." + f, "must be a non-empty string")
+    if not isinstance(origin["sourceSpans"], list):
+        err("origin.sourceSpans", "must be a list")
+    elif not origin["sourceSpans"] and not _nonempty(origin.get("reason")):
+        err("origin.reason", "a node without source spans must state why it was generated")
+
+
+def validate_node(node):
+    """Return a list of (path, message); empty means the node is well formed."""
+    errors = []
+
+    def err(path, message):
+        errors.append((path, message))
+
+    if not isinstance(node, dict):
+        return [("", "node must be an object")]
+    kind = node.get("kind")
+    if kind not in SPECS:
+        return [("kind", "unknown node kind %r" % (kind,))]
+    required, _ = SPECS[kind]
+    allowed = set(COMMON) | set(required) | set(OPTIONAL.get(kind, ()))
+    for field in sorted(set(node) - allowed):
+        err(field, "unknown field (parser output never carries approval flags)")
+    for field in COMMON + required:
+        if field not in node and not (field in ("snapshotId", "profileId") and node.get("layer") == "intent")                 and field != "diagnosticRefs":
+            err(field, "required field is missing")
+    if errors:
+        return errors
+    if not _is_id(node["id"]):
+        err("id", "invalid ID")
+    if node["layer"] not in LAYERS:
+        err("layer", "must be one of %s" % ", ".join(LAYERS))
+    if node["quality"] not in QUALITIES:
+        err("quality", "must be one of %s" % ", ".join(QUALITIES))
+    if node["layer"] != "intent":
+        for f in ("snapshotId", "profileId"):
+            if not _is_id(node.get(f)):
+                err(f, "analysis results need a %s" % f)
+    if "diagnosticRefs" in node and not _id_list(node["diagnosticRefs"]):
+        err("diagnosticRefs", "must be a list of IDs")
+    elif node.get("quality", "complete") != "complete" and not node.get("diagnosticRefs"):
+        err("diagnosticRefs", "reduced quality needs a diagnostic reference")
+    _origin_errors(node, err)
+
+    _, refs = SPECS[kind]
+    for field in refs:
+        if field in node:
+            value = node[field]
+            ok = _id_list(value) if isinstance(value, list) else (_is_id(value) or (value is None and field in ("parentRef", "instanceRef")))
+            if not ok:
+                err(field, "must be an ID%s" % (" list" if field.endswith("Refs") else ""))
+    for field in required:
+        if field.endswith("Refs") and field not in refs and not _id_list(node[field]) and field not in ("declarationRefs",):
+            err(field, "must be a list of IDs")
+    if kind == "DesignUnit":
+        if not _nonempty(node["name"]):
+            err("name", "must be non-empty")
+        if node["unitKind"] not in ENUMS["unitKind"]:
+            err("unitKind", "must be one of %s" % ", ".join(ENUMS["unitKind"]))
+        if not isinstance(node["declarationRefs"], list):
+            err("declarationRefs", "must be a list")
+    elif kind == "Instance":
+        has_def, has_reason = "definitionRef" in node, "unresolvedReason" in node
+        if has_def == has_reason:
+            err("definitionRef", "exactly one of definitionRef or unresolvedReason is required")
+        if has_reason and not _nonempty(node["unresolvedReason"]):
+            err("unresolvedReason", "must be non-empty")
+        segs = node["pathSegments"]
+        if not isinstance(segs, list) or not segs or not all(_nonempty(s) for s in segs):
+            err("pathSegments", "must be a non-empty list of strings")
+        if not isinstance(node["parameterBindings"], dict):
+            err("parameterBindings", "must be an object")
+        if node["layer"] == "intent":
+            err("layer", "Instance is an elaborated result and cannot be intent")
+    elif kind in ("Port", "Signal"):
+        if not _nonempty(node["name"]):
+            err("name", "must be non-empty")
+        field = "direction" if kind == "Port" else "storageKind"
+        if node[field] not in ENUMS[field]:
+            err(field, "must be one of %s" % ", ".join(ENUMS[field]))
+        if kind == "Port" and (node["direction"] == "unsupported") != ("unsupportedReason" in node):
+            err("unsupportedReason", "required exactly when direction is unsupported")
+        elif kind == "Port" and "unsupportedReason" in node and not _nonempty(node["unsupportedReason"]):
+            err("unsupportedReason", "must be non-empty")
+    elif kind == "Type":
+        _type_errors(node, err)
+    elif kind == "Endpoint":
+        _selection_errors(node["selection"], err)
+    elif kind == "Connection":
+        _connection_errors(node, err)
+    elif kind == "Process":
+        if node["processKind"] not in ENUMS["processKind"]:
+            err("processKind", "must be one of %s" % ", ".join(ENUMS["processKind"]))
+    elif kind == "Assignment":
+        if node["updatePhase"] not in ENUMS["updatePhase"]:
+            err("updatePhase", "must be one of %s" % ", ".join(ENUMS["updatePhase"]))
+    elif kind == "Domain":
+        if node["domainKind"] not in ENUMS["domainKind"]:
+            err("domainKind", "must be one of %s" % ", ".join(ENUMS["domainKind"]))
+        if node["edge"] not in ENUMS["edge"]:
+            err("edge", "must be one of %s" % ", ".join(ENUMS["edge"]))
+    elif kind == "Operation":
+        if node["layer"] != "intent":
+            err("layer", "Operation derives from specification intent")
+    elif kind == "Resource":
+        if node["resourceKind"] not in ENUMS["resourceKind"]:
+            err("resourceKind", "must be one of %s" % ", ".join(ENUMS["resourceKind"]))
+        keys = node["identityKeys"]
+        if not isinstance(keys, list) or not keys or not all(_nonempty(k) for k in keys):
+            err("identityKeys", "must be a non-empty list of strings")
+    elif kind == "Dependency":
+        if node["dependencyKind"] not in ENUMS["dependencyKind"]:
+            err("dependencyKind", "must be one of %s" % ", ".join(ENUMS["dependencyKind"]))
+        if node["certainty"] not in ENUMS["certainty"]:
+            err("certainty", "must be one of %s" % ", ".join(ENUMS["certainty"]))
+    return errors
+
+
+def validate_graph(nodes):
+    """Check each node, then references, snapshot/profile consistency and instance parent cycles.
+
+    Returns {"valid": [ids], "isolated": {id: [(path, message)]}}. Invalid nodes are isolated,
+    never repaired. Dependency and connection cycles are legal and are not checked.
+    """
+    isolated, by_id = {}, {}
+    for index, node in enumerate(nodes):
+        errors = validate_node(node)
+        key = node.get("id") if isinstance(node, dict) and _is_id(node.get("id")) else "#%d" % index
+        if key in by_id or key in isolated:
+            errors = errors + [("id", "duplicate ID")]
+        if errors:
+            isolated.setdefault(key, []).extend(errors)
+        else:
+            by_id[key] = node
+
+    def refs_of(node):
+        for field in SPECS[node["kind"]][1]:
+            value = node.get(field)
+            for ref in value if isinstance(value, list) else [value]:
+                if ref is not None:
+                    yield field, ref
+        if node["kind"] == "Connection":
+            for seg in node["bitMapping"]:
+                yield "bitMapping", seg["sourceEndpointId"]
+                yield "bitMapping", seg["targetEndpointId"]
+
+    for key, node in list(by_id.items()):
+        problems = []
+        for field, ref in refs_of(node):
+            target = by_id.get(ref)
+            if target is None:
+                problems.append((field, "reference %s does not resolve to a valid node" % ref))
+            elif target["layer"] != "intent" and node["layer"] != "intent" and \
+                    (target["snapshotId"], target["profileId"]) != (node["snapshotId"], node["profileId"]):
+                problems.append((field, "reference %s crosses snapshot/profile" % ref))
+        if problems:
+            isolated.setdefault(key, []).extend(problems)
+
+    for key, node in by_id.items():
+        if node["kind"] != "Instance" or key in isolated:
+            continue
+        seen, current = {key}, node
+        while current is not None and current["kind"] == "Instance" and current["parentRef"] is not None:
+            parent = by_id.get(current["parentRef"])
+            if parent is None:
+                break
+            if parent["id"] in seen:
+                isolated.setdefault(key, []).append(("parentRef", "instance hierarchy cycle"))
+                break
+            seen.add(parent["id"])
+            current = parent
+    valid = [k for k in by_id if k not in isolated]
+    return {"valid": valid, "isolated": isolated}
+
+
+def candidate_schema():
+    """Structural subset of the contract as JSON Schema; validate_node adds the cross-field rules."""
+    id_ref = {"type": "string", "pattern": ID_PATTERN.pattern.replace("\Z", "$").join(["^", ""])}
+    props = {
+        "id": id_ref, "kind": {"enum": sorted(SPECS)}, "layer": {"enum": list(LAYERS)},
+        "snapshotId": id_ref, "profileId": id_ref,
+        "origin": {"type": "object", "required": ["adapter", "version", "inputDigest", "sourceSpans"],
+                   "additionalProperties": False,
+                   "properties": {"adapter": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1},
+                                  "inputDigest": {"type": "string", "minLength": 1}, "sourceSpans": {"type": "array"},
+                                  "reason": {"type": "string", "minLength": 1}}},
+        "quality": {"enum": list(QUALITIES)}, "diagnosticRefs": {"type": "array", "items": id_ref},
+    }
+    enum_fields = {"unitKind": "unitKind", "direction": "direction", "storageKind": "storageKind",
+                   "widthState": "widthState", "signedness": "signedness", "logicStates": "logicStates",
+                   "processKind": "processKind", "updatePhase": "updatePhase", "domainKind": "domainKind",
+                   "edge": "edge", "resourceKind": "resourceKind", "dependencyKind": "dependencyKind",
+                   "certainty": "certainty"}
+    branches = []
+    for kind, (required, _) in sorted(SPECS.items()):
+        kind_props = {"kind": {"const": kind}}
+        for field in required:
+            if field in enum_fields:
+                kind_props[field] = {"enum": list(ENUMS[enum_fields[field]])}
+        if kind == "Type":
+            kind_props["typeKind"] = {"enum": list(TYPE_KINDS)}
+            kind_props["width"] = {"type": ["string", "null"], "pattern": "^[1-9][0-9]*$"}
+        branches.append({"if": {"properties": {"kind": {"const": kind}}},
+                         "then": {"required": list(required), "properties": kind_props}})
+    return {"$schema": "https://json-schema.org/draft/2020-12/schema",
+            "title": "Semiconductor IR node candidate (docs/89 8.3, draft)",
+            "type": "object", "required": list(COMMON[:3]) + ["origin", "quality"],
+            "properties": props, "allOf": branches}
