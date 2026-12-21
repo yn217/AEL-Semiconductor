@@ -127,8 +127,8 @@ self.onmessage=async()=>{
         if(!['left','right','diff'].includes(side))return
         fileTickets.set(side,ticket)
         if(!fileCaches.has(side))fileCaches.set(side,{})
-        const result=await searchFiles(side==='diff'?diffFiles:files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side))
-        if(result)self.postMessage({type:'file-search',side,ticket,...result})
+        const result=await searchFiles(side==='diff'?diffFiles:files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side),event.data.offset??0)
+        if(result)self.postMessage({type:'file-search',side,ticket,offset:event.data.offset??0,...result})
         return
       }
       if(event.data?.type==='matrix-cancel'){

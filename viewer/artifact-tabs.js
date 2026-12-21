@@ -90,21 +90,32 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     },()=>{t.archiveState='failed'}).then(()=>paint())
   }
   let ticket=0, timer
-  function filter(){
+  function filter(offset=0){
     const current=++ticket
     results.textContent='検索中…'
-    searchWorker.postMessage({type:'file-search',side,ticket:current,term:input.value})
+    searchWorker.postMessage({type:'file-search',side,ticket:current,term:input.value,offset})
   }
   searchWorker.addEventListener('message',({data})=>{
     if(data?.type!=='file-search'||data.side!==side||data.ticket!==ticket)return
     results.replaceChildren()
-    const note=document.createElement('p');note.textContent=data.total+' 件（先頭 100 件）';results.append(note)
+    const offset=data.offset||0
+    const note=document.createElement('p')
+    note.textContent=data.total+' 件 · '+(data.total?offset+1:0)+'–'+Math.min(offset+100,data.total)
+    results.append(note)
     for(const id of data.ids){
       const f=byId.get(id)
       if(!f)continue
       const b=document.createElement('button');b.textContent=f.path+' · '+f.artifactKind
       b.onclick=()=>open(f);results.append(b)
     }
+    const nav=document.createElement('nav')
+    function pageButton(label,start){
+      const b=document.createElement('button');b.type='button';b.textContent=label
+      b.onclick=()=>filter(start);nav.append(b)
+    }
+    if(offset>0)pageButton('前へ',Math.max(0,offset-100))
+    if(offset+100<data.total)pageButton('次へ',offset+100)
+    if(nav.childElementCount)results.append(nav)
   })
   function cancelSearch(){
     clearTimeout(timer);ticket++

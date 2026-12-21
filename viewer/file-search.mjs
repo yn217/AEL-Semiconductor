@@ -13,11 +13,12 @@ export function fileCatalog(records,allArtifacts=false){
 // Run in the graph worker. Yield periodically so newer searches can cancel
 // a long substring scan. Only IDs and the total cross back to the UI.
 export async function searchFiles(catalog,term,isCurrent=()=>true,
-    yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),cache=null){
+    yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),cache=null,offset=0){
+  if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid file page')
   const query=term.toLocaleLowerCase(), ids=[]
   if(!query){
     if(cache){cache.query='';cache.positions=null}
-    return {ids:catalog.slice(0,100).map(r=>r.id),total:catalog.length}
+    return {ids:catalog.slice(offset,offset+100).map(r=>r.id),total:catalog.length}
   }
   const previous=cache?.positions&&query.startsWith(cache.query)?cache.positions:null
   const positions=cache?[]:null
@@ -29,8 +30,8 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
     }
     const index=previous?previous[i]:i
     if(catalog[index].text.includes(query)){
+      if(total>=offset&&ids.length<100)ids.push(catalog[index].id)
       total++
-      if(ids.length<100)ids.push(catalog[index].id)
       if(positions&&total<=200000)positions.push(index)
     }
   }
