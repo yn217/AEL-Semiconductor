@@ -64,8 +64,14 @@ class ReleaseGateTest(unittest.TestCase):
         self.gates.append(dict(id="optional", status="NA", reason="outside scope", approvalRef="waiver"))
         self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         approval = copy.deepcopy(self.evidence[0])
-        approval.update(id="waiver", gateId="optional", provenance="human_approval", result="approved")
+        approval.update(id="waiver", gateId="optional", provenance="human_approval", result="approved",
+                        scopeDigest=scope_digest(self.scope))
         self.evidence.append(approval)
+        self.assertEqual(self.run_gate()["decision"], "ready_for_review")
+        self.scope["policyDigest"] = "b" * 64
+        next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
+        self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
+        approval["scopeDigest"] = scope_digest(self.scope)
         self.assertEqual(self.run_gate()["decision"], "ready_for_review")
         approval["artifact"] = "../outside.txt"
         self.assertEqual(self.run_gate()["decision"], "not_ready")

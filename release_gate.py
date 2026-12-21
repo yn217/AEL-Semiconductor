@@ -87,6 +87,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
                     or approval.get("provenance") != "human_approval"
                     or approval.get("reviewerType") != "human"
                     or approval.get("result") != "approved"
+                    or approval.get("scopeDigest") != scope_digest(scope)
                     or any(approval.get(k) != scope.get(k) for k in identity)):
                 block("NA_UNAPPROVED", gate_id)
                 continue
