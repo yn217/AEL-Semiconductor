@@ -465,6 +465,18 @@ setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line
   render();load('rtl',artifact,[],line)
 })
 const files=records.filter(r=>r.kind==='Artifact')
+const diagnosticsButton=document.createElement('button')
+diagnosticsButton.textContent='索引・契約診断'
+$('project-open').before(diagnosticsButton)
+bindLazyButton(diagnosticsButton,async()=>{
+  const {setupDiagnostics}=await import('./diagnostics.mjs')
+  setupDiagnostics(diagnosticsButton,{request:fetch,snapshot,
+    canOpen:id=>['Requirement','VerificationPattern','Artifact'].includes((db.get(id)||known.get(id))?.kind),
+    open:async id=>{
+      if(snapshot.windowed&&!db.get(id)&&known.has(id))await fetchWindow(id,new AbortController().signal)
+      await openCatalogItem(id)
+    }})
+},error=>{$('notice').textContent=error.message})
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){
