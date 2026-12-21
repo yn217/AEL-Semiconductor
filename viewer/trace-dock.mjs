@@ -2,6 +2,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
   const dock=document.getElementById('trace-dock'), body=dock.querySelector('[data-trace-body]')
   const tbody=dock.querySelector('tbody'), detail=dock.querySelector('[data-trace-detail]')
   const filter=dock.querySelector('[data-trace-filter]'), prev=dock.querySelector('[data-trace-prev]')
+  const search=dock.querySelector('[data-trace-search]'), clear=dock.querySelector('[data-trace-clear]')
+  let query=''
   const next=dock.querySelector('[data-trace-next]'), toggle=dock.querySelector('[data-trace-toggle]')
   const tabs=[...dock.querySelectorAll('[role="tab"]')]
   const panels=tabs.map(tab=>document.getElementById(tab.getAttribute('aria-controls')))
@@ -134,7 +136,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
     try{
-      const result=await loadPage(owner.id,start,filter.value,signal)
+      const result=await loadPage(owner.id,start,filter.value,signal,query)
       if(signal.aborted)return
       offset=start;total=result.total;items=result.items;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
@@ -147,6 +149,12 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     finally{if(controller?.signal===signal)controller=null}
   }
   filter.onchange=()=>page(0)
+  search.onsubmit=event=>{
+    event.preventDefault()
+    query=search.elements.q.value.trim()
+    page(0)
+  }
+  clear.onclick=()=>{search.elements.q.value='';query='';page(0)}
   prev.onclick=()=>page(offset-100);next.onclick=()=>page(offset+100)
   toggle.onclick=()=>{
     body.hidden=!body.hidden;toggle.setAttribute('aria-expanded',String(!body.hidden))

@@ -3804,13 +3804,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid source page")
             if action == "trace-dock" and key:
                 try:
-                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
                     params = dict(pairs)
                     start = params.get("start", "0")
-                    if (len(params) != len(pairs) or set(params) - {"start", "state"}
+                    if (len(params) != len(pairs) or set(params) - {"start", "state", "q"}
                             or not start.isdecimal() or len(start) > 10):
                         raise ValueError("Invalid trace dock page")
-                    return self.send(encode(index.trace_dock_page(key, int(start), params.get("state", "all"))))
+                    return self.send(encode(index.trace_dock_page(key, int(start), params.get("state", "all"), params.get("q", ""))))
                 except KeyError:
                     return self.error(404, "Unknown requirement")
                 except ValueError:

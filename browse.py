@@ -1141,10 +1141,13 @@ class BrowseIndex:
                 ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None))
         return dict(items=items, total=len(refs), offset=start)
 
-    def trace_dock_page(self, rid, start=0, state="all"):
+    def trace_dock_page(self, rid, start=0, state="all", query=""):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
+        if not isinstance(query, str) or len(query) > 128 or "\0" in query:
+            raise ValueError("Invalid trace dock search")
+        query = query.strip().casefold()
         if not isinstance(start, int) or not 0 <= start <= 10**9 or state not in {
                 "all", "approved", "proposed", "stale", "rejected"}:
             raise ValueError("Invalid trace dock page")
@@ -1158,18 +1161,32 @@ class BrowseIndex:
                         queue.append(child)
             counts = dict.fromkeys(("all", "approved", "proposed", "stale", "rejected"), 0)
             points = {name: [] for name in counts}
+            matches = {} if query else None
             for owner_index, owner in enumerate(queue):
                 for trace_index, trace in enumerate(self.implementation_review_links.get(owner, ())):
-                    size = len(trace["anchors"])
+                    if query:
+                        selected_refs = array("Q")
+                        for ref_index, ref in enumerate(trace["anchors"]):
+                            anchor = self.anchors.get(ref["anchorId"], {})
+                            artifact = self.records.get(anchor.get("artifact"), {})
+                            fields = (owner, trace["id"], ref.get("role"), ref["anchorId"],
+                                      artifact.get("id"), artifact.get("path"))
+                            if any(query in str(field).casefold() for field in fields if field is not None):
+                                selected_refs.append(ref_index)
+                        if selected_refs:
+                            matches[owner_index, trace_index] = selected_refs
+                        size = len(selected_refs)
+                    else:
+                        size = len(trace["anchors"])
                     for selected in ("all", trace["reviewState"]):
                         ordinal = counts[selected]
                         first = (-ordinal) % DOCK_CHECKPOINT_STRIDE
                         for ref_index in range(first, size, DOCK_CHECKPOINT_STRIDE):
                             points[selected].append((owner_index, trace_index, ref_index))
                         counts[selected] += size
-            return {"counts": counts, "owners": tuple(queue), "points": points}
+            return {"counts": counts, "owners": tuple(queue), "points": points, "matches": matches}
 
-        index = self._cached_impact(("trace-dock-count", rid), count)
+        index = self._cached_impact(("trace-dock-count", rid, query), count)
         total = index["counts"][state]
 
         def entries(point):
@@ -1184,11 +1201,12 @@ class BrowseIndex:
                     if state != "all" and trace["reviewState"] != state:
                         continue
                     ref_start = first_ref if (owner_index, trace_index) == (first_owner, first_trace) else 0
-                    for ref_index in range(ref_start, len(trace["anchors"])):
-                        yield owner, trace, trace["anchors"][ref_index]
+                    refs = index["matches"].get((owner_index, trace_index), ()) if query else range(len(trace["anchors"]))
+                    for ref_position in range(ref_start, len(refs)):
+                        yield owner, trace, trace["anchors"][refs[ref_position]]
 
         from itertools import islice
-        key = (rid, state)
+        key = (rid, state, query) if query else (rid, state)
         with self.impact_lock:
             cursor = self.dock_cursors.get(key)
             if cursor is None:

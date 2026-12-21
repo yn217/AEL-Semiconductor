@@ -40,6 +40,31 @@ class TraceDockTest(unittest.TestCase):
             self.index.trace_dock_page("REQ", -1)
         with self.assertRaises(KeyError):
             self.index.trace_dock_page("MISSING")
+        with self.assertRaises(ValueError):
+            self.index.trace_dock_page("REQ", query="x" * 129)
+
+    def test_search_filters_before_paging_and_combines_with_state(self):
+        for query in ('RTL.SV', 'guard', 'ANC', 'TR-'):
+            first = self.index.trace_dock_page('REQ', 0, 'stale', query)
+            second = self.index.trace_dock_page('REQ', 100, 'stale', query)
+            self.assertEqual(first['total'], 105)
+            self.assertEqual(len(second['items']), 5)
+        self.assertEqual(self.index.trace_dock_page('REQ', query='missing')['total'], 0)
+        self.assertEqual(self.index.trace_dock_page('REQ', query='TR-204')['total'], 1)
+
+    def test_search_seeks_filtered_refs_within_a_trace(self):
+        rows = [dict(id='REQ', kind='Requirement', sourceAnchors=[]),
+                dict(id='TR', kind='Trace', relation='implemented_by', reviewState='approved',
+                     **{'from': {'id': 'REQ'}, 'to': {'id': 'ART'}},
+                     anchors=[dict(anchorId=f'ANC-{i}', role='guard' if i % 3 == 0 else 'data')
+                              for i in range(400)])]
+        index = BrowseIndex(rows)
+        with patch('browse.DOCK_CHECKPOINT_STRIDE', 7):
+            expected = [f'ANC-{i}' for i in range(400) if i % 3 == 0]
+            for start in (100, 3, 70, 0, 133):
+                page = index.trace_dock_page('REQ', start, 'approved', 'GUARD')
+                self.assertEqual(page['total'], len(expected))
+                self.assertEqual([x['ref']['anchorId'] for x in page['items']], expected[start:start + 100])
 
     def test_inspector_metadata_preserves_target_and_provenance(self):
         item = self.index.trace_dock_page("REQ", 0)["items"][0]
