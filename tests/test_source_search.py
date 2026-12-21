@@ -11,6 +11,22 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_dense_long_line_pages_preserve_unicode_and_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'dense.sv'
+            text = '😀' * 4095 + 'あああ' * 80 + '\r\n次ああ'
+            path.write_bytes(text.encode('utf8'))
+            source = Source(path, version(path.stat()))
+            cursor, found = dict(line=1, column=1), []
+            while cursor:
+                page = source.search_page('ああ', **cursor)
+                found.extend((item['line'], item['column']) for item in page['items'])
+                cursor = page['next']
+            lines = text.replace('\r\n', '\n').split('\n')
+            expected = [(line, col + 1) for line, value in enumerate(lines, 1)
+                        for col in range(len(value)) if value.startswith('ああ', col)]
+            self.assertEqual(found, expected)
+
     def test_ascii_lf_skip_preserves_cursor_and_distant_hit(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'generated.sv'

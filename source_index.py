@@ -1135,12 +1135,17 @@ class Source:
                 remaining -= len(part)
                 byte_pos += len(part.encode("utf8"))
             items, carry, budget = [], "", 1024 * 1024
+            read_size = 4096
             while budget > 0:
                 if cancel is not None and cancel.is_set():
                     raise IndexCancelled("source search canceled")
-                part = stream.readline(min(65536, budget))
+                part = stream.readline(min(read_size, budget))
                 if not part:
                     break
+                # Dense generated lines often fill a result page immediately.
+                # Start small to avoid decoding a full 64 KiB per page, then
+                # use larger reads for sparse or absent matches.
+                read_size = 65536
                 budget -= len(part)
                 # Universal newline decoding hides CRLF byte lengths. Recover the
                 # raw start of a continued line before recording search cursors.
@@ -1203,7 +1208,8 @@ class Source:
             while length < budget:
                 if cancel is not None and cancel.is_set():
                     raise IndexCancelled("source search canceled")
-                chunk = stream.read(min(64 * 1024, budget - length))
+                size = 4096 if length == 0 else 64 * 1024
+                chunk = stream.read(min(size, budget - length))
                 if not chunk:
                     break
                 if not chunk.isascii():
