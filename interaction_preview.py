@@ -42,7 +42,8 @@ def _case_index(case):
     for i, o in enumerate(case['occurrences']):
         actions[o['stepRef']].append(i)
     for i, relation in enumerate(case['relations']):
-        for step in {occurrences[relation[k]]['stepRef'] for k in ('from', 'to')}:
+        for step in {occurrences[relation[k]]['stepRef']
+                     for k in ('from', 'to', 'fromEnd', 'toEnd') if k in relation}:
             relations[step].append(i)
     for i, relation in enumerate(case.get('resourceRelations', [])):
         for label in {relation['leftLabel'], relation['rightLabel']}:

@@ -35,6 +35,27 @@ class InteractionPreviewTest(unittest.TestCase):
                               page['diagnostics'])
                 self.assertIn(other, [e['id'] for e in page['diagnosticObservations']])
 
+    def test_interval_relation_is_visible_from_each_endpoint_page(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        case['steps'] += [dict(id='S2', edge=2, domainRef='CLK', stimuli={}),
+                          dict(id='S3', edge=3, domainRef='CLK', stimuli={})]
+        case['occurrences'] += [
+            dict(id='RE', operationId='READ', phaseId='request', stepRef='S2'),
+            dict(id='WE', operationId='WRITE', phaseId='request', stepRef='S3')]
+        relation = dict(kind='during', domainRef='CLK', **{'from': 'R', 'to': 'W'},
+                        fromEnd='RE', toEnd='WE')
+        case['relations'] = [relation]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            for start in range(4):
+                page = interaction_page(model, case_id=case['id'], start=start, size=1)['case']
+                self.assertEqual(page['relations'], [relation])
+                self.assertEqual(set(page['relatedOccurrences']), {'R', 'W', 'RE', 'WE'})
+
     def test_preview_reuses_version_and_reloads_replaced_file(self):
         raw = (self.model.root / 'analysis/interaction-preview.json').read_bytes()
         with TemporaryDirectory() as folder:
