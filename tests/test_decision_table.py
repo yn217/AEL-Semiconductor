@@ -51,6 +51,23 @@ class DecisionTableTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             preview.page(search="x" * 129)
 
+    def test_search_does_not_build_cells_for_rejected_rows(self):
+        from unittest.mock import patch
+        preview = DecisionTablePreview(fifo_table())
+        all_rows = preview.page(size=100)["rows"]
+        for query in ("empty", "wr_accept", "rst", all_rows[-1]["id"], "not-present"):
+            expected = [row for row in all_rows if any(query.casefold() in label.casefold() for label in (
+                row["id"], *row["selections"].keys(), *row["selections"].values(),
+                *(cell["outputId"] for cell in row["cells"]),
+                *(rule for cell in row["cells"] for rule in cell["matchedRuleIds"])))]
+            with patch.object(preview, "_row", wraps=preview._row) as build_row:
+                result = preview.page(size=100, search=query)
+                self.assertEqual(result["rows"], expected)
+                self.assertEqual(build_row.call_count, len(expected))
+            gaps = [row for row in expected if any(
+                cell["specificationState"] != "defined" for cell in row["cells"])]
+            self.assertEqual(preview.page(size=100, search=query, gaps_only=True)["rows"], gaps)
+
     def test_gap_filter_resumes_at_raw_ordinal_without_skipping(self):
         table = dict(id="DT-GAP", profileId="default",
                      axes=[dict(id="x", partitions=[dict(id=str(i).zfill(4)) for i in range(1102)])],

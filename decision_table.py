@@ -104,38 +104,39 @@ class DecisionTablePreview:
             if all(selection[axis] in values for axis, values in selector.items()):
                 yield rule
 
+    @staticmethod
+    def _selection(ordinal, ordered):
+        selection = {}
+        for axis, values in reversed(ordered):
+            ordinal, digit = divmod(ordinal, len(values))
+            selection[axis] = values[digit]
+        return dict(sorted(selection.items()))
+
+    def _row(self, selection, rules, key):
+        candidates_by_output = {}
+        for rule in rules:
+            for output, value in rule["expectations"].items():
+                candidates_by_output.setdefault(output, []).append((rule, value))
+        cells = []
+        for output in self.outputs:
+            candidates = candidates_by_output.get(output, [])
+            approved = [(rule, value) for rule, value in candidates if rule["id"] in self.verified]
+            state, values = _resolve(approved)
+            if not approved and candidates:
+                state, values = "needs_review", [value for _, value in candidates]
+            cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
+                              specificationState=state, expectationCandidates=values,
+                              unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
+                              obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",
+                    stimulusLegality="unknown", cells=cells)
+
     def page(self, start=0, size=50, filters=None, gaps_only=False, search=""):
         if type(gaps_only) is not bool:
             raise ValueError("Invalid gap filter")
         if not isinstance(search, str) or len(search) > 128:
             raise ValueError("Invalid decision search")
         search = search.strip().casefold()
-        if gaps_only or search:
-            # Bound work even when the Cartesian space is huge and gaps are rare.
-            if type(size) is not int or not 1 <= size <= 100 or type(start) is not int or start < 0:
-                raise ValueError("Invalid decision page")
-            cursor, rows, scanned = start, [], 0
-            while scanned < 1000 and len(rows) < size:
-                page = self.page(cursor, min(100, 1000 - scanned), filters)
-                if not page["rows"]:
-                    break
-                for row in page["rows"]:
-                    cursor += 1
-                    scanned += 1
-                    matches = not search or any(search in str(value).casefold() for value in (
-                        row["id"], *row["selections"].keys(), *row["selections"].values(),
-                        *(cell["outputId"] for cell in row["cells"]),
-                        *(rule for cell in row["cells"] for rule in cell["matchedRuleIds"])))
-                    if matches and (not gaps_only or any(
-                            cell["specificationState"] != "defined" for cell in row["cells"])):
-                        rows.append(row)
-                    if len(rows) == size:
-                        break
-                if cursor >= int(page["total"]):
-                    break
-            return dict(total=page["total"], start=str(start), rows=rows, scanned=scanned,
-                        next=str(cursor) if cursor < int(page["total"]) else None,
-                        status="preview", constraintsEvaluated=False)
         if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
             raise ValueError("Invalid decision page")
         filters = {} if filters is None else filters
@@ -146,30 +147,29 @@ class DecisionTablePreview:
         ordered = [(axis, [filters[axis]] if axis in filters else values) for axis, values in self.ordered]
         total = prod(len(values) for _, values in ordered)
         rows = []
-        for ordinal in range(start, min(start + size, total)):
-            index, selection = ordinal, {}
-            for axis, values in reversed(ordered):
-                index, digit = divmod(index, len(values))
-                selection[axis] = values[digit]
-            selection = dict(sorted(selection.items()))
-            candidates_by_output = {}
-            for rule in self._matches(selection):
-                for output, value in rule["expectations"].items():
-                    candidates_by_output.setdefault(output, []).append((rule, value))
-            cells = []
-            for output in self.outputs:
-                candidates = candidates_by_output.get(output, [])
-                approved = [(rule, value) for rule, value in candidates if rule["id"] in self.verified]
-                state, values = _resolve(approved)
-                if not approved and candidates:
-                    state, values = "needs_review", [value for _, value in candidates]
-                cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
-                                  specificationState=state, expectationCandidates=values,
-                                  unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
-                                  obligationRefs=[], traceRefs=[], evidenceRefs=[]))
-            rows.append(dict(id=case_id(self.table["id"], self.table["profileId"], selection),
-                             selections=selection, applicability="unknown", reachability="unknown",
-                             stimulusLegality="unknown", cells=cells))
+        bounded = bool(search or gaps_only)
+        cursor = start
+        while cursor < min(total, start + (1000 if bounded else size)) and len(rows) < size:
+            selection = self._selection(cursor, ordered)
+            cursor += 1
+            rules = list(self._matches(selection))
+            key = None
+            if search:
+                # Avoid allocating output cells for rows rejected by the search.
+                labels = (*selection.keys(), *selection.values(), *self.outputs,
+                          *(rule["id"] for rule in rules if rule["expectations"]))
+                if not any(search in label.casefold() for label in labels):
+                    key = case_id(self.table["id"], self.table["profileId"], selection)
+                    if search not in key.casefold():
+                        continue
+            key = key or case_id(self.table["id"], self.table["profileId"], selection)
+            row = self._row(selection, rules, key)
+            if not gaps_only or any(cell["specificationState"] != "defined" for cell in row["cells"]):
+                rows.append(row)
+        if bounded:
+            return dict(total=str(total), start=str(start), rows=rows, scanned=cursor-start,
+                        next=str(cursor) if cursor < total else None,
+                        status="preview", constraintsEvaluated=False)
         return dict(total=str(total), start=str(start), rows=rows,
                     next=str(start + size) if start + size < total else None,
                     status="preview", constraintsEvaluated=False)
