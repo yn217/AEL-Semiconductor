@@ -1,0 +1,46 @@
+{
+  "scope": "AT-003/004/005 focused fixture flow",
+  "checks": [
+    {
+      "check": "Requirement selected",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL source span",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-GUARD",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-MEM",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-PTR",
+      "passed": true
+    },
+    {
+      "check": "Multiple RTL spans preserve requirement",
+      "passed": true
+    },
+    {
+      "check": "Pattern preserves requirement",
+      "passed": true
+    },
+    {
+      "check": "SVA checkpoint preserves requirement",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1280,
+    720
+  ],
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "ab5eb5c28516a07e361344fce62d68ab7d2d088ae8f2a81604bb98074ad2206b",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-21T12:54:40.996596+00:00"
+}
