@@ -67,6 +67,15 @@ const advanced=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:16
 ]})).signals[0]
 assert.equal(timingValueAt(advanced,4),'0')
 assert.deepEqual(timingWindow(advanced,0,8).changes,[['0','1'],['4','0'],['8','1']])
+const gated=parseTimingChart(JSON.stringify({formatVersion:2,timeline:{end:1000000000002},signals:[
+  {id:'gated',type:'clock',generator:{start:0,period:2,duty:.5,phase:0,initial:0,polarity:'positive'},
+    enable:[{start:0,value:0},{start:1000000000000,value:1}]}
+]})).signals[0]
+const gatedWindow=timingWindow(gated,0,1000000000002,8)
+assert.deepEqual(gatedWindow.changes,[['1000000000000','1'],['1000000000001','0'],['1000000000002','1']])
+assert.equal(gatedWindow.validBefore,null)
+assert.deepEqual(timingWindow(gated,0,999999999998,1).changes,[])
+assert.equal(timingWindow(gated,0,999999999998,1).validBefore,null)
 console.log('Timing chart projection: PASS')
 assert.equal(timingAdjacentChange(chart.signals[0],4,1),7)
 assert.equal(timingAdjacentChange(chart.signals[0],4,-1),0)

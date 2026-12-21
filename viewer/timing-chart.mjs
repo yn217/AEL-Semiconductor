@@ -55,7 +55,8 @@ export function parseTimingChart(text){
       count+=gates.length+suppressed.length
       if(count>100000)throw Error('変化点が上限を超えています。')
       signals.push({id:s.id,name:String(s.name||s.id).slice(0,256),source,type:'clock',
-        clock:{...g,gates,suppressed:new Set(suppressed)}})
+        clock:{...g,gates,enabledStarts:gates.filter(([,enabled])=>enabled).map(([start])=>start),
+          suppressed:new Set(suppressed)}})
       end=Math.max(end,g.start+1)
       clockEnd=Math.max(clockEnd,g.start+g.period)
       continue
@@ -150,15 +151,16 @@ export function timingAdjacentChange(signal,time,direction){
 // advances the displayed lane. Gate and suppression decisions use the
 // original slot before the visual shift is applied.
 function clockWindow(signal,start,end,limit){
-  const {start:origin,period,duty,initial,polarity,phase,gates,suppressed}=signal.clock
+  const {start:origin,period,duty,initial,polarity,phase,gates,enabledStarts,suppressed}=signal.clock
   if(!Number.isSafeInteger(Math.ceil(end+phase)))throw Error('時計の表示時刻が上限を超えています。')
   const from=start+phase, until=end+phase
   const active=polarity==='positive'?'1':'0', inactive=String(initial)
-  function enabled(slot){
+  function gateIndex(slot){
     let lo=0,hi=gates.length
     while(lo<hi){const mid=(lo+hi)>>>1;if(gates[mid][0]<=slot)lo=mid+1;else hi=mid}
-    return lo?gates[lo-1][1]:true
+    return lo
   }
+  function enabled(slot){const index=gateIndex(slot);return index?gates[index-1][1]:true}
   function at(t){
     if(t<origin)return inactive
     const slot=Math.floor((t-origin)/period), base=origin+slot*period
@@ -166,15 +168,27 @@ function clockWindow(signal,start,end,limit){
   }
   const initialValue=at(from), changes=[]
   let slot=Math.max(0,Math.floor((from-origin)/period)), scanned=0, validBefore=null
-  for(let base=origin+slot*period;base<=until;base=origin+(++slot)*period){
+  for(let base=origin+slot*period;base<=until;){
+    if(!enabled(base)){
+      // Disabled clocks have no transitions. Jump directly to the next
+      // enabling gate even when the requested window spans billions of slots.
+      let lo=0,hi=enabledStarts.length
+      while(lo<hi){const mid=Math.floor((lo+hi)/2);if(enabledStarts[mid]<=base)lo=mid+1;else hi=mid}
+      if(lo===enabledStarts.length||enabledStarts[lo]>until)break
+      slot=(enabledStarts[lo]-origin)/period
+      base=enabledStarts[lo]
+      continue
+    }
     if(scanned++>=limit){validBefore=String(Math.max(start,base-phase));break}
-    if(!enabled(base)||suppressed.has(slot))continue
-    for(const t of [base,base+period*duty]){
-      if(t<from||t>until)continue
-      if(changes.length>=limit){validBefore=String(t-phase);break}
-      changes.push([String(t-phase),at(t)])
+    if(!suppressed.has(slot)){
+      for(const t of [base,base+period*duty]){
+        if(t<from||t>until)continue
+        if(changes.length>=limit){validBefore=String(t-phase);break}
+        changes.push([String(t-phase),at(t)])
+      }
     }
     if(validBefore!==null)break
+    base=origin+(++slot)*period
   }
   return {...signal,initial:initialValue,changes,validBefore}
 }
