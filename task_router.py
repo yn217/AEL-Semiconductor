@@ -9,8 +9,8 @@ import re
 from collections import OrderedDict
 from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
-from concurrent.futures import Future, TimeoutError as FutureTimeout
-from threading import Lock
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed, TimeoutError as FutureTimeout
+from threading import Event, Lock
 from weakref import ref
 from typing import Callable, Iterable, Protocol
 import uuid
@@ -1347,7 +1347,7 @@ def selected_module_dependency_hints(root, source, modules, lexical, words, canc
             continue
         budget -= hi - lo
         line, column = source.coordinate_at_byte(lo)
-        index = parse_module(source, name, unit_ranges=[(lo, hi, line, column)])
+        index = parse_module(source, name, unit_ranges=[(lo, hi, line, column)], cancel=cancel_event)
         if index.parseLevel != "L1-selective":
             continue
         reads = {}
@@ -1651,6 +1651,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     contexts = []
     priority_hints = {}
     routing_spans = {}
+    scan_jobs = []
     search_words = rtl_search_words(requirement_context)
     source_manifest = []
     remaining_ranges = MAX_RTL_PLAN_RANGES
@@ -1718,21 +1719,12 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                 hints = rtl_symbol_hints(model.root, source, units)
             priority_hints[selected_id] = hints
         if source.stamp[2] > stream_threshold:
-            lexical = large_rtl_search_hints(getattr(model, "root", None), source,
-                                            context.slices, search_words, cancel_event,
-                                            coordinate_digest=context.coordinate_digest)
             module_hints = list(priority_hints.get(selected_id, ()))
             if not module_hints:
                 module_hints = [(name, start, end)
                                 for name, ranges in model.sv_unit_ranges.get(selected_id, {}).items()
                                 for start, end, _, _ in ranges]
-            dependencies = selected_module_dependency_hints(getattr(model, "root", None), source,
-                module_hints, lexical, search_words, cancel_event)
-            routing_spans[selected_id] = [
-                (start, end) for name, start, end in module_hints if name in search_words
-            ] + [(start, end) for _, start, end in lexical] + [
-                (start, end) for _, start, end in dependencies]
-            priority_hints[selected_id] = [*module_hints, *lexical, *dependencies]
+            scan_jobs.append((selected_id, source, context, module_hints))
         if len(context.slices) > remaining_ranges:
             raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
         remaining_ranges -= len(context.slices)
@@ -1745,6 +1737,39 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             "contentHash": source.hash, "sourceBytes": context.source_bytes,
             "coveredBytes": context.covered_bytes, "strategy": context.strategy,
             "complete": context.complete})
+    # Independent files can be searched concurrently. Preserve input order
+    # when publishing hints, and stop other scans if any worker fails.
+    stop_scans = Event()
+    class ScanCancellation:
+        def is_set(self):
+            return stop_scans.is_set() or (cancel_event is not None and cancel_event.is_set())
+    scan_cancel = ScanCancellation()
+    def scan_file(job):
+        selected_id, source, context, module_hints = job
+        root = getattr(model, "root", None)
+        lexical = large_rtl_search_hints(root, source, context.slices, search_words, scan_cancel,
+                                         coordinate_digest=context.coordinate_digest)
+        dependencies = selected_module_dependency_hints(root, source, module_hints, lexical,
+                                                        search_words, scan_cancel)
+        spans = ([(start, end) for name, start, end in module_hints if name in search_words]
+                 + [(start, end) for _, start, end in lexical]
+                 + [(start, end) for _, start, end in dependencies])
+        return selected_id, spans, [*module_hints, *lexical, *dependencies]
+    if scan_jobs:
+        with ThreadPoolExecutor(max_workers=min(4, len(scan_jobs)), thread_name_prefix="sael-rtl-scan") as pool:
+            futures = {pool.submit(scan_file, job): i for i, job in enumerate(scan_jobs)}
+            results = [None] * len(scan_jobs)
+            try:
+                for future in as_completed(futures):
+                    results[futures[future]] = future.result()
+                for selected_id, spans, hints in results:
+                    routing_spans[selected_id] = spans
+                    priority_hints[selected_id] = hints
+            except BaseException:
+                stop_scans.set()
+                for future in futures:
+                    future.cancel()
+                raise
     combined = ContextSliceSet(tuple(ref for context in contexts for ref in context.slices),
         sum(context.source_bytes for context in contexts),
         sum(context.covered_bytes for context in contexts),

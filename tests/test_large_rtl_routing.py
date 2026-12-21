@@ -2,7 +2,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import Future, ThreadPoolExecutor
-from threading import Event
+from threading import Barrier, Event
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,6 +17,68 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_multi_file_planning_scans_independently_and_keeps_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = {}
+            for artifact in ("ART-A", "ART-B"):
+                path = Path(tmp) / (artifact + ".sv")
+                path.write_bytes(("module " + artifact.replace("-", "_") + "; endmodule\n").encode())
+                sources[artifact] = open_source(path)
+            model = SimpleNamespace(
+                records={**{key: dict(id=key, kind="Artifact", artifactKind="rtl") for key in sources},
+                         "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                         applicability=dict(profiles=["default"]))},
+                sources=sources, sv_indexes={}, sv_unit_ranges={},
+                config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            barrier = Barrier(2)
+
+            def scan(root, source, slices, words, cancel, **kwargs):
+                barrier.wait(timeout=5)
+                return []
+
+            with (patch.object(task_router, "RTL_STREAM_PLAN_BYTES", 8),
+                  patch.object(task_router, "_rtl_planning_units", return_value={}),
+                  patch.object(task_router, "large_rtl_search_hints", side_effect=scan),
+                  patch.object(task_router, "selected_module_dependency_hints", return_value=[])):
+                task, context = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE",
+                                                 ["REQ-ONE"], max_slice_bytes=64)
+            self.assertTrue(context.complete)
+            self.assertEqual([ref.artifact_id for ref in task.slices], ["ART-A", "ART-B"])
+
+    def test_multi_file_planning_cancels_other_scans_on_failure(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = {}
+            for artifact in ("ART-A", "ART-B"):
+                path = Path(tmp) / (artifact + ".sv")
+                path.write_bytes(("module " + artifact.replace("-", "_") + "; endmodule\n").encode())
+                sources[artifact] = open_source(path)
+            model = SimpleNamespace(
+                records={**{key: dict(id=key, kind="Artifact", artifactKind="rtl") for key in sources},
+                         "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                         applicability=dict(profiles=["default"]))},
+                sources=sources, sv_indexes={}, sv_unit_ranges={},
+                config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            barrier, stopped = Barrier(2), Event()
+
+            def scan(root, source, slices, words, cancel, **kwargs):
+                barrier.wait(timeout=5)
+                if source.path.name == "ART-A.sv":
+                    raise ValueError("scan failed")
+                deadline = time.monotonic() + 5
+                while not cancel.is_set() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                if cancel.is_set():
+                    stopped.set()
+                raise task_router.source_index.IndexCancelled("scan canceled")
+
+            with (patch.object(task_router, "RTL_STREAM_PLAN_BYTES", 8),
+                  patch.object(task_router, "_rtl_planning_units", return_value={}),
+                  patch.object(task_router, "large_rtl_search_hints", side_effect=scan)):
+                with self.assertRaisesRegex(ValueError, "scan failed"):
+                    prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE", ["REQ-ONE"], max_slice_bytes=64)
+            self.assertTrue(stopped.is_set())
+
     def test_concurrent_lexical_search_retries_after_owner_cancellation(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rtl.sv"
