@@ -48,6 +48,13 @@ def mapping_digest(rows):
     return hashlib.sha256(json.dumps(triples, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 
 
+def identified_human_approval(record):
+    """An approval must identify the human responsible for the decision."""
+    return (isinstance(record, dict) and record.get("provenance") == "human_approval"
+            and record.get("reviewerType") == "human" and record.get("result") == "approved"
+            and isinstance(record.get("reviewerId"), str) and bool(record["reviewerId"].strip()))
+
+
 def artifact_digest(root, relative):
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file():
@@ -88,8 +95,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
     if (scope.get("stage") not in ("M0", "M1", "M2", "M3", "M4", "M5")
             or not isinstance(scope.get("policyDigest"), str)
             or not re.fullmatch(r"[a-f0-9]{64}", scope["policyDigest"])
-            or not approval or approval.get("provenance") != "human_approval"
-            or approval.get("reviewerType") != "human" or approval.get("result") != "approved"
+            or not identified_human_approval(approval)
             or approval.get("scopeDigest") != scope_digest(scope)
             or any(approval.get(k) != scope.get(k) for k in identity)):
         block("SCOPE_APPROVAL_MISSING_OR_STALE", "scope")
@@ -113,9 +119,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
             approval = evidence_map.get(gate.get("approvalRef"))
             if (gate_id in REQUIRED_GATES or not gate.get("reason") or not approval
                     or approval.get("gateId") != gate_id
-                    or approval.get("provenance") != "human_approval"
-                    or approval.get("reviewerType") != "human"
-                    or approval.get("result") != "approved"
+                    or not identified_human_approval(approval)
                     or approval.get("scopeDigest") != scope_digest(scope)
                     or any(approval.get(k) != scope.get(k) for k in identity)):
                 block("NA_UNAPPROVED", gate_id)
@@ -150,9 +154,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
                 review_ref = item.get("reviewRef")
                 review = evidence_map.get(review_ref) if isinstance(review_ref, str) else None
                 if (item.get("reviewerType") != "human" or not review
-                        or review.get("provenance") != "human_approval"
-                        or review.get("reviewerType") != "human" or not review.get("reviewerId")
-                        or review.get("result") != "approved" or review.get("gateId") != gate_id
+                        or not identified_human_approval(review) or review.get("gateId") != gate_id
                         or review.get("scopeDigest") != scope_digest(scope)
                         or review.get("reviewedEvidenceId") != ref
                         or review.get("reviewedEvidenceSha256") != item.get("sha256")

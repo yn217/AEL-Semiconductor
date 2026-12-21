@@ -33,7 +33,7 @@ class ReleaseGateTest(unittest.TestCase):
         next(e for e in self.evidence if e["id"] == "must").update(
             requirementId="PRD-001", acceptanceId="AT-001", devTaskId="DEV-005")
         self.evidence.append(dict(self.evidence[0], id="scope-approval", provenance="human_approval",
-                                  result="approved", scopeDigest=scope_digest(self.scope)))
+                                  result="approved", reviewerId="scope-reviewer", scopeDigest=scope_digest(self.scope)))
         review = next(e for e in self.evidence if e["id"] == "independent_review")
         self.evidence.append(dict(review, id="review-1", provenance="human_approval", result="approved",
                                   reviewerId="reviewer", scopeDigest=scope_digest(self.scope),
@@ -74,7 +74,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         approval = copy.deepcopy(self.evidence[0])
         approval.update(id="waiver", gateId="optional", provenance="human_approval", result="approved",
-                        scopeDigest=scope_digest(self.scope))
+                        reviewerId="waiver-reviewer", scopeDigest=scope_digest(self.scope))
         self.evidence.append(approval)
         self.assertEqual(self.run_gate()["decision"], "ready_for_review")
         self.scope["policyDigest"] = "b" * 64
@@ -99,6 +99,17 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("REQUIREMENT_EVIDENCE_MISMATCH", {b["code"] for b in self.run_gate()["blockers"]})
         self.requirement_gates[0]["status"] = "not_run"
         self.assertIn("REQUIREMENT_GATE_NOT_PASS", {b["code"] for b in self.run_gate()["blockers"]})
+
+    def test_anonymous_human_approvals_cannot_authorize_release_or_waiver(self):
+        approval = next(e for e in self.evidence if e["id"] == "scope-approval")
+        approval["reviewerId"] = "  "
+        self.assertIn("SCOPE_APPROVAL_MISSING_OR_STALE", {b["code"] for b in self.run_gate()["blockers"]})
+        approval["reviewerId"] = "scope-reviewer"
+        self.scope["requiredGateIds"].append("optional")
+        approval["scopeDigest"] = scope_digest(self.scope)
+        self.evidence.append(dict(approval, id="waiver", gateId="optional", reviewerId=None))
+        self.gates.append(dict(id="optional", status="NA", reason="outside scope", approvalRef="waiver"))
+        self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
 
     def test_scope_change_invalidates_human_approval(self):
         self.scope["requirementIds"].clear()

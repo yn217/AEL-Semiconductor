@@ -26,7 +26,8 @@ reviewerId、gateId=independent_review、scopeDigest、reviewedEvidenceId、
 reviewedEvidenceSha256 を指定します。承認記録の版、対象証跡、ファイルハッシュを
 照合します。追加ゲートを NA にする場合は reason と approvalRef を指定し、
 対応する証跡に provenance=human_approval、reviewerType=human、
-result=approved と現行版の識別子・ファイルハッシュを記録します。
+result=approved、空でない reviewerId と現行版の識別子・ファイルハッシュを記録します。
+scope 承認にも reviewerId が必要です。ID の記載だけでは本人性を証明できません。
 
 requirementGates に requirementId、acceptanceId、devTaskId、status、evidenceRefs を
 対応ごとに記録します。各参照先は must ゲートの実行証跡で、同じ三つの ID と版、
