@@ -164,7 +164,14 @@ def resolve(source, anchor, search=True):
                 continue
             text = _extract(rows, span)
             if text and sha256(text.encode()).hexdigest() == digest:
-                matches.append(_span(n, span["startColumn"], n+count-1, span["endColumn"]))
+                # Hash the original text, but require its first token to be
+                # code. A multiline anchor can otherwise match inside a block
+                # comment on a line that also contains real code.
+                first_text = rows[0][span["startColumn"]-1:]
+                offset = len(first_text) - len(first_text.lstrip())
+                column = span["startColumn"] - 1 + offset
+                if not sv or not first_text.strip() or row[column:column+1] == first_text[offset:offset+1]:
+                    matches.append(_span(n, span["startColumn"], n+count-1, span["endColumn"]))
         if len(matches) >= 2:
             with source.path.open("rb") as stream:
                 source.check(stream)
