@@ -37,6 +37,11 @@ async function run(){
     if(!await page.locator('#follow').isVisible())await page.locator('#work-overflow summary').click()
     await page.locator('#follow').click()
     assert.equal(await page.locator('#follow').getAttribute('aria-pressed'),'false')
+    // Explicit range navigation must leave automatic following disabled.
+    await page.locator('#jump').selectOption('REQ-FIFO-003')
+    await page.locator('[data-related-step="1"]').click()
+    await page.waitForFunction(()=>document.querySelector('#rtl mark'))
+    assert.equal(await page.locator('#follow').getAttribute('aria-pressed'),'false')
     await page.locator('#rtl').evaluate(el=>{el.scrollTop=120})
     const top=await page.locator('#rtl').evaluate(el=>el.scrollTop)
     assert.ok(top>0,'RTL pane must be independently scrollable')

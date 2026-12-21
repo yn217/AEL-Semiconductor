@@ -4357,7 +4357,7 @@ async function navigateRelated(step,fromStart=false){
       db.set(anchor.id,anchor)
       linkOffset=result.offset
       $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
-      follow=true;preserveSpecScroll=true;setMobilePane('right')
+      preserveSpecScroll=true;setMobilePane('right')
       if(candidateMode){candidateFocus={owner,anchor};render()}
       else render(anchor)
       return true
@@ -4379,7 +4379,7 @@ async function navigateRelated(step,fromStart=false){
       if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
         linkOffset=Math.floor(index/100)*100
         $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
-        follow=true;preserveSpecScroll=true;setMobilePane('right')
+        preserveSpecScroll=true;setMobilePane('right')
         if(candidateMode){candidateFocus={owner,anchor};render()}
         else render(anchor)
         return true
@@ -4425,7 +4425,7 @@ async function navigateVerification(step){
     }
     if(!anchor||controller.signal.aborted||current.id!==owner||rightKind!==mode)return
     db.set(anchor.id,anchor)
-    follow=true;preserveSpecScroll=true;setMobilePane('right');render(anchor)
+    preserveSpecScroll=true;setMobilePane('right');render(anchor)
     return true
   }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
 }
