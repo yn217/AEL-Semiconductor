@@ -9,6 +9,22 @@ from browse import BrowseIndex
 
 
 class LazyAnchorTest(unittest.TestCase):
+    def test_compact_catalog_dense_anchor_pages_are_reused(self):
+        anchors = [dict(id=f"ANC-{i:05}", kind="Anchor", valid=True, artifact="ART-ONE",
+                        snapshot=dict(span=dict(startLine=2, startColumn=1, endLine=20, endColumn=1)))
+                   for i in range(10000)]
+        with patch("browse.LAZY_ANCHOR_LIMIT", 20000):
+            index = BrowseIndex(anchors)
+        self.assertEqual(index.anchor_page("ART-ONE", 19, 9998, 2),
+                         dict(total=10000, items=["ANC-09998", "ANC-09999"]))
+        class NoScan:
+            def get(self, *args):
+                raise AssertionError("paged navigation must reuse its index")
+        index.small_anchors_by_artifact = NoScan()
+        self.assertEqual(index.anchor_page("ART-ONE", 20), dict(total=0, items=[]))
+        self.assertEqual(index.anchor_page("ART-ONE", 2, 50, 2),
+                         dict(total=10000, items=["ANC-00050", "ANC-00051"]))
+
     def test_small_window_map_uses_precomputed_line_union(self):
         anchors = [dict(id=f"ANC-{i}", kind="Anchor", valid=True, artifact="ART-ONE",
                         snapshot=dict(span=dict(startLine=10, startColumn=1, endLine=12, endColumn=1)))

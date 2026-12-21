@@ -241,6 +241,7 @@ class BrowseIndex:
         self.anchor_indexes = {}
         self.small_anchors_by_artifact = defaultdict(list)
         self.small_line_ranges = {}
+        self.small_page_indexes = {}
         if not self.lazy_anchors:
             # Decide after counting. Large projects never allocate a second
             # catalog entry per anchor just to discard it before publication.
@@ -368,15 +369,31 @@ class BrowseIndex:
             raise ValueError("Invalid anchor page")
         index = self.anchor_indexes.get(artifact)
         if not index:
-            anchors = []
-            for anchor in self.small_anchors_by_artifact.get(artifact, ()):
-                span = anchor["snapshot"]["span"]
-                if (span["startLine"] <= line <= span["endLine"]
-                        and (line != span["endLine"] or span["endColumn"] > 1)):
-                    anchors.append(anchor)
-            anchors.sort(key=lambda a: (a["snapshot"]["span"]["startLine"],
-                                        a["snapshot"]["span"]["endLine"], a["id"]))
-            return dict(items=[a["id"] for a in anchors[start:start + size]], total=len(anchors))
+            # Even a compact catalog can contain thousands of overlapping
+            # anchors. Build its line index once for paged navigation.
+            with self.selection_lock:
+                index = self.small_page_indexes.get(artifact)
+                if index is None:
+                    anchors = sorted(self.small_anchors_by_artifact.get(artifact, ()),
+                        key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                       a["snapshot"]["span"]["endLine"], a["id"]))
+                    if not anchors:
+                        return dict(items=[], total=0)
+                    starts, ends = [], []
+                    for anchor in anchors:
+                        span = anchor["snapshot"]["span"]
+                        starts.append(span["startLine"])
+                        ends.append(span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1))
+                    base = 1 << (len(anchors) - 1).bit_length()
+                    minimum = array("q", [2**63 - 1]) * (base * 2)
+                    maximum = array("q", [0]) * (base * 2)
+                    for i, end in enumerate(ends):
+                        minimum[base+i] = maximum[base+i] = end
+                    for i in range(base-1, 0, -1):
+                        minimum[i] = min(minimum[i*2], minimum[i*2+1])
+                        maximum[i] = max(maximum[i*2], maximum[i*2+1])
+                    index = anchors, starts, sorted(ends), (base, minimum, maximum), None, None
+                    self.small_page_indexes[artifact] = index
         anchors, starts, ends, tree, _, _ = index
         stop = bisect_right(starts, line)
         total = stop - bisect_left(ends, line)
