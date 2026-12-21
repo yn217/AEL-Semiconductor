@@ -113,8 +113,9 @@ function queueRemoteEdges(){
         if(!edges){
           const response=await fetch(url,{signal:controller.signal})
           if(!response.ok)throw Error('Trace edges unavailable')
-          edges=await response.json()
-          if(!controller.signal.aborted)tracePageCache.set(url,edges)
+          const body=await response.text()
+          edges=JSON.parse(body)
+          if(!controller.signal.aborted)tracePageCache.set(url,edges,body.length)
         }
         // Skip additional pages for a viewport already superseded by scroll.
         if(!edges.overflow||controller.signal.aborted||remoteEdgeDirty)break

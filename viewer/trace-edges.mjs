@@ -314,11 +314,13 @@ export function createTracePageCache({maxEntries=48,maxBytes=2*1024*1024}={}){
       pages.delete(key);pages.set(key,entry)
       return entry.value
     },
-    set(key,value){
+    set(key,value,serializedLength){
       const prior=pages.get(key)
       if(prior){bytes-=prior.bytes;pages.delete(key)}
       // Conservative UTF-16 storage estimate; oversized pages are never retained.
-      const size=2*(key.length+JSON.stringify(value).length)
+      // The HTTP caller already has the response text length. Avoid walking
+      // and serializing the parsed page again on the interaction thread.
+      const size=2*(key.length+(serializedLength??JSON.stringify(value).length))
       if(size>maxBytes||maxEntries<1)return
       pages.set(key,{value,bytes:size});bytes+=size
       while(pages.size>maxEntries||bytes>maxBytes){

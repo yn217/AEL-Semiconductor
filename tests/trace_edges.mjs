@@ -38,6 +38,9 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterG
   cache.set('/snap-b/1',{groups:[3]})
   assert.equal(cache.get('/snap-a/2'),undefined)
   assert.deepEqual(cache.get('/snap-a/1'),{groups:[1]})
+  const page={toJSON(){throw Error('unexpected serialization')}}
+  cache.set('/snap-c/1',page,20)
+  assert.equal(cache.get('/snap-c/1'),page)
   cache.set('large',{text:'x'.repeat(200)})
   assert.equal(cache.get('large'),undefined)
   cache.clear()
