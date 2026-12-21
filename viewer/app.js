@@ -2673,7 +2673,7 @@ function pattern(p){
 }
 const compareSvaOffsets=new Map(), compareSvaSelections=new Map()
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
-let threePane=false, priorCompare=false, priorRightKind='rtl'
+let threePane=false, priorCompare=false, priorRightKind='rtl', priorThreeLeft=null
 const compareSectionOffsets=new Map()
 let compareCheckpointFocus=''
 let evidencePaneRequest=null
@@ -3194,7 +3194,7 @@ function render(jump){
   if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null}
   $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current||leftRtlFollow,
     leftRtlFollow?'rtl':specTabs.current?.kind)
-  if(threePane&&rightKind!=='rtl')setThreePane(false,false)
+  if(threePane&&(rightKind!=='rtl'||leftPattern||leftRtlFollow||specTabs.current||!raw))setThreePane(false,false)
   cancelEvidencePatternPage()
   if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
   const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
@@ -4519,6 +4519,11 @@ function setThreePane(enabled,redraw=true,restoreKind=false){
   if(enabled){
     priorCompare=comparePatterns
     priorRightKind=rightKind
+    priorThreeLeft={tabId:specTabs.current?.id,raw,leftPattern,leftRtlFollow,
+      anchor:leftRtlPreviewOwner?null:leftRtlAnchor}
+    specTabs.follow();specTabs.invalidate()
+    raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null
+    leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
     if(rightKind!=='rtl')selectRightKind('rtl')
     comparePatterns=true
   }else{
@@ -4527,6 +4532,13 @@ function setThreePane(enabled,redraw=true,restoreKind=false){
       artifactTabs.follow();artifactTabs.invalidate()
       rightKind=priorRightKind;assertions=rightKind==='sva';cancelNavigation()
     }
+    if(restoreKind&&priorThreeLeft){
+      specTabs.activate(priorThreeLeft.tabId);specTabs.invalidate()
+      raw=priorThreeLeft.raw;leftPattern=priorThreeLeft.leftPattern
+      leftRtlFollow=priorThreeLeft.leftRtlFollow;leftRtlAnchor=priorThreeLeft.anchor
+      leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
+    }
+    priorThreeLeft=null
   }
   compareKey=''
   $('workspace').classList.toggle('three-pane',enabled)

@@ -2,8 +2,13 @@
 import os
 from pathlib import Path
 import re
+import sys
+from unittest.mock import patch
 from playwright.sync_api import expect, sync_playwright
 from browser_compare_scroll import local_server
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import serve
 
 
 def main():
@@ -68,5 +73,29 @@ def main():
             browser.close()
 
 
+def check_windowed_candidate():
+    with patch.object(serve,'EAGER_LIMIT',0), local_server() as url, sync_playwright() as playwright:
+        browser=playwright.chromium.launch(channel='msedge',headless=True)
+        try:
+            page=browser.new_page(viewport={'width':1920,'height':1080})
+            errors=[]
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(url)
+            page.locator('#jump option[value="REQ-FIFO-003-A"]').wait_for(state='attached')
+            page.locator('#jump').select_option('REQ-FIFO-003-A')
+            page.locator('#compare-preset').select_option('rtl-pattern')
+            page.get_by_role('button',name='候補 RTL を表示（未承認）').click()
+            expect(page.locator('#left-label')).to_have_text('01　未承認候補 RTL')
+            expect(page.locator('#spec mark').filter(has_text='wr_accept').first).to_be_attached(timeout=15000)
+            page.locator('#jump').select_option('REQ-FIFO-002')
+            expect(page.get_by_role('button',name='候補 RTL を表示（未承認）')).to_be_visible(timeout=15000)
+            expect(page.locator('#spec mark')).to_have_count(0)
+            assert not errors,errors
+        finally:
+            browser.close()
+    print('Windowed RTL candidate preview: PASS')
+
+
 if __name__ == "__main__":
     main()
+    check_windowed_candidate()

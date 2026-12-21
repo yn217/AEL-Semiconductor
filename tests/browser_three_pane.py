@@ -15,6 +15,13 @@ def main():
             page.goto(url)
             page.locator('#jump option[value="REQ-FIFO-003-A"]').wait_for(state="attached")
             page.locator("#jump").select_option("REQ-FIFO-003-A")
+            page.locator('#compare-preset').select_option('pattern-sva')
+            page.locator('#three-pane').click()
+            page.locator('#workspace.three-pane').wait_for()
+            assert page.locator('#left-pattern').get_attribute('aria-pressed') == 'false'
+            page.locator('#three-pane').click()
+            assert page.locator('#left-pattern').get_attribute('aria-pressed') == 'true'
+            page.locator('#compare-preset').select_option('spec-rtl')
             page.locator("#links button[data-id]").first.click()
             page.locator('#rtl [data-linked="1"] mark').first.wait_for()
             button = page.locator("#three-pane")
