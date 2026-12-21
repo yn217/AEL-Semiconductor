@@ -13,6 +13,18 @@ import source_index
 
 
 class SourceLineBlockTests(unittest.TestCase):
+    def test_optional_caches_are_allocated_once_on_demand(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'small.sv'
+            path.write_bytes(b'wire x;\n')
+            source = Source(path, version(path.stat()))
+            names = tuple(source._lazy_cache_factories)
+            self.assertTrue(all(name not in vars(source) for name in names))
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                caches = list(pool.map(lambda _: source._search_pages, range(64)))
+            self.assertTrue(all(cache is caches[0] for cache in caches))
+            self.assertTrue(all(name not in vars(source) for name in names if name != '_search_pages'))
+
     def test_lexer_checkpoints_are_lazy_and_shared(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'generated.sv'

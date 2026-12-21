@@ -28,7 +28,7 @@ _line_block_lock = threading.Lock()
 _line_block_bytes = 0
 _verification_lock = threading.Lock()
 _verification_builds = {}
-_lex_init_lock = threading.Lock()
+_source_cache_init_lock = threading.Lock()
 INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
 
@@ -233,26 +233,35 @@ def index_size(lines, size):
 
 
 class Source:
+    _lazy_cache_factories = {
+        "_sv_scan_lock": threading.Lock, "_fence_scan_lock": threading.Lock,
+        "_search_builds": dict, "_preview_builds": dict,
+        "_preview_pages": OrderedDict, "_column_offsets": OrderedDict,
+        "_byte_offset_cache": OrderedDict, "_search_pages": OrderedDict,
+        "_empty_searches": OrderedDict, "_empty_scans": OrderedDict,
+    }
+
+    def __getattr__(self, name):
+        factory = self._lazy_cache_factories.get(name)
+        if factory is None:
+            raise AttributeError(name)
+        # Multiple requests can first access the same source concurrently.
+        # Publish one shared cache or lock before any caller uses it.
+        with _source_cache_init_lock:
+            if name not in self.__dict__:
+                self.__dict__[name] = factory()
+            return self.__dict__[name]
+
     def _init_caches(self):
         self._cache_lock = threading.Lock()
-        self._sv_scan_lock = threading.Lock()
-        self._fence_scan_lock = threading.Lock()
-        self._search_builds = {}
-        self._preview_builds = {}
-        self._preview_pages = OrderedDict()
         self._preview_bytes = 0
-        self._column_offsets = OrderedDict()
-        self._byte_offset_cache = OrderedDict()
-        self._search_pages = OrderedDict()
-        self._empty_searches = OrderedDict()
-        self._empty_scans = OrderedDict()
 
     def _init_lex_state(self, name):
         # Most indexed files never open in a syntax-aware viewer. Allocate
         # checkpoint maps only on first use, sharing them across readers.
         if name in self.__dict__:
             return
-        with _lex_init_lock:
+        with _source_cache_init_lock:
             if name not in self.__dict__:
                 initial = {"_fence_states": None, "_markdown_block_states": (None, False, False),
                            "_sv_states": {"block": False, "string": False}}
