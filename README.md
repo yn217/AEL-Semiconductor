@@ -10,6 +10,24 @@
 
 ## Workbench スクリーンショット
 
+同期 FIFO の DEMO fixture を使った実ブラウザ操作です。候補リンクと検証実行証跡は区別して表示しています。
+
+### 仕様と RTL の照合
+
+![仕様と RTL の照合](evidence/browser/mvp-review/dark-spec-rtl.png)
+
+[ライト表示](evidence/browser/mvp-review/light-spec-rtl.png) · [複数関連範囲](evidence/browser/mvp-review/dark-multiple-links.png)
+
+### 仕様と検証パタン
+
+![仕様と検証パタン](evidence/browser/mvp-review/dark-spec-pattern.png)
+
+[ライト表示](evidence/browser/mvp-review/light-spec-pattern.png) · [SVA照合](evidence/browser/mvp-review/dark-spec-sva.png) · [検証マトリクス](evidence/browser/mvp-review/dark-matrix.png)
+
+[操作記録と画像ハッシュ](evidence/browser/mvp-review/capture.json)。独立レビューは未承認です。
+
+### 以前の画面記録
+
 同期 FIFO の DEMO fixture を使用した画面例です。2026-12-21 に Edge で操作して撮影しました。照合範囲には未承認の候補を含みます。検証の実行証跡は未実施として表示しています。
 
 ### 仕様と RTL の複数範囲比較
