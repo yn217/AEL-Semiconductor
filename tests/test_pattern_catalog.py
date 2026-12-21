@@ -1,0 +1,38 @@
+import sys
+import unittest
+import json
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from browse import BrowseIndex
+
+
+class PatternCatalogTest(unittest.TestCase):
+    def test_filter_sort_and_page_entire_scope(self):
+        rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])]
+        for i in range(123):
+            rows.append(dict(id=f'VP-{i:03}', kind='VerificationPattern', title=f'境界 {122-i:03}',
+                method='simulation', lifecycle='draft', profiles=['default'], requirements=['REQ-1'],
+                expected=[dict(expected=f'value {i}')] * 3))
+        index = BrowseIndex(rows)
+        first = index.pattern_catalog('REQ-1', 'SIMULATION', 'title')
+        second = index.pattern_catalog('REQ-1', 'simulation', 'title', start=first['next'])
+        last = index.pattern_catalog('REQ-1', 'simulation', 'title', start=second['next'])
+        self.assertEqual((first['total'], len(first['items']), len(last['items']), last['next']), (123, 50, 23, None))
+        self.assertEqual(first['items'][0]['id'], 'VP-122')
+        self.assertEqual(first['items'][0]['expectedCount'], 3)
+        self.assertEqual(len(first['items'][0]['expected']), 2)
+        from jsonschema import Draft202012Validator
+        api = json.loads((Path(__file__).resolve().parents[1] / 'api/openapi.json').read_text(encoding='utf8'))
+        schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
+        Draft202012Validator(schema).validate(first)
+        self.assertEqual(index.pattern_catalog('REQ-1', '境界', 'title', True)['items'][0]['id'], 'VP-000')
+        self.assertEqual(index.pattern_catalog('REQ-1', 'missing')['total'], 0)
+        with self.assertRaises(ValueError):
+            index.pattern_catalog('REQ-1', sort='invalid')
+        with self.assertRaises(KeyError):
+            index.pattern_catalog('REQ-UNKNOWN')
+
+
+if __name__ == '__main__':
+    unittest.main()

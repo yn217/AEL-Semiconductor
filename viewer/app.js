@@ -5,6 +5,7 @@ import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.m
 import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
+import {setupPatternCatalog} from './pattern-catalog.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from './field-pages.mjs'
@@ -4551,6 +4552,27 @@ $('left-pattern').onclick=()=>{
   }
   render()
 }
+setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,select:async(id,owner)=>{
+  if(current?.id!==owner)return false
+  cancelNavigation()
+  const controller=new AbortController(), intent=navigation
+  linkRequest=controller
+  if(snapshot.windowed&&!await fetchPatternPage(owner,{pattern:id},controller.signal))return false
+  if(controller.signal.aborted||current?.id!==owner||navigation!==intent)return false
+  selectedPattern=id;selectedCheckpoint=null;patternKey=null
+  if(!leftPattern){artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false}
+  else {rightKind='sva';assertions=true}
+  patternOffset=remotePatterns.get(owner)?.offset??Math.floor(Math.max(0,patterns(current).findIndex(p=>p.id===id))/patternPageSize)*patternPageSize
+  preserveSpecScroll=true;render()
+  requestAnimationFrame(()=>{
+    if(current?.id!==owner||selectedPattern!==id)return
+    const pane=$(leftPattern?'spec':'verification'), card=pane.querySelector('.pattern-card[data-id="'+CSS.escape(id)+'"]')
+    if(!card)return
+    card.tabIndex=-1;card.focus({preventScroll:true})
+    pane.scrollTop+=card.getBoundingClientRect().top-pane.getBoundingClientRect().top
+  })
+  return true
+}})
 $('compare-preset').onchange=async e=>{
   const preset=comparePresets[e.target.value]
   if(!preset)return

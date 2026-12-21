@@ -100,6 +100,7 @@ STATIC.add("/source-window.mjs")
 STATIC.add("/source-location.mjs")
 STATIC.add("/source-paint.mjs")
 STATIC.add("/pointer-source-range.mjs")
+STATIC.add("/pattern-catalog.mjs")
 STATIC.add("/candidate-compare.mjs")
 STATIC.add("/antecedent-coverage.mjs")
 STATIC.add("/review-ranges.mjs")
@@ -3542,14 +3543,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "question-targets", "relocate-anchor", "anchor-catalog"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "question-targets", "relocate-anchor", "anchor-catalog", "pattern-catalog"}):
                 return self.error(409,"Reload the snapshot")
             index = (model.browse or model.trace_dock_index) if action == "anchor-catalog" else (
-                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "question-targets"} else model.browse)
+                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "question-targets", "pattern-catalog"} else model.browse)
             if action == "relocate-anchor" and key:
                 if request_url.query:
                     return self.error(400, "Unexpected relocation parameters")
@@ -3698,6 +3699,21 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Unknown pattern")
                 except ValueError:
                     return self.error(400, "Invalid pattern field page")
+            if action == "pattern-catalog" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                    params = dict(pairs)
+                    start = params.get('start', '0')
+                    if (len(params) != len(pairs) or set(params) - {'q', 'sort', 'desc', 'start'}
+                            or params.get('desc', '0') not in {'0', '1'}
+                            or not start.isdecimal() or len(start) > 10):
+                        raise ValueError('Invalid catalog query')
+                    return self.send(encode(index.pattern_catalog(key, params.get('q', ''),
+                        params.get('sort', 'id'), params.get('desc') == '1', int(start))))
+                except KeyError:
+                    return self.error(404, 'Unknown requirement')
+                except ValueError:
+                    return self.error(400, 'Invalid pattern catalog')
             if action == "pattern-page" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)

@@ -512,6 +512,15 @@ class BrowseHTTPTest(unittest.TestCase):
         query = urlencode(dict(artifact='ART-SVA', first=1, last=100, kind='tests', approved=1))
         self.assertEqual(self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query), [])
 
+    def test_pattern_catalog_contract(self):
+        base = '/api/browse/' + self.revision + '/pattern-catalog/REQ-FIFO-002'
+        page = self.get(base + '?q=empty&sort=title&desc=1&start=0')
+        self.assertGreater(page['total'], 0)
+        self.assertTrue(all('empty' in (p['id'] + p['title'] + p['method']).lower() for p in page['items']))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + '?sort=unsupported')
+        self.assertEqual(invalid.exception.code, 400)
+
     def test_candidate_preview_is_not_an_approved_follow(self):
         page = self.model.browse.impact_page("REQ-FIFO-003-A")
         self.assertIsNone(page["followAnchor"])

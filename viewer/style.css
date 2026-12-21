@@ -610,3 +610,12 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 .sv-fold-skip{margin-left:12px;font:inherit;font-size:11px}
 .sv-fold-skip[hidden]{display:none}
 .timing-spec-preview{max-height:12em;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;padding:8px;border:1px solid var(--line);font:13px/1.45 Consolas,monospace}
+.pattern-catalog-dialog{width:min(1100px,92vw);max-width:92vw;color:var(--text);background:var(--panel);border:1px solid var(--line)}
+.pattern-catalog-dialog header,.pattern-catalog-dialog form,.pattern-catalog-dialog nav{display:flex;align-items:center;gap:8px;margin:8px 0}
+.pattern-catalog-dialog header{justify-content:space-between}
+.pattern-catalog-scroll{overflow:auto;max-height:55vh;border:1px solid var(--line)}
+.pattern-catalog-scroll table{border-collapse:collapse;table-layout:fixed;min-width:960px;width:100%}
+.pattern-catalog-scroll th,.pattern-catalog-scroll td{border:1px solid var(--line);padding:6px;text-align:left;overflow-wrap:anywhere;vertical-align:top}
+.pattern-catalog-scroll th{position:sticky;top:0;background:var(--bar);z-index:1;padding-right:12px}
+.catalog-resize{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}
+.catalog-resize:focus-visible{outline:2px solid var(--a)}

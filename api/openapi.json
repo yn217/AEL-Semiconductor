@@ -17493,6 +17493,179 @@
         }
       }
     },
+    "/api/browse/{snapshot}/pattern-catalog/{requirement}": {
+      "get": {
+        "operationId": "readPatternCatalog",
+        "description": "Snapshot-pinned, filtered pattern summaries. Pages contain at most 50 entries.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            }
+          },
+          {
+            "name": "requirement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "id",
+                "title",
+                "method"
+              ]
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pattern catalog page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "total",
+                    "start",
+                    "next"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "title",
+                          "method",
+                          "lifecycle",
+                          "profiles",
+                          "expected",
+                          "expectedCount",
+                          "preconditions",
+                          "stimulus"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "method": {
+                            "type": "string"
+                          },
+                          "lifecycle": {
+                            "type": "string"
+                          },
+                          "profiles": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "expected": {
+                            "type": "array",
+                            "maxItems": 2,
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "expectedCount": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "preconditions": {
+                            "type": "array",
+                            "maxItems": 2,
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "stimulus": {
+                            "type": "array",
+                            "maxItems": 2,
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "start": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "next": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query"
+          },
+          "404": {
+            "description": "Unknown requirement"
+          }
+        }
+      }
+    },
     "/api/browse/{snapshot}/pattern-page/{requirement}": {
       "get": {
         "operationId": "getBrowsePatternPage",
