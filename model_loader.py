@@ -388,7 +388,8 @@ class Model:
         self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self.sv_module_names = {}
         self._profile_module_sources = {}
-        self.sv_unit_ranges = {}
+        from sv_unit_cache import UnitBoundaryCache
+        self.sv_unit_ranges = UnitBoundaryCache()
         self._sv_unit_builds = {}
         self._sv_named_builds = {}
         self._sv_named_cache = {}
