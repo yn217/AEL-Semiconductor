@@ -165,7 +165,22 @@ class ExternalSend(unittest.TestCase):
                     break
             time.sleep(0.05)
 
-    def test_requirement_plan_without_the_task_key_cannot_be_executed_remotely(self):
+    def test_requirement_execute_is_refused_when_the_task_key_is_gone_after_planning(self):
+        import dataclasses
+        self.serve_with(external_send_enabled=True)
+        _, body = self.post("/api/v1/tasks/requirements/plan", snapshotId=self.model.snapshot_id,
+                            artifactId="ART-SPEC", externalAllowed=True)
+        plan = body["data"]
+        self.assertEqual(plan["status"], "queued")
+        with self.state.task_lock:                                                         # the stored plan loses its task key
+            model, task, stored, context = self.state.task_plans[plan["taskId"]]
+            self.state.task_plans[plan["taskId"]] = (model, dataclasses.replace(task, external_allowed=False), stored, context)
+        jobs_before = set(self.state.task_jobs)
+        status, body = self.post("/api/v1/tasks/requirements/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertEqual(status, 403, body)
+        self.assertEqual((self.spy.calls, self.attempts, set(self.state.task_jobs)), (0, [], jobs_before))
+
+    def test_requirement_plan_without_the_task_key_has_nothing_to_execute(self):
         self.serve_with(external_send_enabled=True)
         _, body = self.post("/api/v1/tasks/requirements/plan", snapshotId=self.model.snapshot_id, artifactId="ART-SPEC")
         plan = body["data"]
