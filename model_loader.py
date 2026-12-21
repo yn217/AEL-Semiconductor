@@ -376,6 +376,8 @@ class Model:
         self._profile_module_sources = {}
         self.sv_unit_ranges = {}
         self._sv_unit_builds = {}
+        self._sv_named_builds = {}
+        self._sv_named_cache = {}
         self._sv_unit_lock = threading.Lock()
         self._sv_outlines = {}
         self._sv_fold_units = {}
@@ -716,6 +718,51 @@ class Model:
                 if cancel_event is not None and cancel_event.is_set():
                     raise
 
+    def sv_named_units(self, art, cancel_event=None):
+        """Share one named-unit scan between selective resolution passes."""
+        from sv_adapter import named_design_units
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled('SV named-unit indexing canceled')
+            with self._sv_unit_lock:
+                cached = self._sv_named_cache.get(art)
+                if cached is not None:
+                    return cached
+                future = self._sv_named_builds.get(art)
+                owner = future is None
+                if owner:
+                    future = self._sv_named_builds[art] = Future()
+            if owner:
+                try:
+                    by_name = named_design_units(self.sources[art], cancel_event)
+                    ordered = sorted(unit for group in by_name.values() for unit in group)
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled('SV named-unit indexing canceled')
+                    result = (by_name, ordered)
+                except BaseException as error:
+                    with self._sv_unit_lock:
+                        self._sv_named_builds.pop(art, None)
+                        future.set_exception(error)
+                    raise
+                with self._sv_unit_lock:
+                    self._sv_named_cache[art] = result
+                    self._sv_named_builds.pop(art, None)
+                    future.set_result(result)
+                return result
+            try:
+                while True:
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled('SV named-unit indexing canceled')
+                    try:
+                        return future.result(timeout=0.1)
+                    except FutureTimeout:
+                        if future.done():
+                            raise
+            except source_index.IndexCancelled:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise
+                # Retry if the owner canceled its scan.
+
     def sv_navigation_units(self, art):
         """Return ordered byte ranges shared by repeated definition lookups."""
         with self._sv_unit_lock:
@@ -840,8 +887,7 @@ class Model:
                 self.sv_anchor_indexes.popitem(last=False)
 
     def sv_anchor_index(self, art, anchor, cancel_event=None, candidate_indexes=None, candidate_batches=None):
-        from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units,
-                                named_design_units, parse_module)
+        from sv_adapter import MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units, parse_module
         source = self.sources[art]
         if source.stamp[2] > min(MAX_BYTES, SELECTIVE_INDEX_BYTES):
             symbol = anchor["locator"]["symbol"]
@@ -861,25 +907,16 @@ class Model:
                 cached = self._get_sv_anchor_index(match_key)
                 if cached is not None:
                     return cached
-                named = getattr(self, '_sv_named_units', None)
-                if named is None:
-                    named = self._sv_named_units = {}
-                if art not in named:
-                    by_name = named_design_units(source, cancel_event)
-                    named[art] = sorted(unit for group in by_name.values() for unit in group)
+                _, named = self.sv_named_units(art, cancel_event)
                 batch = (candidate_batches or {}).get(art, {})
                 if symbol in batch:
                     ranges = batch[symbol]
                 else:
-                    ranges = candidate_named_units(source, named[art], symbol, cancel_event)
+                    ranges = candidate_named_units(source, named, symbol, cancel_event)
                 candidate_ranges = bool(ranges)
             elif ranges is None:
-                named = getattr(self, '_sv_named_units_by_name', None)
-                if named is None:
-                    named = self._sv_named_units_by_name = {}
-                if art not in named:
-                    named[art] = named_design_units(source, cancel_event)
-                ranges = named[art].get(module)
+                named, _ = self.sv_named_units(art, cancel_event)
+                ranges = named.get(module)
             if ranges:
                 if len(ranges) != 1 and not candidate_ranges:
                     raise ValueError("SystemVerilog module is ambiguous: " + module)
@@ -965,8 +1002,7 @@ class Model:
             groups[art, scope].append(r)
         # Scan each large artifact once for all unqualified declarations.
         # A declined candidate uses the normal full-index fallback.
-        from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units_batch,
-                                named_design_units)
+        from sv_adapter import MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units_batch
         symbols = defaultdict(set)
         for (art, scope), anchors in groups.items():
             if (scope[0] == 'symbol' and anchors[0]['locator'].get('nodeKind') in
@@ -975,15 +1011,10 @@ class Model:
                 symbols[art].add(scope[1])
         candidate_batches = {}
         for art, names in symbols.items():
-            named = getattr(self, '_sv_named_units', None)
-            if named is None:
-                named = self._sv_named_units = {}
             try:
-                if art not in named:
-                    by_name = named_design_units(self.sources[art], cancel_event)
-                    named[art] = sorted(unit for entries in by_name.values() for unit in entries)
+                _, named = self.sv_named_units(art, cancel_event)
                 candidate_batches[art] = candidate_named_units_batch(
-                    self.sources[art], named[art], names, cancel_event)
+                    self.sources[art], named, names, cancel_event)
             except ValueError:
                 # The per-group path retains the normal diagnostics.
                 continue
@@ -1485,6 +1516,13 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
                 model.sv_unit_ranges[art] = units
+        with previous._sv_unit_lock:
+            previous_named = list(previous._sv_named_cache.items())
+        for art, named in previous_named:
+            if (art in model.sources and art in previous.sources
+                    and model.sources[art].hash == previous.sources[art].hash
+                    and model.sources[art].stamp == previous.sources[art].stamp):
+                model._sv_named_cache[art] = named
         with previous._sv_anchor_lock:
             previous_anchors = list(previous.sv_anchor_indexes.items())
         for (art, name), index in previous_anchors:

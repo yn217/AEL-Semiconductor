@@ -19,6 +19,8 @@ def _bare_model():
     """A Model without __init__, carrying the unit-scan state sv_units() now requires."""
     model = Model.__new__(Model)
     model._sv_unit_builds = {}
+    model._sv_named_builds = {}
+    model._sv_named_cache = {}
     model._sv_unit_lock = threading.Lock()
     model._sv_anchor_lock = threading.Lock()
     return model

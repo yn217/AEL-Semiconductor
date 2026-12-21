@@ -17,6 +17,8 @@ def isolated_model():
     model._sv_unit_lock = Lock()
     model._sv_anchor_lock = Lock()
     model._sv_unit_builds = {}
+    model._sv_named_builds = {}
+    model._sv_named_cache = {}
     return model
 
 

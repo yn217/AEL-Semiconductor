@@ -12,6 +12,25 @@ from source_index import IndexCancelled
 
 
 class SvUnitSingleFlightTest(unittest.TestCase):
+    def test_named_unit_scan_shared_by_concurrent_requests(self):
+        model = self.model()
+        model._sv_named_builds = {}
+        model._sv_named_cache = {}
+        entered, release = Event(), Event()
+        def scan(source, cancel):
+            entered.set()
+            release.wait(5)
+            return {'m': [(1, 2, 1, 1)]}
+        with patch('sv_adapter.named_design_units', side_effect=scan) as mocked:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                owner = pool.submit(model.sv_named_units, 'RTL')
+                self.assertTrue(entered.wait(2))
+                waiters = [pool.submit(model.sv_named_units, 'RTL') for _ in range(3)]
+                release.set()
+                result = owner.result(timeout=3)
+                self.assertTrue(all(f.result(timeout=3) is result for f in waiters))
+            self.assertEqual(mocked.call_count, 1)
+
     def model(self):
         model = Model.__new__(Model)
         model.sources = {"RTL": object()}
