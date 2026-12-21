@@ -900,6 +900,19 @@ class TaskRouter:
                 if p.provider_id != self.large_context_provider:
                     budgets[p] = min(budgets[p], self.large_context_threshold - len(task.preamble))
         alternatives = tuple(p for p in providers if p.provider_id != self.large_context_provider)
+        alternative_order = tuple(sorted(alternatives, key=lambda p: (p.in_flight, -p.priority,
+                                                                       p.provider_id, p.model_id)))
+
+        @lru_cache(maxsize=4096)
+        def eligible_providers(item_bytes, requires_large):
+            # Reuse capacity decisions for repeated window sizes in large RTL plans.
+            if not is_large_context and not requires_large:
+                preferred = tuple(p for p in alternative_order if budgets[p] >= item_bytes)
+                if preferred:
+                    return preferred
+            return tuple(p for p in providers if budgets[p] >= item_bytes
+                         and (not requires_large or p.provider_id == self.large_context_provider))
+
         chosen = []
         pending = []
         current_bytes = 0
@@ -928,13 +941,7 @@ class TaskRouter:
                                (item.artifact_id, item.range_id) in task.heavy_ranges))
             large_slice = (task.kind == "extract_requirement" and
                            item.size_bytes + len(task.preamble) > self.large_context_threshold)
-            candidates = [p for p in providers if budgets[p] >= item_bytes
-                          and (not (large_file or large_slice) or p.provider_id == self.large_context_provider)]
-            if not is_large_context and not large_file and not large_slice and alternatives:
-                alternative_candidates = [p for p in alternatives if budgets[p] >= item_bytes]
-                if alternative_candidates:
-                    candidates = sorted(alternative_candidates, key=lambda p: (p.in_flight, -p.priority,
-                                                                              p.provider_id, p.model_id))
+            candidates = eligible_providers(item_bytes, large_file or large_slice)
             if not candidates:
                 if task.kind != "propose_rtl_links":
                     close_batch()
