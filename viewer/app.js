@@ -2595,6 +2595,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
     }
     const linked=matched.length>0
+    const traceCount=matched.length
     if(searchHighlight?.artifact===art&&spanTouchesLine(searchHighlight.span,n))matched.push(searchHighlight.span)
     const rowClass=(markdown?'raw':'row')+(matched.length?' selected':'')+(mapped?' mapped':'')
     const indent=!markdown&&!plain?codeIndentGuides(text):0
@@ -2646,17 +2647,24 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
           const from=columns.offsetAt(a), to=columns.offsetAt(b)
           return markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
         }
-        return prefix+render(0,start)+'<mark'+(overlaps?' class="primary-link"':'')+'>'+
+        return prefix+render(0,start)+'<mark'+(overlaps?' class="primary-link"':'')+
+          (traceCount?' data-trace-paint':'')+'>'+
           render(start,end)+'</mark>'+render(end,length)+more+'</div>'
       }
     }
     const intervals=matched.map(s=>[Math.max(0,s.startLine===n?s.startColumn-1:0),
       Math.min(length,s.endLine===n?s.endColumn-1:length)])
     const events=new Map()
-    for(const [start,end] of intervals){
+    const traceEvents=traceCount>0&&traceCount<intervals.length?new Map():null
+    for(let interval=0;interval<intervals.length;interval++){
+      const [start,end]=intervals[interval]
       if(end<=start)continue
       events.set(start,(events.get(start)||0)+1)
       events.set(end,(events.get(end)||0)-1)
+      if(traceEvents&&interval<traceCount){
+        traceEvents.set(start,(traceEvents.get(start)||0)+1)
+        traceEvents.set(end,(traceEvents.get(end)||0)-1)
+      }
     }
     const primarySpan=primary?.snapshot?.span
     let primaryStart=0,primaryEnd=0
@@ -2669,13 +2677,16 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       }
     }
     const cuts=[...new Set([0,length,...events.keys()])].sort((a,b)=>a-b)
-    let covering=0
+    let covering=0, traceCovering=0
     const content=cuts.slice(1).map((end,j)=>{
       const start=cuts[j]
       covering+=events.get(start)||0
+      traceCovering+=traceEvents?.get(start)||0
       const from=columns.offsetAt(start), to=columns.offsetAt(end)
       const rendered=markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
-      return covering>0?'<mark'+(start>=primaryStart&&start<primaryEnd?' class="primary-link"':'')+'>'+rendered+'</mark>':rendered
+      const trace=traceCount>0&&(traceCount===intervals.length||traceCovering>0)
+      return covering>0?'<mark'+(start>=primaryStart&&start<primaryEnd?' class="primary-link"':'')+
+        (trace?' data-trace-paint':'')+'>'+rendered+'</mark>':rendered
     }).join('')
     return prefix+content+more+'</div>'
   }).join('')

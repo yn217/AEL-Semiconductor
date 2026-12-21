@@ -27,7 +27,7 @@ export function singlePaintRange(span,line,length,primary){
 export function hasVisibleSourcePaint(pane){
   const bounds=pane.getBoundingClientRect()
   if(!bounds.width||!bounds.height)return false
-  for(const mark of pane.querySelectorAll('mark')){
+  for(const mark of pane.querySelectorAll('mark[data-trace-paint]')){
     for(const rect of mark.getClientRects()){
       if(rect.width&&rect.height&&rect.right>bounds.left&&rect.left<bounds.right&&
         rect.bottom>bounds.top&&rect.top<bounds.bottom)return true

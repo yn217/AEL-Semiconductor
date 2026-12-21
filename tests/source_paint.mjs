@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {sourcePaintSpans,singlePaintRange} from '../viewer/source-paint.mjs'
+import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../viewer/source-paint.mjs'
 import {sourceColumns} from '../viewer/source-window.mjs'
 import {buildHighlightIndex,buildPackedHighlight,visibleHighlights} from '../viewer/span-index.js'
 
@@ -14,6 +14,13 @@ for(const index of indexes)for(const text of ['abc','😀日本語😀','x'.repe
   assert.deepEqual(sourcePaintSpans(index,line,text).spans,expected)
 }
 assert.equal(sourcePaintSpans(indexes[0],1,'😀').columns,null)
+const bounds={left:0,top:0,right:100,bottom:100,width:100,height:100}
+const mark=rect=>({getClientRects:()=>[rect]})
+const pane=marks=>({getBoundingClientRect:()=>bounds,querySelectorAll:selector=>{
+  assert.equal(selector,'mark[data-trace-paint]');return marks
+}})
+assert.equal(hasVisibleSourcePaint(pane([mark({...bounds,top:101,bottom:110})])),false)
+assert.equal(hasVisibleSourcePaint(pane([mark(bounds)])),true)
 // Check every overlap shape against the character-level general renderer.
 const span=(start,end)=>({startLine:2,startColumn:start,endLine:2,endColumn:end})
 for(let a=1;a<9;a++)for(let b=a+1;b<=10;b++)for(let c=1;c<9;c++)for(let d=c+1;d<=10;d++){
