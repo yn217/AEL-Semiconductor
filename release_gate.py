@@ -168,8 +168,11 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
             block("SCOPE_MEMBERSHIP_INVALID", field)
             values = []
         memberships[field] = set(values)
-    if scope.get("stage") == "M2":
-        if scope.get("policyDigest") != m2_policy_digest():
+    stage = scope.get("stage")
+    if stage in ("M2", "M3", "M4", "M5"):
+        # Later releases retain the browser MVP obligations. Their policy
+        # digest may additionally bind the requirements of the later stage.
+        if stage == "M2" and scope.get("policyDigest") != m2_policy_digest():
             block("M2_POLICY_MISMATCH", "scope")
         for field, minimum in (("requirementIds", M2_REQUIREMENTS),
                                ("acceptanceIds", M2_ACCEPTANCE), ("devTaskIds", M2_DEV_TASKS)):

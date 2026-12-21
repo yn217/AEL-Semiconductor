@@ -132,3 +132,12 @@ class ReleaseGateTest(unittest.TestCase):
         path = Path(__file__).resolve().parent / "contracts/m2-combination-acceptance-map.json"
         entries = json.loads(path.read_text(encoding="utf8"))["entries"]
         self.assertTrue({row["id"] for row in entries if row["stage"] == "M2"} <= M2_ACCEPTANCE)
+
+    def test_later_stages_cannot_drop_mvp_obligations(self):
+        for stage in ("M3", "M4", "M5"):
+            with self.subTest(stage=stage):
+                self.scope["stage"] = stage
+                next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
+                self.refresh_review_scope()
+                self.assertIn({"code": "M2_SCOPE_ITEM_OMITTED", "target": "PRD-002"},
+                              self.run_gate()["blockers"])

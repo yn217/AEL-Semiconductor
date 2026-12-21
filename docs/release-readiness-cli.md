@@ -12,6 +12,8 @@ excludedIds も指定できます。approvalRef は scope_digest(scope) を scop
 人の承認記録を参照します。範囲変更時は再承認が必要です。
 必須 ID は scope、must、contracts、browser_e2e、performance、security、
 offline_recovery、independent_review です。対象範囲の追加ゲートも列挙します。
+M2 の必須要求・DEV・受入 ID は M3〜M5 でも保持します。M2 では固定ポリシーの
+digest を照合します。後続段階の追加要件は別途レビューして scope に含めます。
 
 各 gate は id、status、evidenceRefs を持ちます。pass の証跡には id、
 gateId、scope と一致する四つの識別子、provenance=execution、result=pass、
