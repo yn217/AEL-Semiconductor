@@ -393,12 +393,13 @@ class Model:
         self.sv_unit_ranges = UnitBoundaryCache()
         self._sv_unit_builds = {}
         self._sv_named_builds = {}
+        self._sv_derived_builds = {}
         self._sv_named_cache = DerivedUnitCache(weight=lambda value: len(value[1]))
         self._sv_unit_lock = threading.Lock()
         self._sv_outlines = DerivedUnitCache()
         self._sv_fold_units = DerivedUnitCache()
         self._sv_fold_ends = OrderedDict()
-        self._sv_fold_details = OrderedDict()
+        self._sv_fold_details = DerivedUnitCache(max_files=8)
         self.sv_unit_lookup = DerivedUnitCache()
         self.sv_review_unit_lookup = DerivedUnitCache(weight=lambda value: len(value[1]))
         self.sv_anchor_indexes = OrderedDict()
@@ -778,43 +779,60 @@ class Model:
                     raise
                 # Retry if the owner canceled its scan.
 
+    def _sv_derived_index(self, cache, key, build):
+        """Share a derived index build among concurrent requests for this snapshot."""
+        with self._sv_unit_lock:
+            cached = cache.get(key)
+            if cached is not None:
+                return cached
+            if not hasattr(self, "_sv_derived_builds"):
+                self._sv_derived_builds = {}
+            flight_key = (id(cache), key)
+            future = self._sv_derived_builds.get(flight_key)
+            owner = future is None
+            if owner:
+                future = self._sv_derived_builds[flight_key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            value = build()
+            with self._sv_unit_lock:
+                cache[key] = value
+                self._sv_derived_builds.pop(flight_key, None)
+                future.set_result(value)
+            return value
+        except BaseException as error:
+            with self._sv_unit_lock:
+                self._sv_derived_builds.pop(flight_key, None)
+                future.set_exception(error)
+            raise
+
     def sv_navigation_units(self, art):
         """Return ordered byte ranges shared by repeated definition lookups."""
-        with self._sv_unit_lock:
-            ranges = self.sv_unit_lookup.get(art)
-        if ranges is None:
+        def build():
             units = self.sv_units(art)
-            ranges = tuple(sorted((start, end) for entries in units.values()
-                                  for start, end, _line, _column in entries))
-            with self._sv_unit_lock:
-                ranges = self.sv_unit_lookup.setdefault(art, ranges)
-        return ranges
+            return tuple(sorted((start, end) for entries in units.values()
+                                for start, end, _line, _column in entries))
+        return self._sv_derived_index(self.sv_unit_lookup, art, build)
 
     def sv_outline_page(self, art, start=0, size=50):
         if not 0 <= start <= 10**9 or not 1 <= size <= 100:
             raise ValueError("Invalid SV outline page")
-        with self._sv_unit_lock:
-            outline = self._sv_outlines.get(art)
-        if outline is None:
+        def build():
             units = self.sv_units(art)
-            outline = tuple(sorted((offset, name, line, column)
+            return tuple(sorted((offset, name, line, column)
                 for name, entries in units.items() for offset, _end, line, column in entries))
-            with self._sv_unit_lock:
-                outline = self._sv_outlines.setdefault(art, outline)
+        outline = self._sv_derived_index(self._sv_outlines, art, build)
         return {"total": len(outline), "start": start, "items": [
             {"name": name, "line": line, "column": column}
             for _offset, name, line, column in outline[start:start + size]]}
 
     def sv_fold_boundaries(self, art):
-        with self._sv_unit_lock:
-            cached = self._sv_fold_units.get(art)
-        if cached is None:
+        def build():
             units = self.sv_units(art)
-            ordered = tuple(sorted((line, column, name, end) for name, entries in units.items()
-                                   for _start, end, line, column in entries))
-            with self._sv_unit_lock:
-                cached = self._sv_fold_units.setdefault(art, ordered)
-        return cached
+            return tuple(sorted((line, column, name, end) for name, entries in units.items()
+                                for _start, end, line, column in entries))
+        return self._sv_derived_index(self._sv_fold_units, art, build)
 
     def sv_fold_window(self, art, first, last):
         """Return design-unit boundaries starting in a bounded source window."""
@@ -855,11 +873,7 @@ class Model:
         if not 1 <= module_line or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid SV fold detail window")
         key = (art, module_line)
-        with self._sv_unit_lock:
-            entries = self._sv_fold_details.get(key)
-            if entries is not None:
-                self._sv_fold_details.move_to_end(key)
-        if entries is None:
+        def build():
             boundaries = self.sv_fold_boundaries(art)
             lo = bisect_left(boundaries, module_line, key=lambda row: row[0])
             hi = bisect_right(boundaries, module_line, key=lambda row: row[0])
@@ -873,16 +887,12 @@ class Model:
                 raise ValueError("Module syntax is unavailable for folding")
             kinds = {"AlwaysBlock", "AlwaysFFBlock", "AlwaysCombBlock", "AlwaysLatchBlock",
                      "ConditionalStatement", "CaseStatement"}
-            entries = tuple(sorted((node["span"]["startLine"], node["span"]["startColumn"],
+            return tuple(sorted((node["span"]["startLine"], node["span"]["startColumn"],
                                     node["span"]["endLine"], node["locator"]["nodeKind"])
                 for node in index.nodes if node["locator"]["nodeKind"] in kinds
                 and start <= node["startByte"] < node["endByte"] <= end
                 and node["span"]["endLine"] > node["span"]["startLine"]))
-            with self._sv_unit_lock:
-                self._sv_fold_details[key] = entries
-                self._sv_fold_details.move_to_end(key)
-                while len(self._sv_fold_details) > 8:
-                    self._sv_fold_details.popitem(last=False)
+        entries = self._sv_derived_index(self._sv_fold_details, key, build)
         lo = bisect_left(entries, first, key=lambda row: row[0])
         hi = bisect_right(entries, last, key=lambda row: row[0])
         return dict(items=[dict(name=kind, line=line, column=column, endLine=end)

@@ -3,15 +3,59 @@ from collections import OrderedDict
 from pathlib import Path
 import sys
 from threading import Event, Lock
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from model_loader import Model
 from source_index import IndexCancelled
+from sv_unit_cache import DerivedUnitCache
 
 
 class SvUnitSingleFlightTest(unittest.TestCase):
+    def test_fold_details_reuse_the_derived_index(self):
+        model = self.model()
+        model._sv_fold_details = DerivedUnitCache(max_files=8)
+        model.sources["RTL"] = SimpleNamespace(byte_offset=lambda line, column: 10)
+        node = {"span": {"startLine": 3, "startColumn": 2, "endLine": 5},
+                "locator": {"nodeKind": "ConditionalStatement"}, "startByte": 20, "endByte": 40}
+        index = SimpleNamespace(parseLevel="L1-selective", nodes=[node])
+        with patch.object(model, "sv_fold_boundaries", return_value=((1, 1, "fifo", 50),)), \
+             patch.object(model, "sv_module_index", return_value=index) as parse:
+            first = model.sv_fold_detail_window("RTL", 1, 2, 5)
+            second = model.sv_fold_detail_window("RTL", 1, 3, 3)
+        self.assertEqual(first, second)
+        self.assertEqual(first["items"][0]["endLine"], 5)
+        self.assertEqual(parse.call_count, 1)
+
+    def test_derived_outline_is_built_once_for_concurrent_requests(self):
+        model = self.model()
+        entered, release = Event(), Event()
+        def units(art):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError()
+            return {"fifo": [(0, 20, 1, 1)]}
+        with patch.object(model, "sv_units", side_effect=units) as scan:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                owner = pool.submit(model.sv_outline_page, "RTL")
+                self.assertTrue(entered.wait(2))
+                waiters = [pool.submit(model.sv_outline_page, "RTL") for _ in range(3)]
+                release.set()
+                expected = owner.result(timeout=3)
+                self.assertTrue(all(f.result(timeout=3) == expected for f in waiters))
+            self.assertEqual(scan.call_count, 1)
+        self.assertFalse(model._sv_derived_builds)
+
+    def test_failed_derived_build_can_be_retried(self):
+        model = self.model()
+        with patch.object(model, "sv_units", side_effect=[ValueError("bad"), {"m": [(0, 3, 1, 1)]}]):
+            with self.assertRaises(ValueError):
+                model.sv_fold_boundaries("RTL")
+            self.assertEqual(model.sv_fold_boundaries("RTL"), ((1, 1, "m", 3),))
+        self.assertFalse(model._sv_derived_builds)
+
     def test_named_unit_canceled_owner_allows_waiter_retry(self):
         model = self.model()
         model._sv_named_builds = {}
