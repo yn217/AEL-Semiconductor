@@ -10,6 +10,20 @@ from source_preview import path_page
 
 
 class PreviewPathPages(unittest.TestCase):
+    def test_large_directory_batches_reach_last_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            directory = root / 'specs'
+            directory.mkdir()
+            for i in range(2050):
+                (directory / f'{i:05}.txt').touch()
+            (directory / 'zz.md').touch()
+            model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs']}}, ignored=lambda path: False)
+            with patch('source_preview.Model', return_value=model):
+                result = path_page(root, query='zz', budget=20000)
+                self.assertEqual(result['items'], ['specs/zz.md'])
+                self.assertIsNone(result['nextCursor'])
+
     def test_resume_bounded_scan_and_bind_cursor(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()

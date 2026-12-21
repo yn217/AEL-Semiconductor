@@ -2,6 +2,7 @@
 import codecs
 import base64
 import hashlib
+import heapq
 import json
 import os
 from pathlib import Path
@@ -49,24 +50,39 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
         after = marker if index == root_index else ()
         base_file = base.is_file()
         if base_file:
-            entries = [(base, (base.name,), False)]
+            entries = [iter([(base, (base.name,), False)])]
         else:
-            entries = []
             def children(directory, prefix):
-                try:
-                    with os.scandir(directory) as stream:
-                        return [(Path(e.path), prefix + (e.name,), e.is_dir(follow_symlinks=False))
-                                for e in sorted(stream, key=lambda e: e.name) if not e.is_symlink()]
-                except (FileNotFoundError, NotADirectoryError, PermissionError):
-                    return []
-            entries = list(reversed(children(base, ())))
+                lower = after[len(prefix)] if len(prefix) < len(after) and prefix == after[:len(prefix)] else None
+                exclusive = False
+                while True:
+                    try:
+                        with os.scandir(directory) as stream:
+                            candidates = (e for e in stream if lower is None or
+                                          (e.name > lower if exclusive else e.name >= lower))
+                            batch = heapq.nsmallest(2048, candidates, key=lambda e: e.name)
+                        if not batch:
+                            return
+                        for entry in batch:
+                            if not entry.is_symlink():
+                                yield Path(entry.path), prefix + (entry.name,), entry.is_dir(follow_symlinks=False)
+                        if len(batch) < 2048:
+                            return
+                        lower, exclusive = batch[-1].name, True
+                    except (FileNotFoundError, NotADirectoryError, PermissionError):
+                        return
+            entries = [children(base, ())]
         while entries:
-            path, parts, directory = entries.pop()
+            try:
+                path, parts, directory = next(entries[-1])
+            except StopIteration:
+                entries.pop()
+                continue
+            if parts <= after and (not directory or after[:len(parts)] != parts):
+                continue
             if model.ignored(path):
                 continue
             if parts <= after:
-                if not directory or after[:len(parts)] != parts:
-                    continue
                 # Re-enter the cursor's ancestors without charging the scan budget.
                 try:
                     safe_path(model.root, path.relative_to(model.root).as_posix())
@@ -74,19 +90,23 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
                     continue
             else:
                 relative = path.relative_to(model.root).as_posix()
-                try:
-                    safe_path(model.root, relative)
-                except ValueError:
-                    continue
+                matches = not directory and path.suffix.lower() in extensions and query in relative.casefold()
+                # scandir supplies names from a validated parent. Resolve only
+                # directories and matching files before entering or exposing them.
+                if directory or matches:
+                    try:
+                        safe_path(model.root, relative)
+                    except ValueError:
+                        continue
                 visited += 1
                 last = parts
-                if not directory and path.suffix.lower() in extensions and query in relative.casefold() and path.is_file():
+                if matches and path.is_file():
                     if relative not in items:
                         items.append(relative)
                 if len(items) >= limit or visited >= budget:
                     return dict(items=items, nextCursor=token(index, last), truncated=True)
             if directory:
-                entries.extend(reversed(children(path, parts)))
+                entries.append(children(path, parts))
         marker = ()
     return dict(items=items, nextCursor=None, truncated=False)
 
