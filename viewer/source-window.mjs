@@ -204,6 +204,14 @@ export function restoreSourceJump(params,snapshotId,lookup){
   return {id:'JUMP-'+id,artifact:id,kind:'Anchor',snapshot:{span:{startLine,startColumn,endLine,endColumn}}}
 }
 
+export function validSourceJumpSpan(span,lines){
+  if(!span||![span.startLine,span.startColumn,span.endLine,span.endColumn]
+    .every(n=>Number.isSafeInteger(n)&&n>0))return false
+  return span.endLine>=span.startLine&&
+    (span.endLine!==span.startLine||span.endColumn>span.startColumn)&&
+    (!Number.isInteger(lines)||span.endLine<=lines)
+}
+
 // Keep a viewport-sized working set plus the 32-row overlap. The panes share
 // the viewport with the workbench chrome, so use a conservative density.
 export function sourcePageForViewport(wirePage,height){

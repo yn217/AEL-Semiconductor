@@ -36,7 +36,7 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -4120,7 +4120,9 @@ window.addEventListener('sael:source-trace',async event=>{
 
 window.addEventListener('sael:source-jump',async event=>{
   const pane=event.detail?.pane, view=mounted.get(pane)
-  if(event.detail?.search&&view?.archiveFile&&view.hash===event.detail.hash){
+  if(event.detail?.search&&view?.archiveFile&&view.art===event.detail.artifact&&view.hash===event.detail.hash){
+    if(!validSourceJumpSpan(event.detail.span,view.file.lines))return
+    cancelNavigation()
     clearSearchHighlight()
     searchHighlight={artifact:view.art,span:event.detail.span}
     mounted.delete(pane)
@@ -4130,9 +4132,7 @@ window.addEventListener('sael:source-jump',async event=>{
   const detail=event.detail||{}, artifact=db.get(detail.artifact)
   if(!artifact||artifact.kind!=='Artifact'||!detail.span)return
   const span=detail.span
-  if(![span.startLine,span.startColumn,span.endLine,span.endColumn].every(n=>Number.isSafeInteger(n)&&n>0)||
-    span.endLine<span.startLine||(span.endLine===span.startLine&&span.endColumn<=span.startColumn)||
-    (Number.isInteger(artifact.lines)&&span.endLine>artifact.lines))return
+  if(!validSourceJumpSpan(span,artifact.lines))return
   // An explicit source jump supersedes any pending requirement navigation,
   // even when its own requirement is already cached.
   cancelNavigation()

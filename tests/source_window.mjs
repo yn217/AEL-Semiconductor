@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
+import {validSourceJumpSpan} from '../viewer/source-window.mjs'
+
+{
+  const span={startLine:2,startColumn:3,endLine:2,endColumn:5}
+  assert.equal(validSourceJumpSpan(span,2),true)
+  assert.equal(validSourceJumpSpan(span,1),false)
+  assert.equal(validSourceJumpSpan({...span,endColumn:3},2),false)
+  assert.equal(validSourceJumpSpan({...span,startColumn:0},2),false)
+  assert.equal(validSourceJumpSpan({...span,endLine:3,endColumn:1},3),true)
+  assert.equal(validSourceJumpSpan(null,2),false)
+}
 import {sourceColumns} from '../viewer/source-window.mjs'
 
 // Long Unicode lines reuse their sparse column checkpoints across repaints.
