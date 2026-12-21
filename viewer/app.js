@@ -1,7 +1,7 @@
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
-import {createSourcePreviewLoader} from './source-window.mjs'
+import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
@@ -796,6 +796,7 @@ function cancelNavigation(){
   pendingWindow=null
   restoring=false
   restoreView=null
+  historySourcePositions.clear()
   $('review-open').disabled=false
 }
 function failedWindow(){
@@ -1277,7 +1278,7 @@ if(linkState.get('rev')===snapshot.snapshotId){
   swapped=linkState.has('swapped')
   if(['spec','right'].includes(linkState.get('pane')))maxPane=linkState.get('pane')
 }
-const visits=[], panes=['spec','rtl','verification']
+const visits=[], panes=['spec','rtl','verification'], historySourcePositions=new Map()
 let guideReady=false
 const modeViews=new Map()
 const modeRequirements=new Map()
@@ -1397,7 +1398,16 @@ function bookmark(push=false, key=null){
   else window.history.replaceState(state,'','#'+url)
 }
 function storeScroll(){
-  if(pos>=0)visits[pos].scroll=panes.map(id=>[$(id).scrollLeft,$(id).scrollTop])
+  if(pos<0)return
+  const view=visits[pos]
+  view.scroll=panes.map(id=>[$(id).scrollLeft,$(id).scrollTop])
+  view.sourcePositions=Object.create(null)
+  for(const id of panes){
+    const source=mounted.get(id),pane=$(id)
+    if(!source||!pane.contains(source.node))continue
+    const position=visibleSourcePosition(pane,source.first)
+    if(position)view.sourcePositions[id]={...position,art:source.art,hash:source.hash}
+  }
 }
 function recordView(jump){
   lastJump=jump
@@ -1435,10 +1445,14 @@ async function restore(index){
   if(!view)return
   storeScroll()
   pos=index
+  for(const [id,position] of Object.entries(view.sourcePositions||{}))historySourcePositions.set(id,position)
   artifactTabs.activate(view.tabId)
   artifactTabs.invalidate()
   specTabs.activate(view.specTabId)
   specTabs.invalidate()
+  for(const position of Object.values(view.sourcePositions||{})){
+    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
+  }
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,matrixGap}=view)
   if(threePane)setThreePane(false,false)
   const bounds=$('workspace').getBoundingClientRect()
@@ -1822,13 +1836,20 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
     return
   }
+  const historyPosition=historySourcePositions.get(id)
+  if(historyPosition?.art===art&&historyPosition.hash===file.hash&&historyPosition.line<=file.lines){
+    requested=historyPosition.line
+    preserveScroll=false
+    windowMove={first:sourceWindowFirst(requested,file.lines,page),anchor:requested,
+      offset:historyPosition.scroll[1],x:historyPosition.scroll[0]}
+  }else if(historyPosition)historySourcePositions.delete(id)
   const modePosition=id==='rtl'&&modeResume?.art===art&&modeResume.hash===file.hash?modeResume:null
-  if(modePosition&&modePosition.line<=file.lines){
+  if(!historyPosition&&modePosition&&modePosition.line<=file.lines){
     requested=modePosition.line
     windowMove={first:sourceWindowFirst(requested,file.lines,page),anchor:requested,
       offset:modePosition.offset,x:modePosition.x}
   }
-  let resume=workGuide.peek(id,art,file.hash)
+  let resume=historyPosition?.art===art&&historyPosition.hash===file.hash?null:workGuide.peek(id,art,file.hash)
   const resumedView=mounted.get(id)
   if(resume&&resumedView&&requested!=null){workGuide.take(id,art,file.hash);resume=null}
   else if(resume&&resume.line<=file.lines&&(!resumedView||resumedView.inputActive!==active)){
@@ -2222,6 +2243,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(row){
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
       pane.scrollLeft=windowMove.x
+      if(historyPosition&&historySourcePositions.get(id)===historyPosition)historySourcePositions.delete(id)
       if(modePosition&&modeResume===modePosition)modeResume=null
     }
     if(resume&&workGuide.take(id,art,file.hash)===resume){
@@ -3466,7 +3488,9 @@ function render(jump){
   if(restoreView){
     const view=restoreView
     restoreView=null
-    if(view.current===current)view.scroll?.forEach(([x,y],i)=>$(panes[i]).scrollTo(x,y))
+    if(view.current===current)view.scroll?.forEach(([x,y],i)=>{
+      if(!view.sourcePositions?.[panes[i]])$(panes[i]).scrollTo(x,y)
+    })
     restoring=false
   }
   preserveRightScroll=false

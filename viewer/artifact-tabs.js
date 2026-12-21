@@ -143,6 +143,12 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       }
       select(id&&tabs.has(id)?id:null,true)
     },
+    restorePosition(position){
+      const tab=active?tabs.get(active):null
+      if(!tab||tab.file.id!==position?.art||tab.file.hash!==position.hash)return
+      tab.line=position.line;tab.scroll=position.scroll
+      delete tab.requestedLine
+    },
     save(){
       capture()
       try{
