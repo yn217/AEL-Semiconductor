@@ -2,7 +2,9 @@
 subprocesses on copies of the real fixture, twice each, with every socket connect and name lookup made to fail and recorded;
 stdout, stderr and the exit code must be identical between runs, with nothing sent anywhere and no source file touched."""
 import hashlib
+import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -63,6 +65,7 @@ class OfflineCli(unittest.TestCase):
 
     def test_the_same_fixture_gives_identical_output_and_exit_codes_twice_with_the_network_blocked(self):
         outputs = {}
+        cases = []
         for name, drift in (("clean", False), ("drifted", True)):
             project = self.fixture(name, drift)
             before = sources(project)
@@ -71,11 +74,23 @@ class OfflineCli(unittest.TestCase):
                 self.assertEqual(first, second, name + " " + " ".join(args))
                 self.assertTrue(first[1].strip(), "no diagnostics were printed: " + " ".join(args))
                 outputs[name, tuple(args)] = first
+                digest = lambda value: hashlib.sha256(value.encode("utf8")).hexdigest()
+                cases.append(dict(fixture=name, command=["python", "sael.py", "--project", "<fixture>", *args],
+                                  exitCodes=[first[0], second[0]],
+                                  stdoutSha256=[digest(first[1]), digest(second[1])],
+                                  stderrSha256=[digest(first[2]), digest(second[2])]))
             self.assertEqual(sources(project), before)                                  # no source file was touched
         self.assertNotEqual(outputs["drifted", ("check",)][1], outputs["clean", ("check",)][1],
                             "the drifted fixture should report something different")
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8").strip(),
                          "network access was attempted: " + (self.log.read_text(encoding="utf-8") if self.log.exists() else ""))
+        if destination := os.environ.get("SAEL_OFFLINE_REPORT"):
+            report = dict(commit=os.environ.get("GITHUB_SHA"), platform=platform.platform(),
+                          python=platform.python_version(), network="blocked by sitecustomize",
+                          result="pass", cases=cases)
+            path = Path(destination)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
 
     def test_the_blocker_really_blocks(self):
         probe = subprocess.run([sys.executable, "-c", "import socket\ntry:\n socket.create_connection(('127.0.0.1', 9), 1)\nexcept OSError as e:\n print('blocked', e)"],

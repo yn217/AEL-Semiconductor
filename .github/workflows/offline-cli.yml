@@ -1,0 +1,44 @@
+name: Offline CLI reproducibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-cli-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reproducibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      SAEL_OFFLINE_REPORT: offline-cli-report.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Check offline CLI on clean and changed fixtures
+        run: python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v
+      - name: Upload reproducibility report
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-cli-${{ matrix.os }}
+          path: ${{ env.SAEL_OFFLINE_REPORT }}
+          if-no-files-found: error
+          retention-days: 14
