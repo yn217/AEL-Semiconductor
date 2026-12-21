@@ -1431,8 +1431,12 @@ class BrowseIndex:
             if "rangeAnchors" not in impact:
                 by_artifact = defaultdict(list)
                 active_count = 0
-                for target in impact["targets"]:
-                    anchor = target["anchor"]
+                # Source paint has no trace targets. Read the immutable ID list
+                # directly instead of allocating a target dict per anchor.
+                anchors = (map(self.anchors.get, impact["sourceAnchorIds"])
+                           if "sourceAnchorIds" in impact else
+                           (target["anchor"] for target in impact["targets"]))
+                for anchor in anchors:
                     if anchor and anchor["valid"]:
                         by_artifact[anchor["artifact"]].append(anchor)
                         active_count += 1
@@ -1522,8 +1526,7 @@ class BrowseIndex:
             raise ValueError("Conflicting range states")
         if source_only:
             def build_sources():
-                return {"targets": [{"anchor": self.anchors[a]} for a in self.records[rid].get("sourceAnchors", ())
-                                    if a in self.anchors]}
+                return {"sourceAnchorIds": self.records[rid].get("sourceAnchors", ())}
             impact = self._cached_impact(("source-paint", rid), build_sources)
         elif verification:
             impact = self.verification_impact(rid, artifact_kind, approved_only)
