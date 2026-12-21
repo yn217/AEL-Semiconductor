@@ -139,7 +139,7 @@ class LargeRtlRoutingTest(unittest.TestCase):
                 raise TimeoutError("first scan was not released")
             return index
         with ThreadPoolExecutor(max_workers=1) as executor:
-            result = executor.submit(task_router._bounded_rtl_scans, list(range(100)), scan, Event())
+            result = executor.submit(lambda: list(task_router._bounded_rtl_scans(list(range(100)), scan, Event())))
             try:
                 self.assertTrue(window_done.wait(3))
                 with lock:
@@ -147,6 +147,20 @@ class LargeRtlRoutingTest(unittest.TestCase):
             finally:
                 release.set()
             self.assertEqual(result.result(timeout=5), list(range(100)))
+
+    def test_file_scan_streams_before_later_files_finish(self):
+        release, stop = Event(), Event()
+        def scan(index):
+            if index and not release.wait(5):
+                raise TimeoutError('later scan was not released')
+            return index
+        scans = task_router._bounded_rtl_scans(list(range(20)), scan, stop)
+        try:
+            self.assertEqual(next(scans), 0)
+        finally:
+            release.set()
+            scans.close()
+        self.assertTrue(stop.is_set())
 
     def test_multi_file_planning_scans_independently_and_keeps_order(self):
         with tempfile.TemporaryDirectory() as tmp:

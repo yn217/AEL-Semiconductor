@@ -1802,11 +1802,10 @@ def rtl_symbol_hints(root, source, units=None):
 
 
 def _bounded_rtl_scans(jobs, scan, stop):
-    """Run independent file scans with bounded futures and stable output order."""
+    """Yield ordered file scans with bounded lookahead and retained results."""
     if not jobs:
-        return []
-    missing = object()
-    results = [missing] * len(jobs)
+        return
+    results = {}
     with ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="sael-rtl-scan") as pool:
         pending, submitted, consumed = {}, 0, 0
         try:
@@ -1818,14 +1817,15 @@ def _bounded_rtl_scans(jobs, scan, stop):
                 for future in done:
                     index = pending.pop(future)
                     results[index] = future.result()
-                while consumed < submitted and results[consumed] is not missing:
+                while consumed in results:
+                    result = results.pop(consumed)
                     consumed += 1
+                    yield result
         except BaseException:
             stop.set()
             for future in pending:
                 future.cancel()
             raise
-    return results
 
 
 def _rtl_planning_units(model, artifact_id, cancel_event=None):
