@@ -17,6 +17,19 @@ import reviews
 import serve
 
 
+class BoundedDiagnosticTest(unittest.TestCase):
+    def test_retains_samples_and_exact_omitted_count(self):
+        import json
+        diagnostics = sv_adapter.BoundedDiagnostics()
+        diagnostics.extend(f'error {i}' for i in range(5000))
+        self.assertEqual(len(diagnostics), sv_adapter.MAX_DIAGNOSTICS + 1)
+        self.assertEqual(diagnostics[0], 'error 0')
+        self.assertEqual(diagnostics.omitted, 5000 - sv_adapter.MAX_DIAGNOSTICS)
+        self.assertIn(str(diagnostics.omitted), json.loads(json.dumps(diagnostics))[-1])
+        diagnostics.append('x' * 10000)
+        self.assertEqual(diagnostics.omitted, 5001 - sv_adapter.MAX_DIAGNOSTICS)
+
+
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class SvAdapterTest(unittest.TestCase):
     def test_list_declarators_have_independent_relocatable_anchors(self):

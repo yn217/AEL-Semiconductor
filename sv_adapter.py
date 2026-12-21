@@ -16,6 +16,30 @@ MAX_SELECTED_UNIT_BYTES = 32 * 1024**2
 MAX_LINE_BYTES = 8 * 1024**2
 MODULE_CACHE_MIN_BYTES = 512 * 1024
 MAX_NODES = 100_000
+MAX_DIAGNOSTICS = 128
+
+
+class BoundedDiagnostics(list):
+    """Retain representative errors and the exact count of omitted messages."""
+    def __init__(self):
+        super().__init__()
+        self.omitted = 0
+
+    def append(self, message):
+        message = str(message)[:512]
+        if len(self) < MAX_DIAGNOSTICS:
+            super().append(message)
+        else:
+            self.omitted += 1
+            summary = f"Additional SV diagnostics omitted: {self.omitted}"
+            if len(self) == MAX_DIAGNOSTICS:
+                super().append(summary)
+            else:
+                self[-1] = summary
+
+    def extend(self, messages):
+        for message in messages:
+            self.append(message)
 _SAFE_DIRECTIVE = re.compile(
     rb"[ \t]*`(?:timescale[ \t]+(?:1|10|100)[ \t]*(?:s|ms|us|ns|ps|fs)"
     rb"[ \t]*/[ \t]*(?:1|10|100)[ \t]*(?:s|ms|us|ns|ps|fs)"
@@ -134,7 +158,7 @@ class Index:
         self.hash = source.hash
         self.parseLevel = "L0"
         self.version = None
-        self.diagnostics = []
+        self.diagnostics = BoundedDiagnostics()
         self.nodes = []
         self._symbols = defaultdict(list)
         self._exact = defaultdict(list)
@@ -1361,8 +1385,10 @@ def _parse_unit(index, source, stream, syntax, start, end, line, column, cancel=
             index.diagnostics.append(f"Unsupported preprocessing in unit at line {line}")
             return False
         tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
-        errors = [str(d.code) for d in tree.diagnostics if d.isError()]
-        if errors:
+        errors = (str(d.code) for d in tree.diagnostics if d.isError())
+        first_error = next(errors, None)
+        if first_error is not None:
+            index.diagnostics.append(first_error)
             index.diagnostics.extend(errors)
             return False
         index._build(tree, syntax, raw, start, line, column, cancel)
