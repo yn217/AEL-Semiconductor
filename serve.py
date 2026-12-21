@@ -3459,13 +3459,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "relocate-anchor"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "question-targets", "relocate-anchor"}):
                 return self.error(409,"Reload the snapshot")
-            index = model.trace_dock_index if action in {"trace-dock", "trace-dock-sources"} else model.browse
+            index = model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "question-targets"} else model.browse
             if action == "relocate-anchor" and key:
                 if request_url.query:
                     return self.error(400, "Unexpected relocation parameters")
@@ -3528,6 +3528,17 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Unknown pattern")
                 except ValueError:
                     return self.error(400, "Invalid pattern owner page")
+                return self.send(encode(page))
+            if action == "question-targets" and key:
+                try:
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                    if pairs and (pairs[0][0] != "start" or not pairs[0][1].isdecimal() or len(pairs[0][1]) > 10):
+                        raise ValueError()
+                    page = index.question_targets_page(key, model.valid_traces, int(pairs[0][1]) if pairs else 0)
+                except KeyError:
+                    return self.error(404, "Unknown requirement")
+                except ValueError:
+                    return self.error(400, "Invalid question target page")
                 return self.send(encode(page))
             if action == "verified-traces" and key:
                 try:

@@ -69,6 +69,13 @@ class AiPreviewAndManualResponses(unittest.TestCase):
         self.assertTrue(body["citations"])                                            # populated citation items are validated
         self.assertEqual(body["provenance"], "local source anchors; review before sharing")
 
+    def test_question_preview_with_selected_pattern_matches_contract(self):
+        scope = dict(self.scope(), targetRefs=["TR-VP-001-01-001"], question="検証条件を確認")
+        status, body = self.post(QUESTION, scope)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(list(validator(QUESTION).iter_errors(body)), [])
+        self.assertEqual(body["verificationPatterns"][0]["traceId"], scope["targetRefs"][0])
+
     def test_answer_preview_with_a_quoted_finding_stays_candidate_review(self):
         status, question = self.post(QUESTION, dict(self.scope(), question="x"))
         cite = question["citations"][0]

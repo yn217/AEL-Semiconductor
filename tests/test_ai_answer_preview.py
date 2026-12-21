@@ -40,6 +40,18 @@ class AnswerPreviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             question_bundle(self.model, dict(request, targetRefs=['TR-UNKNOWN']))
 
+    def test_question_includes_explicit_verification_pattern(self):
+        trace = self.model.records['TR-VP-001-01-001']
+        request = dict(snapshotId=self.model.snapshot_id, profileId=self.model.profile,
+                       requirementId=trace['from']['id'], targetRefs=[trace['id']], question='Review pattern')
+        bundle = question_bundle(self.model, request)
+        self.assertEqual(bundle['verificationPatterns'][0]['pattern']['id'], trace['to']['id'])
+        self.assertEqual(bundle['verificationPatterns'][0]['traceId'], trace['id'])
+        with self.assertRaises(ValueError):
+            question_bundle(self.model, dict(request, targetRefs=[trace['id'], trace['id']]))
+        answer = dict(self.answer, requirementId=trace['from']['id'], targetRefs=[trace['id']], findings=[])
+        self.assertEqual(preview_answer(self.model, answer)['status'], 'candidate_review')
+
     def test_rejects_stale_forged_and_out_of_scope(self):
         for change in ('snapshot', 'profile', 'quote', 'trace', 'anchor'):
             answer = copy.deepcopy(self.answer)

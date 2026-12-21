@@ -6855,6 +6855,26 @@
                         }
                       }
                     },
+                    "verificationPatterns": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "required": ["traceId", "reviewState", "pattern"],
+                        "properties": {
+                          "traceId": {"type": "string"},
+                          "reviewState": {"enum": ["approved", "proposed"]},
+                          "pattern": {
+                            "type": "object",
+                            "required": ["id", "kind"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "kind": {"const": "VerificationPattern"}
+                            }
+                          }
+                        }
+                      }
+                    },
                     "provenance": {
                       "type": "string"
                     }

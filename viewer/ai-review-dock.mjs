@@ -5,7 +5,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   const panel=document.createElement('aside')
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断候補')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
-  const area=workspace.parentElement, results=new Map(), drafts=new Map()
+  const area=workspace.parentElement, results=new Map(), drafts=new Map(), targetPages=new Map()
   area.after(panel)
   let requirement=null, pinned=null, follow=true, placement='bottom', maximized=false, size=240, rightSize=280
   let importPreview=null, importMessage='', importTicket=0
@@ -36,8 +36,34 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     panel.style.setProperty('--ai-dock-size',(placement==='right'?rightSize:size)+'px')
   }
   function currentKey(){return pinned||key(requirement?.id||'')}
+  function targetsFor(scope){
+    let page=targetPages.get(scope)
+    if(!page){
+      page={items:[],next:0,selected:new Set(),loading:false,error:''}
+      targetPages.set(scope,page)
+      if(targetPages.size>20)targetPages.delete(targetPages.keys().next().value)
+    }
+    return page
+  }
+  async function loadTargets(scope,page,start=page.next){
+    if(page.loading||start===null)return
+    page.loading=true;page.error=''
+    try{
+      const id=scope.split('/').at(-1)
+      const response=await fetch('/api/browse/'+snapshot.snapshotId+'/question-targets/'+id+'?start='+start)
+      if(!response.ok)throw Error('関連付けを取得できません。')
+      const data=await response.json()
+      page.items=data.items;page.next=data.next;page.start=start
+    }catch(error){page.error=error.message}
+    finally{
+      page.loading=false
+      if(!panel.hidden&&scope===currentKey())render()
+    }
+  }
   function render(){
     if(panel.hidden)return
+    const editing=panel.contains(document.activeElement)&&document.activeElement.tagName==='TEXTAREA'
+      ? {start:document.activeElement.selectionStart,end:document.activeElement.selectionEnd}:null
     const header=node('header',''), title=node('strong','AI判断候補 · 実行証跡とは別管理')
     const right=button('右',()=>{placement='right';maximized=false;save();layout();render()})
     right.disabled=!canPlaceRight()
@@ -80,9 +106,41 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       if(drafts.size>20)drafts.delete(drafts.keys().next().value)
     }
     question.append(input);content.append(question)
+    if(scope.split('/').at(-1)){
+      const page=targetsFor(scope), choices=node('fieldset','')
+      choices.append(node('legend','質問に含める関連付け（最大20件）'))
+      for(const item of page.items){
+        const label=node('label',''), check=document.createElement('input')
+        check.type='checkbox';check.dataset.target=item.id;check.checked=page.selected.has(item.id)
+        check.onchange=()=>{
+          if(check.checked&&page.selected.size>=20){check.checked=false;return}
+          if(check.checked)page.selected.add(item.id);else page.selected.delete(item.id)
+          render()
+          panel.querySelector('[data-target="'+item.id+'"]')?.focus({preventScroll:true})
+        }
+        label.append(check,node('span',' '+item.id+' · '+item.relation+' → '+item.to.id+' · '+item.reviewState))
+        choices.append(label)
+      }
+      if(page.error)choices.append(node('p',page.error))
+      if(page.next!==null){
+        const more=button(page.loading?'取得中…':page.error?'再試行':'関連付けを取得',()=>{loadTargets(scope,page);render()})
+        more.disabled=page.loading;choices.append(more)
+      }
+      if(page.start>0){
+        const first=button('先頭へ',()=>{loadTargets(scope,page,0);render()})
+        first.disabled=page.loading;choices.append(first)
+      }
+      if(page.selected.size){
+        const selected=node('p','選択中 ')
+        for(const id of page.selected)selected.append(button(id+' ×',()=>{page.selected.delete(id);render()}))
+        choices.append(selected)
+      }
+      content.append(choices)
+      if(page.next===0&&!page.loading&&!page.error)queueMicrotask(()=>loadTargets(scope,page))
+    }
     const exportQuestion=button('質問の保存内容を確認',async()=>{
       const data={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:scope.split('/').at(-1),
-        targetRefs:[...new Set(rows.flatMap(r=>r.targetRefs||[]))],question:input.value}
+        targetRefs:[...targetsFor(scope).selected],question:input.value}
       exportQuestion.disabled=true
       try{
         const response=await fetch('/api/v1/ai-question-preview',{method:'POST',headers:{'Content-Type':'application/json',
@@ -150,6 +208,10 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     }
     resize.onchange=save
     panel.replaceChildren(header,resize,content)
+    if(editing){
+      input.focus({preventScroll:true})
+      input.setSelectionRange(editing.start,editing.end)
+    }
   }
   function show(){panel.hidden=false;toggle.setAttribute('aria-expanded','true');layout();render()}
   toggle.onclick=()=>panel.hidden?(show()):(()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false')})()

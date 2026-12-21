@@ -7,6 +7,26 @@ import json
 import reviews
 
 
+def selected_targets(model, requirement, refs):
+    """Resolve only explicitly selected, current direct comparison traces."""
+    if len(set(refs)) != len(refs):
+        raise ValueError('Duplicate trace reference')
+    anchors, patterns = set(requirement.get('sourceAnchors', [])), []
+    for ref in refs:
+        trace = model.records.get(ref)
+        if (not trace or trace['kind'] != 'Trace' or trace['from']['id'] != requirement['id']
+                or trace['relation'] not in ('implemented_by', 'verified_by')
+                or model.profile not in trace['scope'] or ref not in model.valid_traces
+                or reviews.describe(model, trace)['reviewState'] not in ('approved', 'proposed')):
+            raise ValueError('Trace is outside the selected requirement')
+        anchors.update(a['anchorId'] for a in trace['anchors'])
+        target = model.records.get(trace['to']['id'])
+        if trace['relation'] == 'verified_by' and target and target['kind'] == 'VerificationPattern':
+            patterns.append(dict(traceId=ref, reviewState=reviews.describe(model, trace)['reviewState'],
+                                 pattern=target))
+    return anchors, patterns
+
+
 def question_bundle(model, request):
     """Build a bounded local export from registered source anchors only."""
     if not isinstance(request, dict) or set(request) != {'snapshotId', 'profileId', 'requirementId', 'targetRefs', 'question'}:
@@ -21,14 +41,9 @@ def question_bundle(model, request):
     req = model.records.get(request['requirementId'])
     if not req or req['kind'] != 'Requirement' or model.profile not in req['applicability']['profiles']:
         raise ValueError('Unknown requirement')
-    anchors = set(req.get('sourceAnchors', []))
-    for ref in request['targetRefs']:
-        trace = model.records.get(ref)
-        if (not trace or trace['kind'] != 'Trace' or trace['from']['id'] != req['id']
-                or trace['relation'] != 'implemented_by' or model.profile not in trace['scope']
-                or ref not in model.valid_traces or reviews.describe(model, trace)['reviewState'] not in ('approved', 'proposed')):
-            raise ValueError('Trace is outside the selected requirement')
-        anchors.update(a['anchorId'] for a in trace['anchors'])
+    anchors, patterns = selected_targets(model, req, request['targetRefs'])
+    if len(json.dumps(patterns, ensure_ascii=False).encode('utf8')) > 65536:
+        raise ValueError('Selected verification patterns exceed the export limit')
     citations = []
     for anchor_id in sorted(anchors):
         if anchor_id not in model.resolved:
@@ -40,7 +55,8 @@ def question_bundle(model, request):
         source = model.sources[anchor['artifact']]
         quote = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
         citations.append(dict(anchorId=anchor_id, artifactId=anchor['artifact'], span=span, quote=quote))
-    return dict(request, citations=citations, provenance='local source anchors; review before sharing')
+    return dict(request, citations=citations, verificationPatterns=patterns,
+                provenance='local source anchors; review before sharing')
 
 
 def preview_answer(model, answer):
@@ -63,17 +79,9 @@ def preview_answer(model, answer):
     req = model.records.get(answer['requirementId'])
     if not req or req['kind'] != 'Requirement' or model.profile not in req['applicability']['profiles']:
         raise ValueError('Unknown requirement')
-    allowed = set(req.get('sourceAnchors', []))
-    for ref in answer['targetRefs']:
-        if not text(ref, 128):
-            raise ValueError('Invalid trace reference')
-        trace = model.records.get(ref)
-        if (not trace or trace['kind'] != 'Trace' or trace['from']['id'] != req['id']
-                or trace['relation'] != 'implemented_by' or model.profile not in trace['scope']
-                or ref not in model.valid_traces
-                or reviews.describe(model, trace)['reviewState'] not in ('approved', 'proposed')):
-            raise ValueError('Trace is outside the selected requirement')
-        allowed.update(a['anchorId'] for a in trace['anchors'])
+    if not all(text(ref, 128) for ref in answer['targetRefs']):
+        raise ValueError('Invalid trace reference')
+    allowed, _ = selected_targets(model, req, answer['targetRefs'])
     findings, seen = [], set()
     for item in answer['findings']:
         if (not isinstance(item, dict) or set(item) != {'anchorId', 'quote', 'category', 'severity', 'issue', 'impact'}

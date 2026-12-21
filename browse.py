@@ -736,6 +736,26 @@ class BrowseIndex:
                 future.set_result(owners)
         return dict(total=len(owners), start=start, items=owners[start:start + 20])
 
+    def question_targets_page(self, rid, valid_traces, start=0):
+        """Page direct comparison traces for an explicit local AI question."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if not isinstance(start, int) or not 0 <= start <= 10**9:
+            raise ValueError("Invalid question target cursor")
+        links = self.links.get(rid, ())
+        items = []
+        cursor = start
+        while cursor < len(links):
+            trace = links[cursor]
+            cursor += 1
+            if (trace["id"] not in valid_traces or trace["relation"] not in ("implemented_by", "verified_by")
+                    or trace["reviewState"] not in ("approved", "proposed")):
+                continue
+            items.append({k: trace[k] for k in ("id", "relation", "to", "reviewState")})
+            if len(items) == 20:
+                break
+        return dict(items=items, next=cursor if cursor < len(links) else None)
+
     def verified_trace_page(self, rid, start=0):
         if rid not in self.records or self.records[rid]["kind"] not in ("Requirement", "VerificationPattern"):
             raise KeyError(rid)
