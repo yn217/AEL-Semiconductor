@@ -40,9 +40,18 @@ def decision_canonical(table_id, profile_id, selections, axis_ids):
 
 def interaction_canonical(record, operations, resources):
     """Return None outside the explicitly supported two-occurrence subset."""
+    indexes = {}
     def unique(rows, key, value):
-        matches = [row for row in rows if row[key] == value]
-        return matches[0] if len(matches) == 1 else None
+        # Keep the collection alive alongside its index. Duplicate IDs stay
+        # unresolved even when the duplicate records have identical values.
+        cache_key = (id(rows), key)
+        if cache_key not in indexes:
+            by_id = {}
+            for row in rows:
+                identifier = row[key]
+                by_id[identifier] = None if identifier in by_id else row
+            indexes[cache_key] = rows, by_id
+        return indexes[cache_key][1].get(value)
 
     try:
         occurrences, relations, steps = record["occurrences"], record["relations"], record["steps"]

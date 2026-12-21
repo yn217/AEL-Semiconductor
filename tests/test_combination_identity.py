@@ -1,4 +1,5 @@
 import json
+import copy
 from pathlib import Path
 import sys
 import unittest
@@ -9,6 +10,16 @@ from combination_identity import canonical, decision_canonical, interaction_cano
 
 
 class CombinationIdentityTests(unittest.TestCase):
+    def test_duplicate_referenced_ids_do_not_produce_a_key(self):
+        cases = json.loads((ROOT / 'tests/contracts/combination-identity-vectors.json').read_text('utf8'))['cases']
+        case = next(c for c in cases if c['id'] == 'VEC-IC-01')
+        for field in ('steps', 'operations', 'resources'):
+            record, operations, resources = (copy.deepcopy(case[k]) for k in ('record', 'operations', 'resources'))
+            rows = record['steps'] if field == 'steps' else operations if field == 'operations' else resources
+            rows.append(copy.deepcopy(rows[0]))
+            with self.subTest(field=field):
+                self.assertIsNone(interaction_canonical(record, operations, resources))
+
     def test_fixed_contract_vectors(self):
         cases = json.loads((ROOT / "tests/contracts/combination-identity-vectors.json").read_text("utf8"))["cases"]
         base = next(c["expectedCanonical"] for c in cases if c["id"] == "VEC-IC-01")
