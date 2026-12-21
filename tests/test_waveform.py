@@ -10,6 +10,7 @@ from threading import Event, Thread
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 import time
 import unittest
@@ -124,6 +125,10 @@ class WaveformTests(unittest.TestCase):
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(.05)
                 self.assertEqual(len(result["signals"]), 3)
+                self.assertEqual([s["id"] for s in get("?after=1")["signals"]], [2, 3])
+                with self.assertRaises(HTTPError) as invalid:
+                    get("?after=1&offset=1")
+                self.assertEqual(invalid.exception.code, 400)
                 window = get("?" + urlencode(dict(signals="1,2", start=4, end=10)))
                 self.assertEqual(window["signals"][0]["changes"], [["5", "1"], ["10", "0"]])
                 self.assertEqual(get("?" + urlencode(dict(signals="1,2", seekTick=5, direction="next")))["tick"], "10")
@@ -181,6 +186,35 @@ class WaveformTests(unittest.TestCase):
             with patch.object(waveform.sqlite3, 'connect', side_effect=bounded_connect):
                 self.assertEqual(waveform.adjacent(db, [1], 99999, 1), 100000)
                 self.assertEqual(waveform.adjacent(db, [1], 99999, -1), 99998)
+
+    def test_signal_keyset_pages_sparse_ids_without_offset_scan(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "run.vcd"
+            path.write_text(VCD, encoding="ascii")
+            db = root / "wave.sqlite"
+            waveform.build(open_source(path), db)
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.executemany("INSERT INTO signals VALUES(?,?,?,?,?)",
+                    ((i, str(i), f"top.bus{i}", 1, "wire") for i in range(1000, 21000, 2)))
+            first = waveform.query(db, search="top.bus", after=0)
+            self.assertEqual(first["nextAfter"], 1198)
+            second = waveform.query(db, search="top.bus", after=first["nextAfter"])
+            self.assertEqual(second["signals"][0]["id"], 1200)
+            connect = sqlite3.connect
+            def bounded_connect(*args, **kwargs):
+                conn = connect(*args, **kwargs)
+                count = [0]
+                def progress():
+                    count[0] += 1
+                    return count[0] > 100
+                conn.set_progress_handler(progress, 100)
+                return conn
+            with patch.object(waveform.sqlite3, "connect", side_effect=bounded_connect):
+                page = waveform.query(db, search="top.bus", after=20000)
+                self.assertEqual(page["signals"][0]["id"], 20002)
+            with self.assertRaises(ValueError):
+                waveform.query(db, after=100, offset=1)
 
     def test_cancel_does_not_publish(self):
         with TemporaryDirectory() as tmp:

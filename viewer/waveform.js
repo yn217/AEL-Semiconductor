@@ -34,24 +34,35 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   let cursorGeometry=null
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
-  let generation=0, timer=null, current=null, wave=null, offset=0, search='', cursor=null
+  let generation=0, current=null, wave=null, offset=0, search='', cursor=null
   let seekGeneration=0, pendingCursor=null
+  const activeRequests=new Map(), timers=new Map()
+  let activeSeek=null
   function node(tag,text){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
   for(const file of artifacts){const option=node('option',file.path);option.value=file.id;select.append(option)}
-  function stopPolling(){generation++;seekGeneration++;clearTimeout(timer);timer=null}
+  function stopPolling(){
+    generation++;seekGeneration++
+    for(const timer of timers.values())clearTimeout(timer)
+    timers.clear()
+    for(const controller of activeRequests.values())controller.abort()
+    activeRequests.clear();activeSeek?.abort();activeSeek=null
+  }
   function url(params){return '/api/v1/waveform/'+snapshot.snapshotId+'/'+select.value+'?'+new URLSearchParams(params)}
   async function request(params,kind){
     if(!select.value)return
-    const ticket=++generation
+    const ticket=generation
+    activeRequests.get(kind)?.abort();clearTimeout(timers.get(kind));timers.delete(kind)
+    const controller=new AbortController()
+    activeRequests.set(kind,controller)
     try{
-      const response=await fetch(url(params),{headers})
+      const response=await fetch(url(params),{headers,signal:controller.signal})
       if(!response.ok)throw Error('波形を取得できません。')
       const data=await response.json()
-      if(ticket!==generation||!panel.open)return
+      if(ticket!==generation||controller.signal.aborted||!panel.open)return
       if(data.state!=='ready'){
         $('status').textContent=({running:'VCDを索引中…',busy:'別の波形を索引中…',failed:'索引に失敗しました。',canceled:'索引を停止しました。'}[data.state]||data.state)
         $('cancel').hidden=data.state!=='running';$('retry').hidden=!['failed','canceled'].includes(data.state)
-        if(['running','busy'].includes(data.state))timer=setTimeout(()=>request(params,kind),1000)
+        if(['running','busy'].includes(data.state))timers.set(kind,setTimeout(()=>request(params,kind),1000))
         return
       }
       $('cancel').hidden=true;$('retry').hidden=true;current=data.meta
@@ -61,6 +72,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         const box=$('signals');box.replaceChildren()
         for(const signal of data.signals){
           const label=node('label'), check=node('input');check.type='checkbox';check.checked=chosen.has(signal.id)
+          check.dataset.signalId=String(signal.id)
           check.onchange=()=>{
             if(check.checked){
               if(chosen.size>=32){check.checked=false;return}
@@ -70,8 +82,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           }
           label.append(check,node('span',signal.name+' ['+signal.width+']'));box.append(label)
         }
-        $('more').hidden=data.nextOffset===null
-        $('more').onclick=()=>{offset=data.nextOffset;request({search,offset},'signals')}
+        $('more').hidden=data.nextAfter==null
+        $('more').onclick=()=>{offset=data.nextAfter;request({search,after:offset},'signals')}
         const runs=data.runs?.map(r=>r.runId+' · '+r.profileId+' · '+r.freshness).join(', ')
         $('status').textContent='時刻単位 '+current.scale+' · 最大 tick '+current.end+
           (runs?' · 登録実行 '+runs:' · 実行証跡の関連なし')+
@@ -81,16 +93,24 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
       }
-    }catch(error){if(ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
+    }catch(error){if(!controller.signal.aborted&&ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
+    finally{if(activeRequests.get(kind)===controller)activeRequests.delete(kind)}
   }
   function loadWave(){
-    stopPolling();wave=null;cursor=null;pendingCursor=null
+    activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
+    activeSeek?.abort();activeSeek=null;seekGeneration++
+    wave=null;cursor=null;pendingCursor=null
     $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     const chips=$('chosen');chips.replaceChildren()
     for(const [id,signal] of chosen){
       const remove=node('button',signal.name+' ×')
-      remove.onclick=()=>{chosen.delete(id);loadWave();request({search,offset},'signals')}
+      remove.onclick=()=>{
+        chosen.delete(id)
+        const check=$('signals').querySelector('[data-signal-id="'+id+'"]')
+        if(check)check.checked=false
+        loadWave()
+      }
       chips.append(remove)
     }
     if(!chosen.size){draw();$('links').replaceChildren();return}
@@ -203,10 +223,12 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   async function moveToChange(direction){
     if(!wave)return
     const ticket=++seekGeneration
+    activeSeek?.abort()
+    const controller=activeSeek=new AbortController()
     const base=cursor??(direction>0?BigInt(wave.start)-1n:BigInt(wave.end)+1n)
     try{
       const response=await fetch(url({signals:[...chosen.keys()].join(','),seekTick:String(base),
-        direction:direction>0?'next':'previous'}),{headers})
+        direction:direction>0?'next':'previous'}),{headers,signal:controller.signal})
       if(!response.ok)throw Error('波形の変化点を取得できません。')
       const data=await response.json()
       if(ticket!==seekGeneration||!panel.open||!wave)return
@@ -217,7 +239,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       const last=BigInt(current.end), span=end-start||1n
       applyWindow([tick,tick+span>last?last:tick+span])
       pendingCursor=tick
-    }catch(error){if(ticket===seekGeneration)$('cursor').textContent=error.message}
+    }catch(error){if(!controller.signal.aborted&&ticket===seekGeneration)$('cursor').textContent=error.message}
+    finally{if(activeSeek===controller)activeSeek=null}
   }
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
@@ -254,7 +277,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   select.onchange=reset
   let debounce
   $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{
-    offset=0;search=$('search').value;stopPolling();request({search},'signals')
+    offset=0;search=$('search').value;request({search,after:offset},'signals')
   },200)}
   $('start').oninput=updateWindowControls
   $('end').oninput=()=>{$('end').dataset.edited='yes';updateWindowControls()}

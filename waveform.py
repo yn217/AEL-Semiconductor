@@ -190,8 +190,9 @@ def adjacent(path, signals, tick, direction):
         return (min(candidates) if direction > 0 else max(candidates)) if candidates else None
 
 
-def query(path, *, search="", offset=0, signals=(), start=0, end=0):
+def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0):
     if (not 0 <= offset <= MAX_SIGNALS or len(search) > 256 or len(signals) > 32
+            or after is not None and (type(after) is not int or not 0 <= after <= MAX_SIGNALS or offset != 0)
             or len(set(signals)) != len(signals) or any(not 1 <= s <= MAX_SIGNALS for s in signals)
             or not 0 <= start <= end <= MAX_TIME):
         raise ValueError("Invalid waveform window")
@@ -200,10 +201,15 @@ def query(path, *, search="", offset=0, signals=(), start=0, end=0):
         if not signals:
             # Escape LIKE metacharacters in user input.
             pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            rows = db.execute("SELECT id,name,width,type FROM signals WHERE name LIKE ? ESCAPE '\\' ORDER BY id LIMIT 101 OFFSET ?",
-                              (pattern, offset)).fetchall()
+            if after is None:
+                rows = db.execute("SELECT id,name,width,type FROM signals WHERE name LIKE ? ESCAPE '\\' ORDER BY id LIMIT 101 OFFSET ?",
+                                  (pattern, offset)).fetchall()
+            else:
+                rows = db.execute("SELECT id,name,width,type FROM signals WHERE id>? AND name LIKE ? ESCAPE '\\' ORDER BY id LIMIT 101",
+                                  (after, pattern)).fetchall()
             return dict(meta=meta, signals=[dict(id=r[0], name=r[1], width=r[2], type=r[3]) for r in rows[:100]],
-                        nextOffset=offset + 100 if len(rows) > 100 else None)
+                        nextOffset=offset + 100 if len(rows) > 100 and after is None else None,
+                        nextAfter=rows[99][0] if len(rows) > 100 else None)
         result, remaining, budget, truncated = [], MAX_EVENTS, MAX_WINDOW_BYTES, False
         for position, sid in enumerate(signals):
             # Reserve a share for every remaining lane. Unused capacity is

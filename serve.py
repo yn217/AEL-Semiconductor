@@ -3272,7 +3272,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"search", "offset", "signals", "start", "end", "retry", "seekTick", "direction"}:
+                if (len(params) != len(pairs) or set(params) - {"search", "offset", "after", "signals", "start", "end", "retry", "seekTick", "direction"}
+                        or "after" in params and ("offset" in params or "signals" in params)):
                     raise ValueError()
                 def integer(value):
                     if not re.fullmatch(r"[0-9]{1,19}", value):
@@ -3295,7 +3296,8 @@ class Handler(BaseHTTPRequestHandler):
                     found = waveform.adjacent(path, signals, tick, 1 if params["direction"] == "next" else -1)
                     return self.send(encode(dict(state="ready", tick=str(found) if found is not None else None)))
                 result = waveform.query(path, search=params.get("search", ""),
-                    offset=integer(params.get("offset", "0")), signals=signals,
+                    offset=integer(params.get("offset", "0")),
+                    after=integer(params["after"]) if "after" in params else None, signals=signals,
                     start=integer(params.get("start", "0")), end=integer(params.get("end", "0")))
                 if signals:
                     result["start"], result["end"] = str(result["start"]), str(result["end"])
