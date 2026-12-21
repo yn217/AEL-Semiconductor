@@ -18,6 +18,28 @@ class LocalRequirementProvider:
               'span':{'startLine':1,'startColumn':1,'endLine':1,'endColumn':len(quote)+1},'quote':quote}],
             'unresolved':[]}
 class RequirementTaskTests(unittest.TestCase):
+ def test_silent_provider_leaves_ranges_unprocessed(self):
+  class SilentProvider(LocalRequirementProvider):
+   def generate(self,task,assignment):
+    response=super().generate(task,assignment)
+    response['candidates']=[]
+    return response
+  with tempfile.TemporaryDirectory() as tmp:
+   project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))
+   server=SimpleNamespace(project=project,profile=None,
+    task_providers=(ProviderSpec('MODEL-B','Fixture',frozenset({'extract_requirement'}),500_000,frozenset({'internal'}),is_local=True),),
+    task_adapters={'MODEL-B':SilentProvider()},external_send_enabled=False)
+   state=serve.State(server);model=model_loader.load(project);state.versions=(model,)
+   plan=state.plan_requirement_task({'snapshotId':model.snapshot_id,'artifactId':'ART-SPEC','maxSliceBytes':2048})
+   ref=state.execute_requirement_task({'taskId':plan['taskId'],'snapshotId':plan['snapshotId']})
+   for _ in range(300):
+    job=state.task_job(ref['jobId'],model.snapshot_id,compact=True)
+    if job['state'] in {'completed','failed'}:break
+    time.sleep(.01)
+   self.assertEqual(job['state'],'completed',job['diagnostics'])
+   self.assertEqual(job['data']['status'],'incomplete_search')
+   self.assertGreater(job['data']['unprocessedRangeCount'],0)
+
  def test_output_limit_preserves_unprocessed_ranges(self):
   with tempfile.TemporaryDirectory() as tmp:
    project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))

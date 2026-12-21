@@ -293,6 +293,7 @@ class ResponsesAdapter:
                 "Return only requirements explicitly supported by an exact verbatim quote within one assigned range; use its exact rangeId and 1-based span. "
                 "Preserve technical meaning and units. Do not invent acceptance criteria. Return leaf/composite/informative scope and schema-shaped applicability. "
                 "When a leaf has no objective acceptance criteria, report it unresolved instead of fabricating criteria. Candidates remain drafts. "
+                "Account for every assigned range with at least one candidate or an unresolved entry explaining why no candidate was extracted. "
                 "Set templateVersion to sael-requirement-v1 and generatedAt to ISO 8601 with timezone."
             )
             schema_name = "sael_requirement_candidates"

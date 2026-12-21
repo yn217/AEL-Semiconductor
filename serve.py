@@ -2135,6 +2135,8 @@ class State:
                         unresolved.extend(pending[:max(0, 500-len(unresolved))])
                         if len(results[index]["proposals"]) > remaining:
                             diagnostics.append("candidate limit reached; remaining source ranges are incomplete")
+                        elif results[index].get("unprocessedRanges"):
+                            diagnostics.append(f"assignment {index + 1} omitted source ranges; search is incomplete")
                         elif not pending:
                             with self.task_lock:
                                 finished.add(index)

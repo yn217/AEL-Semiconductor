@@ -2021,9 +2021,15 @@ def _validate_requirement_response(model, task, plan, assignment, materialized, 
                   "snapshot": {"contentHash": source.hash, "span": span}}
         model_loader.validate(record); model_loader.validate(anchor)
         result.append({"record": record, "anchor": anchor, "quote": source_text, "rangeId": ref.range_id, "span": span})
+    reported = unresolved_seen | {item["rangeId"] for item in result}
+    missing = [{"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
+                "endByte": ref.end_byte, "digest": ref.digest}
+               for ref in assignment.slices if ref.range_id not in reported]
     return {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
-            "inputDigest": assignment.input_digest, "status": "proposed" if result else "needs_input",
-            "proposals": result, "unresolved": response["unresolved"], "unprocessedRanges": [], "diagnostics": []}
+            "inputDigest": assignment.input_digest, "status": "incomplete_search" if missing else
+                "proposed" if result else "needs_input",
+            "proposals": result, "unresolved": response["unresolved"], "unprocessedRanges": missing,
+            "diagnostics": ["provider omitted assigned source ranges"] if missing else []}
 
 
 def execute_requirement_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
