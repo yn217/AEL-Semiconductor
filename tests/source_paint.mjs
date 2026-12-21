@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {sourcePaintSpans} from '../viewer/source-paint.mjs'
+import {sourcePaintSpans,singlePaintRange} from '../viewer/source-paint.mjs'
 import {sourceColumns} from '../viewer/source-window.mjs'
 import {buildHighlightIndex,buildPackedHighlight,visibleHighlights} from '../viewer/span-index.js'
 
@@ -14,6 +14,18 @@ for(const index of indexes)for(const text of ['abc','😀日本語😀','x'.repe
   assert.deepEqual(sourcePaintSpans(index,line,text).spans,expected)
 }
 assert.equal(sourcePaintSpans(indexes[0],1,'😀').columns,null)
+// Check every overlap shape against the character-level general renderer.
+const span=(start,end)=>({startLine:2,startColumn:start,endLine:2,endColumn:end})
+for(let a=1;a<9;a++)for(let b=a+1;b<=10;b++)for(let c=1;c<9;c++)for(let d=c+1;d<=10;d++){
+  const r=singlePaintRange(span(a,b),2,9,span(c,d))
+  const partial=c<b&&d>a&&!(c<=a&&d>=b)
+  assert.equal(r===null,partial)
+  if(r)for(let column=1;column<=9;column++){
+    const painted=column-1>=r.start&&column-1<r.end
+    assert.equal(painted,column>=a&&column<b)
+    if(painted)assert.equal(r.primary,column>=c&&column<d)
+  }
+}
 console.log('Source paint equivalence: PASS')
 
 if(process.argv.includes('--benchmark')){

@@ -6,7 +6,7 @@ import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from 
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
-import {sourcePaintSpans} from './source-paint.mjs'
+import {sourcePaintSpans,singlePaintRange} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setupPatternCatalog} from './pattern-catalog.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
@@ -2635,6 +2635,21 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     if(!matched.length)return prefix+(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
     columns??=sourceColumns(text)
     const length=columns.length
+    // Most source rows have one painted range. Avoid building and sorting an
+    // event map for this common case; overlapping primary boundaries still
+    // use the general path below.
+    if(matched.length===1){
+      const range=singlePaintRange(matched[0],n,length,primary?.snapshot?.span)
+      if(range){
+        const {start,end,primary:overlaps}=range
+        const render=(a,b)=>{
+          const from=columns.offsetAt(a), to=columns.offsetAt(b)
+          return markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
+        }
+        return prefix+render(0,start)+'<mark'+(overlaps?' class="primary-link"':'')+'>'+
+          render(start,end)+'</mark>'+render(end,length)+more+'</div>'
+      }
+    }
     const intervals=matched.map(s=>[Math.max(0,s.startLine===n?s.startColumn-1:0),
       Math.min(length,s.endLine===n?s.endColumn-1:length)])
     const events=new Map()

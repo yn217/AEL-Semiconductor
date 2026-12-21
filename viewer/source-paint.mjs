@@ -9,3 +9,16 @@ export function sourcePaintSpans(index,line,text){
   if(columns.length<4096)visible=visibleHighlights(index,line,columns.length)
   return {spans:visible.map(anchor=>anchor.snapshot.span),columns}
 }
+
+// Return a single paint interval when the primary range does not split it.
+// Null requests the general event-based renderer.
+export function singlePaintRange(span,line,length,primary){
+  const start=Math.max(0,span.startLine===line?span.startColumn-1:0)
+  const end=Math.min(length,span.endLine===line?span.endColumn-1:length)
+  const p=primary&&primary.startLine<=line&&primary.endLine>=line
+  const ps=p?Math.max(0,primary.startLine===line?primary.startColumn-1:0):0
+  const pe=p?Math.min(length,primary.endLine===line?primary.endColumn-1:length):0
+  const overlaps=pe>start&&ps<end
+  if(end<=start||(overlaps&&(ps>start||pe<end)))return null
+  return {start,end,primary:overlaps}
+}
