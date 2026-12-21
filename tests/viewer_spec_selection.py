@@ -48,6 +48,19 @@ if __name__ == "__main__":
                     page.locator('#review-preview-button').click()
                     expect(page.locator('#review-preview')).to_contain_text('新規アンカー')
                     page.locator('#review-close').click()
+                page.locator('details:has(#source-format) > summary').click()
+                page.locator('#source-format').click()
+                cell=page.locator('#spec [data-cell-start]').first
+                cell.click()
+                page.locator('#review-open').click()
+                expect(page.locator('#review-source-context')).to_contain_text('仕様原文 ART-SPEC')
+                page.locator('#review-close').click()
+                cell.click()
+                menu=page.locator('details:has(#manual-requirement)')
+                if not menu.evaluate('el => el.open'):
+                    menu.locator('summary').click()
+                page.locator('#manual-requirement').click()
+                expect(page.locator('#manual-requirement-dialog')).to_be_visible()
                 browser.close()
         finally:
             server.shutdown()

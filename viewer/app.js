@@ -4793,8 +4793,21 @@ if(snapshot.session){
     const live=capture()
     if(live)return live
     const saved=keyboardSourceSelection, view=saved&&mounted.get(saved.range.pane)
-    return saved&&saved.navigation===navigation&&view?.art===saved.range.art&&view.hash===saved.hash
-      ?saved.range:null
+    if(saved&&saved.navigation===navigation&&view?.art===saved.range.art&&view.hash===saved.hash)return saved.range
+    // A rendered Markdown table cell is selected without a DOM text range.
+    // Preserve its source coordinates for the same draft actions as text.
+    const specView=mounted.get('spec')
+    if(cellNode?.isConnected&&selectedCell?.art===specView?.art&&selectedCell?.hash===specView?.hash){
+      const cell=selectedCell
+      const linked=(current.sourceAnchors||[]).some(id=>{
+        const anchor=db.get(id), span=anchor?.snapshot?.span
+        return anchor?.valid&&anchor.artifact===cell.art&&span&&
+          (cell.first>span.startLine||cell.first===span.startLine&&cell.column>=span.startColumn)&&
+          (cell.last<span.endLine||cell.last===span.endLine&&cell.endColumn<=span.endColumn)
+      })
+      return {...cell,linked}
+    }
+    return null
   }
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape'){keyboardSourceSelection=null;return}
@@ -4804,6 +4817,9 @@ if(snapshot.session){
   },true)
   document.addEventListener('pointerdown',event=>{
     if(!event.target.closest('[data-source-selection-action]'))keyboardSourceSelection=null
+    if(!event.target.closest('[data-source-selection-action], [data-cell-start], .command-menu > summary')){
+      cellNode?.classList.remove('cell-selected');cellNode=null;selectedCell=null
+    }
   },true)
   // Explicit action keeps ordinary text selection and review drafts unchanged.
   const selectionLink=document.createElement('button')
@@ -4836,7 +4852,7 @@ if(snapshot.session){
     cellNode?.classList.remove('cell-selected')
     cellNode=cell;cell.classList.add('cell-selected')
     selectedCell={kind:'spec',pane:'spec',art:view.art,hash:view.hash,first:line,column,last:line,endColumn,
-      range:line+':'+column+'–'+line+':'+endColumn}
+      range:line+':'+column+'-'+line+':'+endColumn}
   }
   $('spec').addEventListener('click',selectSpecCell,true)
   $('spec').addEventListener('keydown',event=>{
