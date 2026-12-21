@@ -1580,6 +1580,26 @@ class BrowseIndex:
         def sources_for(owner):
             if owner in visible_sources:
                 return visible_sources[owner]
+            ids = self.records.get(owner, {}).get("sourceAnchors", ())
+            if len(ids) <= 256:
+                # Most requirements have only a few source anchors. Avoid
+                # constructing and evicting a tree per owner when many RTL
+                # links overlap the same viewport.
+                rows = []
+                for aid in ids:
+                    anchor = self.anchors.get(aid)
+                    if (not anchor or not anchor["valid"] or aid in excluded_sources
+                            or source_artifact and anchor["artifact"] != source_artifact):
+                        continue
+                    span = anchor["snapshot"]["span"]
+                    begin = (span["startLine"], span["startColumn"])
+                    end = (span["endLine"], span["endColumn"])
+                    if source_first is not None and (begin >= (source_last + 1, 1) or end <= (source_first, 1)):
+                        continue
+                    rows.append((begin, end, aid, anchor))
+                rows.sort(key=lambda row: row[:3])
+                visible_sources[owner] = [row[3] for row in rows[:9]]
+                return visible_sources[owner]
             source_index = source_window(owner)
             sources = []
             rows = (source_index.overlap((source_first, 1), (source_last + 1, 1))

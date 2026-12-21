@@ -625,6 +625,9 @@ class BrowseHTTPTest(unittest.TestCase):
         index.implementation = lambda rid: self.fail("Trace edges must not build the impact graph")
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed")
         self.assertEqual([e["dest"]["id"] for e in edges], ["RTL-349", "RTL-350"])
+        with patch("browse.IntervalIndex", side_effect=AssertionError("small source needs no tree")):
+            edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "proposed", "SPEC-FILE", 1, 1)
+        self.assertEqual([(e["source"]["id"], e["dest"]["id"]) for e in edges], [("SPEC", "RTL-349")])
         self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "approved"), [])
         sources = [anchor(f"SPEC-{n}", "SPEC-FILE", n + 1) for n in range(400)]
         index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources]
