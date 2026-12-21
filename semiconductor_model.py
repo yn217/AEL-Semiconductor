@@ -295,3 +295,152 @@ def compare_rtl_instance(component, compiled, instance=None, error=None):
             diagnostics.append(("LNG-005", "Instance ports are explicitly unconnected: " +
                                 ", ".join(instance["unconnectedPorts"])))
     return diagnostics
+
+
+# --- Register map candidate types (docs/37 §8.1). Candidate contract: not part of schemas/record.schema.json. ---
+POLICIES = ("RO", "RW", "WO", "W1C", "W1S", "RC", "unknown")
+ENDIANNESS = ("little", "big", "unknown")
+_ID = re.compile(r"[A-Z][A-Z0-9_-]*\Z")
+_PROFILE = re.compile(r"[A-Za-z0-9_.-]+\Z")
+_KINDS = ("RegisterBlock", "Register", "Field")
+
+
+def _uint(value, minimum=0):
+    return type(value) is int and value >= minimum
+
+
+def _refs(value):
+    return isinstance(value, list) and all(isinstance(v, str) and _ID.match(v) for v in value)
+
+
+def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
+    """Diagnostics (list of dict(code, id, message)) for RegisterBlock/Register/Field records; never repairs or infers."""
+    diags = []
+
+    def diag(code, rid, message):
+        diags.append(dict(code=code, id=rid, message=message))
+
+    by_id = {}
+    for rec in records:
+        rid = rec.get("id") if isinstance(rec, dict) else None
+        if not isinstance(rid, str) or not _ID.match(rid):
+            diag("BAD_ID", rid, "id must match ^[A-Z][A-Z0-9_-]*$")
+            continue
+        if rid in by_id:
+            diag("DUPLICATE_ID", rid, "id is not unique")
+            continue
+        if rec.get("kind") not in _KINDS:
+            diag("UNKNOWN_KIND", rid, "kind must be RegisterBlock, Register or Field")
+            continue
+        by_id[rid] = rec
+        if rec.get("snapshotId") != snapshot_id or rec.get("profileId") != profile_id:
+            diag("SNAPSHOT_PROFILE_MISMATCH", rid, "snapshotId/profileId differ from the analysed snapshot/profile")
+        elif not isinstance(profile_id, str) or not _PROFILE.match(profile_id):
+            diag("BAD_PROFILE", rid, "profileId has an invalid form")
+        anchors = rec.get("sourceAnchors")
+        if rec["kind"] == "Field" or anchors is not None:
+            if not _refs(anchors) or not anchors:
+                diag("ANCHOR_MISSING", rid, "sourceAnchors must be a non-empty list of anchor IDs")
+            elif anchor_ids is not None:
+                for a in anchors:
+                    if a not in anchor_ids:
+                        diag("ANCHOR_UNRESOLVED", rid, "unknown anchor " + a)
+
+    def ref_list(rec, key, kind):
+        value = rec.get(key)
+        if not _refs(value):
+            diag("BAD_REFS", rec["id"], key + " must be a list of IDs")
+            return []
+        for ref in value:
+            if ref not in by_id or by_id[ref]["kind"] != kind:
+                diag("REF_MISSING", rec["id"], f"{key} {ref} is not a {kind} record")
+        return [r for r in value if r in by_id and by_id[r]["kind"] == kind]
+
+    owner = {}
+    for rid, rec in by_id.items():
+        kind = rec["kind"]
+        if kind == "RegisterBlock":
+            if not _uint(rec.get("baseBytes")):
+                diag("BAD_BASE", rid, "baseBytes must be a non-negative integer")
+            if not _uint(rec.get("addressBits"), 1):
+                diag("BAD_ADDRESS_BITS", rid, "addressBits must be a positive integer")
+            if not _uint(rec.get("busBits"), 8) or rec["busBits"] % 8:
+                diag("BAD_BUS_BITS", rid, "busBits must be a positive multiple of 8")
+            if rec.get("endianness") not in ENDIANNESS:
+                diag("BAD_ENDIANNESS", rid, "endianness must be little, big or unknown")
+            if not _uint(rec.get("alignmentBytes"), 1):
+                diag("BAD_ALIGNMENT", rid, "alignmentBytes must be a positive integer")
+            for ref in ref_list(rec, "registerRefs", "Register"):
+                if ref in owner:
+                    diag("REGISTER_SHARED", ref, f"register is listed by {owner[ref]} and {rid}")
+                owner.setdefault(ref, rid)
+        elif kind == "Register":
+            width, count, stride = rec.get("widthBits"), rec.get("count", 1), rec.get("strideBytes")
+            if not _uint(rec.get("offsetBytes")):
+                diag("BAD_OFFSET", rid, "offsetBytes must be a non-negative integer")
+            if not _uint(width, 1):
+                diag("BAD_WIDTH", rid, "widthBits must be a positive integer")
+            if not _uint(count, 1):
+                diag("BAD_COUNT", rid, "count must be a positive integer")
+            elif count > 1 and not (_uint(stride, 1) and (not _uint(width, 1) or stride >= (width + 7) // 8)):
+                diag("BAD_STRIDE", rid, "count>1 needs strideBytes >= register byte width")
+            alias = rec.get("aliasRef")
+            if alias is not None and (alias == rid or alias not in by_id or by_id[alias]["kind"] != "Register"):
+                diag("ALIAS_TARGET_MISSING", rid, "aliasRef must name another Register")
+            domain = rec.get("resetDomainRef")
+            if domain is not None and not (isinstance(domain, str) and _ID.match(domain)):
+                diag("BAD_RESET_DOMAIN", rid, "resetDomainRef must be an ID or null (unknown)")
+            fields = ref_list(rec, "fieldRefs", "Field")
+            for f in fields:
+                if f in owner:
+                    diag("FIELD_SHARED", f, f"field is listed by {owner[f]} and {rid}")
+                owner.setdefault(f, rid)
+            if _uint(width, 1):
+                spans = []
+                for f in fields:
+                    fr = by_id[f]
+                    if _uint(fr.get("lsb")) and _uint(fr.get("msb")) and fr["lsb"] <= fr["msb"]:
+                        if fr["msb"] >= width:
+                            diag("OUT_OF_RANGE", f, f"msb {fr['msb']} exceeds widthBits {width}")
+                        for other, lo, hi in spans:
+                            if fr["lsb"] <= hi and lo <= fr["msb"]:
+                                diag("OVERLAP", f, "bit range overlaps " + other)
+                        spans.append((f, fr["lsb"], fr["msb"]))
+        else:
+            lsb, msb = rec.get("lsb"), rec.get("msb")
+            ranged = _uint(lsb) and _uint(msb) and lsb <= msb
+            if not ranged:
+                diag("BAD_RANGE", rid, "need integers 0 <= lsb <= msb")
+            for key in ("swReadPolicy", "swWritePolicy"):
+                if rec.get(key) not in POLICIES:
+                    diag("UNKNOWN_POLICY", rid, key + " must be a known policy or 'unknown'")
+            for key in ("hwEffects", "updateRules"):
+                if not isinstance(rec.get(key), list):
+                    diag("BAD_LIST", rid, key + " must be a list")
+            value, mask = rec.get("resetValue"), rec.get("resetKnownMask")
+            if mask is None:
+                diag("RESET_MASK_MISSING", rid, "resetKnownMask absent: every bit is treated as unknown")
+            elif ranged:
+                limit = 1 << (msb - lsb + 1)
+                if not _uint(mask) or mask >= limit:
+                    diag("RESET_MASK_OUT_OF_RANGE", rid, "resetKnownMask must fit the field width")
+                elif mask and (not _uint(value) or value >= limit):
+                    diag("RESET_OUT_OF_RANGE", rid, "resetValue must fit the field width")
+            if rid not in owner:
+                diag("FIELD_ORPHAN", rid, "field is not referenced by any Register")
+    return diags
+
+
+def reset_bits(field):
+    """Per-bit reset (LSB first): 0/1 where resetKnownMask=1, None (unknown) otherwise. Unknown is never 0."""
+    width = field["msb"] - field["lsb"] + 1
+    mask, value = field.get("resetKnownMask") or 0, field.get("resetValue")
+    return [(value >> i) & 1 if (mask >> i) & 1 and type(value) is int else None for i in range(width)]
+
+
+def element_address(block, register, index):
+    """base + offset + index*stride in bytes; arbitrary precision. Raises on an index outside count."""
+    count = register.get("count", 1)
+    if type(index) is not int or not 0 <= index < count:
+        raise ValueError("index outside 0..count-1")
+    return block["baseBytes"] + register["offsetBytes"] + index * (register.get("strideBytes") or 0)
