@@ -32,6 +32,14 @@ def main():
                     dialog.locator('[data-cases] button').first.click()
                     wave = dialog.locator('.timing-waves [data-expectation]').first
                     expect(wave).to_be_attached()
+                    expect(dialog.locator('.timing-waves [data-expectation][tabindex="0"]')).to_have_count(1)
+                    expect(dialog.locator('.timing-grid [data-expectation][tabindex="0"]')).to_have_count(1)
+                    row = wave.get_attribute('data-row')
+                    same_lane = dialog.locator('.timing-waves [data-row="' + row + '"][data-expectation]')
+                    if same_lane.count() > 1:
+                        wave.focus()
+                        page.keyboard.press('ArrowRight')
+                        expect(same_lane.nth(1)).to_be_focused()
                     key = wave.get_attribute('data-expectation')
                     wave.press('Enter')
                     cell = dialog.locator('.timing-grid [data-expectation="' + key + '"]')

@@ -842,6 +842,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
             if(point.expectation){
               group.setAttribute('tabindex','0');group.setAttribute('role','button')
               group.dataset.expectation=point.expectation.id
+              group.dataset.row=String(i);group.dataset.col=String(point.index)
               group.setAttribute('aria-pressed',String(selectedExpectation===point.expectation.id))
               group.setAttribute('aria-label',label+' E'+point.edge+' = '+point.level)
               const select=()=>inspect(point.expectation)
@@ -855,6 +856,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
           }
         }
         waveScroll.append(svg)
+        timingFocus(waveScroll,[...svg.querySelectorAll('[data-expectation]')],el=>({
+          row:Number(el.dataset.row),col:Number(el.dataset.col)}),selectedExpectation)
       }
       function renderRow(row){
         const tr=node('tr',''),label={input:'入力刺激',operation:'動作',expectation:'仕様上の期待'}[row.kind]
@@ -889,6 +892,9 @@ export function setupInteractionPreview(button,{request,snapshot}){
       function showRows(){
         body.replaceChildren()
         matching.slice(rowPage*40,(rowPage+1)*40).forEach(renderRow)
+        timingFocus(body,[...body.querySelectorAll('[data-expectation]')],el=>({
+          row:el.closest('tr').sectionRowIndex,
+          col:el.closest('td').cellIndex*1000+[...el.parentElement.children].indexOf(el)}),selectedExpectation)
         count.textContent=matching.length?(rowPage*40+1)+'–'+Math.min((rowPage+1)*40,matching.length)+' / '+matching.length:'0 件'
         previous.disabled=rowPage===0;next.disabled=(rowPage+1)*40>=matching.length
         showWaves()
@@ -931,5 +937,33 @@ export function setupInteractionPreview(button,{request,snapshot}){
   button.onclick=()=>{
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
+  }
+}
+// Keep dense timing displays in the Tab order once. Arrow keys navigate
+// between recorded expectations, skipping gaps in the timeline.
+function timingFocus(root,items,position,selected){
+  const points=items.map(el=>({el,...position(el)}))
+  let active=items.find(el=>el.dataset.expectation===selected)||items[0]
+  for(const el of items)el.tabIndex=el===active?0:-1
+  root.onfocusin=event=>{
+    if(!items.includes(event.target)||event.target===active)return
+    if(active)active.tabIndex=-1
+    active=event.target;active.tabIndex=0
+  }
+  root.onkeydown=event=>{
+    const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
+    const from=points.find(p=>p.el===event.target)
+    if(!move||!from)return
+    const [dy,dx]=move
+    let target=null,primary=Infinity,secondary=Infinity
+    for(const p of points){
+      if(!(dy?p.row*dy>from.row*dy:p.row===from.row&&p.col*dx>from.col*dx))continue
+      const distance=dy?Math.abs(p.row-from.row):Math.abs(p.col-from.col)
+      const alignment=dy?Math.abs(p.col-from.col):0
+      if(distance<primary||distance===primary&&alignment<secondary){
+        target=p;primary=distance;secondary=alignment
+      }
+    }
+    if(target){event.preventDefault();target.el.focus()}
   }
 }
