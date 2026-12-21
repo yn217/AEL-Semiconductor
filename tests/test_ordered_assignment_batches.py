@@ -64,3 +64,18 @@ class OrderedAssignmentTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             with self.assertRaises(ValueError):
                 list(ordered_assignment_batches(pool, str, [], 0))
+
+    def test_accepts_single_pass_iterators_with_bounded_lookahead(self):
+        consumed = []
+        def values():
+            for index in range(1000):
+                consumed.append(index)
+                yield index
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            batches = ordered_assignment_batches(pool, lambda value: value, values(), 2)
+            _, first = next(batches)
+            self.assertLessEqual(len(consumed), 4)
+            results = [future.result() for _, future in first]
+            results.extend(future.result() for _, batch in batches for _, future in batch)
+        self.assertEqual(results, list(range(1000)))

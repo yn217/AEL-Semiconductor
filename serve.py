@@ -8,7 +8,7 @@ import base64
 import sqlite3
 from array import array
 from itertools import chain
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
 from dataclasses import replace
@@ -410,21 +410,28 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
     if limit < 1:
         raise ValueError("assignment concurrency must be positive")
     pending, ready = {}, {}
+    assignments = iter(assignments)
+    exhausted = False
     submitted = offset = 0
     stopping = False
-    while offset < len(assignments):
+    while not exhausted or offset < submitted:
         if stop_requested is not None and stop_requested():
             stopping = True
         while (offset not in ready and len(pending) < limit
-               and not stopping and submitted < min(len(assignments), offset + 2 * limit)):
+               and not stopping and not exhausted and submitted < offset + 2 * limit):
             if stop_requested is not None and stop_requested():
                 stopping = True
                 break
+            try:
+                assignment = next(assignments)
+            except StopIteration:
+                exhausted = True
+                break
             if before_submit is not None:
                 before_submit()
-            pending[pool.submit(execute, assignments[submitted])] = submitted
+            pending[pool.submit(execute, assignment)] = submitted
             submitted += 1
-        if stopping and offset == submitted:
+        if (stopping or exhausted) and offset == submitted:
             return
         if offset not in ready:
             done, _ = wait(pending, return_when=FIRST_COMPLETED)
@@ -1780,13 +1787,13 @@ class State:
                                    lambda: self._require_current_task_snapshot(snapshot_id))
 
     def _check_resume_providers(self, assignments, task):
-        assignments = tuple(assignments)
         specs = {spec.provider_id: spec for spec in self.task_providers}
-        missing = sorted({item.provider_id for item in assignments} - set(self.task_adapters))
-        if missing:
-            raise ValueError("provider adapter is not registered: " + ", ".join(missing))
+        external = False
         for item in assignments:
-            adapter = self.task_adapters[item.provider_id]
+            adapter = self.task_adapters.get(item.provider_id)
+            if adapter is None:
+                raise ValueError("provider adapter is not registered: " + item.provider_id)
+            external |= not item.is_local
             spec = specs.get(item.provider_id)
             if (not spec or not spec.enabled or spec.model_id != item.model_id or spec.is_local != item.is_local
                     or task.kind not in spec.capabilities or task.sensitivity not in spec.allowed_sensitivity
@@ -1796,7 +1803,7 @@ class State:
                     or getattr(adapter, "model_id", None) != item.model_id
                     or getattr(adapter, "is_local", None) != item.is_local):
                 raise Changed("provider identity changed; plan a new task")
-        if any(not item.is_local for item in assignments) and not (
+        if external and not (
                 self.external_send_enabled and task.external_allowed):
             raise PermissionError("external context delivery is disabled")
 
@@ -2380,7 +2387,7 @@ class State:
             state = job["_pat"]
             model, task, plan, context_ranges = state["model"], state["task"], state["plan"], state["context"]
             job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
-            remaining = [i for i in range(len(plan.assignments)) if i not in state["finished"]]
+            remaining = (i for i in range(len(plan.assignments)) if i not in state["finished"])
             state["failed"] = set()                    # failed assignments are retried by a resume, never kept as done
         diagnostics = list(plan.diagnostics)
         canceled = False
@@ -2412,15 +2419,21 @@ class State:
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
 
             try:
+                submitted_indices = deque()
+                def pending_assignments():
+                    for index in remaining:
+                        submitted_indices.append(index)
+                        yield plan.assignments[index]
+
                 with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
                                         thread_name_prefix="sael-pattern") as pool:
                     for end, batch in ordered_assignment_batches(pool, execute_one,
-                            [plan.assignments[i] for i in remaining],
+                            pending_assignments(),
                             before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
                             stop_requested=is_canceled):
                         with self.task_lock:
                             for index, future in batch:
-                                real = remaining[index]
+                                real = submitted_indices.popleft()
                                 try:
                                     result = future.result()
                                     known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
@@ -2546,7 +2559,7 @@ class State:
                 raise Changed("snapshot changed; plan a new task for the current snapshot")
             job["_pat"]["model"] = self.versions[0]
             plan = job["_pat"]["plan"]
-            remaining = [item for i, item in enumerate(plan.assignments) if i not in job["_pat"]["finished"]]
+            remaining = (item for i, item in enumerate(plan.assignments) if i not in job["_pat"]["finished"])
             self._check_resume_providers(remaining, job["_pat"]["task"])
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
