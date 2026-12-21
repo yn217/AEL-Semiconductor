@@ -242,6 +242,47 @@ def validate(obj, project=False):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
+@lru_cache(maxsize=1)
+def interface_contract_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(
+        Path(__file__).resolve().parent / "schemas" / "interface-contract-candidate.schema.json"))
+
+
+def validate_interface_contract(obj):
+    error = next(interface_contract_validator().iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+
+
+def check_interface_contracts(records):
+    """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs."""
+    problems, by_id = [], {}
+    for index, record in enumerate(records):
+        try:
+            validate_interface_contract(record)
+        except ValueError as exc:
+            problems.append((index, str(exc)))
+            continue
+        if record["id"] in by_id:
+            problems.append((index, f"duplicate id {record['id']}"))
+        by_id.setdefault(record["id"], record)
+    scopes = {(r["profileId"], r["baseSnapshotId"]) for r in by_id.values()}
+    if len(scopes) > 1:
+        problems.append((None, "records mix profile/snapshot"))
+    for rid, record in by_id.items():
+        refs = []
+        if record["kind"] == "InterfaceDefinition":
+            refs = [("channelRefs", r, "Channel") for r in record["channelRefs"]]
+        elif record["kind"] == "Binding":
+            refs = [(f, record[f], "Endpoint") for f in ("producerRef", "consumerRef") if record[f]]
+        for field, ref, kind in refs:
+            target = by_id.get(ref)
+            if target is None or target["kind"] != kind:
+                problems.append((None, f"{rid}.{field}: {ref} is not a {kind} in this bundle"))
+    return problems
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""
