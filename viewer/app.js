@@ -3261,6 +3261,9 @@ function renderComparePatterns(r,allPatterns){
 function refreshRtlComparisonSelection(r,ps){
   if(!comparePatterns||rightKind!=='rtl'||current!==r||leftPattern||leftRtlFollow||
      specTabs.current||artifactTabs.current||restoring)return false
+  // A checkpoint click supersedes a pending related-range jump just as a
+  // full render does. Its late response must not replace this selection.
+  relatedNavigation?.abort()
   recordView(undefined)
   updateSelectionDock(r,ps)
   renderComparePatterns(r,ps)
