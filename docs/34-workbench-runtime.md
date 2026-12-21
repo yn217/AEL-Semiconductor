@@ -976,3 +976,9 @@ RTL 候補計画では 512 KiB 超を設計単位のストリーム走査へ切�
 Windows / Python 3.10.9 の合成 1,045,768 byte で、従来の全体解析を含む計画準備は 18,827 ms、切替後は 1,589 ms だった。各単回の測定で、実プロジェクトやモデル通信時間を含まない。[切替後](../evidence/core/rtl-workbench-routing-1mib.json) · [16 MiB](../evidence/core/rtl-workbench-routing-16mib.json)
 
 `python tests/rtl_wire_scale.py --mib 16 --workbench-route` は実際の計画準備、モデル割当、全範囲のハッシュと連続性を検査する。モデル呼出しは行わない。
+
+### コメントの多い生成 RTL の走査
+
+ストリーム境界走査は、行コメント前のコードに文字列・エスケープ・ブロックコメント等の境界がなければ、反復行をまとめて読み飛ばす。特殊文字を含むコードは通常の字句解析へ戻す。
+
+Windows / Python 3.10.9 の合成16 MiBで計画準備は 4,583 ms から 2,830 ms だった。各単回の測定で、同じ行を繰り返す生成入力に限る。[測定記録](../evidence/core/rtl-workbench-routing-bulk-comments.json)。実RTLの速度は未検証。

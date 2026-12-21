@@ -1,0 +1,19 @@
+{
+  "python": "3.10.9",
+  "os": "Windows",
+  "sourceBytes": 16784677,
+  "sliceKiB": 256,
+  "slices": 130,
+  "assignments": 64,
+  "workbenchRoute": true,
+  "providerSourceBytes": {
+    "ASTRA": 261452,
+    "MODEL-B": 16523225
+  },
+  "indexMs": 335.88,
+  "sliceMs": 2830.25,
+  "planMs": 6.74,
+  "verifyMs": 690.29,
+  "largestSerializedContextBytes": 339980,
+  "scope": "Synthetic source; no network or browser"
+}

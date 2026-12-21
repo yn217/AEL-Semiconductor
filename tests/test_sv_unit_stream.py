@@ -91,6 +91,9 @@ class UnitStreamTest(unittest.TestCase):
                 b'assign a = (b / c) & fn(d); // endmodule " ` \\ /*\n' * 3000 +
                 b'// endmodule\n/* endmodule\n */\n(* keep = "true" *) logic x;\n'
                 b'always @(*) x = a;\ninitial $display("endmodule");\n'
+                b'initial $display("// endmodule");\r\n'
+                b'wire \\escaped//name ; // comment\r\n'
+                + b'assign x = a; // repeated " /* ` endmodule\r\n' * 3 +
                 b'endmodule\nmodule second; endmodule\n')
             source = open_source(path)
             with path.open('rb') as stream:

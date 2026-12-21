@@ -626,13 +626,6 @@ _UNITS = {"module": "endmodule", "macromodule": "endmodule", "interface": "endin
 
 
 @lru_cache(maxsize=len(_UNITS))
-def _unit_bulk_stop(end_keyword):
-    # Only skip whole lines without anything that can change lexer state.
-    # Substring matches are deliberately conservative.
-    return re.compile(rb'["\\`]|/[/\*]|\(\*|' + re.escape(end_keyword.encode("ascii")))
-
-
-@lru_cache(maxsize=len(_UNITS))
 def _unit_bulk_markers(end_keyword):
     return (b'"', b'\\', b'`', b'/*', b'(*', end_keyword.encode('ascii'))
 
@@ -652,15 +645,23 @@ def _skip_unit_lines(stream, end_keyword):
     end = data.rfind(b'\n', 0, boundary) + 1
     if end:
         return stream.read(end)
-    pattern, position = _unit_bulk_stop(end_keyword), 0
-    while stop := pattern.search(data, position):
-        if data.startswith(b"//", stop.start()):
-            newline = data.find(b"\n", stop.start() + 2)
-            if newline >= 0:
-                position = newline + 1
-                continue
-        break
-    end = data.rfind(b"\n", 0, stop.start() if stop else len(data)) + 1
+    # Generated RTL often contains quoted comments on every line. Inspect only
+    # code before //, avoiding a regex search for each comment token. A quote
+    # or escape before // still delegates the line to the full lexer.
+    end = 0
+    keyword = end_keyword.encode('ascii')
+    previous = None
+    for line in data.split(b'\n')[:-1]:
+        # Generated buses frequently repeat the same line within a buffer.
+        if line == previous:
+            end += len(line) + 1
+            continue
+        code = line.partition(b'//')[0]
+        if (b'"' in code or b'\\' in code or b'`' in code or b'/*' in code
+                or b'(*' in code or keyword in code):
+            break
+        previous = line
+        end += len(line) + 1
     return stream.read(end) if end else b""
 
 
