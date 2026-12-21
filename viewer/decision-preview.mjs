@@ -5,6 +5,20 @@ const CSV_ROW_LIMIT=200n
 const CSV_PAGE_SIZE=100n
 const CSV_GAP_PAGES=10
 
+// Keep the table reachable in one Tab stop even for large pages. Arrow keys
+// move within the table, and pointer focus updates the next Tab entry point.
+function rovingFocus(container,selector){
+  const items=[...container.querySelectorAll(selector)]
+  let active=items[0]
+  for(const item of items)item.tabIndex=item===active?0:-1
+  container.onfocusin=event=>{
+    const item=event.target.closest(selector)
+    if(!item||!container.contains(item)||item===active)return
+    if(active)active.tabIndex=-1
+    active=item;active.tabIndex=0
+  }
+}
+
 // Gap pages can be empty while their cursor still advances. The server bounds
 // each gap scan to 1,000 source rows; stop after ten pages or 200 results.
 export async function collectDecisionExport(fetchPage,gapsOnly,signal){
@@ -627,10 +641,15 @@ export function setupDecisionPreview(button,{request,snapshot}){
         btn.onkeydown=event=>{
           const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
           if(!move)return
-          const target=body.rows[r+move[0]]?.cells[c+move[1]]?.querySelector('button')
-          if(target){event.preventDefault();target.focus()}
+          let y=r+move[0],x=c+move[1]
+          while(y>=0&&y<body.rows.length&&x>0&&x<body.rows[y].cells.length){
+            const target=body.rows[y].cells[x].querySelector('button')
+            if(target){event.preventDefault();target.focus();return}
+            y+=move[0];x+=move[1]
+          }
         }
       }
+      rovingFocus(body,'td > button')
       return
     }
     const header=document.createElement('tr')
@@ -660,7 +679,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       body.append(tr)
     }
     for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
-      td.tabIndex=0;td.setAttribute('aria-selected','false')
+      td.setAttribute('aria-selected','false')
+      const action=td.querySelector('button')
+      if(action)action.tabIndex=-1
       const show=()=>c===0?(detail.textContent='ケース '+visible[r].id):
         c===1?(detail.textContent=[...new Set(visible[r].cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))].join(' / ')):
         c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
@@ -673,6 +694,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(target){event.preventDefault();target.focus();if(event.shiftKey)selectCell(target,r+move[0],c+move[1],event,()=>{})}
       }
     }
+    rovingFocus(body,'td')
     if(retainedCell){
       const row=[...body.rows].find(row=>row.dataset.caseId===retainedCell.id)
       const cell=row?.cells[retainedCell.col]
