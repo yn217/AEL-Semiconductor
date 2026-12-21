@@ -4787,7 +4787,12 @@ class Handler(BaseHTTPRequestHandler):
                     model = self.state.versions[0] if self.state.versions else None
                     if model is None or body.get("snapshotId") != model.snapshot_id:
                         return self.error(409, "Answer snapshot is no longer current.")
-                    result = (question_bundle if self.path.endswith("question-preview") else preview_answer)(model, body)
+                # Source reads can take time on large projects. The captured
+                # snapshot is immutable; do not block other requests during IO.
+                result = (question_bundle if self.path.endswith("question-preview") else preview_answer)(model, body)
+                with self.state.lock:
+                    if not self.state.versions or self.state.versions[0].snapshot_id != model.snapshot_id:
+                        return self.error(409, "Answer snapshot is no longer current.")
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-review":
                 import gap_workbench

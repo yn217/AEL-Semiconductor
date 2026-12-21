@@ -4,12 +4,14 @@ import shutil
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 
@@ -75,6 +77,34 @@ class AiPreviewAndManualResponses(unittest.TestCase):
         self.assertEqual(status, 200, body)
         self.assertEqual(list(validator(QUESTION).iter_errors(body)), [])
         self.assertEqual(body["verificationPatterns"][0]["traceId"], scope["targetRefs"][0])
+
+    def test_question_io_does_not_hold_state_lock_and_rejects_new_snapshot(self):
+        import ai_answer_preview
+        original = ai_answer_preview.question_bundle
+        entered, release = Event(), Event()
+        def slow_bundle(model, body):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("test release")
+            return original(model, body)
+        previous = self.state.versions
+        with patch.object(ai_answer_preview, "question_bundle", slow_bundle), ThreadPoolExecutor(1) as pool:
+            future = pool.submit(self.post, QUESTION, dict(self.scope(), question="確認"))
+            try:
+                self.assertTrue(entered.wait(5))
+                acquired = self.state.lock.acquire(timeout=2)
+                self.assertTrue(acquired, "source IO held the state lock")
+                try:
+                    self.state.versions = (SimpleNamespace(snapshot_id="new-snapshot"),)
+                finally:
+                    self.state.lock.release()
+                release.set()
+                status, _ = future.result(timeout=5)
+                self.assertEqual(status, 409)
+            finally:
+                release.set()
+                with self.state.lock:
+                    self.state.versions = previous
 
     def test_answer_preview_with_a_quoted_finding_stays_candidate_review(self):
         status, question = self.post(QUESTION, dict(self.scope(), question="x"))
