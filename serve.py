@@ -1250,8 +1250,12 @@ class State:
                 if payload is None or len(payload) != ref.size_bytes or hashlib.sha256(payload).hexdigest() != ref.digest:
                     return None
             finished = progress["finished"]
+            failed = progress.get("failed", [])
             if (not isinstance(finished, list) or any(type(i) is not int or not 0 <= i < len(plan.assignments)
-                                                      for i in finished) or len(set(finished)) != len(finished)):
+                                                      for i in finished) or len(set(finished)) != len(finished)
+                    or not isinstance(failed, list) or any(type(i) is not int or not 0 <= i < len(plan.assignments)
+                                                         for i in failed) or len(set(failed)) != len(failed)
+                    or set(failed) & set(finished)):
                 return None
             current = self.versions[0] if self.versions else self._attached_task_model
             status = "canceled" if summary["state"] in {"queued", "running"} else summary["state"]
@@ -1259,8 +1263,10 @@ class State:
                 status = "stale"
             job = dict(summary, state=status, data=progress["data"], diagnostics=progress["diagnostics"],
                        _patternPersisted=True)
-            if status == "canceled":
-                job["message"] = "保存済みの割当から再開できます"
+            retryable = status == "completed" and bool(failed) and (progress.get("data") or {}).get("status") == "incomplete_search"
+            if status == "canceled" or retryable:
+                if status == "canceled":
+                    job["message"] = "保存済みの割当から再開できます"
                 job["_pat"] = dict(self._new_pattern_state(current, task, plan, context),
                     candidates=progress["candidates"], unresolved=progress["unresolved"],
                     searched=set(progress["searched"]), finished=set(finished),
@@ -1387,7 +1393,7 @@ class State:
                 if "_pat" in job:
                     if job["snapshotId"] == model.snapshot_id:
                         job["_pat"]["model"] = model
-                    elif job.get("state") in {"queued", "running", "canceled"}:
+                    elif job.get("state") in {"queued", "running", "canceled", "completed"}:
                         job.update(state="stale", message="snapshotが変わりました。最新版で再計画してください",
                                    _cancelRequested=True)
                         self._persist_pattern_job_locked(job)
@@ -2360,6 +2366,7 @@ class State:
             state["failed"] = set()                    # failed assignments are retried by a resume, never kept as done
         diagnostics = list(plan.diagnostics)
         canceled = False
+        completed_result = False
 
         def is_canceled():
             with self.task_lock:
@@ -2451,8 +2458,9 @@ class State:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current:
-                    current.update(state="completed", message="パタン候補の確認が完了しました", data=data,
-                                   diagnostics=diagnostics, completedUnits=current["totalUnits"])
+                    current.update(data=data,
+                                   diagnostics=diagnostics, completedUnits=len(state["finished"]))
+                    completed_result = True
         except Exception:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
@@ -2468,13 +2476,15 @@ class State:
                 self.task_slots.release()
                 if current and canceled and current.get("state") != "stale":
                     current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません")
+                elif current and completed_result and current.get("state") != "stale":
+                    current.update(state="completed", message="パタン候補の確認が完了しました")
                 if current:
                     try:
                         self._persist_pattern_job_locked(current)
                     except (ValueError, OSError, sqlite3.Error):
                         current.update(state="failed", message="再開状態を保存できませんでした",
                                        data=None, diagnostics=["pattern checkpoint persistence failed"])
-                    if current.get("state") != "canceled":
+                    if current.get("state") != "canceled" and not (current.get("state") == "completed" and state["failed"]):
                         current.pop("_pat", None)
 
     @staticmethod
@@ -2508,10 +2518,13 @@ class State:
             job = self.task_jobs.get(job_id)
             if not job or job["snapshotId"] != snapshot_id or "_pat" not in job:
                 raise Changed("pattern job is unavailable for this snapshot")
-            if job["state"] != "canceled":
-                raise ValueError("only a canceled pattern job can be resumed")
+            retryable = (job["state"] == "completed" and bool(job["_pat"]["failed"])
+                         and (job.get("data") or {}).get("status") == "incomplete_search")
+            if job["state"] != "canceled" and not retryable:
+                raise ValueError("only a canceled or partially failed pattern job can be resumed")
             if not self.versions or self.versions[0].snapshot_id != snapshot_id:
                 job.update(state="stale", message="snapshotが変わりました。最新版で新しいタスクを作成してください")
+                self._persist_pattern_job_locked(job)
                 raise Changed("snapshot changed; plan a new task for the current snapshot")
             job["_pat"]["model"] = self.versions[0]
             plan = job["_pat"]["plan"]
@@ -2519,11 +2532,12 @@ class State:
             self._check_resume_providers(remaining, job["_pat"]["task"])
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
+            previous_state = job["state"]
             job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)
             try:
                 self._persist_pattern_job_locked(job)
             except (ValueError, OSError, sqlite3.Error):
-                job.update(state="canceled", message="再開状態を保存できませんでした")
+                job.update(state=previous_state, message="再開状態を保存できませんでした")
                 self.task_slots.release()
                 raise
         worker = threading.Thread(target=self._run_pattern_task, args=(job_id,), daemon=True)
@@ -2531,7 +2545,7 @@ class State:
             worker.start()
         except RuntimeError:
             with self.task_lock:
-                job.update(state="canceled", message="再開に失敗しました")
+                job.update(state=previous_state, message="再開に失敗しました")
                 self.task_slots.release()
                 self._persist_pattern_job_locked(job)
             raise

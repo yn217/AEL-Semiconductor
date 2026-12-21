@@ -62,6 +62,29 @@ class PatternCheckpointTests(unittest.TestCase):
             self.assertEqual(restored.task_jobs["JOB"]["data"]["status"], "proposed")
             self.assertEqual(self.restore(store).task_jobs["JOB"]["state"], "completed")
 
+    def test_restart_retries_failed_completed_job(self):
+        with TemporaryDirectory() as folder:
+            store = PatternCheckpoints(Path(folder) / "jobs.sqlite")
+            state, model, task, plan, ranges = fixtures.make()
+            state.pattern_checkpoints = store
+            calls = []
+            with patch.object(serve.task_router, "execute_pattern_assignment",
+                              side_effect=fixtures.PatternJobResume().provider(calls, fail={"OB-100"})):
+                state._run_pattern_task("JOB", model, task, plan, ranges)
+            restored = self.restore(store)
+            job = restored.task_jobs["JOB"]
+            self.assertEqual(job["state"], "completed")
+            self.assertEqual(job["completedUnits"], len(plan.assignments) - 1)
+            before = list(calls)
+            with patch.object(serve.task_router, "execute_pattern_assignment",
+                              side_effect=fixtures.PatternJobResume().provider(calls)):
+                restored.resume_pattern_job("JOB", "snap")
+                fixtures.PatternJobResume().wait(restored, {"completed", "failed"})
+                with restored.task_lock:
+                    pass  # Wait for the final checkpoint transaction to close.
+            self.assertEqual(calls[len(before):], ["OB-100"])
+            self.assertEqual(restored.task_jobs["JOB"]["data"]["status"], "proposed")
+
     def test_corrupt_checkpoint_is_never_resumed(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "jobs.sqlite"

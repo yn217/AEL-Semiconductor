@@ -237,6 +237,24 @@ class PatternJobResume(unittest.TestCase):
             self.assertEqual(state.task_jobs["JOB"]["state"], "stale")
         self.assertEqual(len(calls), 4)
 
+    def test_completed_partial_job_retries_only_failed_assignments(self):
+        state, model, task, plan, ranges = make()
+        calls = []
+        with patch.object(serve.task_router, "execute_pattern_assignment",
+                          side_effect=self.provider(calls, fail={"OB-100"})):
+            state._run_pattern_task("JOB", model, task, plan, ranges)
+        job = state.task_jobs["JOB"]
+        self.assertEqual(job["state"], "completed")
+        self.assertEqual(job["data"]["status"], "incomplete_search")
+        self.assertEqual(job["completedUnits"], len(plan.assignments) - 1)
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls)):
+            state.resume_pattern_job("JOB", "snap")
+            self.wait(state, {"completed", "failed"})
+        self.assertEqual(job["data"]["status"], "proposed")
+        self.assertEqual(calls.count("OB-100"), 2)
+        self.assertEqual(calls.count("OB-000"), 1)
+        self.assertEqual(job["completedUnits"], len(plan.assignments))
+
     def test_failed_assignment_is_retried_by_resume_not_counted_as_done(self):
         state, model, task, plan, ranges = make()
         calls = []
