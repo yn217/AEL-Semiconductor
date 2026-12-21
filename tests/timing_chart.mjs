@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {parseTimingChart,timingWindow,timingDensity,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingDensity,timingClockDensity,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/timing-chart.mjs'
 
 // A pulse and unknown states in one pixel must survive summarization.
 const denseSignal={type:'logic',changes:[['0','0'],['1','1'],['2','0'],['3','x'],['4','z'],['5','0'],['10','1']]}
@@ -85,12 +85,22 @@ assert.deepEqual(gatedWindow.changes,[['1000000000000','1'],['1000000000001','0'
 assert.equal(gatedWindow.validBefore,null)
 assert.deepEqual(timingWindow(gated,0,999999999998,1).changes,[])
 assert.equal(timingWindow(gated,0,999999999998,1).validBefore,null)
+assert.deepEqual(timingClockDensity(gated,0,999999999998,100),[])
+assert.deepEqual(timingClockDensity(gated,0,1000000000002,100),[99])
 console.log('Timing chart projection: PASS')
 assert.equal(timingAdjacentChange(chart.signals[0],4,1),7)
 assert.equal(timingAdjacentChange(chart.signals[0],4,-1),0)
 assert.equal(timingAdjacentChange(chart.signals[0],0,-1),null)
 for(const signal of [...clocks.signals,shifted,advanced]){
   const edges=timingWindow(signal,0,60,1000).changes.map(([t])=>Number(t))
+  for(const [start,end,pixels] of [[0,60,13],[3,25,44],[0,5,3],[8,40,1]]){
+    const expected=[]
+    for(let pixel=0;pixel<pixels;pixel++){
+      const left=start+(end-start)*(pixel/pixels),right=start+(end-start)*((pixel+1)/pixels)
+      if(edges.some(t=>t>=left&&(t<right||pixel===pixels-1&&t===end)))expected.push(pixel)
+    }
+    assert.deepEqual(timingClockDensity(signal,start,end,pixels),expected)
+  }
   for(let t=0;t<=40;t+=0.5){
     const previous=edges.filter(edge=>edge<t).at(-1)??null
     const next=edges.find(edge=>edge>t)??null

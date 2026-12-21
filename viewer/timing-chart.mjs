@@ -127,6 +127,27 @@ export function timingDensity(signal,start,end,pixels){
   return buckets
 }
 
+// Clock edges lie on half ticks. Skip directly to the next occupied pixel
+// using the clock's gate/suppression index, without expanding clock periods.
+export function timingClockDensity(signal,start,end,pixels){
+  if(!signal.clock||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||
+     start<0||end<=start||!Number.isSafeInteger(pixels)||pixels<1||pixels>4096)
+    throw Error('密度表示の区間が不正です。')
+  const atStart=timingWindow(signal,start,start,4).changes.length>0
+  let edge=atStart?start:timingAdjacentChange(signal,start,1)
+  const buckets=[]
+  for(let pixel=0;pixel<pixels&&edge!==null&&edge<=end;pixel++){
+    const right=pixel===pixels-1?end:start+(end-start)*((pixel+1)/pixels)
+    if(edge>right||edge===right&&pixel!==pixels-1)continue
+    buckets.push(pixel)
+    if(pixel===pixels-1)break
+    // Find the first half-tick edge at or after the next pixel boundary.
+    const previous=Math.ceil(right*2)/2-.5
+    edge=timingAdjacentChange(signal,Math.max(0,previous),1)
+  }
+  return buckets
+}
+
 // Return only transitions in the requested source-time window.
 export function timingWindow(signal,start,end,limit=5000){
   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||!Number.isSafeInteger(limit)||limit<1)
