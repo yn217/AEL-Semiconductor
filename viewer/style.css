@@ -329,6 +329,14 @@ main.stacked.max-spec>section:first-child,main.stacked.max-right>section:nth-of-
 .pattern-section-pages[hidden]{display:none}
 .cp-select{padding:1px 6px;margin-right:8px;font:12px Consolas,monospace}
 .selected-cp{background:color-mix(in srgb,var(--b) 12%,var(--panel))}
+.checkpoint-table-wrap{overflow-x:auto;margin:8px 0}
+.checkpoint-table{border-collapse:collapse;width:100%;font-size:12px;text-align:left}
+.checkpoint-table th,.checkpoint-table td{border:1px solid var(--line);padding:6px;vertical-align:top}
+.checkpoint-table th{background:var(--bar);white-space:nowrap}
+.checkpoint-table td{min-width:90px;overflow-wrap:anywhere}
+.checkpoint-table td:nth-child(2){min-width:120px}
+.checkpoint-table [data-field-pattern]{display:flex;flex-wrap:wrap;gap:3px}
+.checkpoint-evidence{margin-top:6px;font-size:11px}
 #right-file{margin-left:0;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rtl[hidden],#verification[hidden]{display:none}
 #compare-patterns[hidden],#compare-pattern-toggle[hidden]{display:none}

@@ -2706,6 +2706,23 @@ function patternSectionControls(section,page){
     (page.previous===null?'disabled':'')+'>前へ</button><small>'+section+' '+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total+
     '</small><button data-section="'+section+'" data-section-page="'+(page.next??page.start)+'" '+(page.next===null?'disabled':'')+'>次へ</button></span>'
 }
+function checkpointTable(p,expected){
+  if(!expected.items.length)return '<small>期待結果が未定義です。</small>'
+  const rows=expected.items.map(cp=>{
+    const position=itemPosition(p.stimulus,cp.stimulusRef), stimulus=position<0?null:p.stimulus[position]
+    return '<tr class="'+(selectedPattern===p.id&&selectedCheckpoint===cp.id?'selected-cp':'')+'">'+
+      '<td>'+(stimulus?'<small>'+esc(stimulus.id)+'</small><br>'+esc(stimulus.action):'刺激未関連')+'</td>'+
+      '<td><button class="cp-select" data-checkpoint="'+esc(cp.id)+'" aria-pressed="'+
+        (selectedPattern===p.id&&selectedCheckpoint===cp.id)+'">'+esc(cp.id)+'</button><br>'+esc(cp.expected)+
+        '<br><small>'+esc(cp.timing)+' · '+esc(cp.observables.join(', '))+'</small></td>'+
+      '<td><span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span></td>'+
+      '<td><button type="button" data-checkpoint-evidence="'+esc(cp.id)+'" data-pattern-id="'+esc(p.id)+
+        '" aria-expanded="false">証跡を確認</button><div class="checkpoint-evidence" hidden></div></td></tr>'
+  }).join('')
+  return '<div class="checkpoint-table-wrap"><table class="checkpoint-table"><thead><tr>'+
+    '<th>刺激</th><th>期待・時点・観測信号</th><th>対応コード</th><th>実行判定</th></tr></thead><tbody>'+
+    rows+'</tbody></table></div>'
+}
 function pattern(p){
   const pre=patternSection(p,'preconditions'), stim=patternSection(p,'stimulus'), expected=patternSection(p,'expected')
   const refLinks=fieldLinks(p,'requirements','requirements')
@@ -2717,11 +2734,7 @@ function pattern(p){
     refLinks+
     '<p><small>前提　</small>'+esc(pre.items.map(x=>x.text).join(' / '))+patternSectionControls('preconditions',pre)+'</p>'+
     '<p><small>刺激　</small>'+stimulus+patternSectionControls('stimulus',stim)+'</p>'+
-    expected.items.map(cp=>{
-      return '<div class="cp'+(selectedPattern===p.id&&selectedCheckpoint===cp.id?' selected-cp':'')+'"><button class="cp-select" data-checkpoint="'+esc(cp.id)+'" aria-pressed="'+(selectedPattern===p.id&&selectedCheckpoint===cp.id)+'">'+cp.id+'</button><span>'+esc(cp.expected)+'</span></div><small>'+
-        esc(cp.observables.join(', '))+'<br>'+esc(cp.timing)+'</small><br>'+
-        '<span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span>'
-    }).join('')+patternSectionControls('expected',expected)+'</article>'
+    checkpointTable(p,expected)+patternSectionControls('expected',expected)+'</article>'
 }
 const compareSvaOffsets=new Map(), compareSvaSelections=new Map()
 let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
@@ -2732,12 +2745,15 @@ let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
 const compareEvidenceCache=new Map()
+const inlineEvidenceRequests=new WeakMap()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
-async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false){
-  if(dedicated)evidencePaneRequest?.abort()
+async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false,inline=false){
+  if(inline)inlineEvidenceRequests.get(container)?.abort()
+  else if(dedicated)evidencePaneRequest?.abort()
   else compareEvidenceRequest?.abort()
   const controller=new AbortController()
-  if(dedicated)evidencePaneRequest=controller
+  if(inline)inlineEvidenceRequests.set(container,controller)
+  else if(dedicated)evidencePaneRequest=controller
   else compareEvidenceRequest=controller
   const key=[pattern,checkpoint,start].join('/')
   container.textContent='実行証跡を取得中…'
@@ -2781,7 +2797,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       for(const [label,next] of [['前へ',start-20],['次へ',start+20]]){
         const b=document.createElement('button')
         b.textContent=label;b.disabled=next<0||next>=data.total
-        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated)
+        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated,inline)
         container.append(b)
       }
     }
@@ -3838,6 +3854,16 @@ $('rtl').setAttribute('aria-label','比較原文。Alt+Enter で RTL 定義を�
 definitionButton.onclick=()=>openDefinitionPicker(definitionButton)
 document.onclick=async e=>{
   selectionLookup.cancel()
+  const checkpointEvidence=e.target.closest('[data-checkpoint-evidence]')
+  if(checkpointEvidence){
+    const result=checkpointEvidence.nextElementSibling
+    result.hidden=!result.hidden
+    checkpointEvidence.setAttribute('aria-expanded',String(!result.hidden))
+    if(result.hidden)inlineEvidenceRequests.get(result)?.abort()
+    else loadCompareEvidence(result,checkpointEvidence.dataset.patternId,
+      checkpointEvidence.dataset.checkpointEvidence,0,false,true)
+    return
+  }
   const sectionPage=e.target.closest('[data-section-page]')
   if(sectionPage){
     const card=sectionPage.closest('.pattern-card'), p=card&&db.get(card.dataset.id)
