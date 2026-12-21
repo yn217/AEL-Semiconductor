@@ -1080,6 +1080,20 @@ class Source:
             at_end = not before_hit and offset + length >= self.stamp[2]
             # Retain possible starts of a match crossing the page boundary.
             limit = len(raw) if at_end or before_hit else max(0, len(raw) - len(needle) + 1)
+            # ASCII LF sources are common in generated RTL. Byte offsets and
+            # Unicode columns coincide, so count directly without allocating
+            # and repeatedly normalizing a megabyte-sized string.
+            if raw.isascii() and b"\r" not in raw:
+                self.check(stream)
+                if at_end:
+                    return dict(items=[], next=None)
+                if not limit:
+                    return None
+                newlines = raw.count(b"\n", 0, limit)
+                next_line = line + newlines
+                next_column = limit - raw.rfind(b"\n", 0, limit) if newlines else column + limit
+                self._remember_column(self._column_offsets, next_line, next_column, offset + limit)
+                return dict(items=[], next=dict(line=next_line, column=next_column))
             # A byte boundary may split a UTF-8 character. Decode only complete
             # characters and resume from the consumed byte offset. A UTF-8
             # literal cannot begin inside another valid character.

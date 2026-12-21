@@ -11,6 +11,25 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_ascii_lf_skip_preserves_cursor_and_distant_hit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'generated.sv'
+            prefix = b'wire abc;\n' * 220000 + b'assign '
+            path.write_bytes(prefix + b'needle = 1;\n')
+            source = Source(path, version(path.stat()))
+            cursor = dict(line=1, column=1)
+            for _ in range(3):
+                page = source._search_absent_page('needle', **cursor, cancel=None)
+                self.assertIsNotNone(page)
+                cursor = page['next']
+            offset = source.byte_offset(**cursor)
+            self.assertLess(offset, len(prefix))
+            self.assertGreater(offset, len(prefix) - 512)
+            self.assertEqual(cursor['line'], prefix[:offset].count(b'\n') + 1)
+            self.assertEqual(cursor['column'], offset - prefix.rfind(b'\n', 0, offset))
+            found = source.search_page('needle', **cursor)['items']
+            self.assertEqual([(hit['line'], hit['column']) for hit in found], [(220001, 8)])
+
     def test_concurrent_searches_share_scan_and_retry_canceled_owner(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.sv'
