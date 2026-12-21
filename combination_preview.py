@@ -76,7 +76,7 @@ def related_links(model, anchor_ids):
     return result
 
 
-def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False):
+def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search=""):
     if draft:
         import decision_drafts
         from hashlib import sha256
@@ -97,7 +97,7 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
     approved = tuple(sorted(key for key, review in reviews.items() if review["decision"] == "approved"))
     if approved:
         _, preview, _ = _compile_preview(raw, approved)
-    page = preview.page(start, size, filters, gaps_only)
+    page = preview.page(start, size, filters, gaps_only, search)
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
     ids = ids & page_ids

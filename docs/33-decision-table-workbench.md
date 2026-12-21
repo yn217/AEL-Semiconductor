@@ -95,3 +95,10 @@ Reviewの有効性は19の規範に従いCoreが導出する。拡張型の承�
 対象試験は `python -m unittest discover -s tests -p test_decision_diff.py`、
 `python -m unittest discover -s tests -p test_decision_drafts.py` と
 `python tests/browser_decision_rule_review.py` を使用する。
+
+### 決定表の検索
+
+ケース ID、軸 ID、区分 ID、出力 ID、適用規則 ID を部分一致で検索できる。
+区分フィルタと不足のみ表示を併用でき、検索・マトリクス・CSV は同じ範囲を使用する。
+一度の応答で最大1000行を走査する。一致が0件でも次の位置がある場合は「次へ」で走査を継続する。
+検索の限定試験は `python -B -m unittest discover -s tests -p test_decision_table.py` を使用する。

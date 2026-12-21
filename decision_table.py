@@ -104,10 +104,13 @@ class DecisionTablePreview:
             if all(selection[axis] in values for axis, values in selector.items()):
                 yield rule
 
-    def page(self, start=0, size=50, filters=None, gaps_only=False):
+    def page(self, start=0, size=50, filters=None, gaps_only=False, search=""):
         if type(gaps_only) is not bool:
             raise ValueError("Invalid gap filter")
-        if gaps_only:
+        if not isinstance(search, str) or len(search) > 128:
+            raise ValueError("Invalid decision search")
+        search = search.strip().casefold()
+        if gaps_only or search:
             # Bound work even when the Cartesian space is huge and gaps are rare.
             if type(size) is not int or not 1 <= size <= 100 or type(start) is not int or start < 0:
                 raise ValueError("Invalid decision page")
@@ -119,7 +122,12 @@ class DecisionTablePreview:
                 for row in page["rows"]:
                     cursor += 1
                     scanned += 1
-                    if any(cell["specificationState"] != "defined" for cell in row["cells"]):
+                    matches = not search or any(search in str(value).casefold() for value in (
+                        row["id"], *row["selections"].keys(), *row["selections"].values(),
+                        *(cell["outputId"] for cell in row["cells"]),
+                        *(rule for cell in row["cells"] for rule in cell["matchedRuleIds"])))
+                    if matches and (not gaps_only or any(
+                            cell["specificationState"] != "defined" for cell in row["cells"])):
                         rows.append(row)
                     if len(rows) == size:
                         break

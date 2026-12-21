@@ -33,6 +33,24 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_search_scans_bounded_pages_and_combines_with_filters(self):
+        table = dict(id="DT-SEARCH", profileId="default",
+                     axes=[dict(id="axis", partitions=[dict(id=f"v{i:04}") for i in range(1100)])],
+                     outputs=[dict(id="out")],
+                     rules=[dict(id="SPECIAL", selector={"axis": ["v1099"]},
+                                 expectations={"out": literal(1)}, priority=None, priorityAnchorRefs=[])])
+        preview = DecisionTablePreview(table, verified_rule_ids=["SPECIAL"])
+        first = preview.page(size=5, search="special")
+        self.assertEqual((first["rows"], first["scanned"], first["next"]), ([], 1000, "1000"))
+        last = preview.page(start=int(first["next"]), size=5, search="special")
+        self.assertEqual([r["selections"]["axis"] for r in last["rows"]], ["v1099"])
+        self.assertIsNone(last["next"])
+        filtered = preview.page(size=5, filters={"axis": "v1099"}, search="SPECIAL", gaps_only=True)
+        self.assertEqual(filtered["rows"], [])
+        self.assertEqual(preview.page(size=5, search="V1099")["rows"], [])
+        with self.assertRaises(ValueError):
+            preview.page(search="x" * 129)
+
     def test_gap_filter_resumes_at_raw_ordinal_without_skipping(self):
         table = dict(id="DT-GAP", profileId="default",
                      axes=[dict(id="x", partitions=[dict(id=str(i).zfill(4)) for i in range(1102)])],

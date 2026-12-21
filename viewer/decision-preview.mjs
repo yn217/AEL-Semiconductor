@@ -148,6 +148,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
     '<button data-export-csv>CSV 出力</button><button data-edit>候補を編集</button><button data-diff>保存候補の差分</button>'+
     '<label><input type="checkbox" data-draft-view> 保存候補を表示</label><span data-filters></span></div>'+
+    '<form class="decision-filters" data-search-form><label>ケース・軸・出力・規則を検索 '+
+    '<input data-search maxlength="128" type="search"></label><button type="submit">検索</button>'+
+    '<button type="button" data-search-clear>検索解除</button><span>最大1000行ずつ走査</span></form>'+
     '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス</label>'+
     '<label>行軸 <select data-matrix-row></select></label>'+
     '<label>列軸 <select data-matrix-col></select></label>'+
@@ -266,6 +269,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]')
+  const searchInput=dialog.querySelector('[data-search]')
+  let search=''
+  dialog.querySelector('[data-search-form]').onsubmit=event=>{
+    event.preventDefault();search=searchInput.value.trim();page(0n)
+  }
+  dialog.querySelector('[data-search-clear]').onclick=()=>{searchInput.value='';search='';page(0n)}
   const matrixToggle=dialog.querySelector('[data-matrix-toggle]')
   const matrixRow=dialog.querySelector('[data-matrix-row]')
   const matrixCol=dialog.querySelector('[data-matrix-col]')
@@ -546,8 +555,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
     selected.clear();pivot=null
     const visible=data.rows
     const range=data.rows.length?(start+1n)+'–'+(start+BigInt(data.rows.length)):'0'
-    status.textContent=gapsOnly.checked?
-      data.title+' · 不足 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
+    status.textContent=gapsOnly.checked||search?
+      data.title+' · 一致 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
       data.title+' · '+range+' / '+data.total
     if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
       if(!matrixData){status.textContent='フィルタ範囲を集計中…';return}
@@ -684,6 +693,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
       if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
       if(gapsOnly.checked)query.set('gaps','1')
+      if(search)query.set('q',search)
       const response=await request('/api/v1/decision-preview?'+query,{
         signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
@@ -720,13 +730,14 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const active=matrixController=new AbortController()
     const rowAxis=matrixRow.value||data.axes[0],colAxis=matrixCol.value||data.axes[1]
     const outputId=matrixOutput.value||data.outputs[0]
-    const selectedFilters=new Map(filters),gaps=gapsOnly.checked,expectedDigest=digest,expectedReview=reviewDigest
+    const selectedFilters=new Map(filters),gaps=gapsOnly.checked,querySearch=search,expectedDigest=digest,expectedReview=reviewDigest
     try{
       const result=await collectDecisionMatrix(async cursor=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
         if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
         if(selectedFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(selectedFilters)))
         if(gaps)query.set('gaps','1')
+        if(querySearch)query.set('q',querySearch)
         const response=await request('/api/v1/decision-preview?'+query,{
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('マトリクスを取得できません。')
@@ -763,7 +774,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     exportController?.abort()
     const active=exportController=new AbortController()
     exportCsv.disabled=true
-    const exportFilters=new Map(filters), exportGaps=gapsOnly.checked
+    const exportFilters=new Map(filters), exportGaps=gapsOnly.checked, exportSearch=search
     let writable=null
     try{
       const fetchPage=async(cursor,batch,gaps)=>{
@@ -771,6 +782,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         if(gaps)query.set('gaps','1')
+        if(exportSearch)query.set('q',exportSearch)
         const response=await request('/api/v1/decision-preview?'+query,{
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
@@ -825,7 +837,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
-  button.onclick=()=>{digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;filterLabels();dialog.showModal();page(0n)}
+  button.onclick=()=>{digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{
     if(detail.childNodes.length||selected.size){

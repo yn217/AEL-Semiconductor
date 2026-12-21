@@ -4364,7 +4364,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, str(exc))
             if url.path == "/api/v1/decision-preview":
                 required = {"snapshot", "start", "size"}
-                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps", "draft"}
+                if (not required <= set(params) or not set(params) <= required | {"filter", "gaps", "draft", "q"}
+                        or len(params.get("q", "")) > 128
                         or params.get("gaps", "0") not in ("0", "1")
                         or "draft" in params and (not params["draft"].isascii() or not params["draft"].isdecimal()
                                                    or not 1 <= len(params["draft"]) <= 15 or int(params["draft"]) < 1)
@@ -4380,7 +4381,8 @@ class Handler(BaseHTTPRequestHandler):
                     from decision_drafts import DecisionDraftConflict
                     filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
                     result = decision_page(model, int(params["start"]), int(params["size"]), filters,
-                                           params.get("gaps") == "1", int(params["draft"]) if "draft" in params else False)
+                                           params.get("gaps") == "1", int(params["draft"]) if "draft" in params else False,
+                                           params.get("q", ""))
                 except FileNotFoundError:
                     return self.error(404, "Decision preview unavailable")
                 except DecisionDraftConflict as exc:

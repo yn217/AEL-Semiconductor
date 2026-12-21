@@ -45,6 +45,13 @@ def main():
                         expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
                         expect(dialog.locator('thead th').nth(0)).to_have_text('ケース ID')
                         expect(dialog.locator('thead th').nth(1)).to_have_text('仕様の記述状態')
+                        case_id = dialog.locator('tbody tr').first.locator('td').first.inner_text()
+                        dialog.locator('[data-search]').fill(case_id)
+                        dialog.locator('[data-search-form] button[type=submit]').click()
+                        expect(dialog.locator('tbody tr')).to_have_count(1)
+                        expect(dialog.locator('tbody tr td').first).to_have_text(case_id)
+                        dialog.locator('[data-search-clear]').click()
+                        expect(dialog.locator('tbody tr')).to_have_count(20)
                         sticky = dialog.locator('.decision-scroll').evaluate("""el => {
                           const oldWidth=el.style.width
                           el.style.width='450px'
