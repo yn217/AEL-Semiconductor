@@ -110,7 +110,13 @@ export function setupWorkGuide(context,actions){
   }
 }
 
-// Both tabs use the existing comparison pane; its current artifact is the
+export function workModeFor(kind){
+  if(kind==='rtl'||kind==='spec')return 'rtl'
+  if(kind==='evidence'||kind==='log')return 'evidence'
+  return 'pattern'
+}
+
+// Tabs use the existing comparison pane; its current artifact is the
 // source of truth, including direct links and changes from other controls.
 export function setupWorkModes(container,panel,open){
   const tabs=[...container.querySelectorAll('[role="tab"]')]
@@ -132,14 +138,15 @@ export function setupWorkModes(container,panel,open){
   }
   return {
     update(kind){
-      const spec=kind==='rtl'||kind==='spec'
-      const selected=tabs[spec?0:1]
+      const mode=workModeFor(kind)
+      const selected=tabs.find(tab=>tab.dataset.workMode===mode)
       for(const tab of tabs){
         tab.setAttribute('aria-selected',String(tab===selected))
         tab.tabIndex=tab===selected?0:-1
       }
       panel.setAttribute('aria-labelledby',selected.id)
-      container.querySelector('.mode-context').textContent=spec?'仕様とRTLを比較':'同じ要求の検証パタンと根拠を確認'
+      container.querySelector('.mode-context').textContent=mode==='rtl'?'仕様とRTLを比較':
+        mode==='evidence'?'要求と検証実行の証跡を確認':'同じ要求の検証パタンと根拠を確認'
     }
   }
 }

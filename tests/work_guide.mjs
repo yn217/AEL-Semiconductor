@@ -1,5 +1,8 @@
-import {resumeQuery,guideAction,resumePanes,setupWorkGuide} from '../viewer/work-guide.mjs'
+import {resumeQuery,guideAction,resumePanes,setupWorkGuide,workModeFor} from '../viewer/work-guide.mjs'
 function check(ok,message){if(!ok)throw Error(message)}
+for(const kind of ['rtl','spec'])check(workModeFor(kind)==='rtl','spec mode')
+for(const kind of ['pattern','sva','test'])check(workModeFor(kind)==='pattern','verification mode')
+for(const kind of ['evidence','log'])check(workModeFor(kind)==='evidence','results mode')
 const query='project=P&profile=default&req=REQ-FIFO-002&rev=abc&right=pattern&checkpoint=CP-01'
 check(resumeQuery(query,'P','default','abc')?.startsWith('#'),'valid resume')
 check(!resumeQuery(query,'P','default','old'),'stale revision rejected')

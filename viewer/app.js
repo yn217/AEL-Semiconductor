@@ -2,7 +2,7 @@ import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {createAnchorResolver} from './anchor-resolver.mjs'
 import {createRelatedStepQueue} from './related-step-queue.mjs'
 import {setupSpecFiles} from './spec-files.mjs'
-import {setupWorkGuide,setupWorkModes,guideAction,resumePanes} from './work-guide.mjs'
+import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
@@ -1352,7 +1352,7 @@ const modeViews=new Map()
 const modeRequirements=new Map()
 let modeResume=null
 function rememberModeView(){
-  const mode=['rtl','spec'].includes(rightKind)?'rtl':'pattern'
+  const mode=workModeFor(rightKind)
   modeRequirements.set(mode,current.id)
   const key=current.id+'|'+mode
   const pane=$('rtl'), source=mounted.get('rtl')
