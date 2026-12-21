@@ -1,5 +1,6 @@
 """Read-only project-local candidate previews, outside the canonical sidecar."""
 from functools import lru_cache
+from collections import OrderedDict
 import json
 from model_loader import safe_path
 from model_loader import profiles
@@ -54,7 +55,7 @@ def build_link_index(model):
         values.sort()
     for values in traces.values():
         values.sort(key=lambda item: (item['traceId'], item['anchorId']))
-    return owners, traces
+    return owners, traces, OrderedDict()
 
 
 def related_links(model, anchor_ids):
@@ -63,16 +64,29 @@ def related_links(model, anchor_ids):
     with model.preview_link_lock:
         if model.preview_link_index is None:
             model.preview_link_index = build_link_index(model)
-        owners, traces = model.preview_link_index
+        owners, traces, summaries = model.preview_link_index
     result = {}
     for anchor in sorted(anchor_ids):
+        with model.preview_link_lock:
+            cached = summaries.get(anchor)
+            if cached is not None:
+                summaries.move_to_end(anchor)
+        if cached is not None:
+            result[anchor] = cached
+            continue
         items, total = [], 0
         for owner in owners.get(anchor, ()):
             links = traces.get(owner, ())
             total += len(links)
             if len(items) < 20:
                 items.extend(dict(item, requirementId=owner) for item in links[:20-len(items)])
-        result[anchor] = dict(items=items, total=total)
+        summary = dict(items=items, total=total)
+        with model.preview_link_lock:
+            summaries[anchor] = summary
+            summaries.move_to_end(anchor)
+            while len(summaries) > 2048:
+                summaries.popitem(last=False)
+        result[anchor] = summary
     return result
 
 

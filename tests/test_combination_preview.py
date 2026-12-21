@@ -1,4 +1,5 @@
 import json
+from collections import OrderedDict
 from pathlib import Path
 import sys
 from threading import Lock
@@ -12,6 +13,22 @@ from combination_preview import _compile_preview, decision_page, related_links
 
 
 class CombinationPreviewTest(unittest.TestCase):
+    def test_shared_anchor_summary_is_bounded_and_reused(self):
+        class CountedTraces(dict):
+            reads = 0
+            def get(self, *args):
+                self.reads += 1
+                return super().get(*args)
+
+        owners = {'SPEC': [f'R{i}' for i in range(3000)]}
+        traces = CountedTraces({owner: [dict(traceId='T')] for owner in owners['SPEC']})
+        model = SimpleNamespace(preview_link_lock=Lock(), preview_link_index=(owners, traces, OrderedDict()))
+        first = related_links(model, ['SPEC'])['SPEC']
+        self.assertEqual((first['total'], len(first['items'])), (3000, 20))
+        reads = traces.reads
+        self.assertEqual(related_links(model, ['SPEC'])['SPEC'], first)
+        self.assertEqual(traces.reads, reads)
+
     def test_shared_anchor_links_preserve_review_state_and_exclude_stale(self):
         req = dict(kind='Requirement', id='R', lifecycle='draft', sourceAnchors=['SPEC'],
                    applicability=dict(profiles=['default']))
