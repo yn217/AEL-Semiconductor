@@ -388,18 +388,18 @@ class Model:
         self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self.sv_module_names = {}
         self._profile_module_sources = {}
-        from sv_unit_cache import UnitBoundaryCache
+        from sv_unit_cache import UnitBoundaryCache, DerivedUnitCache
         self.sv_unit_ranges = UnitBoundaryCache()
         self._sv_unit_builds = {}
         self._sv_named_builds = {}
-        self._sv_named_cache = {}
+        self._sv_named_cache = DerivedUnitCache(weight=lambda value: len(value[1]))
         self._sv_unit_lock = threading.Lock()
-        self._sv_outlines = {}
-        self._sv_fold_units = {}
+        self._sv_outlines = DerivedUnitCache()
+        self._sv_fold_units = DerivedUnitCache()
         self._sv_fold_ends = OrderedDict()
         self._sv_fold_details = OrderedDict()
-        self.sv_unit_lookup = {}
-        self.sv_review_unit_lookup = {}
+        self.sv_unit_lookup = DerivedUnitCache()
+        self.sv_review_unit_lookup = DerivedUnitCache(weight=lambda value: len(value[1]))
         self.sv_anchor_indexes = OrderedDict()
         self._sv_anchor_lock = threading.Lock()
         self._digest_cache = CanonicalCache()
@@ -804,11 +804,7 @@ class Model:
             {"name": name, "line": line, "column": column}
             for _offset, name, line, column in outline[start:start + size]]}
 
-    def sv_fold_window(self, art, first, last):
-        """Return design-unit boundaries starting in a bounded source window."""
-        from bisect import bisect_left, bisect_right
-        if not 1 <= first <= last or last - first >= 192:
-            raise ValueError("Invalid SV fold window")
+    def sv_fold_boundaries(self, art):
         with self._sv_unit_lock:
             cached = self._sv_fold_units.get(art)
         if cached is None:
@@ -817,6 +813,14 @@ class Model:
                                    for _start, end, line, column in entries))
             with self._sv_unit_lock:
                 cached = self._sv_fold_units.setdefault(art, ordered)
+        return cached
+
+    def sv_fold_window(self, art, first, last):
+        """Return design-unit boundaries starting in a bounded source window."""
+        from bisect import bisect_left, bisect_right
+        if not 1 <= first <= last or last - first >= 192:
+            raise ValueError("Invalid SV fold window")
+        cached = self.sv_fold_boundaries(art)
         lo = bisect_left(cached, first, key=lambda item: item[0])
         hi = bisect_right(cached, last, key=lambda item: item[0])
         source = self.sources[art]
@@ -855,9 +859,7 @@ class Model:
             if entries is not None:
                 self._sv_fold_details.move_to_end(key)
         if entries is None:
-            self.sv_fold_window(art, module_line, module_line)
-            with self._sv_unit_lock:
-                boundaries = self._sv_fold_units[art]
+            boundaries = self.sv_fold_boundaries(art)
             lo = bisect_left(boundaries, module_line, key=lambda row: row[0])
             hi = bisect_right(boundaries, module_line, key=lambda row: row[0])
             units = [(name, self.sources[art].byte_offset(line, column), end)
