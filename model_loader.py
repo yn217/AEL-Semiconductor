@@ -1704,3 +1704,45 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+CHIPLET_SCHEMA = Path(__file__).resolve().parent / "schemas/chiplet-contract-candidate.schema.json"
+
+
+@lru_cache(maxsize=1)
+def chiplet_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(json.loads(CHIPLET_SCHEMA.read_text("utf8")))
+
+
+def load_chiplet_contract(records, *, snapshot, profile):
+    """Check candidate Die/Link/Lane/TrainingRule records (docs/53 9.1).
+
+    Returns (accepted, problems). Other snapshot/profile records are rejected as
+    stale; unresolved references are reported, never filled in.
+    """
+    accepted, problems, seen = [], [], {}
+    for index, record in enumerate(records):
+        where = record.get("id", "#%d" % index) if isinstance(record, dict) else "#%d" % index
+        errors = sorted(e.message for e in chiplet_validator().iter_errors(record))
+        if errors:
+            problems.append({"id": where, "code": "schema", "detail": errors[0]})
+        elif record["baseSnapshotId"] != snapshot or record["profileId"] != profile:
+            problems.append({"id": where, "code": "stale", "detail": "snapshot/profile mismatch"})
+        elif record["id"] in seen:
+            problems.append({"id": where, "code": "duplicate", "detail": "duplicate id"})
+        else:
+            seen[record["id"]] = record
+            accepted.append(record)
+    for record in accepted:
+        refs = []
+        if record["kind"] == "Link":
+            refs += [("laneRefs", r, "Lane") for r in record["laneRefs"]]
+            ref = record["trainingFsmRef"]
+            if ref["status"] == "specified":
+                refs.append(("trainingFsmRef", ref["value"], "TrainingRule"))
+        for field, target, kind in refs:
+            if not isinstance(target, str) or seen.get(target, {}).get("kind") != kind:
+                problems.append({"id": record["id"], "code": "unresolved",
+                                 "detail": "%s -> %r is not a %s" % (field, target, kind)})
+    return accepted, problems
