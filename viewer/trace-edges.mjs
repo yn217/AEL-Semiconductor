@@ -456,6 +456,14 @@ export function createSourceRowCache(){
   }
 }
 
+// Sticky paging controls cover source rows as they scroll beneath the toolbar.
+export function sourceViewportBounds(bounds,header){
+  if(!header||header.top>bounds.top+1||header.bottom<=bounds.top)return bounds
+  const top=Math.min(bounds.bottom,header.bottom)
+  return {left:bounds.left,right:bounds.right,top,bottom:bounds.bottom,
+    width:bounds.width,height:Math.max(0,bounds.bottom-top)}
+}
+
 export function visibleSourceLines(rows,bounds,measure=row=>row.getBoundingClientRect(),trackWrapped=false,trackClipped=false){
   if(!rows.length||!bounds.width||!bounds.height)return null
   let lo=0,hi=rows.length

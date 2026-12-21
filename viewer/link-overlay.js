@@ -1,4 +1,4 @@
-import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,sourceViewportBounds,createRowGeometry,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -169,10 +169,11 @@ export function setupLinkOverlay(){
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
     const measure=createRowGeometry(), measureText=createTextGeometry()
+    const sourceBoundsRect=sourceBounds(left,a)
     const sources=[], seen=new Set()
     let overflowed=false
     const artifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
-    const window=artifact&&visibleSourceLines(sourceRows(left,artifact),a,measure,true,true)
+    const window=artifact&&visibleSourceLines(sourceRows(left,artifact),sourceBoundsRect,measure,true,true)
     if(!window){hide();return}
     const candidates=reference.resolveSources?reference.resolveSources(artifact,window):reference.sources
     let examined=0
@@ -182,8 +183,8 @@ export function setupLinkOverlay(){
       if(examined++>=256){overflowed=true;break}
       if(!anchor?.valid)continue
       let source=null
-      for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,a,measure)){
-        source=sourceRangePoint(row,anchor.snapshot.span,a,stacked||side?'right':'left',measureText)
+      for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,sourceBoundsRect,measure)){
+        source=sourceRangePoint(row,anchor.snapshot.span,sourceBoundsRect,stacked||side?'right':'left',measureText)
         if(source)break
       }
       if(!source)continue
@@ -226,13 +227,19 @@ export function setupLinkOverlay(){
     }
     return entry.get(artifact)||[]
   }
+  function sourceBounds(pane,bounds){
+    const header=pane.firstElementChild
+    return sourceViewportBounds(bounds,header?.classList.contains('paging')?header.getBoundingClientRect():null)
+  }
   function drawTraces(left,right,a,b){
     const measure=createRowGeometry(), measureText=createTextGeometry()
+    const leftBounds=sourceBounds(left,a), rightBounds=sourceBounds(right,b)
     const paths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
     const measured=new Map(), drawnPoints=new Set()
     function point(pane,anchor,bounds,direction){
+      bounds=pane===left?leftBounds:rightBounds
       const key=pane.id+'|'+anchor.id+'|'+direction
       if(measured.has(key))return measured.get(key)
       const span=anchor.snapshot.span
@@ -250,9 +257,9 @@ export function setupLinkOverlay(){
     let edges=traceState.edges
     if(traceState.resolve){
       const artifact=right.querySelector('[data-source-line]')?.dataset.sourceArtifact
-      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),b,measure,true,true)
+      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),rightBounds,measure,true,true)
       const sourceArtifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
-      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),a,measure,true,true)
+      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),leftBounds,measure,true,true)
       // Horizontal scrolling can reveal a different range on the same lines.
       const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,
         artifact,destinationWindow,right.scrollLeft,b.width])

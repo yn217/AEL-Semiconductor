@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterGeometry} from '../viewer/trace-edges.mjs'
+import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterGeometry,sourceViewportBounds} from '../viewer/trace-edges.mjs'
+{
+  const bounds={left:0,right:400,top:10,bottom:210,width:400,height:200}
+  assert.equal(sourceViewportBounds(bounds,null),bounds)
+  assert.equal(sourceViewportBounds(bounds,{top:50,bottom:80}),bounds)
+  assert.deepEqual(sourceViewportBounds(bounds,{top:10,bottom:42}),
+    {left:0,right:400,top:42,bottom:210,width:400,height:168})
+  assert.equal(sourceViewportBounds(bounds,{top:10,bottom:300}).height,0)
+}
 {
   const a={left:0,right:400},b={left:410,right:900}
   const source=[{x:100,y:40}],destination=[{x:700,y:80}]
