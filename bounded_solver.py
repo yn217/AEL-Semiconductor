@@ -173,8 +173,28 @@ def reach(model):
     base = dict(taskId=model.get('id'), kind='reachability', scope='bounded', bound=bound,
                 solverVersion=SOLVER_VERSION, inputDigest=digest, stateSpace=state_count)
 
+    for key in ('domainRef', 'sourceLayer', 'assumptionRefs'):
+        if key in model:
+            base[key] = model[key]
+
     def finish(status, **extra):
         return dict(base, status=status, diagnostics=diagnostics, **extra)
+
+    # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
+    initial = model.get('initial')
+    transition = model.get('transition')
+    if isinstance(model.get('domainRef'), (list, tuple, set)):
+        diagnostics.append(dict(code='MULTIPLE_DOMAINS_UNSUPPORTED'))
+        return finish('unsupported', witness=None)
+    if not isinstance(initial, list) or not initial:
+        diagnostics.append(dict(code='INITIAL_STATE_UNDEFINED'))
+        return finish('unknown', witness=None, started=False)
+    if not isinstance(model.get('target'), str) or not model['target'].strip():
+        diagnostics.append(dict(code='TARGET_UNDEFINED'))
+        return finish('unknown', witness=None, started=False)
+    if bound > 0 and (not isinstance(transition, list) or not transition):
+        diagnostics.append(dict(code='TRANSITION_UNDEFINED'))
+        return finish('unknown', witness=None, started=False)
 
     if cost > limit:
         diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=cost, limit=limit))

@@ -182,6 +182,28 @@ class BoundedReachabilityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reach(dict(chain(3), **reserved))  # next_* would be overwritten by the next-state binding
 
+    def test_undefined_initial_or_transition_does_not_start_and_is_not_completed(self):
+        for key, code in (('initial', 'INITIAL_STATE_UNDEFINED'), ('transition', 'TRANSITION_UNDEFINED')):
+            for bad in ([], None):
+                model = chain(3)
+                if bad is None:
+                    del model[key]
+                else:
+                    model[key] = bad
+                got = reach(model)
+                self.assertEqual((got['status'], got['started']), ('unknown', False), (key, bad))
+                self.assertIn(code, [d['code'] for d in got['diagnostics']])
+        # no transitions needed at k=0, but an undefined initial set still blocks even there
+        self.assertEqual(reach(dict(chain(0, target='n == 0'), transition=[]))['status'], 'sat')
+        self.assertEqual(reach(dict(chain(0, target='n == 0'), initial=[]))['status'], 'unknown')
+        self.assertEqual(reach(dict(chain(2), target=''))['status'], 'unknown')
+
+    def test_transition_model_metadata_is_kept_and_multiple_domains_are_unsupported(self):
+        got = reach(chain(3, domainRef='D1', sourceLayer='spec', assumptionRefs=['A1']))
+        self.assertEqual((got['status'], got['domainRef'], got['sourceLayer'], got['assumptionRefs']),
+                         ('sat', 'D1', 'spec', ['A1']))
+        self.assertEqual(reach(chain(3, domainRef=['D1', 'D2']))['status'], 'unsupported')
+
     def test_a_huge_state_space_is_limited_even_at_bound_zero(self):
         wide = dict(id='R', states={'a': dict(type='Int', min=0, max=3000), 'b': dict(type='Int', min=0, max=3000)},
                     initial=['a == 0'], transition=['a == 0'], target='a == 1', bound=0, timeoutMs=500)
