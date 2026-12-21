@@ -171,8 +171,16 @@ export function setupLinkOverlay(){
     const measure=createRowGeometry(), measureText=createTextGeometry()
     const sources=[], seen=new Set()
     let overflowed=false
-    for(const anchor of reference.sources){
-      if(!anchor.valid)continue
+    const artifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
+    const window=artifact&&visibleSourceLines(sourceRows(left,artifact),a,measure,true,true)
+    if(!window){hide();return}
+    const candidates=reference.resolveSources?reference.resolveSources(artifact,window):reference.sources
+    let examined=0
+    for(const anchor of candidates){
+      // Dense overlapping anchors can share one visible point. Bound geometry
+      // work even when none of the first candidates yield distinct endpoints.
+      if(examined++>=256){overflowed=true;break}
+      if(!anchor?.valid)continue
       let source=null
       for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,a,measure)){
         source=sourceRangePoint(row,anchor.snapshot.span,a,stacked||side?'right':'left',measureText)

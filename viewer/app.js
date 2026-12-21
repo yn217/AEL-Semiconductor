@@ -3698,13 +3698,15 @@ function render(jump){
     const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
     const patternEdge=pattern?{id:pattern.id,requirement:r.id,
-      sources:spec(r).length?spec(r):[r.sourcePreview].filter(Boolean),state:pattern.lifecycle}:null
+      sources:r.sourceAnchors?.length?[]:spec(r),state:pattern.lifecycle}:null
     const indexState=(pending,error=false)=>window.dispatchEvent(new CustomEvent('sael:trace-index-state',{detail:{pending,error}}))
     const lookup=id=>db.get(id)
     const sourceIndex=activeTraceIndex?.owner===r&&activeTraceIndex.store===db?activeTraceIndex:
       createTraceSourceIndex(lookup,{onStart:count=>indexState(count),onReady:count=>indexState(count),
         onError:(_,count)=>indexState(count,true)})
     sourceIndex.owner=r;sourceIndex.store=db
+    if(patternEdge)patternEdge.resolveSources=(artifact,window)=>
+      r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
     emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
   }
 }
