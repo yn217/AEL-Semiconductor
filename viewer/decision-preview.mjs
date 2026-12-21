@@ -21,15 +21,26 @@ function rovingFocus(container,selector){
 
 // Gap pages can be empty while their cursor still advances. The server bounds
 // each gap scan to 1,000 source rows; stop after ten pages or 200 results.
+export function abortedExport(scanned,total,count){
+  const error=Error(interruptionMessage(scanned,total,count))
+  error.name='AbortError';error.progress={scanned,total,count}
+  return error
+}
+export function interruptionMessage(scanned,total,count){
+  const done=BigInt(scanned),all=total===null?null:BigInt(total)
+  if(all===null)return 'CSV 出力を中断しました。未評価: 全範囲（総数未取得）。'
+  return 'CSV 出力を中断しました（走査済み 0–'+done+' / '+all+' 行、出力 '+count+' 行）。未評価: '+
+    (done+1n)+'–'+all+' 行（'+(all-done)+' 行）。出力ファイルは部分的です。'
+}
 export async function collectDecisionExport(fetchPage,gapsOnly,signal){
   const rows=[]
   let cursor=0n,total=0n,axes=[],outputs=[],complete=false,pages=0
   while(rows.length<Number(CSV_ROW_LIMIT)&&pages<(gapsOnly?CSV_GAP_PAGES:2)){
-    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    if(signal.aborted)throw abortedExport(cursor,pages?total:null,BigInt(rows.length))
     const size=CSV_ROW_LIMIT-BigInt(rows.length)<CSV_PAGE_SIZE?
       CSV_ROW_LIMIT-BigInt(rows.length):CSV_PAGE_SIZE
     const data=await fetchPage(cursor,size,gapsOnly)
-    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    if(signal.aborted)throw abortedExport(cursor,pages?total:null,BigInt(rows.length))
     axes=data.axes;outputs=data.outputs
     const count=BigInt(data.total)
     if((pages&&count!==total)||count<cursor||data.rows.length>Number(size))
@@ -50,9 +61,9 @@ export async function collectDecisionExport(fetchPage,gapsOnly,signal){
 export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onProgress=()=>{}){
   let cursor=0n,total=null,count=0n,first=true
   while(true){
-    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    if(signal.aborted)throw abortedExport(cursor,total,count)
     const data=await fetchPage(cursor,CSV_PAGE_SIZE,gapsOnly)
-    if(signal.aborted)throw Error('CSV 出力を中止しました。')
+    if(signal.aborted)throw abortedExport(cursor,total,count)
     const currentTotal=BigInt(data.total)
     if((total!==null&&total!==currentTotal)||currentTotal<cursor||data.rows.length>Number(CSV_PAGE_SIZE))
       throw Error('CSV 出力のページ位置が無効です。')
@@ -160,7 +171,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
     '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
     '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
-    '<button data-export-csv>CSV 出力</button><button data-edit>候補を編集</button><button data-diff>保存候補の差分</button>'+
+    '<button data-export-csv>CSV 出力</button><button data-cancel-csv hidden>CSV 中断</button><button data-edit>候補を編集</button><button data-diff>保存候補の差分</button>'+
     '<label><input type="checkbox" data-draft-view> 保存候補を表示</label><span data-filters></span></div>'+
     '<form class="decision-filters" data-search-form><label>ケース・軸・出力・規則を検索 '+
     '<input data-search maxlength="128" type="search"></label><button type="submit">検索</button>'+
@@ -319,7 +330,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     current?.focus()
   })
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
-  const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]')
+  const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]'), cancelCsv=dialog.querySelector('[data-cancel-csv]')
   const searchInput=dialog.querySelector('[data-search]')
   let search=''
   dialog.querySelector('[data-search-form]').onsubmit=event=>{
@@ -330,7 +341,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const matrixRow=dialog.querySelector('[data-matrix-row]')
   const matrixCol=dialog.querySelector('[data-matrix-col]')
   const matrixOutput=dialog.querySelector('[data-matrix-output]')
-  let controller=null, exportController=null, matrixController=null, matrixData=null
+  let controller=null, exportController=null, cancelled=null, matrixController=null, matrixData=null
   let offset=0n, following=null, digest=null, reviewDigest=null, lastData=null
   const ruleDialog=document.createElement('dialog')
   ruleDialog.className='decision-preview'
@@ -880,7 +891,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   exportCsv.onclick=async()=>{
     exportController?.abort()
     const active=exportController=new AbortController()
-    exportCsv.disabled=true
+    exportCsv.disabled=true;cancelCsv.hidden=false
     const exportFilters=new Map(filters), exportGaps=gapsOnly.checked, exportSearch=search
     let writable=null
     try{
@@ -927,10 +938,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
         'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
     }catch(error){
       if(writable){try{await writable.abort()}catch{}}
-      if(!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
+      if(error.progress&&cancelled===active||!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
     }
-    finally{if(exportController===active)exportCsv.disabled=false}
+    finally{if(exportController===active){exportCsv.disabled=false;cancelCsv.hidden=true}}
   }
+  cancelCsv.onclick=()=>{cancelled=exportController;exportController?.abort()}
   draftView.onchange=async()=>{
     if(draftView.checked){
       try{
