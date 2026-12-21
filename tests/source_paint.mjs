@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import {sourcePaintSpans} from '../viewer/source-paint.mjs'
+import {sourceColumns} from '../viewer/source-window.mjs'
+import {buildHighlightIndex,buildPackedHighlight,visibleHighlights} from '../viewer/span-index.js'
+
+const spans=[{startLine:2,startColumn:2,endLine:2,endColumn:4},
+  {startLine:4,startColumn:3,endLine:6,endColumn:2},
+  {startLine:9,startColumn:40,endLine:9,endColumn:42}]
+const anchors=spans.map(span=>({snapshot:{span}}))
+const indexes=[buildHighlightIndex('RTL',anchors),buildPackedHighlight('RTL',
+  Float64Array.from(spans.flatMap(s=>[s.startLine,s.startColumn,s.endLine,s.endColumn])))]
+for(const index of indexes)for(const text of ['abc','😀日本語😀','x'.repeat(5000)])for(let line=1;line<=10;line++){
+  const expected=visibleHighlights(index,line,Math.min(sourceColumns(text).length,4096)).map(a=>a.snapshot.span)
+  assert.deepEqual(sourcePaintSpans(index,line,text).spans,expected)
+}
+assert.equal(sourcePaintSpans(indexes[0],1,'😀').columns,null)
+console.log('Source paint equivalence: PASS')
+
+if(process.argv.includes('--benchmark')){
+  const text='日本語😀'.repeat(800), index=indexes[0], rows=64, iterations=100
+  function measure(fn){const start=performance.now();let count=0
+    for(let j=0;j<iterations;j++)for(let line=1;line<=rows;line++)count+=fn(index,line,text).length
+    return {ms:Math.round(performance.now()-start),count}}
+  const before=measure((idx,line,row)=>visibleHighlights(idx,line,Math.min(sourceColumns(row).length,4096)))
+  const after=measure((idx,line,row)=>sourcePaintSpans(idx,line,row).spans)
+  assert.equal(before.count,after.count)
+  console.log(JSON.stringify({rows,iterations,before,after}))
+}

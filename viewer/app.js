@@ -2,6 +2,7 @@ import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader} from './source-window.mjs'
+import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition} from './field-pages.mjs'
@@ -2392,14 +2393,9 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const matched=[]
     let columns=null
     if(selectedIndex){
-      // Most rows have no paint spans. Avoid scanning Unicode text until a
-      // candidate actually needs column coordinates.
-      let visible=visibleHighlights(selectedIndex,n,4096)
-      if(visible.length){
-        columns=sourceColumns(text)
-        if(columns.length<4096)visible=visibleHighlights(selectedIndex,n,columns.length)
-        for(const anchor of visible)matched.push(anchor.snapshot.span)
-      }
+      const paint=sourcePaintSpans(selectedIndex,n,text)
+      columns=paint.columns
+      for(const span of paint.spans)matched.push(span)
     }else for(const anchor of active){
       const span=anchor?.snapshot?.span
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
