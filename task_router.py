@@ -36,6 +36,7 @@ RTL_STREAM_PLAN_BYTES = 1024 * 1024
 _RTL_DISK_CHUNK_ENTRIES = 4096
 _RTL_DISK_CHUNK_BYTES = 1024 * 1024
 _RTL_DISK_CACHE_BYTES = 256 * 1024 * 1024
+_RTL_DISK_CACHE_ENTRIES = 64
 _RTL_HINT_BYTES = 4 * 1024**2
 _RTL_HINT_COUNT = 100000
 
@@ -63,10 +64,33 @@ def _restore_partition(source, artifact, prefix, width, strategy, entries):
 
 
 def _partition_chunk_tables(db):
+    db.execute("CREATE TABLE IF NOT EXISTS partitions "
+               "(key TEXT PRIMARY KEY, data BLOB, checksum TEXT, used REAL)")
     db.execute("CREATE TABLE IF NOT EXISTS partition_manifests "
                "(key TEXT PRIMARY KEY, strategy TEXT, entries INTEGER, checksum TEXT, used REAL, bytes INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS partition_chunks "
                "(key TEXT, ordinal INTEGER, data BLOB, PRIMARY KEY(key,ordinal))")
+
+
+def _prune_partition_cache(db):
+    """Bound logical payloads across both cache formats in the writing transaction."""
+    _partition_chunk_tables(db)
+    rows = db.execute("SELECT key, length(data), used, 0 FROM partitions UNION ALL "
+                      "SELECT key, bytes, used, 1 FROM partition_manifests "
+                      "ORDER BY 3 DESC, 1, 4").fetchall()
+    used = 0
+    for index, (key, size, _, chunked) in enumerate(rows):
+        if not isinstance(size, int) or size < 1:
+            keep = False
+        else:
+            keep = index < _RTL_DISK_CACHE_ENTRIES and used + size <= _RTL_DISK_CACHE_BYTES
+        if keep:
+            used += size
+        elif chunked:
+            db.execute("DELETE FROM partition_chunks WHERE key=?", (key,))
+            db.execute("DELETE FROM partition_manifests WHERE key=?", (key,))
+        else:
+            db.execute("DELETE FROM partitions WHERE key=?", (key,))
 
 
 def _read_partition_chunks(db, key, source, artifact, prefix, width):
@@ -108,6 +132,7 @@ def _write_partition_chunks(database, key, result):
     try:
         with closing(sqlite3.connect(database, timeout=2)) as db, db:
             _partition_chunk_tables(db)
+            db.execute("DELETE FROM partitions WHERE key=?", (key,))
             db.execute("DELETE FROM partition_chunks WHERE key=?", (key,))
             digest = sha256(key.encode() + result.strategy.encode())
             total = 0
@@ -122,13 +147,7 @@ def _write_partition_chunks(database, key, result):
                 db.execute("INSERT INTO partition_chunks VALUES (?,?,?)", (key, start // _RTL_DISK_CHUNK_ENTRIES, data))
             db.execute("INSERT OR REPLACE INTO partition_manifests VALUES (?,?,?,?,?,?)",
                        (key, result.strategy, len(result.slices), digest.hexdigest(), time(), total))
-            # Bound the aggregate chunk cache as well as each partition.
-            used = 0
-            for old_key, size in db.execute("SELECT key,bytes FROM partition_manifests ORDER BY used DESC").fetchall():
-                used += size
-                if used > _RTL_DISK_CACHE_BYTES:
-                    db.execute("DELETE FROM partition_chunks WHERE key=?", (old_key,))
-                    db.execute("DELETE FROM partition_manifests WHERE key=?", (old_key,))
+            _prune_partition_cache(db)
     except (OSError, ValueError, sqlite3.Error):
         pass
 
@@ -176,8 +195,10 @@ def _persistent_rtl_context(project, source, artifact, width, prefix, build):
                     with db:
                         db.execute("INSERT OR REPLACE INTO partitions VALUES (?,?,?,?)",
                                    (key, data, sha256(key.encode() + data).hexdigest(), time()))
-                        db.execute("DELETE FROM partitions WHERE key NOT IN "
-                                   "(SELECT key FROM partitions ORDER BY used DESC LIMIT 64)")
+                        _partition_chunk_tables(db)
+                        db.execute("DELETE FROM partition_chunks WHERE key=?", (key,))
+                        db.execute("DELETE FROM partition_manifests WHERE key=?", (key,))
+                        _prune_partition_cache(db)
             except (OSError, sqlite3.Error):
                 pass
     return result
