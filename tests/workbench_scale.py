@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import model_loader
 import source_index
+from performance_summary import summarize_trials
 from browse import BrowseIndex
 from serve import display_records
 
@@ -26,8 +27,11 @@ def timed(call):
 
 def summarize(values):
     values = sorted(values)
+    assessment = summarize_trials([dict(state='success', elapsedMs=v) for v in values],
+                                  required_count=len(values))
     return {"samples": len(values), "p50Ms": values[math.ceil(len(values) * .5) - 1],
-            "p95Ms": values[math.ceil(len(values) * .95) - 1], "maxMs": values[-1]}
+            "p95Ms": values[math.ceil(len(values) * .95) - 1], "maxMs": values[-1],
+            "assessment": assessment}
 
 
 def run(project, samples=30, seed=42, *, allow_bundles=False):
