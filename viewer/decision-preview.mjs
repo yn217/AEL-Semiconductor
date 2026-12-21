@@ -524,6 +524,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(row){
       const form=document.createElement('form'), heading=document.createElement('strong')
       heading.textContent='ケースの手動判定 · '+row.id;form.append(heading)
+      const evaluation=document.createElement('small')
+      evaluation.textContent='評価版 '+(row.evaluationDigest||'未取得');form.append(evaluation)
       const fields={applicability:['unknown','applicable','excluded'],
         reachability:['unknown','reachable','unreachable'],stimulusLegality:['unknown','allowed','forbidden']}
       const labels={applicability:'適用範囲',reachability:'到達可能性',stimulusLegality:'刺激合法性'}

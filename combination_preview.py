@@ -114,6 +114,7 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
     page = preview.page(start, size, filters, gaps_only, search)
     import decision_case_review
     case_generation = decision_case_review.generation(model)
+    review_digest = sha256(json.dumps([reviews, case_generation], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     classifications = decision_case_review.read(model, digest, table['id'], [row['id'] for row in page['rows']])
     for row in page['rows']:
         review = classifications.get(row['id'])
@@ -124,6 +125,12 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         # The cursor still advances over excluded cases in the scanned page.
         row_list = page['rows']
         page['rows'] = [row for row in row_list if row['applicability'] != 'excluded']
+    for row in page['rows']:
+        # A case ID identifies its selections across revisions. The evaluation
+        # digest additionally binds the result to the snapshot and reviews.
+        material = [model.snapshot_id, model.profile, digest, review_digest, row]
+        row['evaluationDigest'] = sha256(json.dumps(material, sort_keys=True, ensure_ascii=False,
+            separators=(',', ':')).encode('utf8')).hexdigest()
     page_ids = {anchor for row in page['rows'] for cell in row['cells']
                 for value in cell['expectationCandidates'] for anchor in value['sourceAnchorRefs']}
     page_ids.update(anchor for row in page['rows'] for anchor in row.get('classificationReview', {}).get('anchorRefs', ()))
@@ -134,7 +141,6 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         if not record or record["kind"] != "Anchor" or key not in model.resolved:
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
-    review_digest = sha256(json.dumps([reviews, case_generation], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     return dict(page, title=table["title"], snapshotId=model.snapshot_id, reviewDigest=review_digest,
                 previewDigest=digest, anchors=anchors,
                 relatedLinks=related_links(model, anchors),

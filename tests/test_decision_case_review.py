@@ -67,5 +67,16 @@ class CaseReviewTest(unittest.TestCase):
         self.assertIn(self.row['id'], [row['id'] for row in page['rows']])
 
 
+    def test_evaluation_digest_tracks_review_and_snapshot(self):
+        original = self.row['evaluationDigest']
+        self.assertEqual(original, decision_page(self.model, 0, 1)['rows'][0]['evaluationDigest'])
+        reviews.submit(self.model, dict(self.body(), applicability='applicable'))
+        updated = decision_page(self.model, 0, 1)['rows'][0]
+        self.assertEqual(updated['id'], self.row['id'])
+        self.assertNotEqual(updated['evaluationDigest'], original)
+        self.model.snapshot_id = 'new'
+        self.assertNotEqual(decision_page(self.model, 0, 1)['rows'][0]['evaluationDigest'], original)
+
+
 if __name__ == '__main__':
     unittest.main()
