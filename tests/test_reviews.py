@@ -4,7 +4,6 @@ import shutil
 import sys
 import tempfile
 import unittest
-from collections import OrderedDict
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
@@ -14,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import reviews
+from module_index_cache import ModuleIndexCache
 
 TARGET = "TR-RTL-003-B"
 REVIEW = "/api/v1/reviews"
@@ -29,11 +29,13 @@ class LargeAnchorUpgradeTest(unittest.TestCase):
             records={"ART-RTL": {"id": "ART-RTL", "artifactKind": "rtl", "path": "rtl/test.sv"}},
             sources={"ART-RTL": source},
             sv_unit_ranges={"ART-RTL": {"fifo": [(0, 30, 1, 1)], "other": [(30, 60, 2, 1)]}},
-            sv_unit_lookup={}, sv_anchor_indexes=OrderedDict())
+            sv_unit_lookup={"ART-RTL": ((0, 30), (30, 60))},
+            sv_review_unit_lookup={}, sv_module_indexes=ModuleIndexCache())
         span = dict(startLine=1, startColumn=11, endLine=1, endColumn=21)
         anchor = dict(id="ANC-ONE", artifact="ART-RTL", anchorKind="range",
                       locator={"type": "range"}, snapshot={"span": span})
         index = Mock()
+        index.nodes = [1]
         index.bind.return_value = {"ANC-ONE": {"type": "sv_ast", "symbol": "fifo"}}
         index.resolve.return_value = {"ANC-ONE": {"status": "resolved", "span": span}}
         with (patch("sv_adapter.parse", side_effect=AssertionError("whole-file parse")),

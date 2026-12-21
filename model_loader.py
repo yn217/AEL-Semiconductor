@@ -382,6 +382,7 @@ class Model:
         self._sv_fold_ends = OrderedDict()
         self._sv_fold_details = OrderedDict()
         self.sv_unit_lookup = {}
+        self.sv_review_unit_lookup = {}
         self.sv_anchor_indexes = OrderedDict()
         self._digest_cache = CanonicalCache()
         self.valid_traces = set()

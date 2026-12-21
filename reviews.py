@@ -199,13 +199,18 @@ def _upgrade_sv_anchor(model, anchor):
             end = source.byte_offset(span["endLine"], span["endColumn"])
             units = model.sv_unit_ranges.get(art)
             if units is None:
-                units = model.sv_unit_ranges[art] = module_units(source)
-            lookup = model.sv_unit_lookup.get(art)
+                if hasattr(model, "sv_units"):
+                    units = model.sv_units(art)
+                else:
+                    units = model.sv_unit_ranges[art] = module_units(source)
+            # Navigation stores pairs in sv_unit_lookup. Review needs names
+            # and a separate index so neither consumer can misread the other.
+            lookup = model.sv_review_unit_lookup.get(art)
             if lookup is None:
                 rows = sorted((a, b, name) for name, ranges in units.items() for a, b, _, _ in ranges)
                 if any(rows[i][0] < rows[i-1][1] for i in range(1, len(rows))):
                     return
-                lookup = model.sv_unit_lookup[art] = ([row[0] for row in rows], rows)
+                lookup = model.sv_review_unit_lookup.setdefault(art, ([row[0] for row in rows], rows))
             from bisect import bisect_right
             starts, rows = lookup
             position = bisect_right(starts, start) - 1
@@ -215,15 +220,8 @@ def _upgrade_sv_anchor(model, anchor):
             ranges = units[name]
             if len(ranges) != 1:
                 return
-            key = (art, name)
-            index = model.sv_anchor_indexes.get(key)
-            if index is None:
-                index = parse_module(source, name, unit_ranges=ranges)
-                model.sv_anchor_indexes[key] = index
-                while len(model.sv_anchor_indexes) > 4:
-                    model.sv_anchor_indexes.popitem(last=False)
-            else:
-                model.sv_anchor_indexes.move_to_end(key)
+            index = model.sv_module_indexes.get_or_build(
+                (art, name), lambda: parse_module(source, name, unit_ranges=ranges))
         else:
             index = model.sv_indexes.get(art)
             if index is None:
