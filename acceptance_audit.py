@@ -49,6 +49,21 @@ def command(name):
     return [sys.executable, str(ROOT / "tests" / name)]
 
 
+def portable_command(argv):
+    """Record reproducible commands without publishing local user paths."""
+    result = []
+    for index, arg in enumerate(argv):
+        if index == 0 and arg == sys.executable:
+            result.append("python")
+            continue
+        path = Path(arg)
+        if path.is_absolute() and path.is_relative_to(ROOT):
+            result.append(path.relative_to(ROOT).as_posix())
+        else:
+            result.append(arg)
+    return result
+
+
 def evidence_fingerprint():
     """Identify the checked source tree, excluding caches and generated output."""
     files = list(ROOT.glob("*.py"))
@@ -102,7 +117,8 @@ def main():
                 structured = name.startswith("test_") and name.endswith(".py")
                 proc = subprocess.run(argv, cwd=ROOT, check=False, capture_output=structured,
                                       text=True, encoding="utf8", errors="replace")
-                execution = {"test": name, "command": argv, "startedAt": started,
+                execution = {"test": name, "command": portable_command(argv), "commandForm": "repository-relative",
+                             "startedAt": started,
                              "endedAt": datetime.now(timezone.utc).isoformat(), "exitCode": proc.returncode}
                 if entry.get("focusedTest"):
                     execution["scope"] = "focused"

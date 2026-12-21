@@ -13,6 +13,14 @@ import acceptance_audit as audit
 
 
 class AcceptanceAuditTest(unittest.TestCase):
+    def test_report_commands_are_portable(self):
+        argv = [sys.executable, str(audit.ROOT / "tests" / "browser_acceptance_compare.py"),
+                "--case", "AT-003"]
+        self.assertEqual(audit.portable_command(argv),
+                         ["python", "tests/browser_acceptance_compare.py", "--case", "AT-003"])
+        self.assertEqual(audit.portable_command(["node", str(audit.ROOT / "tests" / "example.mjs")]),
+                         ["node", "tests/example.mjs"])
+
     def test_browser_checks_use_node(self):
         for name in ("workbench_follow_pin_browser.cjs", "waveform_values.mjs"):
             self.assertEqual(audit.command(name), ["node", str(audit.ROOT / "tests" / name)])
