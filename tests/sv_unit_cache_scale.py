@@ -1,7 +1,9 @@
 """Opt-in cold/warm lexical unit index benchmark; no external services."""
 import argparse
 import json
+import math
 import platform
+import statistics
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,10 +18,13 @@ from sv_adapter import cached_module_units
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mib', type=int, default=16)
+    parser.add_argument('--runs', type=int, default=1)
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     if not 1 <= args.mib <= 1024:
         parser.error('--mib must be 1..1024')
+    if not 1 <= args.runs <= 100:
+        parser.error('--runs must be 1..100')
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
         path = root / 'generated.sv'
@@ -30,16 +35,29 @@ def main():
                 stream.write(body)
                 stream.write(b'endmodule\n')
         source = open_source(path)
-        with patch('source_index.cache_dir', return_value=root):
-            start = perf_counter()
-            cold = cached_module_units(root, source)
-            middle = perf_counter()
-            warm = cached_module_units(root, source)
-            end = perf_counter()
-        assert cold == warm and cold
+        cold_times, warm_times = [], []
+        for run in range(args.runs):
+            cache = root / f'cache-{run}'
+            cache.mkdir()
+            with patch('source_index.cache_dir', return_value=cache):
+                start = perf_counter()
+                cold = cached_module_units(root, source)
+                middle = perf_counter()
+                warm = cached_module_units(root, source)
+                end = perf_counter()
+            assert cold == warm and cold
+            cold_times.append((middle-start)*1000)
+            warm_times.append((end-middle)*1000)
+
+        def distribution(values):
+            ordered = sorted(values)
+            return dict(p50=round(statistics.median(values), 2),
+                        p95=round(ordered[math.ceil(.95 * len(values))-1], 2),
+                        maximum=round(max(values), 2), samples=[round(v, 2) for v in values])
+
         report = json.dumps(dict(python=platform.python_version(), os=platform.system(),
             sourceBytes=source.stamp[2], units=sum(map(len, cold.values())),
-            coldMs=round((middle-start)*1000, 2), warmMs=round((end-middle)*1000, 2),
+            runs=args.runs, coldMs=distribution(cold_times), warmMs=distribution(warm_times),
             scope='Synthetic lexical module index; source indexing excluded'), indent=2)
         if args.report:
             args.report.write_text(report + '\n', encoding='utf8')

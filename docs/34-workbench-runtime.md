@@ -988,3 +988,5 @@ Windows / Python 3.10.9 の合成16 MiBで計画準備は 4,583 ms から 2,830 
 512 KiB 超の RTL の完全なモジュール境界を、内容ハッシュと索引形式版をキーにローカル SQLite へ保存する。再利用時は checksum、座標、原文の版を確認する。破損・未対応・キャッシュ障害時は原文を再走査する。中断・不完全な走査は保存しない。最大8件、1件16 MiBまで保持する。
 
 Windows / Python 3.10.9 の合成16 MiB、334単位の単回測定は初回635 ms、再利用12 msだった。原文索引作成時間は含まない。[測定記録](../evidence/core/sv-unit-cache-16mib.json)。再測定は `python tests/sv_unit_cache_scale.py --mib 16` を使用する。
+
+独立した空キャッシュを使う30回測定では、初回 p50 558.89 ms、p95 622.44 ms、最大636.57 ms、再利用 p50 10.51 ms、p95 11.25 ms、最大11.26 msだった。OSのファイルキャッシュは共有する。原文索引作成とブラウザ描画は測定対象外。[全試行](../evidence/core/sv-unit-cache-16mib-30runs.json)。再現は `python tests/sv_unit_cache_scale.py --mib 16 --runs 30 --report <出力先>` を使用する。
