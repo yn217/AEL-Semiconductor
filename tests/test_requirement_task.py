@@ -88,6 +88,8 @@ class RequirementTaskTests(unittest.TestCase):
    state=serve.State(server); model=model_loader.load(project); state.versions=(model,)
    plan=state.plan_requirement_task({'snapshotId':model.snapshot_id,'artifactId':'ART-SPEC','maxSliceBytes':2048})
    self.assertEqual(plan['status'],'queued');self.assertEqual(plan['assignments'][0]['providerId'],'MODEL-B')
+   assigned=state.task_plans[plan['taskId']][2].assignments[0].slices
+   self.assertGreater(len(assigned),1)
    jobref=state.execute_requirement_task({'taskId':plan['taskId'],'snapshotId':plan['snapshotId']})
    for _ in range(300):
     job=state.task_job(jobref['jobId'],plan['snapshotId'])
@@ -95,6 +97,9 @@ class RequirementTaskTests(unittest.TestCase):
     time.sleep(.01)
    self.assertEqual(job['state'],'completed',job['diagnostics'])
    candidate=job['data']['proposals'][0];record=candidate['record']
+   remaining={r['rangeId'] for r in job['data']['unprocessedRanges']}
+   self.assertNotIn(assigned[0].range_id,remaining)
+   self.assertTrue(all(ref.range_id in remaining for ref in assigned[1:]))
    self.assertEqual(record['kind'],'Requirement');self.assertEqual(record['lifecycle'],'draft')
    self.assertEqual(candidate['quote'],record['extensions']['aiProposal']['sourceQuote'])
    tampered=dict(record);tampered['extensions']=dict(record['extensions'])

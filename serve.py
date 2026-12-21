@@ -2097,7 +2097,7 @@ class State:
                 self.task_slots.release(); return
             job["state"], job["message"] = "running", "仕様範囲を分割して要求候補を抽出しています"
         candidates, diagnostics, unresolved = [], list(plan.diagnostics), []
-        finished = set()
+        finished, partial_refs = set(), {}
         with self.task_lock:
             job["_plan"], job["_finishedAssignments"] = plan, finished
             job["data"] = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
@@ -2135,11 +2135,17 @@ class State:
                         unresolved.extend(pending[:max(0, 500-len(unresolved))])
                         if len(results[index]["proposals"]) > remaining:
                             diagnostics.append("candidate limit reached; remaining source ranges are incomplete")
-                        elif results[index].get("unprocessedRanges"):
-                            diagnostics.append(f"assignment {index + 1} omitted source ranges; search is incomplete")
-                        elif not pending:
-                            with self.task_lock:
-                                finished.add(index)
+                        else:
+                            missing_ids = {r["rangeId"] for r in results[index].get("unprocessedRanges", [])}
+                            missing_ids.update(r["rangeId"] for r in pending)
+                            if missing_ids:
+                                if len(missing_ids) < len(assignment.slices):
+                                    partial_refs[index] = tuple(ref for ref in assignment.slices if ref.range_id in missing_ids)
+                                if results[index].get("unprocessedRanges") and len(diagnostics) < 100:
+                                    diagnostics.append(f"assignment {index + 1} omitted source ranges; search is incomplete")
+                            else:
+                                with self.task_lock:
+                                    finished.add(index)
                     now = time.monotonic()
                     if len(candidates) >= 100 or len(unresolved) >= 500:
                         diagnostics.append("result limit reached; remaining source ranges are incomplete")
@@ -2154,7 +2160,8 @@ class State:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="途中候補を確認できます")
             remaining_refs = tuple(chain(plan.unprocessed,
-                (ref for index, assignment in enumerate(plan.assignments) if index not in finished for ref in assignment.slices)))
+                (ref for index, assignment in enumerate(plan.assignments) if index not in finished
+                 for ref in partial_refs.get(index, assignment.slices))))
             status = "incomplete_search" if remaining_refs else "proposed" if candidates else "needs_input"
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
                 "status": status, "proposals": candidates[:100], "unresolved": unresolved,
