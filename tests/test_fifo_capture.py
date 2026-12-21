@@ -3,16 +3,32 @@ from pathlib import Path
 import shutil
 import sys
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from capture_fifo_run import verify
+from capture_fifo_run import verify, compare_sources
 sys.path.insert(0, str(ROOT / "tests"))
 from run_fifo_sim import CASES, case_log_spans
 
 
 class FifoCaptureTest(unittest.TestCase):
+    def test_source_comparison_distinguishes_changes_and_generated_inputs(self):
+        model = SimpleNamespace(
+            sources={"A": SimpleNamespace(hash="new"), "B": SimpleNamespace(hash="added"),
+                     "LOG": SimpleNamespace(hash="log")},
+            records={"A": {"artifactKind": "rtl"}, "B": {"artifactKind": "spec"},
+                     "LOG": {"artifactKind": "log"}})
+        report = {"sourceHashes": {"A": "old", "C": "missing", "ART-FIFO-SVA-ADAPTER": "generated"}}
+        result = compare_sources(report, model)
+        self.assertFalse(result["sourceMatch"])
+        self.assertEqual(result["changed"], ["A"])
+        self.assertEqual(result["added"], ["B"])
+        self.assertEqual(result["missing"], ["C"])
+        self.assertEqual(result["generatedOnly"], ["ART-FIFO-SVA-ADAPTER"])
+        self.assertEqual(result["runFreshness"], "unverified")
+
     def test_case_spans_reference_actual_log_lines(self):
         log = (ROOT / "evidence/core/fifo-verilator-current/fifo_simulation.log").read_text(encoding="utf8")
         spans = case_log_spans(log, CASES)

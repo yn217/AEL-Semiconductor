@@ -34,6 +34,25 @@ def verify(directory):
     return report
 
 
+def compare_sources(report, model):
+    """Compare archived input files with a project, without asserting run freshness."""
+    if getattr(model, "fatal", False) or not report.get("sourceHashes"):
+        raise ValueError("A valid project and captured source hashes are required")
+    current = {rid: source.hash for rid, source in model.sources.items()
+               if model.records[rid].get("artifactKind") in {"spec", "rtl", "test", "uvm", "sva", "checker"}}
+    captured = report["sourceHashes"]
+    generated = {"ART-FIFO-SVA-ADAPTER"}
+    shared = set(current) & set(captured)
+    changed = sorted(rid for rid in shared if current[rid] != captured[rid])
+    missing = sorted(set(captured) - set(current) - generated)
+    added = sorted(set(current) - set(captured))
+    return dict(sourceMatch=not (changed or missing or added), changed=changed,
+                missing=missing, added=added,
+                generatedOnly=sorted(set(captured) & generated),
+                runFreshness="unverified",
+                note="Source hashes only. Profile, trace, commands and generated adapter require separate validation.")
+
+
 def capture(project, output):
     project, output = Path(project).resolve(), Path(output).resolve()
     if output.exists():
@@ -72,5 +91,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
     parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--compare-project", type=Path, help="Compare archive source hashes with a project")
     args = parser.parse_args()
+    if args.compare_project:
+        if args.output:
+            parser.error("--compare-project cannot be combined with capture output")
+        report = verify(args.project)
+        result = compare_sources(report, model_loader.load(args.compare_project, verify=True))
+        print(json.dumps(result, indent=2))
+        sys.exit(0 if result["sourceMatch"] else 1)
     print(json.dumps(verify(args.project) if args.output is None else capture(args.project, args.output), indent=2))

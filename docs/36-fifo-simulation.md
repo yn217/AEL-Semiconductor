@@ -101,3 +101,18 @@ WSL Ubuntu、Python 3.10.16、Verilator 5.052 で現行 runner の
 `commandDigestVerified=true` だった。14 種の前提条件にすべて到達した。
 coverage JSON の SHA-256 は `79398f3a125dec7d71c2722bf72a409bc6fd5cdb0f1ab2557df193131faf1f81`。
 生成プロジェクトは一時領域に置いた。コマンドダイジェストの一致は実行者の認証を意味しない。
+
+## 保存済み証跡と現行原文の照合
+
+`evidence/core/fifo-verilator-current` の `current` は取得時点の状態を指す。
+現行fixtureとの照合では `ART-FIFO-SCOREBOARD` のハッシュが異なる。
+保存済み結果を現行スコアボードの実行結果として扱わない。
+
+```sh
+python tools/capture_fifo_run.py evidence/core/fifo-verilator-current --compare-project examples/sync_fifo
+python tests/run_fifo_sim.py .sael-cache/fifo-coverage-rerun --coverage
+```
+
+照合は原文ハッシュのみを比較し、不一致時は終了コード1を返す。
+一致してもprofile、リンク、コマンド、生成アダプターの現行性は別途確認する。
+再実行にはVerilator、C++コンパイラ、makeが必要になる。
