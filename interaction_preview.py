@@ -256,6 +256,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
             gaps, _, _ = _gap_index(model, cases, pairs, preview_digest)
             ids = tuple(key for key in ids if gaps[key])
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
+                    coverage=dict(mode='manual_registration', explored=len(indexes.multi_ids), maxOperations=8,
+                                  unexpandedRange='not_enumerated', searchBound=None),
                     cases=[dict(id=key, title=cases[key]['title'], operations=indexes.case_operations[key],
                                 occurrenceCount=len({(o['operationId'], o.get('transactionRef'))
                                                      for o in cases[key]['occurrences']}),
