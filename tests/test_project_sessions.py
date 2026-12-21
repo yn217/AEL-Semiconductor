@@ -78,6 +78,7 @@ class ProjectSessionsTest(unittest.TestCase):
                     alternate_snapshot = snapshot(alternate)
                     self.assertEqual(alternate_snapshot['profileId'], 'alternate')
                     self.assertNotEqual(other['session'], alternate_snapshot['session'])
+                    self.assertFalse(any(row['kind'] == 'Anchor' for row in alternate_snapshot['records']))
                     with self.assertRaises(HTTPError) as denied:
                         urlopen(Request(target + '/api/v1/projects', b'{"action":"list"}',
                             headers={'Content-Type': 'application/json', 'Origin': target,

@@ -593,6 +593,11 @@ def display_records(model, *, compact_reviews=False):
                 inline_budget -= src.stamp[2]
                 item["text"] = "\n".join(src.read(1, src.lines))
         elif kind == "Anchor":
+            artifact = model.records.get(record["artifact"])
+            if artifact and artifact.get("kind") == "Artifact" and model.profile not in artifact.get("profiles", []):
+                # Anchors belonging to another profile are absent from this
+                # snapshot's source set and cannot be navigated here.
+                continue
             item = record.copy()
             item["valid"] = key in model.resolved
             if key in model.anchor_spans:
