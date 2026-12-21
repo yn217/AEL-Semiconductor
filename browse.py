@@ -1579,8 +1579,15 @@ class BrowseIndex:
         def source_window(owner):
             key = (owner, source_artifact)
             with impact["_rangeLock"]:
-                if key in source_indexes:
-                    return source_indexes[key]
+                builds = impact.setdefault("sourceEdgeBuilds", {})
+                result = source_indexes.get(key)
+                future = builds.get(key)
+                build = result is None and future is None
+                if build:
+                    future = builds[key] = Future()
+            if not build:
+                return result if result is not None else future.result()
+            try:
                 source_order = []
                 for aid in self.records.get(owner, {}).get("sourceAnchors", ()):
                     anchor = self.anchors.get(aid)
@@ -1589,10 +1596,19 @@ class BrowseIndex:
                         source_order.append(((span["startLine"], span["startColumn"]),
                                              (span["endLine"], span["endColumn"]), anchor))
                 source_order.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
+                result = IntervalIndex(source_order)
+            except BaseException as exc:
+                with impact["_rangeLock"]:
+                    builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
+            with impact["_rangeLock"]:
                 if len(source_indexes) >= 32:
                     source_indexes.pop(next(iter(source_indexes)))
-                source_indexes[key] = IntervalIndex(source_order)
-                return source_indexes[key]
+                source_indexes[key] = result
+                builds.pop(key, None)
+                future.set_result(result)
+            return result
         visible_sources = {}
         def sources_for(owner):
             if owner in visible_sources:
