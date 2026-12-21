@@ -146,6 +146,15 @@ const groupedVisible=traceEndpointGroups({targets:[
   {anchor:destinations[1],refs:[{t:{id:'T',reviewState:'approved'},node:requirement}]}
 ]},requirement,find,{artifact:'RTL'})
 assert.equal(groupedVisible.overflow,false)
+let geometryChecks=0
+const filteredGeometry=traceEndpointGroups({targets:[
+  {anchor:destinations[0],refs:[{t:{id:'P',reviewState:'proposed'},node:requirement}]},
+  {anchor:destinations[1],refs:[{t:{id:'X',reviewState:'approved'},node:{id:'OTHER'}},
+    {t:{id:'A',reviewState:'approved'},node:requirement},
+    {t:{id:'B',reviewState:'approved'},node:requirement}]}
+]},requirement,find,{artifact:'RTL',acceptDest:()=>{geometryChecks++;return true}})
+assert.equal(geometryChecks,1,'measure only eligible destinations, once per target')
+assert.equal(filteredGeometry.groups.length,2)
 assert.deepEqual(groupedVisible.groups[0].sources.map(a=>a.id),['S1','S2'])
 assert.deepEqual(groupedVisible.groups[0].destinations.map(a=>a.id),['D1','D2'])
 assert.deepEqual(traceEdges(impact,requirement,find,{artifact:'RTL'}).map(e=>[e.source.id,e.dest.id]),

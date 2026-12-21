@@ -249,10 +249,15 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
     const dest=target.anchor
-    if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
+    if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor))continue
+    let destVisible
     for(const {t,node} of target.refs||[]){
       if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
+      // Geometry reads can trigger layout. Check ownership and review state first,
+      // and measure a shared destination at most once for this pass.
+      destVisible??=acceptDest(dest)
+      if(!destVisible)break
       const owner=node.id===requirement.id?requirement:lookup(node.id)
       if(!owner)continue
       if(!sourcesByOwner.has(owner.id)){
