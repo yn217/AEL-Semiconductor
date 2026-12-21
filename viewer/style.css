@@ -14,6 +14,17 @@
 #context-inspector .inspector-source-check{display:block;overflow:visible;background:transparent;
   border:1px solid var(--line);border-radius:4px;padding:6px;margin:6px 0}
 #context-inspector .inspector-source-check p{max-height:240px;overflow:auto}
+.requirement-source-diff{width:min(1100px,94vw);max-width:none;max-height:85vh;background:var(--panel);
+  color:var(--text);border:1px solid var(--line);border-radius:8px}
+.requirement-source-diff[open]{display:flex;flex-direction:column;gap:10px}
+.requirement-source-diff header{display:flex;align-items:center;justify-content:space-between}
+.requirement-source-diff select{writing-mode:horizontal-tb;appearance:auto;width:auto;height:auto;cursor:auto}
+.requirement-source-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-height:0}
+.requirement-source-columns section{padding:10px}
+.requirement-source-columns pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:45vh}
+.requirement-source-columns mark{background:var(--a);color:var(--panel)}
+.requirement-source-columns .source-diff-context{color:var(--dim)}
+@media(max-width:650px){.requirement-source-columns{grid-template-columns:1fr}}
 #context-inspector header{padding:4px 0;justify-content:space-between}
 #context-inspector h3{font-size:14px;margin:10px 0 4px;overflow-wrap:anywhere}
 #context-inspector p{margin:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}

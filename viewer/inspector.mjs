@@ -1,6 +1,26 @@
 // Context for the active requirement and its registered links. The inspector
 // never changes review state or treats a proposed link as approved.
-export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSource}){
+export function comparisonSegments(statement,source){
+  const a=Array.from(statement.replace(/\s+/gu,' ').trim())
+  const b=Array.from(source.replace(/\s+/gu,' ').trim())
+  const left=a.join(''),right=b.join(''), match=right.indexOf(left)
+  const part=(values,kind)=>values.length?{text:values.join(''),kind}:null
+  if(left&&match>=0){
+    const start=Array.from(right.slice(0,match)).length
+    return {statement:[part(a,'equal')].filter(Boolean),source:[
+      part(b.slice(0,start),'context'),part(b.slice(start,start+a.length),'equal'),
+      part(b.slice(start+a.length),'context')].filter(Boolean)}
+  }
+  let prefix=0,suffix=0
+  while(prefix<a.length&&prefix<b.length&&a[prefix]===b[prefix])prefix++
+  while(suffix<a.length-prefix&&suffix<b.length-prefix&&a[a.length-1-suffix]===b[b.length-1-suffix])suffix++
+  const segments=values=>[part(values.slice(0,prefix),'equal'),
+    part(values.slice(prefix,values.length-suffix),'changed'),
+    part(values.slice(values.length-suffix),'equal')].filter(Boolean)
+  return {statement:segments(a),source:segments(b)}
+}
+
+export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSource,openSource}){
   const panel=document.createElement('aside')
   panel.id='context-inspector';panel.hidden=true;panel.setAttribute('aria-label','選択対象の Inspector')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
@@ -9,6 +29,43 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
   const action=(text,fn)=>{const b=node('button',text);b.onclick=fn;return b}
   const states={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
+  const diffDialog=document.createElement('dialog')
+  diffDialog.className='requirement-source-diff'
+  diffDialog.setAttribute('aria-label','要求文と原文の左右比較')
+  document.body.append(diffDialog)
+  function showSourceDiff(result){
+    const header=node('header','要求文と原文の左右比較')
+    header.append(action('閉じる',()=>diffDialog.close()))
+    const select=document.createElement('select')
+    select.setAttribute('aria-label','比較する原文アンカー')
+    result.sources.forEach((item,i)=>select.add(new Option(item.anchorId+' · '+(item.artifactId||''),String(i))))
+    const columns=node('div',''), status=node('p','空白を正規化した表示です。強調は共通の先頭・末尾を除いた範囲です。')
+    columns.className='requirement-source-columns'
+    const jump=action('選択した原文へ移動',()=>{
+      const item=result.sources[Number(select.value)]
+      if(!item?.span||item.status!=='available')return
+      diffDialog.close();openSource(item,result.requirementId)
+    })
+    function renderPair(){
+      const item=result.sources[Number(select.value)]
+      jump.disabled=item?.status!=='available'
+      columns.replaceChildren()
+      const pair=item?.status==='available'?comparisonSegments(result.statement,item.text):
+        {statement:[{text:result.statement,kind:'context'}],source:[]}
+      for(const [label,segments] of [['構造化要求',pair.statement],['仕様原文',pair.source]]){
+        const column=node('section',''), heading=node('strong',label), body=node('pre','')
+        for(const segment of segments){
+          const part=node(segment.kind==='changed'?'mark':'span',segment.text)
+          part.className='source-diff-'+segment.kind;body.append(part)
+        }
+        if(!segments.length)body.textContent='取得できる本文がありません。'
+        column.append(heading,body);columns.append(column)
+      }
+    }
+    select.onchange=renderPair
+    diffDialog.replaceChildren(header,select,status,columns,jump)
+    renderPair();diffDialog.showModal()
+  }
   function render(){
     if(panel.hidden||!context)return
     const {requirement,impact}=context
@@ -44,6 +101,7 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
           node('p',item.text??'取得不可'))
       }
       comparison.append(node('small','空白を正規化した文字列照合です。意味の一致は判定しません。'))
+      comparison.append(action('左右で比較',()=>showSourceDiff(sourceCheck)))
     }
     const total=impact.targetCount??impact.targets.length, size=20
     const list=node('div',''), start=page*size

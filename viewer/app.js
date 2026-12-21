@@ -3271,6 +3271,8 @@ function openTraceList(){
 traceListToggle.onclick=openTraceList
 const inspector=setupInspector(inspectorToggle,$('workspace'),{
   file:id=>db.get(id),
+  openSource:(item,requirementId)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:item.artifactId,span:item.span,search:true,relatedIds:[requirementId]}})),
   checkSource:async(id,signal)=>{
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,requirement:id})
     const response=await fetch('/api/v1/requirement-source-check?'+params,{
