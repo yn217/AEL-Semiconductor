@@ -4824,6 +4824,55 @@ if(snapshot.session){
       if(controller.signal.aborted)return
       body.replaceChildren()
       selectionElement(body,'p',`${page.total} 範囲 · ${page.total?start+1:0}–${Math.min(start+20,page.total)}`)
+      const allOwners=selectionElement(body,'details')
+      selectionElement(allOwners,'summary','選択範囲全体の関連要求')
+      const ownerBody=selectionElement(allOwners,'div')
+      let ownerTicket=0
+      const localOwners=()=>{
+        const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
+        const begin=[range.first,range.column],end=[range.last,range.endColumn]
+        const ids=anchors.filter(anchor=>{
+          if(anchor.artifact!==range.art)return false
+          const s=anchor.snapshot.span
+          return cmp([s.startLine,s.startColumn],end)<0&&cmp([s.endLine,s.endColumn],begin)>0
+        }).map(anchor=>anchor.id)
+        return reverse(ids).map(owner=>owner.id).sort()
+      }
+      let localIds=null
+      async function showAllOwners(offset=0){
+        const ticket=++ownerTicket
+        ownerBody.textContent='関連要求を取得中…'
+        try{
+          let result
+          if(snapshot.windowed){
+            const query=new URLSearchParams({artifact:range.art,first:range.first,column:range.column,
+              last:range.last,endColumn:range.endColumn,start:offset,size:20})
+            const response=await fetch(browse+'reverse-selection?'+query,{signal:controller.signal})
+            if(!response.ok)throw Error('関連要求を取得できません。')
+            result=await response.json()
+          }else{
+            localIds??=localOwners()
+            result={items:localIds.slice(offset,offset+20),total:localIds.length}
+          }
+          if(controller.signal.aborted||ticket!==ownerTicket)return
+          ownerBody.replaceChildren()
+          selectionElement(ownerBody,'small',result.total+' 件')
+          for(const id of result.items){
+            const link=selectionElement(ownerBody,'button',id)
+            link.onclick=async()=>{
+              try{
+                if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
+                if(controller.signal.aborted)return
+                const target=known.get(id)||db.get(id)
+                if(target){selectionDialog.close();choose(target)}
+              }catch(error){if(!controller.signal.aborted)ownerBody.textContent=error.message}
+            }
+          }
+          if(offset>0)selectionElement(ownerBody,'button','要求 前へ').onclick=()=>showAllOwners(Math.max(0,offset-20))
+          if(offset+20<result.total)selectionElement(ownerBody,'button','要求 次へ').onclick=()=>showAllOwners(offset+20)
+        }catch(error){if(!controller.signal.aborted&&ticket===ownerTicket)ownerBody.textContent=error.message}
+      }
+      allOwners.ontoggle=()=>{if(allOwners.open&&!ownerTicket)showAllOwners()}
       for(const item of page.items){
         const row=selectionElement(body,'p',`${selectionLabels[item.match]} · ${item.id} · ${item.start.join(':')}–${item.end.join(':')} `)
         const owners=selectionElement(row,'button','関連要求')

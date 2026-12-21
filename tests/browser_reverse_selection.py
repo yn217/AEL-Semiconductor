@@ -40,6 +40,27 @@ def main():
                     result = reply.json()
                     assert result["total"] >= len(result["items"])
                     assert len(result["items"]) == len(set(result["items"]))
+                    page.locator("#jump").select_option("REQ-FIFO-002")
+                    row = page.locator("#rtl .mapped").first
+                    row.wait_for()
+                    row.evaluate("""row => {
+                      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+                      let node
+                      while(node=walker.nextNode()){
+                        if(node.parentElement.closest('.num')||!node.textContent.trim())continue
+                        const range=document.createRange()
+                        range.selectNodeContents(node)
+                        const selection=window.getSelection()
+                        selection.removeAllRanges();selection.addRange(range);return
+                      }
+                      throw Error('No source text')
+                    }""")
+                    page.get_by_role("button", name="選択範囲の関連").click()
+                    dialog = page.get_by_role("dialog", name="選択範囲の関連")
+                    with page.expect_response(lambda r: "/reverse-selection?" in r.url) as response:
+                        dialog.get_by_text("選択範囲全体の関連要求").click()
+                    assert response.value.status == 200
+                    dialog.locator("details small").first.wait_for()
                 finally:
                     browser.close()
         finally:
