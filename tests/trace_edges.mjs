@@ -11,6 +11,10 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterG
   const stacked=traceGutterGeometry(source,destination,a,a,true,true)
   assert.deepEqual(stacked.endpoints,[[398,40],[398,80]])
   assert.equal(traceGutterGeometry(source,destination,b,a,false,true),null)
+  const rails=[0,1,2].map(lane=>traceGutterGeometry(source,destination,a,b,false,true,lane,3))
+  assert.deepEqual(rails.map(g=>g.paths[2]),['M401.5 40 V80','M405 40 V80','M408.5 40 V80'])
+  const stackedRails=[0,1,2].map(lane=>traceGutterGeometry(source,destination,a,a,true,true,lane,3).paths[2])
+  assert.deepEqual(stackedRails,['M398 40 V80','M393 40 V80','M388 40 V80'])
 }
 {
   const cache=createSourceRowCache(), window={}, other={}

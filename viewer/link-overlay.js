@@ -222,11 +222,11 @@ export function setupLinkOverlay(){
       sources:new Map(g.sources.map(a=>[a.id,a])),
       destinations:new Map(g.destinations.map(a=>[a.id,a]))
     })):groupTraceEndpoints(edges.slice(0,3))
-    for(const group of groups){
+    for(const [lane,group] of groups.entries()){
       const sources=[...group.sources.values()].map(anchor=>point(left,anchor,a,stacked||side?'right':'left')).filter(Boolean)
       const destinations=[...group.destinations.values()].map(anchor=>point(right,anchor,b,stacked||!side?'right':'left')).filter(Boolean)
       if(!sources.length||!destinations.length)continue
-      const geometry=traceGutterGeometry(sources,destinations,a,b,stacked,side)
+      const geometry=traceGutterGeometry(sources,destinations,a,b,stacked,side,lane,groups.length)
       if(!geometry)continue
       paths.push(...geometry.paths)
       for(const p of geometry.endpoints){

@@ -374,12 +374,15 @@ export function createRowGeometry(){
 
 // Route traces along the pane boundaries. Text ranges supply the vertical
 // coordinates, while the gutter supplies the horizontal coordinates.
-export function traceGutterGeometry(sources,destinations,a,b,stacked,side){
+export function traceGutterGeometry(sources,destinations,a,b,stacked,side,lane=0,laneCount=1){
   if(!sources.length||!destinations.length)return null
   const sourceX=stacked?a.right-2:side?a.right-2:a.left+2
   const destX=stacked?b.right-2:side?b.left+2:b.right-2
   if(!stacked&&(side?destX<sourceX:sourceX<destX))return null
-  const rail=stacked?Math.min(sourceX,destX):(sourceX+destX)/2
+  // Each trace gets its own rail so unrelated groups cannot appear connected.
+  const slot=Math.max(0,Math.min(lane,laneCount-1))
+  const rail=stacked?Math.min(sourceX,destX)-slot*5:
+    sourceX+(destX-sourceX)*(slot+1)/(laneCount+1)
   const ys=[...sources,...destinations].map(p=>p.y)
   const paths=[
     ...sources.map(p=>'M'+sourceX+' '+p.y+' H'+rail),
