@@ -13,6 +13,16 @@ assert.equal(defaults('rtl'),'TOP')
 assert.equal(defaults('spec'),'SPEC')
 assert.equal(createDefaultArtifactLookup(catalog)('rtl'),'PKG')
 assert.equal(defaults('sva'),undefined)
+const component=(module,id,profiles=['default'])=>({profiles,extensions:{semiconductor:{rtlModule:module,rtlArtifactId:id}}})
+assert.equal(createDefaultArtifactLookup(catalog,['rtl/pkg.sv'],{
+  topModules:['top'],profileId:'default',components:[component('top','TOP')]
+})('rtl'),'TOP')
+assert.equal(createDefaultArtifactLookup(catalog,['rtl/pkg.sv'],{
+  topModules:['top'],profileId:'default',components:[component('top','TOP',['other'])]
+})('rtl'),'PKG')
+assert.equal(createDefaultArtifactLookup(catalog,['rtl/pkg.sv'],{
+  topModules:['top'],components:[component('top','TOP'),component('top','PKG')]
+})('rtl'),'PKG')
 
 assert.equal(comparisonSourceFile({follow:true,mounted:'OLD',fallback:'DEFAULT'}),null)
 assert.equal(comparisonSourceFile({follow:true,anchor:{artifact:'APPROVED'},mounted:'OLD'}),'APPROVED')

@@ -185,20 +185,33 @@ export function comparisonSourceFile({jump,explicit,anchor,follow,mounted,fallba
   return jump||explicit?.artifact||anchor?.artifact||(follow?null:mounted||fallback)||null
 }
 
-// Resolve initial artifacts once per snapshot. Profile source order is
-// authoritative for RTL when present; other kinds retain catalog order.
-export function createDefaultArtifactLookup(files,orderedSources=[]){
+// Resolve initial artifacts once per snapshot. Prefer an unambiguous top
+// module mapping, then profile source order, then catalog order.
+export function createDefaultArtifactLookup(files,orderedSources=[],{components=[],topModules=[],profileId}={}){
   const first=new Map(), rtlByPath=new Map()
+  const rtlIds=new Set(), byModule=new Map()
   const pathKey=path=>String(path||'').replace(/\\/g,'/').replace(/^\.\/+/, '')
   for(const file of files){
     if(!first.has(file.artifactKind))first.set(file.artifactKind,file.id)
     if(file.artifactKind==='rtl'){
+      rtlIds.add(file.id)
       const path=pathKey(file.path)
       rtlByPath.set(path,rtlByPath.has(path)?null:file.id)
     }
   }
   for(const source of orderedSources){
     const id=rtlByPath.get(pathKey(source))
+    if(id){first.set('rtl',id);break}
+  }
+  for(const component of components){
+    if(profileId&&component.profiles&&!component.profiles.includes(profileId))continue
+    const rtl=component.extensions?.semiconductor
+    if(!rtl?.rtlModule||!rtlIds.has(rtl.rtlArtifactId))continue
+    const previous=byModule.get(rtl.rtlModule)
+    byModule.set(rtl.rtlModule,previous===undefined||previous===rtl.rtlArtifactId?rtl.rtlArtifactId:null)
+  }
+  for(const module of topModules){
+    const id=byModule.get(module)
     if(id){first.set('rtl',id);break}
   }
   return kind=>first.get(kind)

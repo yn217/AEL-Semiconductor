@@ -528,7 +528,9 @@ for(const file of files){
   // Ambiguous paths must not silently open an arbitrary artifact.
   artifactPaths.set(file.path,artifactPaths.has(file.path)?null:file)
 }
-const defaultFile=createDefaultArtifactLookup(files,snapshot.profile?.orderedSources)
+const defaultFile=createDefaultArtifactLookup(files,snapshot.profile?.orderedSources,{
+  components:records.filter(r=>r.kind==='Component'),topModules:snapshot.profile?.topModules,profileId:snapshot.profileId
+})
 const head=document.querySelector('header')
 head.querySelector('strong').textContent=snapshot.projectTitle||snapshot.projectId||'SAEL'
 head.querySelector('strong').title=snapshot.projectId||''

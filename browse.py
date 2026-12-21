@@ -197,7 +197,7 @@ class BrowseIndex:
                 for aid in row["sourceAnchors"]:
                     self.by_anchor[aid].add(key)
             elif kind == "Component":
-                item = {name: row[name] for name in ("id", "kind", "title", "parent") if name in row}
+                item = {name: row[name] for name in ("id", "kind", "title", "parent", "profiles") if name in row}
                 semiconductor = row.get("extensions", {}).get("semiconductor", {})
                 item["extensions"] = {"semiconductor": {
                     name: semiconductor[name] for name in ("rtlArtifactId", "rtlModule")
