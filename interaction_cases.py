@@ -52,6 +52,10 @@ def validate_interaction(case, operations):
                 end = occurrences.get(relation[field])
                 if not end:
                     raise ValueError("Missing interval end occurrence")
+                begin_occurrence = occurrences[a if field == "fromEnd" else b]
+                if (end["operationId"] != begin_occurrence["operationId"]
+                        or end.get("transactionRef") != begin_occurrence.get("transactionRef")):
+                    raise ValueError("Interval endpoints belong to different operations or transactions")
                 end_step = steps[end["stepRef"]]
                 if end_step["domainRef"] != begin["domainRef"] or end_step["edge"] < begin["edge"]:
                     raise ValueError("Invalid interval end")
@@ -64,7 +68,13 @@ def validate_interaction(case, operations):
                 raise ValueError("Intervals do not overlap")
         else:
             raise ValueError("Unsupported temporal relation")
-    labels = {binding["label"] for binding in case.get("resourceBindings", [])}
+    bindings = case.get("resourceBindings", [])
+    labels = {binding["label"] for binding in bindings}
+    if len(labels) != len(bindings):
+        raise ValueError("Duplicate resource label")
+    if any(o.get("resourceLabel") is not None and o["resourceLabel"] not in labels
+           for o in occurrences.values()):
+        raise ValueError("Unknown resource label")
     parent = {label: label for label in labels}
     def root(label):
         if label not in parent:
@@ -73,6 +83,8 @@ def validate_interaction(case, operations):
             label = parent[label]
         return label
     for relation in case["resourceRelations"]:
+        if relation["kind"] not in ("same", "distinct", "unknown"):
+            raise ValueError("Unsupported resource relation")
         a, b = root(relation["leftLabel"]), root(relation["rightLabel"])
         if relation["kind"] == "same":
             parent[a] = b

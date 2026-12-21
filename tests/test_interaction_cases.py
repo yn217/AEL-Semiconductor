@@ -65,6 +65,36 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_interaction(self.case, self.ops)
 
+    def test_resource_labels_and_relation_kinds_are_checked(self):
+        case = deepcopy(self.case)
+        case['occurrences'][0]['resourceLabel'] = 'missing'
+        with self.assertRaisesRegex(ValueError, 'Unknown resource label'):
+            validate_interaction(case, self.ops)
+        case['occurrences'][0]['resourceLabel'] = 'a'
+        case['resourceRelations'] = [dict(leftLabel='a', rightLabel='b', kind='maybe')]
+        with self.assertRaisesRegex(ValueError, 'Unsupported resource relation'):
+            validate_interaction(case, self.ops)
+        case['resourceRelations'] = []
+        case['resourceBindings'].append(dict(label='a'))
+        with self.assertRaisesRegex(ValueError, 'Duplicate resource label'):
+            validate_interaction(case, self.ops)
+
+    def test_interval_end_must_belong_to_same_operation_and_transaction(self):
+        case = deepcopy(self.case)
+        case['steps'].append(dict(id='S2', edge=2, domainRef='CLK'))
+        case['occurrences'] += [
+            dict(id='AE', operationId='READ', phaseId='accept', stepRef='S2', transactionRef='T1'),
+            dict(id='BE', operationId='WRITE', phaseId='accept', stepRef='S2')]
+        case['occurrences'][0]['transactionRef'] = 'T1'
+        case['relations'] = [dict(kind='during', domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                  fromEnd='AE', toEnd='BE')]
+        validate_interaction(case, self.ops)
+        for field, value in [('operationId', 'WRITE'), ('transactionRef', 'T2')]:
+            changed = deepcopy(case)
+            changed['occurrences'][2][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'Interval endpoints'):
+                validate_interaction(changed, self.ops)
+
     def test_interval_geometry_rejects_disjoint_and_reversed_events(self):
         case = deepcopy(self.case)
         case["steps"] += [dict(id="S2", edge=2, domainRef="CLK"),
