@@ -17,6 +17,17 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_routing_scope_representation_switches_at_bound(self):
+        def keys(count):
+            return (("ART-RTL", f"RTL-1-{i:08d}") for i in range(count))
+        small = task_router.compact_heavy_ranges(keys(4096))
+        large = task_router.compact_heavy_ranges(keys(4097))
+        self.assertIsInstance(small, frozenset)
+        self.assertIsInstance(large, task_router.PackedHeavyRanges)
+        self.assertEqual(large, frozenset(keys(4097)))
+        self.assertIn(("ART-RTL", "RTL-1-00004096"), large)
+        self.assertNotIn(("ART-RTL", "RTL-1-00004097"), large)
+
     def test_packed_heavy_ranges_preserve_routing_and_digest(self):
         from dataclasses import replace
         refs = tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)

@@ -9,6 +9,7 @@ import re
 from collections import OrderedDict
 from collections.abc import Set
 from types import MappingProxyType
+from itertools import chain, islice
 from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
 from operator import attrgetter
@@ -560,6 +561,15 @@ class PackedHeavyRanges(Set):
                     index = byte * 8 + mask.bit_length() - 1
                     yield artifact, f"{prefix}-{index:08d}"
                     value ^= mask
+
+
+def compact_heavy_ranges(keys):
+    """Use fast hash membership for small scopes and bounded storage for large ones."""
+    iterator = iter(keys)
+    first = list(islice(iterator, 4097))
+    if len(first) <= 4096:
+        return frozenset(first)
+    return PackedHeavyRanges(chain(first, iterator))
 
 
 class _SortedRangeIds:
@@ -2071,7 +2081,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             # for an independent first pass without dropping any source bytes.
             if not starts or index >= 0 and ends[index] > ref.start_byte:
                 yield ref.artifact_id, ref.range_id
-    heavy_ranges = PackedHeavyRanges(selected_heavy_ranges()) if routing_spans else None
+    heavy_ranges = compact_heavy_ranges(selected_heavy_ranges()) if routing_spans else None
     combined = replace(combined, slices=ordered)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,

@@ -531,7 +531,7 @@ def _deserialize_task_plan(value):
         def routing_keys():
             return ((slices[i].artifact_id, slices[i].range_id) for i in heavy)
         try:
-            heavy = task_router.PackedHeavyRanges(routing_keys())
+            heavy = task_router.compact_heavy_ranges(routing_keys())
         except ValueError:
             # Older checkpoints can contain arbitrary, non-generated range IDs.
             heavy = frozenset(routing_keys())

@@ -15,6 +15,19 @@ from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_large_heavy_scope_restores_as_bitmap(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)
+                     for i in range(4100))
+        keys = ((ref.artifact_id, ref.range_id) for ref in refs)
+        task = replace(self.task, slices=refs, heavy_ranges=PackedHeavyRanges(keys))
+        plan = TaskRouter(envelope_reserve=0).plan(task, [
+            ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 1000000,
+                         frozenset({"internal"}), is_local=True)])
+        restored, restored_plan = serve._deserialize_task_plan(serve._serialize_task_plan(task, plan))
+        self.assertIsInstance(restored.heavy_ranges, PackedHeavyRanges)
+        self.assertEqual(restored, task)
+        self.assertEqual(restored_plan, plan)
+
     def test_heavy_ranges_restore_compact_and_legacy(self):
         for refs, packed in (
             (tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)
@@ -30,7 +43,7 @@ class CompactCheckpointTest(unittest.TestCase):
             restored, restored_plan = serve._deserialize_task_plan(wire)
             self.assertEqual(restored, task)
             self.assertEqual(restored_plan, plan)
-            self.assertEqual(isinstance(restored.heavy_ranges, PackedHeavyRanges), packed)
+            self.assertFalse(isinstance(restored.heavy_ranges, PackedHeavyRanges))
             wire["task"]["heavyIndices"].append(1)
             with self.assertRaises(ValueError):
                 serve._deserialize_task_plan(wire)
