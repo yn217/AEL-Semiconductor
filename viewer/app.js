@@ -2392,8 +2392,14 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const matched=[]
     let columns=null
     if(selectedIndex){
-      columns=sourceColumns(text)
-      for(const anchor of visibleHighlights(selectedIndex,n,Math.min(columns.length,4096)))matched.push(anchor.snapshot.span)
+      // Most rows have no paint spans. Avoid scanning Unicode text until a
+      // candidate actually needs column coordinates.
+      let visible=visibleHighlights(selectedIndex,n,4096)
+      if(visible.length){
+        columns=sourceColumns(text)
+        if(columns.length<4096)visible=visibleHighlights(selectedIndex,n,columns.length)
+        for(const anchor of visible)matched.push(anchor.snapshot.span)
+      }
     }else for(const anchor of active){
       const span=anchor?.snapshot?.span
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
