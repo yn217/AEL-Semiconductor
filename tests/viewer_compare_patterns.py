@@ -53,8 +53,14 @@ def main():
                 panel.get_by_label("併記する検証パタン").select_option("VP-FIFO-003-01")
                 checkpoint = panel.locator(".compare-check button").first
                 expect(checkpoint).to_be_visible()
+                # Selecting a checkpoint should keep the mounted source windows.
+                page.evaluate("""() => {
+                  window.__comparisonRows = ['#spec', '#rtl'].map(s => document.querySelector(s).firstElementChild)
+                }""")
                 checkpoint.click()
                 expect(checkpoint).to_have_attribute("aria-pressed", "true")
+                assert page.evaluate("""() => ['#spec', '#rtl'].every((s, i) =>
+                  document.querySelector(s).firstElementChild === window.__comparisonRows[i])""")
                 expect(checkpoint).to_be_focused()
                 expect(panel.locator(".compare-sva-code .row.selected").first).to_be_visible()
                 expect(page.locator("#rtl")).to_be_visible()
