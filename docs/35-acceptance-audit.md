@@ -14,7 +14,15 @@ RTL/SVAは左にRTL原文を手動で開き、右にSVA候補を表示した。�
 |複数範囲|[画像](../evidence/browser/accept-1920-multi-link-light.jpg)|[画像](../evidence/browser/accept-1920-multi-link-dark.jpg)|
 |決定表候補|[画像](../evidence/browser/accept-1920-decision-light.jpg)|[画像](../evidence/browser/accept-1920-decision-dark.jpg)|
 
-画面記録は候補の承認、実行PASS、独立した受入レビューを証明しない。欠落・stale・FAILの画面と操作録画の受入確認は別途必要。
+画面記録は候補の承認、実行PASS、独立した受入レビューを証明しない。
+
+|模擬入力の状態|ライト|ダーク|
+|---|---|---|
+|義務未登録|[画像](../evidence/browser/accept-1920-status-missing-light.jpg)|[画像](../evidence/browser/accept-1920-status-missing-dark.jpg)|
+|現行 FAIL|[画像](../evidence/browser/accept-1920-status-fail-light.jpg)|[画像](../evidence/browser/accept-1920-status-fail-dark.jpg)|
+|旧版 PASS|[画像](../evidence/browser/accept-1920-status-stale-light.jpg)|[画像](../evidence/browser/accept-1920-status-stale-dark.jpg)|
+
+上記は内蔵ブラウザの1920×1080画面記録。`python tests/inapp_status_server.py` で隔離したDEMO入力を配信できる。EDA実行は行っていない。操作録画の独立受入確認は別途必要。
 
 大規模な検証パタンの前提・刺激・期待結果は、各20件ずつ表示します。
 RTL併記とパタン詳細の双方でページ移動でき、選択した期待結果に対応するページを開きます。
