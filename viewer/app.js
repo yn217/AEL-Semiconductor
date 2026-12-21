@@ -1,5 +1,6 @@
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {createAnchorResolver} from './anchor-resolver.mjs'
+import {createRelatedStepQueue} from './related-step-queue.mjs'
 import {setupSpecFiles} from './spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
@@ -4518,14 +4519,21 @@ async function navigateVerification(step){
     return true
   }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
 }
-let stepperRequest=0
-async function stepRelated(step){
-  const request=++stepperRequest, owner=current.id, mode=rightKind
-  const status=$('related-stepper').querySelector('small')
-  status.textContent='F8 / Shift+F8'
-  const moved=mode==='rtl'?await navigateRelated(step):await navigateVerification(step)
-  if(request!==stepperRequest||current.id!==owner||rightKind!==mode)return
-  if(!moved)status.textContent=step>0?'次の関連範囲はありません。':'前の関連範囲はありません。'
+const relatedSteps=createRelatedStepQueue({
+  context:()=>[current.id,pinned?.id||'',rightKind].join('|'),
+  cancel:()=>relatedNavigation?.abort(),
+  move:step=>{
+    $('related-stepper').querySelector('small').textContent='F8 / Shift+F8'
+    return rightKind==='rtl'?navigateRelated(step):navigateVerification(step)
+  },
+  boundary:step=>{
+    $('related-stepper').querySelector('small').textContent=
+      step>0?'次の関連範囲はありません。':'前の関連範囲はありません。'
+  },
+  error:error=>{$('notice').textContent=error.message}
+})
+function stepRelated(step){
+  if(!relatedSteps.enqueue(step))$('notice').textContent='関連範囲の移動待ちが上限に達しました。'
 }
 for(const button of document.querySelectorAll('[data-related-step]'))
   button.onclick=()=>stepRelated(Number(button.dataset.relatedStep))
