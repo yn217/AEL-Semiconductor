@@ -32,9 +32,20 @@ def m2_policy_digest():
 def scope_digest(scope):
     """Bind approval to the declared release scope and its policy."""
     fields = ("baselineCommit", "snapshotId", "profileId", "fixtureDigest", "stage",
-              "requirementIds", "acceptanceIds", "devTaskIds", "excludedIds", "requiredGateIds", "policyDigest")
+              "requirementIds", "acceptanceIds", "devTaskIds", "excludedIds", "requiredGateIds", "policyDigest",
+              "requirementMappingDigest")
     return hashlib.sha256(json.dumps({k: scope.get(k) for k in fields},
         sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
+
+
+def mapping_digest(rows):
+    """Canonical requirement/acceptance/task relationships for scope review."""
+    fields = ("requirementId", "acceptanceId", "devTaskId")
+    if not isinstance(rows, list) or any(not isinstance(row, dict) or
+            any(not isinstance(row.get(field), str) or not row[field] for field in fields) for row in rows):
+        raise ValueError("Invalid requirement mapping")
+    triples = sorted(tuple(row[field] for field in fields) for row in rows)
+    return hashlib.sha256(json.dumps(triples, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 
 
 def artifact_digest(root, relative):
@@ -174,6 +185,11 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
         # digest may additionally bind the requirements of the later stage.
         if stage == "M2" and scope.get("policyDigest") != m2_policy_digest():
             block("M2_POLICY_MISMATCH", "scope")
+        try:
+            if scope.get("requirementMappingDigest") != mapping_digest(requirement_gates):
+                block("REQUIREMENT_MAPPING_UNAPPROVED", "scope")
+        except ValueError:
+            block("REQUIREMENT_MAPPING_UNAPPROVED", "scope")
         for field, minimum in (("requirementIds", M2_REQUIREMENTS),
                                ("acceptanceIds", M2_ACCEPTANCE), ("devTaskIds", M2_DEV_TASKS)):
             for missing in sorted(minimum - memberships[field]):

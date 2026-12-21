@@ -14,6 +14,8 @@ excludedIds も指定できます。approvalRef は scope_digest(scope) を scop
 offline_recovery、independent_review です。対象範囲の追加ゲートも列挙します。
 M2 の必須要求・DEV・受入 ID は M3〜M5 でも保持します。M2 では固定ポリシーの
 digest を照合します。後続段階の追加要件は別途レビューして scope に含めます。
+M2〜M5 の `requirementMappingDigest` は `mapping_digest(requirementGates)` の値を指定します。
+要求・受入・DEV の対応関係を scope 承認に束縛します。対応変更時は再承認が必要です。
 
 各 gate は id、status、evidenceRefs を持ちます。pass の証跡には id、
 gateId、scope と一致する四つの識別子、provenance=execution、result=pass、

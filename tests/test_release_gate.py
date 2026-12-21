@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_TASKS, evaluate, scope_digest, m2_policy_digest
+from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_TASKS, evaluate, scope_digest, m2_policy_digest, mapping_digest
 
 
 class ReleaseGateTest(unittest.TestCase):
@@ -141,3 +141,14 @@ class ReleaseGateTest(unittest.TestCase):
                 self.refresh_review_scope()
                 self.assertIn({"code": "M2_SCOPE_ITEM_OMITTED", "target": "PRD-002"},
                               self.run_gate()["blockers"])
+
+    def test_mapping_is_bound_to_scope_approval(self):
+        self.scope.update(stage="M2", policyDigest=m2_policy_digest(),
+                          requirementMappingDigest=mapping_digest(self.requirement_gates))
+        next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
+        self.refresh_review_scope()
+        self.assertNotIn("REQUIREMENT_MAPPING_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
+        self.requirement_gates[0]["devTaskId"] = "DEV-006"
+        self.assertIn("REQUIREMENT_MAPPING_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
+        self.scope["requirementMappingDigest"] = mapping_digest(self.requirement_gates)
+        self.assertIn("SCOPE_APPROVAL_MISSING_OR_STALE", {b["code"] for b in self.run_gate()["blockers"]})
