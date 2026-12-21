@@ -4708,6 +4708,20 @@ class Handler(BaseHTTPRequestHandler):
                 result = source_diff.compare(model, self.state.project, params["artifact"],
                                              params["revision"], int(first))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path == "/api/v1/trace-diff":
+                import trace_diff
+                if set(params) - {"snapshot", "trace", "revision", "start"} or not all(
+                        params.get(key) for key in ("snapshot", "trace", "revision")):
+                    return self.error(400, "Snapshot, trace and revision are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                start = params.get("start", "0")
+                if not start.isdecimal() or len(start) > 5:
+                    return self.error(400, "Invalid trace diff page")
+                result = trace_diff.compare(model, self.state.project, params["trace"],
+                                            params["revision"], int(start))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/pattern-diff":
                 import pattern_diff
                 if set(params) - {"snapshot", "pattern", "revision", "start"} or not all(

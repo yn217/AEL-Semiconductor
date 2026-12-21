@@ -19,6 +19,10 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       <label>検証パタン ID <input data-pattern required placeholder="VP-FIFO-001-01"></label>
       <button>パタン項目を比較</button>
     </form>
+    <form data-trace-form>
+      <label>関連付け ID <input data-trace required placeholder="TR-FIFO-003-A"></label>
+      <button>関連付けを比較</button>
+    </form>
     <p data-status role="status">Git のコミットと現在の登録原文を比較します。</p>
     <div data-columns class="diff-columns"><strong>Git 版</strong><strong>登録原文</strong></div>
     <div data-rows class="diff-rows"></div>
@@ -226,6 +230,41 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     event.preventDefault()
     comparePattern(0,el('revision').value.trim(),el('pattern').value.trim())
   }
+  async function compareTrace(offset,revision,id){
+    sourceColumns()
+    setMode('trace')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='関連付けを比較中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,trace:id,revision,start:String(offset)})
+      const response=await fetch('/api/v1/trace-diff?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'関連付けを比較できません。')
+      if(current!==ticket)return
+      const data=result.data
+      first=data.start;next=data.next;pinned=data.commit;artifact=id
+      const rows=document.createDocumentFragment()
+      for(const change of data.changes){
+        const value=v=>v===null?'':typeof v==='string'?v:JSON.stringify(v,null,2)
+        rows.append(cell(change.path||id,value(change.old),change.kind==='add'?'empty':'removed'),
+          cell(change.path||id,value(change.new),change.kind==='remove'?'empty':'added'))
+      }
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+id+' · 変更 '+data.total+' 件 · 同一パスを比較'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('trace-form').onsubmit=event=>{
+    event.preventDefault()
+    compareTrace(0,el('revision').value.trim(),el('trace').value.trim())
+  }
   async function readCancellableDiff(path,params,signal){
     const searchId=crypto.randomUUID().replaceAll('-','')
     params.set('searchId',searchId)
@@ -394,11 +433,13 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     if(select.value&&!select.disabled)compare(1,el('revision').value.trim(),select.value)
   }
   el('prev').onclick=()=>mode==='impact'?compareImpact(Math.max(0,first-100),pinned):
+    mode==='trace'?compareTrace(Math.max(0,first-100),pinned,artifact):
     mode==='pattern'?comparePattern(Math.max(0,first-100),pinned,artifact):
     mode==='structure'?compareStructure(Math.max(0,first-100),pinned,artifact):
     mode==='sections'?compareSections(Math.max(0,first-100),pinned,artifact):
     compare(Math.max(1,first-192),pinned,artifact)
   el('next').onclick=()=>{if(next!==null){if(mode==='impact')compareImpact(next,pinned)
+    else if(mode==='trace')compareTrace(next,pinned,artifact)
     else if(mode==='pattern')comparePattern(next,pinned,artifact)
     else if(mode==='structure')compareStructure(next,pinned,artifact)
     else if(mode==='sections')compareSections(next,pinned,artifact)
