@@ -1625,7 +1625,16 @@ class BrowseIndex:
             inverse_key = (key, source_artifact)
             with impact["_rangeLock"]:
                 inverse = impact.setdefault("inverseEdgeIndexes", OrderedDict())
-                if inverse_key not in inverse:
+                builds = impact.setdefault("inverseEdgeBuilds", {})
+                cached = inverse.get(inverse_key)
+                future = builds.get(inverse_key)
+                build = cached is None and future is None
+                if build:
+                    future = builds[inverse_key] = Future()
+                if cached is not None:
+                    inverse.move_to_end(inverse_key)
+            if build:
+                try:
                     by_owner = defaultdict(list)
                     for ordinal, row in enumerate(edge_index.rows):
                         by_owner[row[4]].append((row[0], row[1], ordinal, row))
@@ -1640,11 +1649,21 @@ class BrowseIndex:
                     source_rows.sort()
                     owner_indexes = {owner: IntervalIndex(rows) if len(rows) > 256 else rows
                                      for owner, rows in by_owner.items()}
-                    inverse[inverse_key] = IntervalIndex(source_rows), owner_indexes
+                    cached = IntervalIndex(source_rows), owner_indexes
+                except BaseException as exc:
+                    with impact["_rangeLock"]:
+                        builds.pop(inverse_key, None)
+                        future.set_exception(exc)
+                    raise
+                with impact["_rangeLock"]:
+                    inverse[inverse_key] = cached
                     while len(inverse) > 4:
                         inverse.popitem(last=False)
-                inverse.move_to_end(inverse_key)
-                source_index, owner_indexes = inverse[inverse_key]
+                    builds.pop(inverse_key, None)
+                    future.set_result(cached)
+            elif cached is None:
+                cached = future.result()
+            source_index, owner_indexes = cached
             owners = set()
             for n, row in enumerate(source_index.overlap((source_first, 1), (source_last + 1, 1))):
                 owners.add(row[2])

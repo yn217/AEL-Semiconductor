@@ -1,8 +1,9 @@
 import sys
 import unittest
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -45,6 +46,25 @@ class InverseTraceTest(unittest.TestCase):
             actual = index.trace_edge_window("ROOT", "RTL", 1, 1, "approved", "SPEC", 1999, 1999)
         self.assertEqual(actual, expected)
         self.assertLessEqual(len(visits), 2)
+        index._cached_impact(("trace-edges", "ROOT"), dict)["inverseEdgeIndexes"].clear()
+        entered, release = Event(), Event()
+
+        class GatedIndex(IntervalIndex):
+            def __init__(self, rows):
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError("index build gate")
+                super().__init__(rows)
+
+        with patch("browse.IntervalIndex", GatedIndex), ThreadPoolExecutor(2) as pool:
+            building = pool.submit(index.trace_edge_window, "ROOT", "RTL", 1, 1, "approved", "SPEC", 1999, 1999)
+            try:
+                self.assertTrue(entered.wait(5))
+                other = pool.submit(index.trace_edge_window, "ROOT", "RTL", 1, 1, "approved")
+                self.assertEqual(len(other.result(timeout=2)), 9)
+            finally:
+                release.set()
+            self.assertEqual(building.result(timeout=5), expected)
 
 
 if __name__ == "__main__":
