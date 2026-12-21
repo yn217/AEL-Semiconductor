@@ -29,4 +29,8 @@ assert.equal(cutConn.connectionPaths.length,100)
 assert.match(cutConn.connectionText,/300 件.*先頭 100 件のみ/)                                              // cap is announced, total exact
 assert.equal(impactNote({scope:'instances',changedFiles:['A'],affectedPaths:['x'],affectedPathsTotal:1}).connectionText,'')   // older server: no section
 assert.equal(impactNote({scope:'all',affectedPaths:['x'],affectedPathsTotal:1,connectionPaths:['top'],connectionPathsTotal:1}).connectionText,'')   // 'all' has nothing to narrow
+assert.doesNotMatch(withConn.connectionText,/先頭/)                                                         // nothing cut: no cut notice
+const zero=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:[],affectedPathsTotal:0,connectionPaths:['top'],connectionPathsTotal:1})
+assert.deepEqual(zero.connectionPaths,['top'])                                                              // kept even on the zero-affected branch
+assert.match(zero.connectionText,/1 件/)
 console.log('connection note ok')
