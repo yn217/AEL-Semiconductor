@@ -1,5 +1,6 @@
 """#59 / PRD-008: unregistered, candidate, approved, invalidated (stale) and missing links are five different states on the same
-project, over the routes the Workbench screen reads (review-traces for the confirmation dock, matrix-coverage for the matrix).
+project, over the routes the Workbench screen reads (review-traces for the confirmation dock, matrix for the matrix rows; the matrix route is only used by the screen for large projects,
+which matrix_server forces here).
 A stale approval must not count as approved, and a missing or unlinked requirement must not read as FAIL."""
 import json
 import shutil
@@ -11,7 +12,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-import coverage_report
 import model_loader
 import reviews
 from test_matrix_coverage_http import matrix_server
@@ -68,15 +68,18 @@ class FiveLinkStates(unittest.TestCase):
             self.assertTrue({a["anchorId"] for a in self.model.records[self.links[CANDIDATE]]["anchors"]} <= self.model.resolved)
 
             data = get("matrix")
-            seen = set()
+            by_requirement = {}
             for row in data["items"]:
-                requirement = row["req"]["id"]
-                if requirement in (STALE, UNREGISTERED, MISSING):
-                    seen.add(requirement)
-                    self.assertNotIn("FAIL 記録", row["flags"])                             # no run: never FAIL
-            self.assertEqual(seen, {STALE, UNREGISTERED, MISSING})
-        counts = coverage_report.report(self.model, "requirement")["summary"]["counts"]
-        self.assertEqual((counts["plan"], counts["implementation"], counts["passed"]), (0, 0, 0))
+                by_requirement.setdefault(row["req"]["id"], []).append(row)
+            for requirement in (APPROVED, STALE, CANDIDATE, UNREGISTERED, MISSING):
+                rows = by_requirement[requirement]
+                self.assertTrue(rows)
+                for row in rows:
+                    with self.subTest(matrix=requirement):
+                        self.assertEqual("範囲未解決" in row["flags"], requirement == MISSING, row["flags"])   # only the missing one
+                        self.assertEqual("RTL 不足" in row["flags"], requirement != APPROVED, row["flags"])    # old approval does not count
+                        self.assertEqual(bool(row["counts"].get("rtl")), requirement == APPROVED, row["counts"])
+                        self.assertNotIn("FAIL 記録", row["flags"])                                            # no run: never FAIL
 
 
 if __name__ == "__main__":
