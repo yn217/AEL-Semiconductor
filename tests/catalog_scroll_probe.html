@@ -12,13 +12,45 @@ setupPatternCatalog(document.querySelector('#open'), {
 })
 const dialog=document.querySelector('dialog')
 const controls=document.createElement('section')
-controls.innerHTML='<button type="button">中央へ移動</button> <output aria-live="polite"></output>'
+controls.innerHTML='<button type="button">中央へ移動</button> <button type="button" data-bench disabled>30回計測</button> <output aria-live="polite"></output><output data-report aria-live="polite"></output>'
 dialog.prepend(controls)
 const scroller=dialog.querySelector('.pattern-catalog-scroll')
 controls.querySelector('button').onclick=()=>{scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)/2}
-const report=()=>{controls.querySelector('output').textContent=
+const report=()=>{controls.querySelector('[data-bench]').disabled=!dialog.querySelector('.catalog-row')
+  controls.querySelector('output').textContent=
   '描画行 '+dialog.querySelectorAll('.catalog-row').length+' · 先頭 '+
   (dialog.querySelector('.catalog-row button')?.textContent||'読込中')}
 new MutationObserver(report).observe(dialog.querySelector('tbody'),{childList:true})
+controls.querySelector('[data-bench]').onclick=async e=>{
+  const button=e.currentTarget, output=controls.querySelector('[data-report]')
+  button.disabled=true
+  const samples=[];let maxRows=0
+  try{
+    for(let n=0;n<30;n++){
+      const fraction=[0.1,0.8,0.3,0.95,0.5,0][n%6]
+      const start=performance.now()
+      scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)*fraction
+      // Wait for the actual visible row to be hydrated by the production renderer.
+      const expected=Math.max(0,Math.floor(scroller.scrollTop/88)-4)
+      let matched=false
+      while(performance.now()-start<5000){
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        const row=dialog.querySelector('.catalog-row')
+        const index=row?Number(row.getAttribute('aria-rowindex'))-2:-1
+        const count=dialog.querySelectorAll('.catalog-row').length
+        maxRows=Math.max(maxRows,count)
+        if(index>=0&&Math.abs(index-expected)<=2){matched=true;break}
+      }
+      if(!matched)throw Error('描画待機がタイムアウトしました。')
+      samples.push(performance.now()-start)
+    }
+    const sorted=[...samples].sort((a,b)=>a-b)
+    const percentile=p=>sorted[Math.ceil(p*sorted.length)-1].toFixed(1)
+    output.textContent='30回 / p50 '+percentile(.5)+' ms / p95 '+percentile(.95)+
+      ' ms / max '+sorted.at(-1).toFixed(1)+' ms / 最大描画行 '+maxRows+
+      ' / API取得 '+performance.getEntriesByType('resource').filter(r=>r.name.includes('/pattern-catalog/')).length+' 回'
+  }catch(error){output.textContent=error.message+' ('+samples.length+' 回完了)'}
+  finally{button.disabled=false}
+}
 </script>
 </body></html>

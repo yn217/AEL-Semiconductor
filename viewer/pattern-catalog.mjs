@@ -64,7 +64,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
       total=page.total;pages.set(offset,page.items)
       // Keep the nearest pages and bound memory when scrolling large catalogs.
       const center=Math.floor(scroller.scrollTop/HEIGHT/PAGE)*PAGE
-      while(pages.size>6){
+      while(pages.size>16){
         const farthest=[...pages.keys()].sort((a,b)=>Math.abs(b-center)-Math.abs(a-center))[0]
         pages.delete(farthest)
       }
