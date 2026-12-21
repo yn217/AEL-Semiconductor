@@ -302,6 +302,16 @@ export function linkedColumnExcerpt(text,start,span,line,limit=512){
   return [chars.slice(0,from).join(''),chars.slice(from,to).join(''),chars.slice(to).join('')]
 }
 
+// Page through a linked range on a long physical line without rendering it all.
+export function linkedColumnPage(text,start,span,line,limit=512){
+  const first=Math.max(1,span.startColumn-24)
+  const available=sourceColumnLength(text)
+  const end=Math.min(start+available,span.endLine===line?span.endColumn:Infinity)
+  return {parts:linkedColumnExcerpt(text,start,span,line,limit),
+    previous:start>first?Math.max(first,start-limit):null,
+    next:start+limit<end?start+limit:null}
+}
+
 // Source spans use one-based columns and an exclusive end coordinate.
 export function spanTouchesLine(span,line){
   return !!span&&line>=span.startLine&&line<=span.endLine&&

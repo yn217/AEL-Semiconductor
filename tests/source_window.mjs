@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {linkedColumnPage} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'
 
@@ -120,6 +121,13 @@ for(const text of ['', '甲乙abc', '甲😀乙', '😀甲x\ud800z'.repeat(600)]
 }
 const span={startLine:9,startColumn:5002,endLine:9,endColumn:5004}
 assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9),['甲','😀乙','丙'])
+const longSpan={startLine:9,startColumn:5001,endLine:9,endColumn:6200}
+const chunk='😀'.repeat(4096)
+assert.equal(linkedColumnPage(chunk,4977,longSpan,9).next,5489)
+assert.equal(linkedColumnPage(chunk,5489,longSpan,9).previous,4977)
+assert.equal(linkedColumnPage(chunk,6001,longSpan,9).next,null)
+assert.equal(linkedColumnPage('甲😀乙',4977,longSpan,9).next,null)
+assert.equal(linkedColumnPage(chunk,4977,{...longSpan,endLine:10,endColumn:1},9).next,5489)
 assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9,2),['甲','😀',''])
 // A long source line must not be traversed beyond the requested excerpt.
 const boundedText={*[Symbol.iterator](){yield '甲';yield '😀';yield '乙';throw Error('unbounded traversal')}}

@@ -24,7 +24,7 @@ import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnExcerpt,spanTouchesLine} from './source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
@@ -388,24 +388,37 @@ const linkedColumnPanels=new Map(['spec','rtl'].map(id=>{
 }))
 const linkedColumnRequests=new Map()
 async function showLinkedColumn(panel,file,line,span,signal,isCurrent){
-  const start=Math.max(1,span.startColumn-24)
   panel.hidden=false
-  panel.textContent='関連列を読み込み中…'
-  try{
-    const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(line),column:String(start)})
-    const response=await fetch('/api/v1/source-columns?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
-    if(!response.ok)throw Error('column')
-    const data=await response.json()
-    if(signal.aborted||!isCurrent())return
-    const [before,selected,after]=linkedColumnExcerpt(data.text,start,span,line)
-    const label=document.createElement('small'), pre=document.createElement('pre'), mark=document.createElement('mark')
-    label.textContent=file.path+' · L'+line+' · 列 '+start+' からの抜粋'
-    mark.textContent=selected
-    pre.append(document.createTextNode(before),mark,document.createTextNode(after))
-    panel.replaceChildren(label,pre)
-  }catch(error){
-    if(!signal.aborted&&isCurrent())panel.textContent='関連列を取得できませんでした。列表示から確認してください。'
+  let ticket=0
+  async function show(start){
+    const current=++ticket
+    panel.textContent='関連列を読み込み中…'
+    try{
+      const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(line),column:String(start)})
+      const response=await fetch('/api/v1/source-columns?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('column')
+      const data=await response.json()
+      if(signal.aborted||!isCurrent()||current!==ticket)return
+      const {parts:[before,selected,after],previous,next}=linkedColumnPage(data.text,start,span,line)
+      const label=document.createElement('small'), pre=document.createElement('pre'), mark=document.createElement('mark')
+      label.textContent=file.path+' · L'+line+' · 列 '+start+' からの抜粋'
+      mark.textContent=selected
+      pre.append(document.createTextNode(before),mark,document.createTextNode(after))
+      panel.replaceChildren(label,pre)
+      for(const [name,position] of [['前の列',previous],['次の列',next]]){
+        if(position===null)continue
+        const button=document.createElement('button');button.textContent=name
+        button.onclick=()=>show(position);panel.append(button)
+      }
+      panel.scrollTop=0
+    }catch(error){
+      if(!signal.aborted&&isCurrent()&&current===ticket){
+        panel.textContent='関連列を取得できませんでした。'
+        const retry=document.createElement('button');retry.textContent='再試行';retry.onclick=()=>show(start);panel.append(retry)
+      }
+    }
   }
+  await show(Math.max(1,span.startColumn-24))
 }
 let columnRequest=null, columnFile=null, columnLine=1, columnStart=1, columnNext=null, columnSelection=null
 function paintColumns(text,spans,line,start){
@@ -2360,11 +2373,13 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
   const linkedAnchor=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===target?lastJump:
     active[0]?.artifact===art&&active[0].snapshot?.span?.startLine===target?active[0]:null
   const linkedSpan=linkedAnchor?.snapshot?.span
-  if(linkedColumnPanels.has(id)&&!windowMove&&!archiveFile&&requested&&linkedSpan?.startLine===target&&
-      truncated?.has(target)&&linkedSpan.startColumn>sourceColumnLength(rows[target-first]||'')){
+  const needsLinkedColumn=linkedColumnPanels.has(id)&&!windowMove&&!archiveFile&&requested&&linkedSpan?.startLine===target&&
+      truncated?.has(target)&&(linkedSpan.endLine>target||
+        linkedSpan.endColumn>sourceColumnLength(rows[target-first]||'')+1)
+  if(needsLinkedColumn){
     {
       const priorRequest=linkedColumnRequests.get(id)
-      const key=[art,file.hash,target,linkedSpan.startColumn,linkedSpan.endColumn].join('/')
+      const key=[art,file.hash,target,linkedSpan.startColumn,linkedSpan.endLine,linkedSpan.endColumn].join('/')
       if(priorRequest?.key!==key){
         priorRequest?.controller.abort()
         const request={key,art,hash:file.hash,line:target,controller:new AbortController()}
@@ -2373,6 +2388,10 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
           ()=>linkedColumnRequests.get(id)===request)
       }
     }
+  }else if(requested&&linkedColumnRequests.has(id)){
+    linkedColumnRequests.get(id).controller.abort()
+    linkedColumnRequests.delete(id)
+    linkedColumnPanels.get(id).hidden=true
   }
   notifyRendered(first,hasHighlights)
   if(controller.jump)requestAnimationFrame(()=>requestAnimationFrame(()=>{controller.jump=false}))

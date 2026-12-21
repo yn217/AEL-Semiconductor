@@ -76,3 +76,9 @@ RTL・検証パタン併記では、選択した SVA アンカーが12行の表�
 1000行を超えるRTLでは、Coreがファイル全体のバイト密度と選択要求の関連範囲を取得する。右端の印は関連範囲を含む区画を示す。区画は最大512個で、承認済み・候補の表示対象は現在の比較状態に従う。内容ハッシュとsnapshotを照合し、取得失敗時は印を表示しない。ミニマップのクリック、ドラッグ、Home/Endで全体を移動できる。
 
 [ライト画面](images/workbench/global-minimap-light.jpg) / [ダーク画面](images/workbench/global-minimap-dark.jpg) は同期FIFOのRTLを延長した試験用コピーで取得した実画面。延長部分は性能確認用で、検証実行結果を示さない。
+
+## 長い行の関連範囲
+
+関連範囲が通常の原文表示列を超える場合、選択行の抜粋を比較ペインに表示する。前後の列ページで、Unicode文字単位の関連範囲を確認できる。各ページは最大512文字を表示する。
+
+[ライト画面](images/workbench/linked-column-light.jpg) / [ダーク画面](images/workbench/linked-column-dark.jpg) は長いUnicode行を追加した隔離試験用コピーの実画面。再現用サーバーは `python tests/serve_linked_column_fixture.py` で起動できる。
