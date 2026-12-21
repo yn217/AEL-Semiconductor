@@ -1,5 +1,8 @@
 """Focused browser checks for comparison acceptance IDs. Run one case at a time."""
 import argparse
+from pathlib import Path
+import shutil
+from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -81,6 +84,29 @@ def check_checkpoint(page):
     expect(page.locator("#jump")).to_have_value("REQ-FIFO-003-A")
 
 
+def check_missing_checkpoint(browser):
+    source = Path(__file__).resolve().parents[1] / "examples/sync_fifo"
+    with TemporaryDirectory() as tmp:
+        project = Path(tmp) / "fifo"
+        shutil.copytree(source, project)
+        (project / ".sael/traces/TR-CP-003-03-CP-04.json").unlink()
+        (project / ".sael/traces/TR-SB-FIFO-003-03-CP-04.json").unlink()
+        with local_server(project) as url:
+            page = browser.new_page()
+            try:
+                page.goto(url)
+                page.locator('#jump option[value="REQ-FIFO-003-A"]').wait_for(state="attached")
+                page.locator('#jump').select_option('REQ-FIFO-003-A')
+                page.locator('#right-kind').select_option('pattern')
+                page.locator('#verification [data-id="VP-FIFO-003-03"]').click()
+                page.locator('#verification .pattern-card.active [data-checkpoint="CP-04"]').click()
+                field = page.locator('#verification .pattern-card.active [data-observed-checkpoint="CP-04"]')
+                expect(field).to_contain_text('観測リンクなし')
+                expect(field.locator('[data-id]')).to_have_count(0)
+            finally:
+                page.close()
+
+
 def check_verification(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
     page.locator("#right-kind").select_option("rtl")
@@ -138,6 +164,8 @@ def main():
             page.locator('#jump option[value="REQ-FIFO-003"]').wait_for(state="attached")
             CHECKS[args.case](page)
             assert not errors, errors
+            if args.case == "AT-005":
+                check_missing_checkpoint(browser)
             print(f"{args.case}: focused browser check passed")
         finally:
             browser.close()

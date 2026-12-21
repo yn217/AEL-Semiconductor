@@ -8,11 +8,11 @@ from playwright.sync_api import sync_playwright
 
 
 @contextmanager
-def local_server():
+def local_server(project=None):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import serve
     with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
-        server.project = serve.PROJECT
+        server.project = project or serve.PROJECT
         server.state = serve.State(server)
         server.state.refresh()
         thread = Thread(target=server.serve_forever, daemon=True)
