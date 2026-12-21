@@ -3457,7 +3457,14 @@ function render(jump){
         if(!visited.has(child)){visited.add(child);owners.push(child)}
       }
     }
-    openRelationMap({requirement:r,impact:shownImpact,patterns:entries,
+    const fetchTargets=shownImpact.remoteId?async start=>{
+      const offset=Math.floor(start/100)*100
+      const response=await fetch(browse+'impact/'+shownImpact.remoteId+'?start='+offset)
+      if(!response.ok)throw Error('関連範囲を取得できません。要求を再表示してください。')
+      const page=await response.json()
+      return {targets:page.targets,offset}
+    }:null
+    openRelationMap({requirement:r,impact:shownImpact,patterns:entries,fetchTargets,
     observed:previewObserved,file:id=>db.get(id),select:async(id,owner)=>{
       if(owner&&owner!==current.id){
         const entity=db.get(owner)||known.get(owner)

@@ -49,6 +49,7 @@ dialog.relation-dialog::backdrop,dialog.reasons-dialog::backdrop,dialog[aria-lab
 .reasons-dialog article p{margin:3px 0;white-space:pre-wrap}
 #links .link-reason{color:var(--dim);padding:2px 5px;margin-left:-3px}
 .relation-dialog{width:min(1120px,94vw);max-width:94vw}
+.relation-dialog nav[hidden]{display:none}
 .relation-dialog .relation-scroll{overflow:auto;max-height:65vh;background:radial-gradient(var(--line) .8px,transparent 1px) 0 0/16px 16px}
 .relation-canvas{position:relative;min-width:870px;padding:30px 12px 12px}
 .relation-canvas>svg{position:absolute;inset:0;pointer-events:none}

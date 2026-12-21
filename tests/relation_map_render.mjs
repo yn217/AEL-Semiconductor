@@ -46,3 +46,21 @@ assert.equal(svg.children.length,0)
 resize();scheduled()
 assert.equal(svg.children.length,0)
 assert.ok(first.getAttribute('d'));assert.ok(second.getAttribute('d'))
+
+// The map keeps only ten RTL cards mounted and retrieves later remote pages.
+for(const name of ['[data-pages]','[data-prev]','[data-next]','[data-position]'])dialog.parts[name]=new Element(name)
+const target=i=>({anchor:{id:'A'+i,valid:true,artifact:'RTL',snapshot:{span:{startLine:i+1}}},refs:[]})
+const calls=[]
+open({requirement:{id:'REQ',title:'Requirement'},impact:{remoteId:'I',offset:0,targetCount:105,
+  targets:Array.from({length:100},(_,i)=>target(i))},patterns:[],observed:()=>[],file:()=>null,select:()=>{},
+  fetchTargets:async start=>{calls.push(start);const offset=Math.floor(start/100)*100
+    return {offset,targets:Array.from({length:Math.min(100,105-offset)},(_,i)=>target(offset+i))}}})
+const next=dialog.parts['[data-next]'],prev=dialog.parts['[data-prev]']
+assert.equal(dialog.parts['[data-position]'].textContent,'1–10 / 105')
+for(let i=0;i<10;i++)await next.onclick()
+await Promise.resolve()
+assert.deepEqual(calls,[100])
+assert.equal(dialog.parts['[data-position]'].textContent,'101–105 / 105')
+assert.equal(next.disabled,true)
+await prev.onclick()
+assert.equal(dialog.parts['[data-position]'].textContent,'91–100 / 105')
