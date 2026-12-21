@@ -17,21 +17,23 @@ async def exercise(server):
         try:
             page = await browser.new_page()
             errors = []
-            delayed_requests = []
             page.on("pageerror", lambda error: errors.append(str(error)))
-
-            async def delayed(route):
-                delayed_requests.append(route.request.url)
-                await asyncio.sleep(0.18)
-                try:
-                    await route.continue_()
-                except Exception:
-                    # A newer selection can cancel the request.
-                    pass
-
-            await page.route("**/api/lines/**", delayed)
+            await page.add_init_script("""(() => {
+              const original=window.fetch.bind(window)
+              window.__sourceOrder=[];window.__sourceSequence=0
+              window.fetch=async (input,options={})=>{
+                if(!window.__raceEnabled||!String(input).includes('/api/lines/'))return original(input,options)
+                const sequence=++window.__sourceSequence
+                // Simulate a transport that cannot abort an already received response.
+                const response=await original(input,{...options,signal:undefined})
+                if(sequence===1)await new Promise(resolve=>setTimeout(resolve,700))
+                window.__sourceOrder.push(sequence)
+                return response
+              }
+            })()""")
             await page.goto(f"http://127.0.0.1:{server.server_port}/")
             await expect(page.locator("#jump option").first).to_be_attached(timeout=20000)
+            await page.evaluate("window.__raceEnabled=true")
             final_id = await page.evaluate("""async () => {
               const select = document.getElementById('jump');
               const ids = [...select.options].map(o => o.value);
@@ -44,10 +46,12 @@ async def exercise(server):
             }""")
             await expect(page.locator("#status")).to_contain_text(final_id)
             await expect(page.locator("#spec .raw").first).to_be_attached()
+            await page.wait_for_function("window.__sourceOrder.includes(1)", timeout=20000)
             await page.wait_for_timeout(500)
             await expect(page.locator("#status")).to_contain_text(final_id)
             await expect(page.locator("#spec .raw.selected").first).to_be_attached()
-            assert delayed_requests, "source response delay was not exercised"
+            order = await page.evaluate("window.__sourceOrder")
+            assert any(n > 1 for n in order[:order.index(1)]), f"reverse response order not exercised: {order}"
             assert not errors, errors
         finally:
             await browser.close()
