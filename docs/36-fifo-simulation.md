@@ -124,3 +124,18 @@ python tests/run_fifo_sim.py .sael-cache/fifo-coverage-rerun --coverage
 照合は原文ハッシュのみを比較し、不一致時は終了コード1を返す。
 一致してもprofile、リンク、コマンド、生成アダプターの現行性は別途確認する。
 再実行にはVerilator、C++コンパイラ、makeが必要になる。
+
+### Workbenchで保存済み実行を開く
+
+検証済みアーカイブから新しい隔離プロジェクトを復元できる。原文のハッシュが
+異なる場合や、取り込み後の実行状態が `current` にならない場合は停止する。
+関連付けは未承認の草案として復元される。
+
+```sh
+python tools/restore_fifo_run.py evidence/core/fifo-verilator-20261221 examples/sync_fifo .sael-cache/fifo-review-20261221
+python tests/browser_fifo_run.py .sael-cache/fifo-review-20261221
+python sael.py --project .sael-cache/fifo-review-20261221 serve
+```
+
+出力先には未作成のディレクトリを指定する。復元は保存済み実行の再表示であり、
+新しいシミュレーションの実行ではない。
