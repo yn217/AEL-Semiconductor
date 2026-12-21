@@ -23,6 +23,11 @@ class RequirementSourceRangesTest(unittest.TestCase):
         self.assertEqual(first["items"][0]["count"], 2)
         self.assertEqual(len(index.source_files("REQ-ONE", 50)["items"]), 5)
         self.assertEqual(index.source_files("REQ-ONE", query="SPEC/54")["items"][0]["id"], "ART-54")
+        selected = index.impact_ranges("REQ-ONE", "ART-54", 56, 56, source_only=True)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["artifact"], "ART-54")
+        self.assertEqual(selected[0]["snapshot"]["span"]["startLine"], 56)
+        self.assertEqual(index.impact_ranges("REQ-ONE", "ART-00", 56, 56, source_only=True), [])
         with self.assertRaises(ValueError):
             index.source_files("REQ-ONE", -1)
 
