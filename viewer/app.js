@@ -1,5 +1,6 @@
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {createAnchorResolver} from './anchor-resolver.mjs'
+import {setupSpecFiles} from './spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
@@ -919,6 +920,7 @@ const emptyRanges=Object.freeze([]), specRanges=new WeakMap()
 const resolveLargeSpec=createAnchorResolver({lookup:id=>db.get(id),revision:()=>db.anchorVersion,
   onReady:()=>{preserveSpecScroll=true;render()}})
 const remoteSpecRanges=new WeakMap()
+let selectedSpecFile=null
 const spec = r=>{
   if(r.deferredSourceCount){
     let ranges=remoteSpecRanges.get(r)
@@ -3259,6 +3261,17 @@ const specTabs=setupArtifactTabs({...tabOptions,side:'left',onChange:tab=>{
   specTabs.invalidate()
   render()
 }})
+const specFilesButton=document.createElement('button')
+specFilesButton.textContent='関連仕様ファイル'
+specFilesButton.hidden=true
+$('spec-tabs').before(specFilesButton)
+setupSpecFiles({button:specFilesButton,endpoint:browse+'source-files/',getOwner:()=>current?.id,request:fetch,
+  choose:(owner,file)=>{
+    if(current?.id!==owner)return
+    selectedSpecFile={owner,id:file.id,firstLine:file.firstLine}
+    preserveSpecScroll=false
+    render()
+  }})
 const stopLeftRtlPreview=document.createElement('button')
 stopLeftRtlPreview.textContent='候補表示を終了'
 stopLeftRtlPreview.hidden=true
@@ -3317,6 +3330,9 @@ inspectorToggle.after(aiDockToggle)
 const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
   $('spec-anchor-status').hidden=true
+  if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null
+  if(jump?.artifact&&db.get(jump.artifact)?.artifactKind==='spec')
+    selectedSpecFile={owner:current.id,id:jump.artifact,firstLine:line(jump)}
   if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null}
   $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current||leftRtlFollow,
     leftRtlFollow?'rtl':specTabs.current?.kind)
@@ -3433,6 +3449,7 @@ function render(jump){
   document.querySelector('[data-search-pane="spec"]').hidden=leftPattern
   $('source').hidden=leftPattern
   $('source-format').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
+  specFilesButton.hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current
   if($('spec-selection')){
     const leftCode=!leftPattern&&(leftRtlFollow||!!specTabs.current&&specTabs.current.kind!=='spec')
     $('spec-selection').hidden=$('source-format').hidden&&!leftCode
@@ -3494,10 +3511,12 @@ function render(jump){
     $('spec').classList.remove('code')
     start=-1
     const specRanges=spec(r)
-    const specArtifact=jumpSpec?jump.artifact:specRanges[0]?.artifact||defaultFile('spec')
+    const chosenFile=selectedSpecFile?.owner===r.id?selectedSpecFile:null
+    const specArtifact=jumpSpec?jump.artifact:chosenFile?.id||specRanges[0]?.artifact||defaultFile('spec')
     const specView=mounted.get('spec')
     if(!preserveSpecScroll||specView?.art!==specArtifact||specView?.inputActive!==specRanges)
-      load('spec',specArtifact,specRanges,jumpSpec?line(jump):undefined,!!specScroll)
+      load('spec',specArtifact,specRanges,jumpSpec?line(jump):
+        chosenFile&&specView?.art!==specArtifact?chosenFile.firstLine:undefined,!!specScroll)
   }
   else{specTabs.invalidate();$('left-label').textContent='01　機能仕様';$('spec').classList.remove('code');displayList(r)}
   $('spec-tabs').style.display=leftPattern?'none':''
@@ -3549,7 +3568,12 @@ function render(jump){
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
-  sourceLocations.set('spec',raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current?(jumpSpec?jump:spec(r)[0]):null)
+  let specLocation=null
+  if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
+    const first=spec(r)[0]
+    specLocation=jumpSpec?jump:!selectedSpecFile||first?.artifact===selectedSpecFile.id?first:null
+  }
+  sourceLocations.set('spec',specLocation)
   sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
   // An explicit jump ends multi-candidate preview, but doesn't approve the link.
   // Keep its one proposed endpoint eligible without exposing other candidates.

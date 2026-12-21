@@ -8,6 +8,24 @@ from browse import BrowseIndex
 
 
 class RequirementSourceRangesTest(unittest.TestCase):
+    def test_source_files_are_distinct_searchable_and_paged(self):
+        files = [dict(id=f"ART-{i:02}", kind="Artifact", artifactKind="spec", path=f"spec/{i:02}.md")
+                 for i in range(55)]
+        anchors = [dict(id=f"ANC-{i}", kind="Anchor", valid=True, artifact=f["id"],
+                        snapshot=dict(span=dict(startLine=i+2, startColumn=1, endLine=i+2, endColumn=2)))
+                   for i, f in enumerate(files)]
+        req = dict(id="REQ-ONE", kind="Requirement", title="One",
+                   sourceAnchors=[a["id"] for a in anchors] + ["ANC-0"])
+        index = BrowseIndex([req, *files, *anchors])
+        first = index.source_files("REQ-ONE")
+        self.assertEqual(first["total"], 55)
+        self.assertEqual(len(first["items"]), 50)
+        self.assertEqual(first["items"][0]["count"], 2)
+        self.assertEqual(len(index.source_files("REQ-ONE", 50)["items"]), 5)
+        self.assertEqual(index.source_files("REQ-ONE", query="SPEC/54")["items"][0]["id"], "ART-54")
+        with self.assertRaises(ValueError):
+            index.source_files("REQ-ONE", -1)
+
     def test_large_window_defers_anchors_and_serves_only_requested_ranges(self):
         anchors = [dict(id=f"ANC-{i}", kind="Anchor", valid=True, artifact="ART-SPEC",
                         snapshot=dict(span=dict(startLine=i+1, startColumn=2,

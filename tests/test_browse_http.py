@@ -563,6 +563,15 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(path + "&proposed=1")
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_requirement_source_files_contract(self):
+        path = f"/api/browse/{self.revision}/source-files/REQ-FIFO-002"
+        page = self.get(path)
+        self.assertGreater(page["total"], 0)
+        self.assertEqual(self.get(path + "?q=NO-SUCH-SOURCE")["total"], 0)
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + "?start=-1")
+        self.assertEqual(invalid.exception.code, 400)
+
     def test_implementation_proposed_ranges_are_separate_from_approved(self):
         path = ("/api/browse/" + self.revision +
                 "/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100")

@@ -141,6 +141,7 @@ class BrowseIndex:
         self.verification_cache = OrderedDict()
         self.trace_edge_cache = OrderedDict()
         self.source_paint_cache = OrderedDict()
+        self.source_files_cache = OrderedDict()
         self.impact_builds = {}
         self.reason_pages = OrderedDict()
         self.reason_builds = {}
@@ -1195,6 +1196,35 @@ class BrowseIndex:
                 ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None))
         return dict(items=items, total=len(refs), offset=start)
 
+    def source_files(self, rid, start=0, query=""):
+        """List source artifacts for a requirement without returning all anchors."""
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        if type(start) is not int or not 0 <= start <= 10**9 or not isinstance(query, str) or len(query) > 128:
+            raise ValueError("Invalid source files query")
+
+        def build():
+            files = {}
+            for aid in req.get("sourceAnchors", ()):
+                anchor = self.anchors.get(aid)
+                if not anchor or not anchor["valid"]:
+                    continue
+                artifact = anchor["artifact"]
+                record = self.records.get(artifact, {})
+                line = anchor["snapshot"]["span"]["startLine"]
+                if artifact not in files:
+                    files[artifact] = dict(id=artifact, path=record.get("path", artifact),
+                                           kind=record.get("artifactKind"), firstLine=line, count=0)
+                files[artifact]["count"] += 1
+                files[artifact]["firstLine"] = min(files[artifact]["firstLine"], line)
+            return {"files": sorted(files.values(), key=lambda f: (f["path"].casefold(), f["id"]))}
+
+        files = self._cached_impact(("source-files", rid), build)["files"]
+        needle = query.casefold()
+        matching = [f for f in files if needle in f["path"].casefold() or needle in f["id"].casefold()] if needle else files
+        return dict(items=matching[start:start+50], total=len(matching), offset=start)
+
     def trace_dock_page(self, rid, start=0, state="all", query=""):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
@@ -1906,7 +1936,8 @@ class BrowseIndex:
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)
-        cache = (self.source_paint_cache if verification and rid[0] == "source-paint" else
+        cache = (self.source_files_cache if verification and rid[0] == "source-files" else
+                 self.source_paint_cache if verification and rid[0] == "source-paint" else
                  self.trace_edge_cache if verification and rid[0] == "trace-edges" else
                  self.verification_cache if verification else self.impact_cache)
         with self.impact_lock:
