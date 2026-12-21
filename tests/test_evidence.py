@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import evidence
 import coverage_report
+from checkpoint_evidence import CheckpointEvidence
 import model_loader
 import sael
 
@@ -116,6 +117,30 @@ class EvidenceTests(unittest.TestCase):
         self.run["results"] = [self.result, self.result]
         self.assertNotEqual(state(), "pass")
         self.assertEqual(self.m.runs["EV-01"], "blocked")
+
+    def test_mixed_runs_keep_checkpoint_freshness_and_outcomes_separate(self):
+        def run(name, provenance, results, stale=False):
+            inputs = dict(self.run["inputs"])
+            if stale:
+                inputs["rtlDigest"] = "f" * 64
+            return dict(self.run, id=name, runId=name, provenance=provenance, inputs=inputs,
+                results=[dict(self.result, checkpointId=cp, status=status) for cp, status in results])
+
+        self.m.by_kind["EvidenceRun"] = [
+            run("RUN-CURRENT", "imported", [("CP-01", "pass"), ("CP-02", "fail"), ("CP-03", "not_run")]),
+            run("RUN-OLD", "imported", [("CP-03", "pass")], stale=True),
+            run("RUN-DEMO", "synthetic", [("CP-03", "pass")]),
+        ]
+        evidence.evaluate(self.m)
+        self.assertEqual(self.m.runs["RUN-CURRENT"], "current", self.m.diagnostics[-5:])
+        index = CheckpointEvidence(self.m)
+        self.assertEqual([index.page("VP-FIFO-003-01", cp)["state"] for cp in ("CP-01", "CP-02", "CP-03")],
+                         ["pass", "fail", "not_run"])
+        self.assertEqual(self.m.execution["REQ-FIFO-003-B"], "fail")
+        self.m.by_kind["EvidenceRun"][0]["results"][1]["status"] = "pass"
+        evidence.evaluate(self.m)
+        self.assertNotEqual(self.m.execution["REQ-FIFO-003-B"], "pass")
+        self.assertEqual(CheckpointEvidence(self.m).page("VP-FIFO-003-01", "CP-03")["currentCount"], 1)
 
     def test_invalid(self):
         for change in (dict(results=[dict(self.result, artifactId=None)]),

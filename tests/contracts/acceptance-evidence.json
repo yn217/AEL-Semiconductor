@@ -109,21 +109,24 @@
   },
   "AT-014": {
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-015": {
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-016": {
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
@@ -236,7 +239,8 @@
   },
   "AT-030": {
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
