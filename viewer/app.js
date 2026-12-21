@@ -1295,9 +1295,38 @@ if(linkState.get('rev')===snapshot.snapshotId){
 }
 const visits=[], panes=['spec','rtl','verification']
 let guideReady=false
+const modeViews=new Map()
+const modeRequirements=new Map()
+let modeResume=null
+function rememberModeView(){
+  const mode=['rtl','spec'].includes(rightKind)?'rtl':'pattern'
+  modeRequirements.set(mode,current.id)
+  const key=current.id+'|'+mode
+  const pane=$('rtl'), source=mounted.get('rtl')
+  let position=null
+  if(source&&pane.contains(source.node)&&pane.getClientRects().length){
+    const base=Number(pane.firstElementChild?.classList.contains('paging'))
+    const top=pane.getBoundingClientRect().top
+    const index=firstRowAfter(source.rows.length,i=>pane.children[base+i]?.getBoundingClientRect().bottom??0,top+1)
+    const row=index>=0?pane.children[base+index]:null
+    if(row)position={art:source.art,hash:source.hash,line:source.first+index,
+      offset:row.getBoundingClientRect().top-top,x:pane.scrollLeft}
+  }
+  modeViews.delete(key)
+  modeViews.set(key,{kind:rightKind,pattern:selectedPattern,checkpoint:selectedCheckpoint,
+    scroll:$('verification').scrollTop,position})
+  if(modeViews.size>64)modeViews.delete(modeViews.keys().next().value)
+}
 const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
+  rememberModeView()
+  const target=db.get(modeRequirements.get(kind))
+  if(target?.kind==='Requirement'&&target.id!==current.id)choose(target)
+  const view=modeViews.get(current.id+'|'+kind)
+  modeResume=view?.position||null
+  if(view){selectedPattern=view.pattern;selectedCheckpoint=view.checkpoint}
   setMobilePane('right')
-  selectRightKind(kind,true)
+  selectRightKind(view?.kind||kind,true)
+  if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
 })
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
   positions(){
@@ -1349,7 +1378,7 @@ document.addEventListener('scroll',event=>{
   if(['spec','rtl','verification'].includes(event.target?.id))workGuide.capture()
 },true)
 for(const event of ['pointerdown','keydown','wheel','touchstart']){
-  document.addEventListener(event,()=>workGuide.discard(),{capture:true,passive:true})
+  document.addEventListener(event,()=>{workGuide.discard();modeResume=null},{capture:true,passive:true})
 }
 const historySession=crypto.randomUUID()
 let historySerial=0
@@ -1801,6 +1830,12 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
     return
   }
+  const modePosition=id==='rtl'&&modeResume?.art===art&&modeResume.hash===file.hash?modeResume:null
+  if(modePosition&&modePosition.line<=file.lines){
+    requested=modePosition.line
+    windowMove={first:sourceWindowFirst(requested,file.lines,page),anchor:requested,
+      offset:modePosition.offset,x:modePosition.x}
+  }
   let resume=workGuide.peek(id,art,file.hash)
   const resumedView=mounted.get(id)
   if(resume&&resumedView&&requested!=null){workGuide.take(id,art,file.hash);resume=null}
@@ -2195,6 +2230,7 @@ async function load(id,art,active,requested,preserveScroll=false,windowMove=null
     if(row){
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
       pane.scrollLeft=windowMove.x
+      if(modePosition&&modeResume===modePosition)modeResume=null
     }
     if(resume&&workGuide.take(id,art,file.hash)===resume){
       // Layout and font metrics can settle after the initial source mount.
