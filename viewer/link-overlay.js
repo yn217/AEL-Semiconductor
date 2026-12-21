@@ -1,4 +1,8 @@
 import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,sourceViewportBounds,createRowGeometry,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
+export function traceFrameKey(epoch,stacked,height,rects,panes){
+  return [epoch,stacked,height,...rects.flatMap(r=>[r.left,r.top,r.width,r.height]),
+    ...panes.flatMap(p=>[p.scrollLeft,p.scrollTop,p.scrollWidth,p.scrollHeight])].join('/')
+}
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -90,6 +94,7 @@ export function setupLinkOverlay(){
   svg.style.display='none'
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
+  let geometryEpoch=0,lastTraceFrame=''
   let hasOverflow=false
   function setOverflow(value){
     if(hasOverflow===value)return
@@ -101,6 +106,7 @@ export function setupLinkOverlay(){
   const sourceCache=new Map()
   const traceResolution=createTraceResolutionCache()
   function hide(){
+    lastTraceFrame=''
     setOverflow(false)
     path.style.display='none'
     overflow.style.display='none'
@@ -149,7 +155,14 @@ export function setupLinkOverlay(){
     if(!enabled){hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
     const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
-    if(traceState?.rtl)drawTraces(left,right,a,b)
+    if(traceState?.rtl){
+      // Resize/scroll observers may schedule several frames for the same
+      // mounted rows. Reuse the rendered connectors until geometry changes.
+      const key=traceFrameKey(geometryEpoch,workspace.classList.contains('stacked'),innerHeight,[a,b],[left,right])
+      if(key===lastTraceFrame)return
+      lastTraceFrame=key
+      drawTraces(left,right,a,b)
+    }
     else if(traceState?.pattern)drawPattern(left,panes[2],a,panes[2].getBoundingClientRect())
     else hide()
   }
@@ -309,6 +322,7 @@ export function setupLinkOverlay(){
   }
   button.addEventListener('click',()=>{
     enabled=!enabled
+    lastTraceFrame=''
     button.setAttribute('aria-pressed',String(enabled))
     schedule()
   })
@@ -317,18 +331,21 @@ export function setupLinkOverlay(){
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-orientation',schedule)
   window.addEventListener('sael:trace-edges',event=>{
+    geometryEpoch++;lastTraceFrame=''
     retry.hidden=true
     traceState=event.detail;indexPending=event.detail.indexState?.pending||0;indexError=!!event.detail.indexState?.error
     if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
     traceResolution.clear();schedule()
   })
   window.addEventListener('sael:trace-index-state',event=>{
+    geometryEpoch++;lastTraceFrame=''
     retry.hidden=!event.detail.retryable
     indexPending=event.detail.pending;indexError ||= event.detail.error
     button.setAttribute('aria-busy',String(indexPending>0))
     traceResolution.clear();schedule()
   })
   new ResizeObserver(schedule).observe(workspace)
+  document.fonts?.addEventListener('loadingdone',()=>{geometryEpoch++;schedule()})
   const observer=new MutationObserver(changes=>{
     let redraw=false, clear=false
     const changedRows=new Set()
@@ -354,10 +371,10 @@ export function setupLinkOverlay(){
       }
       if(change.target===pane)redraw=true
     }
-    for(const row of changedRows)if(invalidateSourceRange(row))redraw=true
+    for(const row of changedRows)if(invalidateSourceRange(row)){redraw=true;clear=true}
     if(clear)traceResolution.clear()
     if(comparePanel&&changes.some(change=>comparePanel.contains(change.target)))redraw=true
-    if(redraw)schedule()
+    if(redraw||changedRows.size){geometryEpoch++;schedule()}
   })
   for(const pane of panes)observer.observe(pane,{childList:true,characterData:true,subtree:true,attributes:true,
     attributeOldValue:true,attributeFilter:['hidden','class','data-linked','data-source-start','data-source-line','data-source-artifact']})

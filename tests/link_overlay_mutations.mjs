@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import {affectsConnectorRows,sourceRowsChanged} from '../viewer/link-overlay.js'
+import {affectsConnectorRows,sourceRowsChanged,traceFrameKey} from '../viewer/link-overlay.js'
+
+const rect={left:0,top:0,width:200,height:100}
+const pane={scrollLeft:0,scrollTop:0,scrollWidth:200,scrollHeight:500}
+const key=traceFrameKey(1,false,800,[rect,rect],[pane,pane])
+assert.equal(traceFrameKey(1,false,800,[{...rect},rect],[pane,{...pane}]),key)
+assert.notEqual(traceFrameKey(2,false,800,[rect,rect],[pane,pane]),key)
+assert.notEqual(traceFrameKey(1,false,800,[rect,rect],[pane,{...pane,scrollTop:1}]),key)
+assert.notEqual(traceFrameKey(1,true,800,[rect,rect],[pane,pane]),key)
 
 const element=(matches=false,descendant=false)=>({
   nodeType:1,matches:()=>matches,querySelector:()=>descendant?{}:null

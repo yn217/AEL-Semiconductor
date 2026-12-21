@@ -2985,17 +2985,13 @@ async function loadCompareSva(container,anchor,nav,page=0){
     const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
     rows=pages.get(url)
     if(!rows){
-      const response=await fetch(url,{signal:controller.signal})
-      if(response.status!==422&&!response.ok)throw Error('SVA原文を取得できません。')
-      if(response.status!==422)rows=await response.json()
-      if(response.status===422||rows.some(row=>row.length>4096)){
+      const result=await sourceRows.read(url,controller.signal)
+      rows=result.rows
+      if(result.status===422||rows.some(row=>row.length>4096)){
         const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
-        const preview=await fetch('/api/v1/source-preview?'+query,{signal:controller.signal,
-          headers:{'X-SAEL-Session':snapshot.session||''}})
-        if(!preview.ok)throw Error('SVA原文を取得できません。')
-        const data=await preview.json()
+        const data=await sourcePreviews.read('/api/v1/source-preview?'+query,controller.signal)
         rows=data.rows;truncated=new Set(data.truncated)
-      }
+      }else if(!controller.signal.aborted)pages.set(url,rows)
     }
     if(controller.signal.aborted)return
     const visible=rows.slice(0,12)
@@ -3570,7 +3566,9 @@ function render(jump){
     $('spec-selection').textContent=leftCode?'比較元の範囲の関連':'仕様範囲の関連'
   }
   $('manual-requirement').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
-  if((!specTabs.current&&!leftRtlFollow)||leftPattern)requests.get('spec')?.abort()
+  // A normal raw specification render may still be reading its source.
+  // load() cancels it when a different source actually replaces it.
+  if((!raw&&!specTabs.current&&!leftRtlFollow)||leftPattern)requests.get('spec')?.abort()
   if(leftPattern){
     specTabs.invalidate()
     $('left-label').textContent='01　検証パタン'
@@ -4886,14 +4884,14 @@ $('follow').onclick=()=>{
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
 }
-function selectRightKind(kind,restoreComparison=false){
+function selectRightKind(kind,restoreComparison=false,redraw=true){
   artifactTabs.follow();artifactTabs.invalidate()
   rightKind=kind;assertions=kind==='sva';cancelNavigation()
   preserveSpecScroll=true
   if(kind==='pattern')preserveRightScroll=true
   const restore=restoreComparison&&kind==='rtl'&&explicitRTL?.owner===(pinned||current).id?
     explicitRTL.anchor:undefined
-  render(restore)
+  if(redraw)render(restore)
 }
 $('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
@@ -4938,7 +4936,7 @@ function setThreePane(enabled,redraw=true,restoreKind=false){
     specTabs.follow();specTabs.invalidate()
     raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null
     leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
-    if(rightKind!=='rtl')selectRightKind('rtl')
+    if(rightKind!=='rtl')selectRightKind('rtl',false,false)
     comparePatterns=true
   }else{
     comparePatterns=priorCompare
