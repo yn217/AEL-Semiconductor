@@ -399,6 +399,26 @@ export function setupInteractionPreview(button,{request,snapshot}){
         panel.append(anchor?action(key+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
           node('span',key+' · 根拠未解決'))
       }
+      if(data.downstream){
+        const section=node('section','')
+        section.append(node('h3','RTL・検証の対応状況'))
+        const states={no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
+        for(const [key,label] of [['rtl','RTL'],['verification','検証']]){
+          const standing=data.downstream[key]
+          section.append(node('strong',label+' · '+(states[standing.status]||standing.status)))
+          for(const [req,state] of Object.entries(standing.byRequirement||{})){
+            section.append(node('p',req+' · '+(states[state]||state)))
+          }
+          for(const target of standing.targets||[]){
+            section.append(action(target.traceId+' · '+target.anchorId+' · '+target.decision,
+              ()=>jump(target.artifact,target.span)))
+          }
+          if(standing.targetCount>(standing.targets||[]).length)
+            section.append(node('small','先頭50範囲を表示しています。'))
+        }
+        section.append(node('p','仕様の診断解消と RTL・検証の対応は独立しています。実行結果は未評価です。'))
+        panel.append(section)
+      }
       if(stale)panel.append(node('p','根拠版が変わりました。旧履歴を保持して現行版の候補を作成します。'))
       if(!data.actions.length){panel.append(node('p','利用できる操作はありません。'));return}
       actor.required=true;actor.maxLength=100;reason.required=true;reason.maxLength=2000

@@ -25,6 +25,23 @@ def trace(source, relation):
 
 
 class Downstream(unittest.TestCase):
+    def test_profile_and_per_requirement_standing(self):
+        records = {
+            'R1': dict(req('R1', ['A1']), applicability={'profiles': ['P']}),
+            'R2': dict(req('R2', ['A1']), applicability={'profiles': ['P']}),
+            'OTHER': dict(req('OTHER', ['A1']), applicability={'profiles': ['Q']}),
+            'OLD': dict(req('OLD', ['A1']), lifecycle='deprecated'),
+            'T1': dict(trace('R1', 'implemented_by'), scope=['P']),
+            'T2': dict(trace('R2', 'verified_by'), scope=['P']),
+        }
+        m = model(records, {'T1': dict(decision='approved')}, valid={'T1', 'T2'})
+        m.profile = 'P'
+        out = gap_workbench.downstream(m, GAP)
+        self.assertEqual(out['requirements'], ['R1', 'R2'])
+        self.assertEqual(out['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
+        self.assertEqual(out['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
+        self.assertEqual(out['executed'], 'not_assessed')
+
     def test_nothing_registered_is_no_link_and_never_executed(self):
         out = gap_workbench.downstream(model({'R': req('R', ['A1'])}), GAP)
         self.assertEqual((out['requirements'], out['rtl']['status'], out['verification']['status']), (['R'], 'no_link', 'no_link'))
