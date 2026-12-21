@@ -219,8 +219,24 @@ export function highlightLinesInWindow(index,first,last){
       if(p[mid*4+2]<first)lo=mid+1
       else hi=mid
     }
-    for(let i=lo*4;i<p.length&&p[i]<=last;i+=4)
-      add(p[i],p[i+2]-Number(p[i+2]>p[i]&&p[i+3]===1))
+    for(let i=lo*4;i<p.length&&p[i]<=last;){
+      const line=p[i]
+      add(line,p[i+2]-Number(p[i+2]>line&&p[i+3]===1))
+      i+=4
+      if(i<p.length&&p[i]===line){
+        // Merged intervals are disjoint. Only the final interval starting
+        // on this line can extend to a later line.
+        let left=i/4,right=p.length/4
+        while(left<right){
+          const mid=Math.floor((left+right)/2)
+          if(p[mid*4]<=line)left=mid+1
+          else right=mid
+        }
+        i=(left-1)*4
+        add(line,p[i+2]-Number(p[i+2]>line&&p[i+3]===1))
+        i+=4
+      }
+    }
   }else{
     let lo=0,hi=index.items.length
     while(lo<hi){
