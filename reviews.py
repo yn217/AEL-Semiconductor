@@ -190,10 +190,10 @@ def _upgrade_sv_anchor(model, anchor):
             or not artifact.get("path", "").lower().endswith((".sv", ".svh"))):
         return
     try:
-        from sv_adapter import MAX_BYTES, module_units, parse_module
+        from sv_adapter import MAX_BYTES, SELECTIVE_INDEX_BYTES, module_units, parse_module
         art = artifact["id"]
         source = model.sources[art]
-        if source.stamp[2] > MAX_BYTES:
+        if source.stamp[2] > min(MAX_BYTES, SELECTIVE_INDEX_BYTES):
             span = anchor["snapshot"]["span"]
             start = source.byte_offset(span["startLine"], span["startColumn"])
             end = source.byte_offset(span["endLine"], span["endColumn"])

@@ -22,8 +22,8 @@ PROPOSE = "/api/v1/proposals"
 
 class LargeAnchorUpgradeTest(unittest.TestCase):
     def test_selective_module_parse_and_reuse(self):
-        from sv_adapter import MAX_BYTES
-        source = SimpleNamespace(stamp=(0, 0, MAX_BYTES + 1),
+        from sv_adapter import SELECTIVE_INDEX_BYTES
+        source = SimpleNamespace(stamp=(0, 0, SELECTIVE_INDEX_BYTES + 1),
                                  byte_offset=Mock(side_effect=[10, 20, 10, 20]))
         model = SimpleNamespace(
             records={"ART-RTL": {"id": "ART-RTL", "artifactKind": "rtl", "path": "rtl/test.sv"}},
