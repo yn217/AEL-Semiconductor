@@ -109,6 +109,65 @@ class Impact(unittest.TestCase):
             out = elaboration.impact(stored_result, edited)
             self.assertEqual((out['scope'], out['affectedPaths'], out['unaffectedPaths']), ('instances', ['top.a'], ['top']))
 
+    def test_a_changed_include_is_traced_to_the_files_that_include_it_through_the_graph(self):
+        base = deepcopy(DATA)
+        base['includes'] = [dict(id='I1', path='x.svh', text='`define X 1'), dict(id='I2', path='y.svh', text='`include "x.svh"')]
+        base['includeEdges'] = {'F3': ['I2'], 'I2': ['I1']}                              # mid.sv -> y.svh -> x.svh
+        old = stored(base)
+        old['includeEdges'] = base['includeEdges']
+        new = deepcopy(base)
+        new['includes'][0]['text'] = '`define X 2'
+        result = elaboration.impact(old, new)
+        self.assertEqual((result['scope'], result['changedFiles']), ('instances', ['I1']))
+        self.assertEqual(result['affectedPaths'], ['top.m', 'top.m.l'])                    # only what F3 defines, plus below
+        self.assertEqual(result['unaffectedPaths'], ['top', 'top.a', 'top.ab'])
+        self.assertTrue(result['lowerBound'])
+
+    def test_an_include_nobody_is_recorded_as_including_cannot_be_narrowed(self):
+        base = deepcopy(DATA)                                                                # no includeEdges anywhere
+        new = deepcopy(base)
+        new['includes'][0]['text'] = '`define X 2'
+        result = elaboration.impact(stored(base), new)
+        self.assertEqual((result['scope'], result['affectedPaths']), ('all', [row['path'] for row in ITEMS]))
+        base['includeEdges'] = {'F3': ['I9']}                                                # a graph that does not mention I1
+        old = stored(base); old['includeEdges'] = base['includeEdges']; new['includeEdges'] = base['includeEdges']
+        self.assertEqual(elaboration.impact(old, new)['scope'], 'all')
+
+    def test_an_include_reached_only_by_a_file_that_defines_no_instance_is_not_narrowed(self):
+        base = deepcopy(DATA)
+        base['sources'].append(dict(id='F4', path='pkg.sv', text='package p; endpackage'))
+        base['includeEdges'] = {'F4': ['I1']}                                                # only the package file includes it
+        old = stored(base); old['includeEdges'] = base['includeEdges']
+        new = deepcopy(base); new['includes'][0]['text'] = '`define X 2'
+        self.assertEqual(elaboration.impact(old, new)['scope'], 'all')
+
+    def test_a_removed_include_edge_still_traces_through_the_old_graph(self):
+        base = deepcopy(DATA); base['includeEdges'] = {'F3': ['I1']}
+        old = stored(base); old['includeEdges'] = base['includeEdges']
+        new = deepcopy(base); new['includeEdges'] = {}; new['includes'] = []; new['sources'][2]['text'] = 'module mid; endmodule'
+        result = elaboration.impact(old, new)
+        self.assertEqual((result['scope'], result['affectedPaths']), ('instances', ['top.m', 'top.m.l']))
+
+    def test_real_payload_records_the_include_graph_and_an_include_edit_narrows_to_its_includer(self):
+        from tempfile import TemporaryDirectory
+        from test_elaboration import _model
+        text = {'rtl/top.sv': 'module top; leaf a(); mid m(); endmodule\n', 'rtl/leaf.sv': 'module leaf; endmodule\n',
+                'rtl/mid.sv': '`include "defs.svh"\nmodule mid; endmodule\n', 'rtl/defs.svh': '`define W 1\n'}
+        profile = dict(orderedSources=['rtl/top.sv', 'rtl/leaf.sv', 'rtl/mid.sv'], includeDirs=[], topModules=['top'],
+                       defines={}, parameterOverrides={})
+        with TemporaryDirectory() as tmp:
+            data = elaboration.payload(_model(Path(tmp), text, profile))
+            ids = {row['path']: row['id'] for row in data['sources'] + data['includes']}
+            self.assertEqual(data['includeEdges'], {ids['rtl/mid.sv']: [ids['rtl/defs.svh']]})
+            result = elaboration.compile_profile(data)
+            self.assertEqual(result['status'], 'elaborated', result.get('diagnostics'))
+            old = dict(result, configDigest=elaboration.config_digest(data), configParts=elaboration.config_parts(data),
+                       fileDigests=elaboration.file_digests(data), includeEdges=data['includeEdges'])
+            edited = deepcopy(data)
+            next(row for row in edited['includes'] if row['path'].endswith('defs.svh'))['text'] = '`define W 2\n'
+            out = elaboration.impact(old, edited)
+            self.assertEqual((out['scope'], out['affectedPaths'], out['unaffectedPaths']), ('instances', ['top.m'], ['top', 'top.a']))
+
 
 if __name__ == '__main__':
     unittest.main()

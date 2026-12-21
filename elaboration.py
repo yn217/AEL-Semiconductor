@@ -18,6 +18,7 @@ def payload(model):
     by_path = {r["path"].replace("\\", "/"): rid for rid, r in model.records.items()
                if r["kind"] == "Artifact" and model.profile in r.get("profiles", [])}
     sources, includes, visited, size, has_includes = [], [], set(), 0, False
+    edges = {}
     include_dirs = [model_loader_path(p) for p in profile["includeDirs"]]
     pending = [(model_loader_path(p), True) for p in profile["orderedSources"]]
     while pending:
@@ -57,11 +58,12 @@ def payload(model):
                     break
             if found is None:
                 raise ValueError("Include must be registered in the active profile: " + name)
+            edges.setdefault(aid, set()).add(by_path[found])
             pending.append((found, False))
         (sources if ordered else includes).append(dict(id=aid, path=path, text=text))
     return dict(sources=sources, tops=profile["topModules"], defines=profile["defines"],
                 parameters=profile["parameterOverrides"], includes=includes, includeDirs=include_dirs,
-                hasIncludes=has_includes)
+                hasIncludes=has_includes, includeEdges={k: sorted(v) for k, v in sorted(edges.items())})
 
 
 def model_loader_path(value):
@@ -266,7 +268,9 @@ def file_digests(data):
 def impact(stored, data):
     """Which stored instances a configuration change can have invalidated (REM-032, ELAB-D02 dependency chain).
     - tops/defines/parameters/includeDirs/parser changed, or no stored digests: every instance (scope 'all').
-    - an included file changed: the include->definition link is not recorded, so every instance (scope 'all', via include).
+    - an included file changed: the recorded include graph (`includeEdges`, includer -> included) is followed to the source
+      files that include it, directly or transitively; their instances are affected. Without a stored/current graph, or when
+      no includer defines an instance, every instance (scope 'all').
     - only source files changed: the instances whose definition file changed, plus everything under them (scope 'instances').
       This is a LOWER BOUND (`lowerBound` true): a package, macro, typedef or shared-unit file that other definitions depend
       on is not traced. A changed file that is no instance's definition file (package-only, added, removed) cannot be
@@ -278,12 +282,25 @@ def impact(stored, data):
     everything = dict(scope="all", changedParts=changed, changedFiles=[], affectedPaths=[row["path"] for row in items],
                       unaffectedPaths=[])
     old, now = stored.get("fileDigests"), file_digests(data)
-    if changed != ["sources"] or not isinstance(old, dict):
+    if any(part not in ("sources", "includes") for part in changed) or not isinstance(old, dict):
         return everything
     files = sorted(key for key in set(old) | set(now) if old.get(key) != now.get(key))
-    if any(file not in {row.get("artifactId") for row in items} for file in files):
+    owners = {row.get("artifactId") for row in items}
+    edge_maps = [m for m in (stored.get("includeEdges"), data.get("includeEdges")) if isinstance(m, dict)]
+    def includers(file):
+        return {a for m in edge_maps for a, bs in m.items() if isinstance(bs, list) and file in bs}
+    traced, frontier = set(files), list(files)
+    while frontier:
+        for parent in includers(frontier.pop()):
+            if parent not in traced:
+                traced.add(parent); frontier.append(parent)
+    # A changed file must itself define an instance or be reached by an include chain that ends in one; otherwise it
+    # cannot be narrowed (e.g. a package-only file, or an include whose includers define no instance).
+    if "includes" in changed and not edge_maps:
         return dict(everything, changedFiles=files)
-    direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in files}
+    if any(file not in owners and not (includers(file) and traced & owners) for file in files):
+        return dict(everything, changedFiles=files)
+    direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in traced}
     affected = [row["path"] for row in items
                 if any(row["path"] == root or row["path"].startswith(root + ".") for root in direct)]
     return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files, affectedPaths=affected,
@@ -300,6 +317,7 @@ def run(model):
     result["configDigest"] = config_digest(data)
     result["configParts"] = config_parts(data)
     result["fileDigests"] = file_digests(data)
+    result["includeEdges"] = data.get("includeEdges", {})
     return result
 
 
