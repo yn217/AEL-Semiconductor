@@ -35,6 +35,11 @@ try{
   await click('#independent-rtl-notice button')
   await waitFor(()=>find('#rtl mark')&&find('#independent-rtl-notice').hidden,'candidate preview')
   check(find('.candidate-state')?.textContent.includes('未承認'),'Candidate remains unapproved')
+  await waitFor(()=>{
+    const overlay=find('.link-overlay'), path=overlay?.querySelector(':scope > path')
+    return overlay&&getComputedStyle(overlay).display!=='none'&&path?.style.display!=='none'&&path?.getAttribute('d')
+  },'Visible candidate trace')
+  check(true,'Candidate trace visible in comparison layout')
   await click('#candidate-preview')
   await waitFor(()=>!find('#independent-rtl-notice').hidden,'independent view restored')
   change('#jump','REQ-FIFO-003')

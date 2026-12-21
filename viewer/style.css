@@ -426,7 +426,8 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   body>header #jump{width:min(220px,100%);margin-left:0}
   body>nav{margin:5px;padding:5px;max-height:25vh;overflow:auto;gap:5px;flex-shrink:0}
   body>nav #summary{max-width:100%;overflow:auto}
-  body>nav #swap,body>nav #link-lines,body>nav #split-orientation,.link-overlay{display:none}
+  body>nav #swap,body>nav #link-lines,body>nav #split-orientation{display:none}
+  body:has(#workspace:not([data-mobile-split="true"]))>.link-overlay{display:none!important}
   #pane-switch{display:flex;gap:5px;padding:4px 6px;flex-shrink:0}
   #pane-switch button[aria-pressed="true"]{border-color:var(--a);color:var(--a)}
   #workspace,#workspace.swapped,#workspace.max-spec,#workspace.max-right{
