@@ -169,6 +169,18 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       return {status:response.status,ok:response.ok,data:response.ok?await response.json():null}
     }finally{signal.removeEventListener('abort',cancel)}
   }
+  function appendTraceButton(source,item){
+    const button=document.createElement('button')
+    button.type='button'
+    button.textContent='一致範囲の関連要求'
+    button.onclick=()=>{
+      dialog.close()
+      window.dispatchEvent(new CustomEvent('sael:source-trace',{detail:{
+        artifact:source.id,hash:source.hash,line:item.line,column:item.column,
+        endColumn:item.column+Array.from(term).length}}))
+    }
+    results.append(button)
+  }
   function open(target){
     rtlFiles.hidden=true
     globalFiles=null
@@ -219,6 +231,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
       },current.signal,(index,total)=>{status.textContent=`全体を検索中… ${index} / ${total} files`})
       if(current.signal.aborted)return
       cursor=page.next
+      const source=page.file&&globalFiles.find(file=>file.id===page.file.id)
       for(const item of page.items){
         const button=document.createElement('button');button.type='button'
         button.textContent=page.file.path+' · L'+item.line+':'+item.column+'  '+item.preview
@@ -229,6 +242,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
               startColumn:item.column,endColumn:item.column+Array.from(term).length}}}))
         }
         results.append(button)
+        if(source?.artifactKind==='rtl')appendTraceButton(source,item)
       }
       status.textContent=(page.file?`${page.file.path} · ${page.items.length} 件`:'一致なし')+(cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor;prev.disabled=!history.length
@@ -282,16 +296,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
         }
         results.append(button)
         if(pane==='rtl'&&file.artifactKind==='rtl'){
-          const traceButton=document.createElement('button')
-          traceButton.type='button'
-          traceButton.textContent='一致範囲の関連要求'
-          traceButton.onclick=()=>{
-            dialog.close()
-            window.dispatchEvent(new CustomEvent('sael:source-trace',{detail:{
-              artifact:file.id,hash:file.hash,line:item.line,column:item.column,
-              endColumn:item.column+Array.from(term).length}}))
-          }
-          results.append(traceButton)
+          appendTraceButton(file,item)
         }
       }
       status.textContent=file.path+' · '+page.items.length+' 件'+(cursor?' · 続きあり':' · 終了')
