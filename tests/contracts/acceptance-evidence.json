@@ -162,6 +162,7 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-019": {
+    "recordedBrowser": "evidence/browser/at019-history.json",
     "tests": [
       "viewer_smoke.py",
       "viewer_source_search.py",
