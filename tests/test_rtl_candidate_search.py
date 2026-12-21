@@ -4,6 +4,8 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import source_index
@@ -14,6 +16,43 @@ from boolean_trace_check import assignment_source, check_assignment, check_four_
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_bitmap_builds_share_one_scope_without_blocking_other_scopes(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'concurrent.sv'
+            path.write_text('module m; assign q = a; endmodule\nmodule n; assign z = b; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            started, release = Event(), Event()
+            build = index._build_bitmap
+            calls = []
+            def delayed(mode, scope):
+                calls.append((mode, scope))
+                if scope == 'm':
+                    started.set()
+                    if not release.wait(5):
+                        raise TimeoutError('test synchronization')
+                return build(mode, scope)
+            with patch.object(index, '_build_bitmap', side_effect=delayed), ThreadPoolExecutor(3) as pool:
+                first = pool.submit(index._bitmap_mode, 'read', 'm')
+                self.assertTrue(started.wait(5))
+                shared = pool.submit(index._bitmap_mode, 'read', 'm')
+                other = pool.submit(index._bitmap_mode, 'read', 'n')
+                try:
+                    self.assertIn('b', other.result(timeout=3)[1])
+                finally:
+                    release.set()
+                self.assertIs(first.result(timeout=3), shared.result(timeout=3))
+            self.assertEqual(calls.count(('read', 'm')), 1)
+
+    def test_failed_bitmap_build_can_be_retried(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'retry.sv'
+            path.write_text('module m; assign q = a; endmodule\n', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            with patch.object(index, '_build_bitmap', side_effect=ValueError('failed')):
+                with self.assertRaises(ValueError):
+                    index._bitmap_mode('read', 'm')
+            self.assertIn('a', index._bitmap_mode('read', 'm')[1])
+
     def test_scoped_bitmap_never_builds_unrelated_module_postings(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'scopes.sv'

@@ -4,6 +4,7 @@ This is L1 syntax evidence. It does not establish elaborated connectivity,
 semantic equivalence, approval or verification success.
 """
 from collections import OrderedDict, defaultdict, deque
+from concurrent.futures import Future
 from heapq import merge, nlargest
 from itertools import groupby, islice
 from threading import Lock
@@ -184,6 +185,7 @@ class RtlCandidateIndex:
         self._search_lock = Lock()
         self._bitmap_lock = Lock()
         self._bitmap_modes = OrderedDict()
+        self._bitmap_builds = {}
 
     def widths_for(self, symbol):
         # Nested scopes can shadow module declarations. Avoid applying a
@@ -209,34 +211,52 @@ class RtlCandidateIndex:
             if cache_key in self._bitmap_modes:
                 self._bitmap_modes.move_to_end(cache_key)
                 return self._bitmap_modes[cache_key]
-            # A scoped search must not allocate postings for unrelated modules.
-            entries_by_symbol = (self._module_postings.get((mode, scope), ()) if scope else
-                tuple((symbol, entries) for (symbol, entry_mode), entries in self.by_symbol.items()
-                      if entry_mode == mode))
-            items = {}
-            for symbol, entries in entries_by_symbol:
-                for key, item in entries:
-                    items[key] = item
-            keys = sorted(items)
-            ordered = [items[key] for key in keys]
-            ordinal = {key: i for i, key in enumerate(keys)}
-            postings, modules = {}, {}
-            for symbol, entries in entries_by_symbol:
-                blocks = {}
-                for key, item in entries:
-                    block, bit = divmod(ordinal[key], POSTING_BITS)
-                    blocks[block] = blocks.get(block, 0) | (1 << bit)
-                    target = item['symbol']
-                    if '.' in target:
-                        module = target.split('.', 1)[0]
-                        mask = modules.setdefault(module, {})
-                        mask[block] = mask.get(block, 0) | (1 << bit)
-                postings[symbol] = blocks
-            result = ordered, postings, modules
+            future = self._bitmap_builds.get(cache_key)
+            owner = future is None
+            if owner:
+                future = self._bitmap_builds[cache_key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            result = self._build_bitmap(mode, scope)
+        except BaseException as error:
+            with self._bitmap_lock:
+                self._bitmap_builds.pop(cache_key, None)
+                future.set_exception(error)
+            raise
+        with self._bitmap_lock:
             self._bitmap_modes[cache_key] = result
+            self._bitmap_builds.pop(cache_key, None)
             while len(self._bitmap_modes) > 4:
                 self._bitmap_modes.popitem(last=False)
-            return result
+            future.set_result(result)
+        return result
+
+    def _build_bitmap(self, mode, scope):
+        # Build outside the cache lock so independent scopes can progress.
+        entries_by_symbol = (self._module_postings.get((mode, scope), ()) if scope else
+            tuple((symbol, entries) for (symbol, entry_mode), entries in self.by_symbol.items()
+                  if entry_mode == mode))
+        items = {}
+        for symbol, entries in entries_by_symbol:
+            for key, item in entries:
+                items[key] = item
+        keys = sorted(items)
+        ordered = [items[key] for key in keys]
+        ordinal = {key: i for i, key in enumerate(keys)}
+        postings, modules = {}, {}
+        for symbol, entries in entries_by_symbol:
+            blocks = {}
+            for key, item in entries:
+                block, bit = divmod(ordinal[key], POSTING_BITS)
+                blocks[block] = blocks.get(block, 0) | (1 << bit)
+                target = item['symbol']
+                if '.' in target:
+                    module = target.split('.', 1)[0]
+                    mask = modules.setdefault(module, {})
+                    mask[block] = mask.get(block, 0) | (1 << bit)
+            postings[symbol] = blocks
+        return ordered, postings, modules
 
     def _select_bitmap(self, symbols, mode, scope, limit):
         ordered, postings, modules = self._bitmap_mode(mode, scope)
