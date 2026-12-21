@@ -245,7 +245,10 @@ assert.ok(reads<50)
   assert.deepEqual(visibleLineWindow(wrapped,1,1,viewport,192,true),after)
   assert.notDeepEqual(before,after,'Wrapped anchors must invalidate trace resolution on scroll')
   wrapped[0].matches=()=>false
-  assert.deepEqual(visibleSourceLines(wrapped,viewport,undefined,true),{first:1,last:1})
+  assert.deepEqual(visibleSourceLines(wrapped,viewport,undefined,true,true),after,
+    'Clipped RTL rows can also change endpoint visibility without changing line numbers')
+  assert.deepEqual(visibleLineWindow(wrapped,1,1,viewport,192,true),{first:1,last:1},
+    'Server windows do not change for partially clipped non-wrapped rows')
 }
 reads=0
 assert.deepEqual(visibleSpanRow(rows,{startLine:49999,endLine:50002},bounds),{y:500005})
