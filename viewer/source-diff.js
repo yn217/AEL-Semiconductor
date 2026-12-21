@@ -257,7 +257,9 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       }
       el('rows').replaceChildren(rows);el('rows').scrollTop=0
       el('status').textContent=pinned.slice(0,12)+' → '+id+' · 変更 '+data.total+' 件 · '+
-        (data.scope==='explicit_path'?'指定した旧版パス':'同一パスを比較')
+        (data.scope==='explicit_path'?'指定した旧版パス':data.scope==='discovered_path'?'旧版パスを検出':'同一パスを比較')+
+        (data.comparedPath?' · '+data.comparedPath:'')+
+        (data.currentPath&&data.currentPath!==data.comparedPath?' → '+data.currentPath:'')
       el('prev').disabled=first===0;el('next').disabled=next===null
     }catch(error){
       if(current===ticket&&error.name!=='AbortError'){

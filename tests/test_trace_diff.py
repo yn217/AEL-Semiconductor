@@ -57,6 +57,20 @@ class TraceDiffTest(unittest.TestCase):
                 trace_diff.compare(model, root, "TR-DIFFERENT", "HEAD")
             with self.assertRaises(ValueError):
                 trace_diff.compare(removed, root, "TR-DIFFERENT", "HEAD", old_path=".sael/traces/link.json")
+            canonical = path.with_name(original["id"] + ".json")
+            canonical.write_text(json.dumps(original), encoding="utf8")
+            git("add", "-f", canonical.relative_to(root).as_posix())
+            git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "canonical")
+            renamed = copy.deepcopy(original)
+            renamed["rationale"] = "Renamed link"
+            model.records = {renamed["id"]: renamed}
+            model.inputs = {new_path: (None, renamed)}
+            found = trace_diff.compare(model, root, renamed["id"], "HEAD")
+            self.assertEqual(found["scope"], "discovered_path")
+            self.assertEqual(found["comparedPath"], canonical.relative_to(root).as_posix())
+            deleted = trace_diff.compare(removed, root, renamed["id"], "HEAD")
+            self.assertFalse(deleted["currentPresent"])
+            self.assertEqual(deleted["changes"][0]["kind"], "remove")
 
 
 if __name__ == "__main__":

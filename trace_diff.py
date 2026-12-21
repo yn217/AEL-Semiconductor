@@ -1,11 +1,60 @@
 """Compare a registered trace with an explicitly selected Git file."""
 import json
-from pathlib import PurePosixPath
+from functools import lru_cache
+from pathlib import Path, PurePosixPath
 import re
+import subprocess
+from threading import Lock, Timer
 
 import model_loader as loader
 import pattern_diff
 import source_diff
+
+_tree_lock = Lock()
+
+
+@lru_cache(maxsize=2)
+def _trace_paths(project, commit, directory):
+    """Index conventional trace filenames in an immutable Git tree."""
+    command = ["git", "-C", project, "--literal-pathspecs", "ls-tree", "-r",
+               "--name-only", "-z", commit, "--", directory + "/traces"]
+    paths = {}
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        timer = Timer(15, process.kill)
+        timer.start()
+        try:
+            carry, size, count = b"", 0, 0
+            while chunk := process.stdout.read(64 * 1024):
+                size += len(chunk)
+                if size > 32 * 1024 * 1024:
+                    raise ValueError("Trace tree exceeds lookup limit; specify the old path")
+                parts = (carry + chunk).split(b"\0")
+                carry = parts.pop()
+                for raw in parts:
+                    count += 1
+                    if count > 200_000:
+                        raise ValueError("Trace tree exceeds lookup limit; specify the old path")
+                    path = raw.decode("utf8", errors="strict")
+                    name = PurePosixPath(path)
+                    if name.suffix == ".json":
+                        paths.setdefault(name.stem, []).append(path)
+            if process.wait() or carry:
+                raise ValueError("Git trace tree could not be read")
+        finally:
+            timer.cancel()
+            if process.poll() is None:
+                process.kill()
+    return paths
+
+
+def historical_path(model, project, commit, trace_id):
+    sidecar = getattr(model, "config", {}).get("roots", {}).get("sidecar", ".sael")
+    # Serialize cache fills so concurrent review requests share one tree scan.
+    with _tree_lock:
+        candidates = _trace_paths(str(Path(project).resolve()), commit, sidecar).get(trace_id, [])
+    if len(candidates) > 1:
+        raise ValueError("Ambiguous old trace path; specify the old path")
+    return candidates[0] if candidates else None
 
 
 def compare(model, project, trace_id, revision, start=0, size=100, old_path=None):
@@ -16,8 +65,6 @@ def compare(model, project, trace_id, revision, start=0, size=100, old_path=None
                  if record.get("id") == trace_id), None)
     if current and current.get("kind") != "Trace":
         raise ValueError("Unknown trace")
-    if not current and not old_path:
-        raise ValueError("An old path is required for a removed trace")
     if current and path is None:
         raise ValueError("Trace source is unavailable")
     if old_path is not None:
@@ -29,12 +76,26 @@ def compare(model, project, trace_id, revision, start=0, size=100, old_path=None
         if not PurePosixPath(old_path).is_relative_to(PurePosixPath(sidecar)):
             raise ValueError("Old trace must be inside the sidecar")
         relative = old_path
-    else:
-        relative = path.relative_to(model.root).as_posix()
     commit = source_diff.resolve_commit(project, revision)
+    if old_path is None:
+        relative = path.relative_to(model.root).as_posix() if current else None
+        entries = (source_diff.git(project, "--literal-pathspecs", "ls-tree", "-z", commit, "--", relative)
+                   if relative else b"")
+        if not entries:
+            found = historical_path(model, project, commit, trace_id)
+            if found:
+                relative = found
+                discovered = True
+            else:
+                discovered = False
+        else:
+            discovered = False
+    else:
+        discovered = False
     # The current path may be new. A successful tree lookup distinguishes
     # absence from a Git error without treating arbitrary failures as additions.
-    entries = source_diff.git(project, "--literal-pathspecs", "ls-tree", "-z", commit, "--", relative)
+    entries = (source_diff.git(project, "--literal-pathspecs", "ls-tree", "-z", commit, "--", relative)
+               if relative else b"")
     if not entries:
         if old_path is not None or not current:
             raise ValueError("Old trace path is unavailable")
@@ -57,4 +118,7 @@ def compare(model, project, trace_id, revision, start=0, size=100, old_path=None
                    [dict(path="", kind="remove", old=old, new=None)])
     return dict(traceId=trace_id, commit=commit, snapshotId=model.snapshot_id,
                 total=len(changes), start=start, next=start + size if start + size < len(changes) else None,
-                changes=changes[start:start + size], scope="explicit_path" if old_path else "same_path")
+                changes=changes[start:start + size],
+                comparedPath=relative, currentPath=path.relative_to(model.root).as_posix() if current else None,
+                currentPresent=bool(current),
+                scope="explicit_path" if old_path else "discovered_path" if discovered else "same_path")
