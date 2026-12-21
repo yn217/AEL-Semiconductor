@@ -1,5 +1,10 @@
 """DEV-011/018, SP-AT-04. No writes outside an isolated root."""
 from pathlib import Path
+import hashlib
+import json
+import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,6 +27,38 @@ class InitTests(unittest.TestCase):
         reply, status = sael.execute(params)
         self.assertEqual(status, 0)
         return reply
+
+    def test_existing_fifo_cli_dry_run_init_and_index_preserve_sources(self):
+        fixture = ROOT / "examples" / "sync_fifo"
+        self.root.mkdir()
+        for name in ("specs", "rtl", "verif"):
+            shutil.copytree(fixture / name, self.root / name)
+
+        def source_hashes():
+            return {p.relative_to(self.root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for name in ("specs", "rtl", "verif") for p in (self.root / name).rglob("*") if p.is_file()}
+
+        env = dict(os.environ, LOCALAPPDATA=str(self.root.parent / "cache"), PYTHONUTF8="1")
+        def cli(*args):
+            result = subprocess.run([sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(self.root),
+                                     "--format", "json", *args], capture_output=True, text=True,
+                                    encoding="utf8", env=env, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+            return json.loads(result.stdout)
+
+        before = source_hashes()
+        args = ("init", "--spec", "specs/fifo.md", "--rtl", "rtl/sync_fifo.sv", "--top", "sync_fifo",
+                "--link", "REQ-FIFO-002:27")
+        preview = cli(*args, "--dry-run")
+        self.assertFalse((self.root / ".sael").exists())
+        self.assertFalse((self.root / "sael.project.yaml").exists())
+        self.assertEqual(source_hashes(), before)
+        created = cli(*args)
+        self.assertEqual(preview["planned"], created["planned"])
+        indexed = cli("index", "--full")
+        self.assertGreater(indexed["records"], 0)
+        self.assertEqual(indexed["links"], 1)
+        self.assertEqual(source_hashes(), before)
 
     def test_demo(self):
         dry = self.init("--dry-run")

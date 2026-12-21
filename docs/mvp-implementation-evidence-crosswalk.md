@@ -57,7 +57,7 @@
 | PRD-013 | 未リンク要求、未実施、失敗、対象外、証跡不足を表形式で検索・絞込み | `coverage_report.py`、`viewer/matrix.js` | [test_matrix_index.py](../tests/test_matrix_index.py)、[viewer_matrix_coverage.py](../tests/viewer_matrix_coverage.py) | [#23](https://github.com/yn217/AEL--Semiconductor/issues/23) |
 | PRD-014 | 設計変更とリンク変更を差分としてレビュー可能、AIによる無断承認を禁止 | `reviews.py`、`viewer/source-diff.js` | [test_reviews.py](../tests/test_reviews.py)、[viewer_pattern_diff.py](../tests/viewer_pattern_diff.py) | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) |
 | PRD-015 | ローカルで動作し、外部へのRTL・仕様送信をデフォルト無効 | `serve.py`、`providers.py` | [test_browse_http.py](../tests/test_browse_http.py)、[test_providers.py](../tests/test_providers.py) | [#15](https://github.com/yn217/AEL--Semiconductor/issues/15) |
-| PRD-024 | RTL等の既存ファイルを強制変更せずに導入できる | `project_init.py`、`spec_import.py` | [test_init.py](../tests/test_init.py)、[test_spec_import.py](../tests/test_spec_import.py) | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30) |
+| PRD-024 | RTL等の既存ファイルを強制変更せずに導入できる | `project_init.py`、`spec_import.py` | [test_init.py](../tests/test_init.py)、[test_spec_import.py](../tests/test_spec_import.py) | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30)、[#67](https://github.com/yn217/AEL--Semiconductor/issues/67) |
 
 ## 基本受入40件
 
