@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {fieldPage,tracesForField,checkpointEntries,observedSummaries,verificationSummaries,
+import {fieldPage,itemPosition,tracesForField,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from '../viewer/field-pages.mjs'
 
 const links=Array.from({length:47},(_,i)=>i)
@@ -10,6 +10,19 @@ assert.equal(second.previous,0)
 assert.equal(last.next,null)
 assert.equal(fieldPage(links,1000).start,40)
 assert.equal(fieldPage([]).total,0)
+// Checkpoint navigation reuses the snapshot index on repeated selections.
+let checkpointReads=0
+const checkpoints=new Proxy(Array.from({length:100000},(_,i)=>({id:'CP-'+i})),{
+  get(target,key,receiver){
+    if(typeof key==='string'&&/^\d+$/.test(key))checkpointReads++
+    return Reflect.get(target,key,receiver)
+  }
+})
+assert.equal(itemPosition(checkpoints,'CP-99999'),99999)
+const indexedReads=checkpointReads
+for(let i=0;i<100;i++)assert.equal(itemPosition(checkpoints,'CP-'+(99999-i)),99999-i)
+assert.equal(itemPosition(checkpoints,'missing'),-1)
+assert.equal(checkpointReads,indexedReads)
 const traces=[{from:{fieldId:'A'}},{from:{fieldId:'B'}}]
 assert.equal(tracesForField(traces,'A').length,1)
 traces.push({from:{fieldId:'A'}})

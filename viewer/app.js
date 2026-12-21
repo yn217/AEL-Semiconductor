@@ -3530,7 +3530,7 @@ function render(jump){
     selectedCheckpoint=null
   }
   const chosenPattern=ps.find(p=>p.id===selectedPattern)
-  if(chosenPattern&&!chosenPattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=null
+  if(chosenPattern&&selectedCheckpoint&&itemPosition(chosenPattern.expected,selectedCheckpoint)<0)selectedCheckpoint=null
   // Resolve the initial comparison selection before recording history and updating the dock.
   if(threePane&&comparePatterns&&rightKind==='rtl'&&!selectedCheckpoint){
     const first=remotePatterns.has(r.id)?ps[0]:ps[compareOffset]
@@ -3871,7 +3871,7 @@ function render(jump){
   $('links').hidden=rightKind==='test'
   $('pin').hidden=rightKind!=='rtl'
   const observedPattern=selectedCheckpoint&&ps.find(p=>p.id===selectedPattern&&
-    p.expected.some(cp=>cp.id===selectedCheckpoint))
+    itemPosition(p.expected,selectedCheckpoint)>=0)
   const observedCount=observedPattern&&(deferredPatterns.has(observedPattern.id)?
     deferredPatterns.get(observedPattern.id).get('observed/'+selectedCheckpoint)?.total??0:
     sva(observedPattern,selectedCheckpoint).length)
@@ -4566,7 +4566,7 @@ async function openCatalogItem(id,impact=null){
           }
           if(controller.signal.aborted||current.id!==target.id)return
           selectedPattern=id;selectedCheckpoint=impact?.checkpointId||pattern.expected[0]?.id||null
-          if(impact&&!pattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=null
+          if(impact&&selectedCheckpoint&&itemPosition(pattern.expected,selectedCheckpoint)<0)selectedCheckpoint=null
           leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
         }
       }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
