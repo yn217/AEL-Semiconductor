@@ -217,6 +217,19 @@ export function createDefaultArtifactLookup(files,orderedSources=[],{components=
   return kind=>first.get(kind)
 }
 
+// Prefer a leaf with a readable source location for the first comparison.
+// The catalog is already ordered by ID, so selection is reproducible.
+export function initialRequirement(records){
+  let first=null, child=null
+  for(const record of records){
+    if(record.kind!=='Requirement')continue
+    if(!first)first=record
+    if(record.parent&&record.sourcePreview?.valid)return record
+    if(record.parent&&!child)child=record
+  }
+  return child||first
+}
+
 export function verificationPreviewMode(approved,candidate,{follow,enabled,explicit}){
   const anchor=!explicit?((follow?approved:null)||(!approved&&enabled?candidate:null)):null
   return {anchor,candidateShown:!!anchor&&!approved,hasCandidate:!approved&&!!candidate}

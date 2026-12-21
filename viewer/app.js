@@ -42,7 +42,7 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -306,13 +306,13 @@ if(snapshot.error){
 }
 $('index-preview-open').hidden=false
 const {records,page:wirePage,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans}=snapshot
+const firstRequirement=initialRequirement(records)
 // Start the default comparison window before catalog hydration. The returned
 // approved anchor identifies the actual RTL window to warm.
 const startupReads=new Map()
 let startupWindow=null
 if(snapshot.windowed&&!location.hash){
-  const requirement=records.find(r=>r.kind==='Requirement'&&r.id==='REQ-FIFO-003-A')||
-    records.find(r=>r.kind==='Requirement')
+  const requirement=firstRequirement
   const sourcePage=sourcePageForViewport(wirePage,window.innerHeight)
   const warm=(file,line)=>{
     if(!file||!Number.isInteger(line)||!Number.isInteger(file.lines))return
@@ -1302,8 +1302,8 @@ function previewObserved(pattern){
 
 const line = a=>a.snapshot.span.startLine
 const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
-const short = r=>r.id.replace('REQ-FIFO-','')
-let current=known.get('REQ-FIFO-003-A')||reqs[0]||records.find(r=>r.kind==='Requirement'), follow=true, pinned=null, raw=true, assertions=false
+const short = r=>r.id.replace(/^REQ-/,'')
+let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
 let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
 let workNav=null
 bindLazyButton($('export-open'),async()=>{

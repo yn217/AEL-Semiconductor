@@ -3,7 +3,7 @@ import {linkedColumnPage} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'
 import {comparisonSourceFile} from '../viewer/source-window.mjs'
-import {createDefaultArtifactLookup} from '../viewer/source-window.mjs'
+import {createDefaultArtifactLookup,initialRequirement} from '../viewer/source-window.mjs'
 
 const catalog=[{id:'PKG',artifactKind:'rtl',path:'rtl/pkg.sv'},
   {id:'TOP',artifactKind:'rtl',path:'rtl/top.sv'},
@@ -23,6 +23,12 @@ assert.equal(createDefaultArtifactLookup(catalog,['rtl/pkg.sv'],{
 assert.equal(createDefaultArtifactLookup(catalog,['rtl/pkg.sv'],{
   topModules:['top'],components:[component('top','TOP'),component('top','PKG')]
 })('rtl'),'PKG')
+const rootReq={kind:'Requirement',id:'REQ-1'}, childReq={kind:'Requirement',id:'REQ-2',parent:'REQ-1'}
+const readableReq={kind:'Requirement',id:'REQ-3',parent:'REQ-1',sourcePreview:{valid:true}}
+assert.equal(initialRequirement([rootReq,childReq,readableReq]),readableReq)
+assert.equal(initialRequirement([rootReq,childReq]),childReq)
+assert.equal(initialRequirement([rootReq]),rootReq)
+assert.equal(initialRequirement([]),null)
 
 assert.equal(comparisonSourceFile({follow:true,mounted:'OLD',fallback:'DEFAULT'}),null)
 assert.equal(comparisonSourceFile({follow:true,anchor:{artifact:'APPROVED'},mounted:'OLD'}),'APPROVED')
