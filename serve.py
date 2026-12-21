@@ -4782,7 +4782,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/projects", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -4966,6 +4966,21 @@ class Handler(BaseHTTPRequestHandler):
                             digest=body["baseDigest"], revision=body["revision"], table=body["table"],
                             reason=body["reason"], rebase=body.get("rebase", False))
                     except interaction_drafts.InteractionDraftConflict as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(result))
+            if self.path == "/api/v1/decision-case-review":
+                import decision_case_review
+                from decision_drafts import DecisionDraftConflict
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = decision_case_review.submit(model, body)
+                    except (decision_case_review.CaseReviewConflict, DecisionDraftConflict) as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/decision-rule-review":

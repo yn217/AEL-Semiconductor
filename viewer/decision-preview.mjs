@@ -74,7 +74,7 @@ function valueLabel(value){
   return value.kind+(value.reason?' · '+value.reason:'')
 }
 export function rowHasGap(row){
-  return row.cells.some(cell=>cell.specificationState!=='defined')
+  return row.applicability!=='excluded'&&row.cells.some(cell=>cell.specificationState!=='defined')
 }
 export function formatDecisionCsvCell(value){
   let text=String(value??'')
@@ -119,11 +119,11 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
       const key=r+'\0'+c
       if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},first:null,anchors:null,relatedLinks:null})
       const bucket=cells.get(key),cell=row.cells.find(item=>item.outputId===outputId)
-      const state=cell?.specificationState??'unknown'
-      bucket.count++;bucket.gapCount+=state==='defined'?0:1
+      const state=row.applicability==='excluded'?'excluded':cell?.specificationState??'unknown'
+      bucket.count++;bucket.gapCount+=state==='defined'||state==='excluded'?0:1
       bucket.states[state]=(bucket.states[state]||0)+1
       if(!bucket.first&&cell){
-        bucket.first=cell;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
+        bucket.first=cell;bucket.row=row;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
       }
     }
     if(data.next===null){cursor=total;complete=true;break}
@@ -516,11 +516,56 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
   }
   const size=20n
-  function inspect(cell,anchors,relatedLinks){
+  function inspect(cell,anchors,relatedLinks,row){
     detail.replaceChildren()
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
     detail.append(title)
+    if(row){
+      const form=document.createElement('form'), heading=document.createElement('strong')
+      heading.textContent='ケースの手動判定 · '+row.id;form.append(heading)
+      const fields={applicability:['unknown','applicable','excluded'],
+        reachability:['unknown','reachable','unreachable'],stimulusLegality:['unknown','allowed','forbidden']}
+      const labels={applicability:'適用範囲',reachability:'到達可能性',stimulusLegality:'刺激合法性'}
+      const values={}, prior=row.classificationReview
+      for(const [key,options] of Object.entries(fields)){
+        const label=document.createElement('label'), select=document.createElement('select')
+        label.textContent=labels[key]+' ';for(const value of options)select.add(new Option(value,value))
+        select.value=row[key]||'unknown';values[key]=select;label.append(select);form.append(label)
+      }
+      function input(labelText,value,limit){
+        const label=document.createElement('label'), field=document.createElement('input')
+        label.textContent=labelText+' ';field.value=value||'';field.maxLength=limit
+        label.append(field);form.append(label);return field
+      }
+      const refs=input('根拠 Anchor ID（カンマ区切り）',prior?.anchorRefs?.join(',')||'',4096)
+      for(const id of prior?.anchorRefs||[]){
+        const anchor=anchors[id]
+        if(!anchor)continue
+        const link=document.createElement('button');link.type='button';link.textContent=id+' · 原文へ'
+        link.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
+          detail:{artifact:anchor.artifact,span:anchor.span,search:true}}))}
+        form.append(link)
+      }
+      const reviewer=input('確認者',prior?.reviewer,100),reason=input('判定理由',prior?.reason,2000)
+      const save=document.createElement('button'), message=document.createElement('p')
+      save.type='submit';save.textContent='原文確認後に承認して記録';message.setAttribute('role','status')
+      form.append(save,message);detail.append(form)
+      form.onsubmit=async event=>{
+        event.preventDefault();save.disabled=true
+        try{
+          const response=await request('/api/v1/decision-case-review',{method:'POST',headers:{
+            'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,previewDigest:digest,
+              draftRevision:draftView.checked?(draftRevision||0):0,selections:row.selections,
+              revision:prior?.revision||0,applicability:values.applicability.value,
+              reachability:values.reachability.value,stimulusLegality:values.stimulusLegality.value,
+              anchorRefs:refs.value.split(',').map(s=>s.trim()).filter(Boolean),reviewer:reviewer.value,reason:reason.value})})
+          if(!response.ok)throw Error(response.status===409?'版が変わりました。再表示してください。':'根拠・確認者・理由を確認してください。')
+          reviewDigest=null;page(0n)
+        }catch(error){message.textContent=error.message;save.disabled=false}
+      }
+    }
     if((cell.matchedRuleIds||[]).length>1){
       const compare=document.createElement('button');compare.textContent='適用規則と根拠を比較'
       compare.onclick=()=>compareRules(cell.matchedRuleIds);detail.append(compare)
@@ -626,7 +671,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
             const first=bucket.first
             if(first){
               const open=document.createElement('button');open.textContent='先頭セルの根拠を表示'
-              open.onclick=()=>inspect(first,bucket.anchors,bucket.relatedLinks)
+              open.onclick=()=>inspect(first,bucket.anchors,bucket.relatedLinks,bucket.row)
               detail.append(open)
             }
           }
@@ -665,7 +710,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const id=document.createElement('td'),state=document.createElement('td')
       id.textContent=row.id;id.title=row.id
       const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
-      state.textContent=states.map(s=>stateLabels[s]||s).join(' / ')
+      state.textContent=(row.applicability==='excluded'?'承認済み対象外 · ':'')+
+        states.map(s=>stateLabels[s]||s).join(' / ')
       tr.append(id,state)
       for(const axis of data.axes){
         const td=document.createElement('td');td.textContent=row.selections[axis];tr.append(td)
@@ -685,7 +731,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const show=()=>c===0?(detail.textContent='ケース '+visible[r].id):
         c===1?(detail.textContent=[...new Set(visible[r].cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))].join(' / ')):
         c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
-        inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks)
+        inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r])
       td.onclick=event=>selectCell(td,r,c,event,show)
       td.onkeydown=event=>{
         if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
