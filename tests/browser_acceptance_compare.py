@@ -107,6 +107,31 @@ def check_missing_checkpoint(browser):
                 page.close()
 
 
+def check_follow(page):
+    page.locator('#jump').select_option('REQ-FIFO-003-A')
+    follow = page.locator('#follow')
+    if follow.get_attribute('aria-pressed') == 'true':
+        follow.click()
+    expect(follow).to_have_attribute('aria-pressed', 'false')
+    panes = [page.locator('#spec'), page.locator('#rtl')]
+    positions = [pane.evaluate('e => {e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight); return e.scrollTop}')
+                 for pane in panes]
+    assert all(top > 0 for top in positions), positions
+    page.locator('#jump').select_option('REQ-FIFO-006')
+    expect(page.locator('#status')).to_contain_text('REQ-FIFO-006')
+    expect(page.locator('#spec mark').first).to_be_attached()
+    page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+    assert panes[1].evaluate('e => e.scrollTop') == positions[1]
+    # Selecting a requirement may move its own specification pane.
+    positions = [pane.evaluate('e => e.scrollTop') for pane in panes]
+    follow.click()
+    expect(follow).to_have_attribute('aria-pressed', 'true')
+    assert [pane.evaluate('e => e.scrollTop') for pane in panes] == positions
+    page.locator('#jump').select_option('REQ-FIFO-003-A')
+    page.locator('#links button[data-id="ANC-RTL-WR-ACCEPT"]').click()
+    expect(page.locator('#rtl mark')).to_have_text(['assign wr_accept = rst_n && wr_en && !full;'])
+
+
 def check_verification(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
     page.locator("#right-kind").select_option("rtl")
@@ -147,7 +172,7 @@ def check_verification(page):
 
 
 CHECKS = {"AT-001": check_requirement, "AT-002": check_reverse_pointer, "AT-003": check_multiple_links,
-          "AT-004": check_verification, "AT-005": check_checkpoint}
+          "AT-004": check_verification, "AT-005": check_checkpoint, "AT-006": check_follow}
 
 
 def main():

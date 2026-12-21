@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent
 MAP = ROOT / "tests/contracts/acceptance-evidence.json"
-FOCUSED_COMPARE_CASES = {"AT-001", "AT-002", "AT-003", "AT-004", "AT-005"}
+FOCUSED_COMPARE_CASES = {"AT-001", "AT-002", "AT-003", "AT-004", "AT-005", "AT-006"}
 FOCUSED_COMPARE_SCRIPT = "browser_acceptance_compare.py"
 
 
