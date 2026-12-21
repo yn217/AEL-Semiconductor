@@ -17,6 +17,14 @@ Anchor の locator は schema の必須かつ一意な type 定数を確認し�
 該当分岐を検証する。失敗時と未知のタグでは全スキーマで診断する。
 全スキーマとの比較は `python -B -m unittest discover -s tests -p test_anchor_schema_dispatch.py`。
 
+[JSON解析変更後のP0計測](p0-core-json.json)では、同じ snapshot の初回ロードが
+48.30秒だった。各条件1回のため、実行時間の差には環境変動を含む。
+JSONは重複キーと非有限数を解析時に拒否し、Unicodeエスケープを含む場合は
+従来のUTF-8正規化検査も行う。YAMLの検査は従来どおり。
+[解析単体の計測](sidecar-json-parse-scale.json)は先頭40バンドルの
+メモリ内解析を比較した。再現には上記生成先を用いて
+`python -B tests/sidecar_parse_scale.py .sael-cache/p0-core-audit/.sael/anchors` を実行する。
+
 ```powershell
 python -B tests/generate_scale_project.py .sael-cache/p0-core-audit --requirements 10000 --rtl-lines 1000000 --bundle-size 256
 python -B tests/workbench_scale.py .sael-cache/p0-core-audit --allow-bundles --samples 30 --report .sael-cache/p0-core-audit-result.json

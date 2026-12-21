@@ -1,6 +1,7 @@
 """SAEL v1 sidecar validation. No source or record edits."""
 import hashlib
 import json
+import math
 import os
 import re
 import stat
@@ -104,7 +105,20 @@ def parse_object(data, path):
         raise ValueError("sidecar exceeds 4 MiB")
     text = data.decode("utf-8-sig")
     if path.suffix.lower() == ".json" or text.lstrip().startswith("{"):
-        obj = json.loads(text, object_pairs_hook=unique)
+        def finite_float(value):
+            number = float(value)
+            if not math.isfinite(number):
+                raise ValueError("non-finite JSON number")
+            return number
+
+        def reject_constant(value):
+            raise ValueError("non-finite JSON constant: " + value)
+
+        obj = json.loads(text, object_pairs_hook=unique, parse_float=finite_float,
+                         parse_constant=reject_constant)
+        # JSON guarantees string keys and JSON values. Escaped surrogate
+        # code points still require the UTF-8 check performed by canonical_bytes.
+        needs_digest = "\\u" in text
     else:
         import yaml
 
@@ -121,9 +135,11 @@ def parse_object(data, path):
             obj = yaml.load(text, Loader=Loader)
         except yaml.YAMLError as exc:
             raise ValueError("invalid YAML") from exc
+        needs_digest = True  # reject non-JSON YAML scalars and non-finite numbers
     if not isinstance(obj, dict):
         raise ValueError("expected one object")
-    digest(obj)  # reject non-JSON YAML scalars and non-finite numbers
+    if needs_digest:
+        digest(obj)
     return obj
 
 
