@@ -22,4 +22,8 @@
 `python -B -m unittest discover -s tests -p test_browse_http.py -k test_pattern_catalog_contract`。
 証跡状態とリンクの検査は `python -B -m unittest discover -s tests -p test_pattern_catalog_evidence.py`。
 仮想表示の範囲計算は `node --test tests/catalog-window.test.mjs`。
+大規模ブラウザ確認は `python -B tests/catalog_scroll_probe.py --count 10000` を起動し、
+表示されたループバック URL で「一覧を開く」「中央へ移動」を操作する。
+2026-12-22 の内蔵ブラウザ確認では初期9行、中央14行を描画し、中央の VP-005000 を選択できた。
+この確認は合成データによる描画行数と選択の確認。実プロジェクトの索引時間や p95 の証明には使用しない。
 ブラウザでは要求を選択し「パタン一覧」から検索、列見出しでソート、ID で詳細へ移動する。

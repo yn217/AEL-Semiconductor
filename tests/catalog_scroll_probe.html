@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>Catalog scroll probe</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+<button id="open">一覧を開く</button>
+<output id="selected"></output>
+<script type="module">
+import {setupPatternCatalog} from '/pattern-catalog.mjs'
+setupPatternCatalog(document.querySelector('#open'), {
+  snapshot:{snapshotId:'probe'},owner:()=> 'REQ-PROBE',
+  select:async id=>{document.querySelector('#selected').textContent=id;return true}
+})
+const dialog=document.querySelector('dialog')
+const controls=document.createElement('section')
+controls.innerHTML='<button type="button">中央へ移動</button> <output aria-live="polite"></output>'
+dialog.prepend(controls)
+const scroller=dialog.querySelector('.pattern-catalog-scroll')
+controls.querySelector('button').onclick=()=>{scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)/2}
+const report=()=>{controls.querySelector('output').textContent=
+  '描画行 '+dialog.querySelectorAll('.catalog-row').length+' · 先頭 '+
+  (dialog.querySelector('.catalog-row button')?.textContent||'読込中')}
+new MutationObserver(report).observe(dialog.querySelector('tbody'),{childList:true})
+</script>
+</body></html>
