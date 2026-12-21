@@ -4,23 +4,23 @@
   "visibility": "visible",
   "runs": [
     {
-      "elapsedMs": 896.2999999523163,
-      "frames": 25,
-      "ticks": 224,
+      "elapsedMs": 914.2999999523163,
+      "frames": 22,
+      "ticks": 228,
       "reads": 100000,
       "ready": 1
     },
     {
-      "elapsedMs": 609.7999999523163,
-      "frames": 34,
-      "ticks": 149,
-      "reads": 100000,
-      "ready": 1
-    },
-    {
-      "elapsedMs": 539.2999999523163,
+      "elapsedMs": 539.3999999761581,
       "frames": 30,
-      "ticks": 125,
+      "ticks": 133,
+      "reads": 100000,
+      "ready": 1
+    },
+    {
+      "elapsedMs": 503.60000002384186,
+      "frames": 28,
+      "ticks": 115,
       "reads": 100000,
       "ready": 1
     }
@@ -28,9 +28,9 @@
   "browser": "159.0.4402.55",
   "platform": "Windows-10-10.0.19045-SP0",
   "shuffleSeed": 42,
-  "measuredAtUtc": "2026-12-21T04:20:13.850489+00:00",
-  "p50Ms": 609.7999999523163,
-  "p95Ms": 896.2999999523163,
-  "maxMs": 896.2999999523163,
+  "measuredAtUtc": "2026-12-21T04:24:06.936902+00:00",
+  "p50Ms": 539.3999999761581,
+  "p95Ms": 914.2999999523163,
+  "maxMs": 914.2999999523163,
   "scope": "Synthetic in-browser index build; excludes HTTP and source rendering"
 }

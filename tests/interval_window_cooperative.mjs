@@ -17,6 +17,8 @@ assert.ok(orderedTurns<turns,'ordered input should avoid merge passes')
 for(const sample of [
   Array.from({length:20000},(_,ordinal)=>({ordinal,start:Math.imul(ordinal,2654435761)>>>0,end:0})),
   Array.from({length:20000},(_,ordinal)=>({ordinal,start:(ordinal*73)%19,end:0})),
+  ...[2**11,2**22,0xffffffff].map(boundary=>
+    Array.from({length:5000},(_,ordinal)=>({ordinal,start:ordinal%2?boundary:boundary-1,end:0}))),
   Array.from({length:5000},(_,i)=>({ordinal:5000-i,start:(i*73)%19,end:0})),
   [{ordinal:0,start:2**32+3,end:0},{ordinal:1,start:2**32,end:0}]
 ]){

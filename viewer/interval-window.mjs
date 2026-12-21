@@ -11,25 +11,29 @@ export async function createIntervalWindowCooperatively(rows,yieldControl,stoppe
   const check=()=>{if(stopped())throw Error('Index cancelled')}
   // Source anchors commonly arrive in source order. Avoid allocating runs
   // and repeatedly merging the same ordered rows in that case.
-  let ordered=true, radix=true
+  let ordered=true, radix=true, maxStart=0
   for(let i=1;i<rows.length;i++){
     if(compareRows(rows[i-1],rows[i])>0)ordered=false
     if(!(rows[i-1].ordinal<rows[i].ordinal))radix=false
     const start=rows[i].start
     if(!Number.isInteger(start)||start<0||start>0xffffffff)radix=false
+    else if(start>maxStart)maxStart=start
     if(i%4096===0){check();await yieldControl()}
   }
   if(rows.length){
     const start=rows[0].start
     if(!Number.isInteger(start)||start<0||start>0xffffffff)radix=false
+    else if(start>maxStart)maxStart=start
   }
   let runs=ordered?[rows]:[]
   if(!ordered&&radix){
     // Input ordinals are increasing, so a stable sort by start preserves
-    // the ordinal tie-break. Three 11-bit passes cover uint32 line numbers.
+    // the ordinal tie-break. Skip high digits that are zero for every row.
     let input=rows
-    const buffers=[new Array(rows.length),new Array(rows.length)]
-    for(let pass=0;pass<3;pass++){
+    const passes=maxStart>=2**22?3:maxStart>=2**11?2:1
+    const buffers=[new Array(rows.length)]
+    if(passes>1)buffers.push(new Array(rows.length))
+    for(let pass=0;pass<passes;pass++){
       const shift=pass*11, counts=new Uint32Array(2048), output=buffers[pass%2]
       for(let i=0;i<input.length;i++){
         counts[(input[i].start>>>shift)&2047]++
