@@ -83,16 +83,18 @@ export function diagramReference(specPath,target,files){
   return file?.artifactKind==='diagram'&&/\.svg$/i.test(target)?file.id:null
 }
 
-function tableCells(text){
+export function tableCells(text){
   if(!text?.includes('|'))return []
   const chars=Array.from(text), pipes=[]
-  let escaped=false,code=false
-  for(let i=0;i<chars.length;i++){
-    const ch=chars[i]
-    if(escaped){escaped=false;continue}
-    if(ch==='\\'){escaped=true;continue}
-    if(ch==='`')code=!code
-    if(ch==='|'&&!code)pipes.push(i)
+  const following=codeRunEnds(chars)
+  for(let i=0;i<chars.length;){
+    if(chars[i]==='\\'){i+=2;continue}
+    if(chars[i]==='`'){
+      let end=i+1;while(chars[end]==='`')end++
+      i=following.get(i)??end;continue
+    }
+    if(chars[i]==='|')pipes.push(i)
+    i++
   }
   if(!pipes.length)return []
   const start=chars.slice(0,pipes[0]).every(c=>/\s/.test(c))?pipes[0]:-1
@@ -100,6 +102,20 @@ function tableCells(text){
   const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
   return bounds.length<1||bounds.length>129?[]:
     bounds.slice(0,-1).map((start,i)=>[start+1,bounds[i+1]])
+}
+
+function codeRunEnds(chars){
+  const runs=[],following=new Map(),nearest=new Map()
+  for(let i=0;i<chars.length;){
+    if(chars[i]!=='`'){i++;continue}
+    const start=i;while(chars[i]==='`')i++
+    runs.push([start,i])
+  }
+  for(let n=runs.length-1;n>=0;n--){
+    const [start,end]=runs[n],length=end-start
+    following.set(start,nearest.get(length));nearest.set(length,end)
+  }
+  return following
 }
 
 // Identify tables from their delimiter row, including GFM tables without outer pipes.
@@ -183,6 +199,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     segment(pos,end,false)
     return result
   }
+  let inlineCodeRuns=null
   function inline(start,end){
     let result='',plain=start
     const unclosed=new Set(),word=c=>!!c&&/[\p{L}\p{N}_]/u.test(c)
@@ -200,7 +217,20 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
           i=linkEnd-1;plain=linkEnd;continue
         }
       }
-      const token=chars[i]==='`'?'`':chars[i]==='*'&&chars[i+1]==='*'?'**':
+      if(chars[i]==='`'){
+        let openingEnd=i+1;while(chars[openingEnd]==='`')openingEnd++
+        inlineCodeRuns??=codeRunEnds(chars)
+        const closingEnd=inlineCodeRuns.get(i), width=openingEnd-i
+        if(closingEnd!==undefined&&closingEnd<=end){
+          const close=closingEnd-width
+          result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,openingEnd)+
+            '</span><code>'+piece(openingEnd,close)+'</code><span class="md-syntax" aria-hidden="true">'+
+            piece(close,closingEnd)+'</span>'
+          i=closingEnd-1;plain=closingEnd
+        }else i=openingEnd-1
+        continue
+      }
+      const token=chars[i]==='*'&&chars[i+1]==='*'?'**':
         (chars[i]==='*'||chars[i]==='_')&&chars[i+1]&&!/\s/.test(chars[i+1])&&
           (chars[i]!=='_'||!word(chars[i-1]))?chars[i]:null
       if(!token||unclosed.has(token))continue
@@ -253,23 +283,11 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
           html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
       }
     }
-    const pipes=[]
-    let escaped=false,code=false
-    for(let i=0;i<length;i++){
-      const ch=chars[i]
-      if(escaped){escaped=false;continue}
-      if(ch==='\\'){escaped=true;continue}
-      if(ch==='`')code=!code
-      if(ch==='|'&&!code)pipes.push(i)
-    }
-    if(pipes.length>=2&&pipes.length<=129){
-      const count=pipes.length-1
-      const separator=chars.slice(pipes[0],pipes.at(-1)+1).join('').split('|')
-        .filter(x=>x.trim()).every(x=>/^:?-{3,}:?$/.test(x.trim()))
-      const cells=[]
-      for(let i=0;i<count;i++)cells.push(cell(pipes[i]+1,pipes[i+1],!separator))
-      return {className:'md-table'+(separator?' md-divider':''),columns:count,
-        html:'<span class="md-grid">'+cells.join('')+'</span>'}
+    const cells=tableCells(text)
+    if(cells.length){
+      const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
+      return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
+        html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
     }
   }
   const list=/^( {0,12})([-+*]|\d{1,9}[.)])(\s+)/.exec(text)

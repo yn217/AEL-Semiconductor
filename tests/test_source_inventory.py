@@ -44,6 +44,14 @@ def span(first, last, c0=1, c1=None, lines=DOC):
 
 
 class UnitSplit(unittest.TestCase):
+    def test_code_runs_and_unmatched_ticks_preserve_cell_spans(self):
+        row = '| 😀 ``a`|b`` | `unclosed | 最後 |'
+        cells = si._cells(row)
+        self.assertEqual([c[0] for c in cells], ['😀 ``a`|b``', '`unclosed', '最後'])
+        for value, start, end in cells:
+            self.assertEqual(row[start - 1:end - 1], value)
+        self.assertEqual([c[0] for c in si._cells(r'| a\|b | c |')], [r'a\|b', 'c'])
+
     def kinds(self, lines=DOC):
         return [(u["kind"], u["startLine"], u["endLine"]) for u in si.units("A", lines)]
 

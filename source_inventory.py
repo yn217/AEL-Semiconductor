@@ -13,7 +13,7 @@ from interval_index import IntervalIndex
 
 import source_completeness
 
-PARSER_VERSION = "md-inventory-3"
+PARSER_VERSION = "md-inventory-4"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 LIST_ITEM = re.compile(r"^\s{0,6}(?:[-*+]|\d{1,9}[.)])\s+\S")
@@ -29,22 +29,30 @@ def _digest(text):
 
 def _cells(row):
     """(text, startColumn, endColumn) per cell; columns are 1-based and end-exclusive like anchor spans."""
-    cells, start, text = [], 0, row
+    cells, text = [], row
     pieces, last = [], 0
-    escaped = code = False
-    for pipe, char in enumerate(text):
-        # Match the viewer's table delimiters, including inline code and
-        # escaped characters. Keep original offsets for source anchors.
-        if escaped:
-            escaped = False
-            continue
+    # Pair complete backtick runs of equal length. Unmatched runs are text.
+    runs = list(re.finditer(r"`+", text))
+    following, nearest = {}, {}
+    for run in reversed(runs):
+        length = len(run.group())
+        following[run.start()] = nearest.get(length)
+        nearest[length] = run.end()
+    i = 0
+    while i < len(text):
+        char = text[i]
         if char == "\\":
-            escaped = True
+            i += 2
         elif char == "`":
-            code = not code
-        elif char == "|" and not code:
-            pieces.append((last, pipe))
-            last = pipe + 1
+            end = i + 1
+            while end < len(text) and text[end] == "`":
+                end += 1
+            i = following.get(i) or end
+        else:
+            if char == "|":
+                pieces.append((last, i))
+                last = i + 1
+            i += 1
     pieces.append((last, len(text)))
     if pieces and not text[pieces[0][0]:pieces[0][1]].strip() and text.lstrip().startswith("|"):
         pieces = pieces[1:]

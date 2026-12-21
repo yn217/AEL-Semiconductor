@@ -1,4 +1,11 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../viewer/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,tableCells} from '../viewer/markdown-line.js'
+{
+  const row='| 😀 ``a`|b`` | `unclosed | 最後 |', chars=Array.from(row)
+  const cells=tableCells(row).map(([a,b])=>chars.slice(a,b).join('').trim())
+  if(JSON.stringify(cells)!==JSON.stringify(['😀 ``a`|b``','`unclosed','最後']))throw Error('code runs in table')
+  const rendered=markdownLine(row,[],false,null,true)
+  if(rendered.columns!==3||!rendered.html.includes('<code>')||!rendered.html.includes('a`|b'))throw Error('code run rendering')
+}
 {
   const fence=String.fromCharCode(96).repeat(3)
   const rows=['<!-- start',fence,'end -->本文',fence,'<!-- code -->',fence,'<!-- hidden -->']
