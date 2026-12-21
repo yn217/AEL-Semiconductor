@@ -824,7 +824,7 @@ class Model:
                            for line, column, end, kind in entries[lo:min(hi, lo + 100)]],
                     overflow=hi - lo > 100)
 
-    def sv_anchor_index(self, art, anchor, cancel_event=None, candidate_indexes=None):
+    def sv_anchor_index(self, art, anchor, cancel_event=None, candidate_indexes=None, candidate_batches=None):
         from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units,
                                 named_design_units, parse_module)
         source = self.sources[art]
@@ -852,7 +852,7 @@ class Model:
                 if art not in named:
                     by_name = named_design_units(source, cancel_event)
                     named[art] = sorted(unit for group in by_name.values() for unit in group)
-                batch = getattr(self, '_sv_candidate_batches', {}).get(art, {})
+                batch = (candidate_batches or {}).get(art, {})
                 if symbol in batch:
                     ranges = batch[symbol]
                 else:
@@ -962,7 +962,7 @@ class Model:
                     {'ParameterDeclaration', 'DataDeclaration', 'NetDeclaration', 'PropertyDeclaration'}
                     and self.sources[art].stamp[2] > min(MAX_BYTES, SELECTIVE_INDEX_BYTES)):
                 symbols[art].add(scope[1])
-        self._sv_candidate_batches = {}
+        candidate_batches = {}
         for art, names in symbols.items():
             named = getattr(self, '_sv_named_units', None)
             if named is None:
@@ -971,7 +971,7 @@ class Model:
                 if art not in named:
                     by_name = named_design_units(self.sources[art], cancel_event)
                     named[art] = sorted(unit for entries in by_name.values() for unit in entries)
-                self._sv_candidate_batches[art] = candidate_named_units_batch(
+                candidate_batches[art] = candidate_named_units_batch(
                     self.sources[art], named[art], names, cancel_event)
             except ValueError:
                 # The per-group path retains the normal diagnostics.
@@ -981,7 +981,7 @@ class Model:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("project indexing canceled")
             try:
-                index = self.sv_anchor_index(art, anchors[0], cancel_event, candidate_indexes)
+                index = self.sv_anchor_index(art, anchors[0], cancel_event, candidate_indexes, candidate_batches)
             except ValueError:
                 continue
             for start in range(0, len(anchors), 256):
