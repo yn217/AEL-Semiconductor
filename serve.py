@@ -149,6 +149,10 @@ STATIC.add("/interaction-editor.mjs")
 STATIC.add("/lazy-action.mjs")
 STATIC.add("/source-pin-queue.mjs")
 INIT = threading.Lock()
+
+
+class SourceUnavailable(ValueError):
+    """A previously published, still registered source cannot be indexed."""
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
 IMPACT_PATH_LIMIT = 100
 MAX_PARALLEL_ASSIGNMENTS_PER_JOB = 2
@@ -976,6 +980,10 @@ class State:
                         self.suppressed_signature = self.signature(self.versions[0])
                 except OSError:
                     self.suppressed_signature = None
+            except SourceUnavailable:
+                self.problem = True
+                self.index_state = "failed"
+                self.index_jobs[job_id].update(state="failed", message="登録原文を読み取れません。公開済みsnapshotを保持しています")
             except (ValueError, Changed, OSError):
                 self.problem = True
                 self.index_state = "failed"
@@ -1131,6 +1139,11 @@ class State:
                                       cancel_event=cancel_event, progress=progress, verify=verify)
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("project indexing canceled")
+            if previous:
+                missing = [key for key in previous.sources if key not in model.sources
+                           and model.records.get(key, {}).get("kind") == "Artifact"]
+                if missing:
+                    raise SourceUnavailable("Registered source unavailable: " + ", ".join(sorted(missing)[:8]))
             if progress:
                 progress("browse", 0, None)
             if (verify and previous and model.snapshot_id == previous.snapshot_id

@@ -217,8 +217,17 @@
     "gap": "全操作のフォーカス可視性確認"
   },
   "AT-024": {
+    "focusedUnit": {
+      "module": "test_index_job_resilience.py",
+      "selectors": [
+        "IndexJobResilienceTest.test_cancel_keeps_previous_snapshot",
+        "IndexJobResilienceTest.test_load_failure_keeps_previous_snapshot",
+        "IndexJobResilienceTest.test_deleted_source_keeps_previous_snapshot_until_restored"
+      ]
+    },
     "tests": [
       "test_index_jobs.py",
+      "test_index_job_resilience.py",
       "viewer_index_cancel.py"
     ],
     "review": "required",
