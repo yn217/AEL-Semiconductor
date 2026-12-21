@@ -23,6 +23,8 @@ def main():
                 try:
                     page = browser.new_page(viewport={"width": 1920, "height": 1080})
                     page.goto(f"http://127.0.0.1:{server.server_port}/")
+                    # Exercise the production static allowlist and module graph.
+                    assert page.evaluate("async () => typeof (await import('/waveform.js')).setupWaveform") == 'function'
                     page.locator('details:has(#interaction-preview-open) > summary').click()
                     page.locator('#interaction-preview-open').click()
                     dialog = page.get_by_role('dialog', name='動作組合せ候補')
