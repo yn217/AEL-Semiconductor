@@ -8,4 +8,5 @@
 版競合や通信失敗はそのまま通知し、部分表示を完全な原文として扱わない。
 
 対象試験 `node tests/range_reader.mjs`、`node tests/source_window.mjs`。
-実ブラウザでの長行ジャンプ操作は未確認。
+Edgeでの日本語・絵文字・CRLFを含む長行ジャンプ、列表示、ペイン交換は
+`python -B tests/browser_long_line_unicode.py` で確認できる。

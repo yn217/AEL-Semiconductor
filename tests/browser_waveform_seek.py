@@ -61,6 +61,25 @@ def main():
             panel.get_by_role('button', name='前の変化').click()
             expect(panel.locator('[data-tick]')).to_have_value('5')
             expect(panel.locator('[data-start]')).to_have_value('5')
+            # Supply dense, ordered transitions and exercise the canvas aggregation path.
+            def dense_wave(route):
+                meta = dict(hash='a' * 64, scale='1ns', end='10000', skipped='0')
+                signal = dict(id=1, name='top.clk', width=1, initial='0',
+                              changes=[[str(t), str(t % 2)] for t in range(1, 5001)])
+                route.fulfill(json=dict(state='ready', meta=meta, signals=[signal],
+                                        start='0', end='10000', truncated=False))
+            page.route('**/api/v1/waveform/**', dense_wave)
+            panel.locator('[data-start]').fill('0')
+            panel.locator('[data-end]').fill('10000')
+            with page.expect_response(lambda r: '/api/v1/waveform/' in r.url and 'end=10000' in r.url):
+                panel.locator('[data-window]').get_by_role('button', name='表示', exact=True).click()
+            expect(panel.locator('[data-status]')).to_contain_text('1ns')
+            page.wait_for_function("""() => {
+              const c=document.querySelector('.wave-panel canvas')
+              const p=c.getContext('2d').getImageData(190,31,100,24).data
+              for(let i=0;i<p.length;i+=4) if(p[i+1]>150&&p[i+1]>p[i]*1.3)return true
+              return false
+            }""")
         finally:
             browser.close()
             server.shutdown()

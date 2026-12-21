@@ -2,6 +2,7 @@ import {request as fetch} from './connection.mjs'
 import {valueAt,signalEvents} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
+import {wavePixels} from './wave-pixels.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -164,6 +165,44 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       const y=26+i*lane
       ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
       const events=signalEvents(signal,start,end)
+      if(events.length>width-label){
+        const buckets=wavePixels(events,start,end,width-label-12)
+        let from=label, value=events[0][1]
+        const segment=(left,right,v)=>{
+          if(right<=left)return
+          ctx.strokeStyle=v===null?'#83929c':/[xz]/i.test(v)?'#efae58':'#58d9aa'
+          ctx.beginPath()
+          if(v==='0'||v==='1'){
+            const level=y+(v==='1'?5:29)
+            ctx.moveTo(left,level);ctx.lineTo(right,level)
+          }else{
+            ctx.rect(left,y+7,right-left,21)
+            if(right-left>30){
+              ctx.fillStyle='#dceaf2'
+              ctx.fillText(formatWaveValue(v,signal.width,$('radix').value),left+3,y+22,Math.max(1,right-left-6))
+            }
+          }
+          ctx.stroke()
+        }
+        for(const bucket of buckets){
+          const x=label+bucket.x
+          segment(from,x,value)
+          // A vertical mark preserves activity even when a pulse fits in one pixel.
+          ctx.strokeStyle=bucket.unknown?'#efae58':'#58d9aa'
+          ctx.beginPath()
+          if(signal.width===1&&bucket.unknown){
+            ctx.moveTo(x,y+5);ctx.lineTo(x,y+29)
+          }else if(signal.width===1&&bucket.min!==null&&bucket.max!==null){
+            ctx.moveTo(x,y+(bucket.max===0n?29:5));ctx.lineTo(x,y+(bucket.min===1n?5:29))
+          }else{
+            ctx.moveTo(x,y+7);ctx.lineTo(x,y+28)
+          }
+          ctx.stroke()
+          from=x+1;value=bucket.last
+        }
+        segment(from,width-12,value)
+        return
+      }
       for(let j=0;j<events.length-1;j++){
         const [t,value]=events[j], x=px(t), right=px(events[j+1][0])
         if(right<=x)continue
