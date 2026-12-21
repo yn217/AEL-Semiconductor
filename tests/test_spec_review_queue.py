@@ -25,6 +25,10 @@ class SpecReviewQueueTests(unittest.TestCase):
         self.assertEqual([c['state'] for c in queue.compare_sections(old, duplicate)],
                          ['changed', 'ambiguous', 'ambiguous', 'removed'])
 
+    def test_heading_hash_is_preserved_unless_separated_as_closing_marker(self):
+        sections = queue.sections(b'# Languages\n## C#\n## C\n## RTL ###\n')
+        self.assertEqual([s['path'][-1] for s in sections], ['Languages', 'C#', 'C', 'RTL'])
+
     def test_scope_and_invalid_inventory(self):
         self.assertTrue(queue.in_scope('docs/13-sv-ingestion-contract.md'))
         self.assertFalse(queue.in_scope('viewer/app.js'))

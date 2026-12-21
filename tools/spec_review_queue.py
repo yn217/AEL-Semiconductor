@@ -11,7 +11,8 @@ import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-HEADING = re.compile(r'^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$')
+HEADING = re.compile(r'^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*$')
+HEADING_CLOSE = re.compile(r'[ \t]+#+$')
 FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})')
 
 
@@ -52,7 +53,8 @@ def sections(raw):
         if not heading:
             continue
         add(i)
-        level, title = len(heading[1]), heading[2]
+        level = len(heading[1])
+        title = HEADING_CLOSE.sub('', heading[2])
         while stack and stack[-1][0] >= level:
             stack.pop()
         stack.append((level, title))
