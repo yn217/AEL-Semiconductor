@@ -256,6 +256,51 @@ def check_record(r):
         validate(r)
 
 
+CONFIGURATION_SCHEMA = Path(__file__).resolve().parent / "schemas/configuration-contract-candidate.schema.json"
+_CONFIGURATION_KINDS = {"Parameter": "parameter", "VariantConstraint": "variantConstraint",
+                        "ConfigurationProfile": "profile", "VariantResult": "variantResult"}
+
+
+@lru_cache(maxsize=1)
+def configuration_validators():
+    from jsonschema import Draft202012Validator
+    schema = read_object(CONFIGURATION_SCHEMA)
+    return {kind: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for kind, name in _CONFIGURATION_KINDS.items()}
+
+
+def check_configuration_records(records):
+    """Check candidate docs/44 9.1 records. Unresolved refs are diagnostics, never legal/illegal."""
+    errors, by_id = [], {}
+    for index, record in enumerate(records):
+        kind = record.get("kind") if isinstance(record, dict) else None
+        validator = configuration_validators().get(kind)
+        if validator is None:
+            errors.append(dict(index=index, rule="unknown-kind", message="unknown configuration record kind"))
+            continue
+        error = next(validator.iter_errors(record), None)
+        if error:
+            errors.append(dict(index=index, rule="schema", message=f"{error.json_path}: {error.message[:240]}"))
+        elif record["id"] in by_id:
+            errors.append(dict(index=index, rule="duplicate-id", id=record["id"], message="duplicate record id"))
+        else:
+            by_id[record["id"]] = record
+    for record in by_id.values():
+        refs = []
+        if record["kind"] == "Parameter":
+            refs = record["dependencyRefs"]
+        elif record["kind"] == "ConfigurationProfile":
+            refs = [b["parameterRef"] for b in record["parameterBindings"]]
+        for ref in refs:
+            target = by_id.get(ref)
+            if target is None or target["kind"] != "Parameter":
+                errors.append(dict(rule="unresolved-ref", id=record["id"], ref=ref, message="reference does not resolve"))
+            elif (target["baseSnapshotId"], target["profileId"]) != (record["baseSnapshotId"], record["profileId"]):
+                errors.append(dict(rule="snapshot-profile-mismatch", id=record["id"], ref=ref,
+                                   message="reference crosses snapshot or profile"))
+    return errors
+
+
 def validate_bundle_chunk(members, start):
     """Process-pool entry point for bounded schema-validation chunks."""
     for offset, member in enumerate(members, start):
