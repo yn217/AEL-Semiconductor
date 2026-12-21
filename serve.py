@@ -4324,10 +4324,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Gap review unavailable")
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
-                if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"})
+                if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"},
+                                       base | {"draft", "export"})
                         or "offset" in params and (not params["offset"].isascii() or not params["offset"].isdecimal()
                             or len(params["offset"]) > 7)
                         or "draft" in params and not re.fullmatch(r"GDR-[A-F0-9]{32}", params["draft"])
+                        or "export" in params and (not params["export"].isascii() or not params["export"].isdecimal()
+                            or len(params["export"]) > 15 or int(params["export"]) < 1)
                         or "before" in params and (not params["before"].isascii() or not params["before"].isdecimal()
                             or len(params["before"]) > 15 or int(params["before"]) < 1) or any(
                         not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k]) for k in ("case", "expectation"))):
@@ -4337,6 +4340,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot unavailable")
                 import gap_drafts
                 try:
+                    if "export" in params:
+                        if not versions or model is not versions[0]:
+                            return self.error(409, "Snapshot changed")
+                        return self.send(encode(gap_drafts.export_review(model, params["case"],
+                            params["expectation"], params["draft"], int(params["export"]))))
                     if "draft" in params:
                         history, cursor = gap_drafts.draft_history(model, params["case"], params["expectation"],
                             params["draft"], int(params["before"]) if "before" in params else None)

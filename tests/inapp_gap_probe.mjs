@@ -41,6 +41,12 @@ try{
     replacement:ctx.anchors[anchorId].text+'（隔離試験）',reason:'隔離試験の修正案'})})
   if(!savedResponse.ok)throw Error('Local draft save failed')
   const draft=await savedResponse.json()
+  const exported=await fetch('/api/v1/gap-drafts?'+new URLSearchParams({snapshot:snapshot.snapshotId,
+    case:caseId,expectation:expectationId,draft:draft.draftId,export:String(draft.revision)}),{headers})
+  const packet=await exported.json()
+  if(!exported.ok||packet.status!=='draft'||packet.diffScope!=='anchor-snippet'||
+    !packet.unifiedDiff.includes('隔離試験'))throw Error('Draft review export failed')
+  checks.push({check:'Current draft review export',passed:true})
   ;[...document.querySelectorAll(dialog+' [data-detail] button')].find(b=>b.textContent==='次のレビュー操作').click()
   const draftForm=await wait(()=>find(dialog+' [data-detail] form'),'Draft link form')
   const draftAction=draftForm.querySelector('select');draftAction.value='draft_ready'

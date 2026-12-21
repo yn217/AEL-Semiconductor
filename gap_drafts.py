@@ -5,6 +5,7 @@ Drafts are working notes, with no approval or publication authority.
 from datetime import datetime, timezone
 from contextlib import closing
 from hashlib import sha256
+import difflib
 import json
 import re
 import sqlite3
@@ -81,6 +82,29 @@ def draft_history(model, case_id, expectation_id, draft_id, before=None):
             ORDER BY revision DESC LIMIT 21''',
             (case_id, expectation_id, draft_id, before, before)).fetchall()
     return [json.loads(row[1]) for row in rows[:20]], rows[19][0] if len(rows) > 20 else None
+
+
+def export_review(model, case_id, expectation_id, draft_id, revision):
+    """Export a current draft as review material. Never publish or edit source."""
+    if type(revision) is not int or not 1 <= revision < 9007199254740991:
+        raise ValueError('Invalid revision')
+    history, _ = draft_history(model, case_id, expectation_id, draft_id)
+    if not history or history[0]['revision'] != revision:
+        raise DraftConflict('Draft revision changed')
+    draft = history[0]
+    ctx = context(model, case_id, expectation_id)
+    if (draft['snapshotId'], draft['profileId'], draft['previewDigest']) != (
+            ctx['snapshotId'], ctx['profileId'], ctx['previewDigest']):
+        raise DraftConflict('Draft basis changed')
+    anchor = ctx['anchors'].get(draft['anchorId'])
+    if not anchor or anchor != draft['anchor']:
+        raise DraftConflict('Source anchor changed')
+    # A snippet diff is review evidence, not a patch applicable to the whole file.
+    lines = difflib.unified_diff(anchor['text'].splitlines(keepends=True),
+        draft['replacement'].splitlines(keepends=True), fromfile='original anchor', tofile='proposed anchor')
+    diff = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of anchor\n' for line in lines)
+    return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
+                draft=draft, unifiedDiff=diff)
 
 
 def review_reference(model, gap, reference):
