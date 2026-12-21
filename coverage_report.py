@@ -66,26 +66,39 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     def empty_counts():
         return dict.fromkeys(("applicable", "na", "undecided", "plan", "implementation", "evaluated", "passed"), 0)
 
+    def gap_counts():
+        return dict.fromkeys(("unlinked", "insufficient_evidence", "unexecuted", "failed"), 0)
+
+    def add_gaps(gaps, row):
+        if row["applicability"] != "applicable":
+            return
+        insufficient = "select_baseline_run" in row["reasons"] or (row["plan"] and not row["implementation"])
+        gaps["unlinked"] += not row["plan"]
+        gaps["insufficient_evidence"] += bool(insufficient)
+        gaps["unexecuted"] += bool(row["implementation"] and not row["evaluated"] and not insufficient)
+        gaps["failed"] += "fail" in row["reasons"]
+
     def add_count(counts, row):
         counts[{"applicable": "applicable", "NA": "na"}.get(row["applicability"], "undecided")] += 1
         for key in ("plan", "implementation", "evaluated", "passed"):
             counts[key] += row[key]
 
-    def count_metrics(counts):
+    def count_metrics(counts, gaps=None):
         a, n, u = (counts[key] for key in ("applicable", "na", "undecided"))
         def ratio(num, den):
             return dict(numerator=num, denominator=den, percent=round(100 * num / den, 2) if den else None)
-        return dict(counts=counts, rates={"applicability": ratio(a + n, a + n + u),
+        return dict(counts=counts, gaps=gaps if gaps is not None else gap_counts(), rates={"applicability": ratio(a + n, a + n + u),
             **{k: ratio(counts[k], a) for k in ("plan", "implementation", "evaluated", "passed")}})
 
     def metrics(rows):
-        counts = empty_counts()
+        counts, gaps = empty_counts(), gap_counts()
         for row in rows:
             add_count(counts, row)
-        return count_metrics(counts)
+            add_gaps(gaps, row)
+        return count_metrics(counts, gaps)
 
     rows, pattern_groups = [], defaultdict(list)
-    summary_counts = empty_counts()
+    summary_counts, summary_gaps = empty_counts(), gap_counts()
     requirements = sorted((r for r in model.by_kind["Requirement"]
         if (requirement_ids is None or r["id"] in requirement_ids) and r["verificationScope"] == "leaf"
         and r["lifecycle"] != "deprecated" and profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
@@ -138,6 +151,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         evaluated=bool(evaluated), passed=bool(passed), reasons=issues)
                 row = classify(mapped)
                 add_count(summary_counts, row)
+                add_gaps(summary_gaps, row)
                 if not summary_only:
                     rows.append(row)
                 if by == "pattern" and not summary_only:
@@ -151,7 +165,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     measured = measurements(model, requirement_ids, run_id)
     measured_rows = None if summary_only else list(measured)
     count = sum(1 for _ in measured) if summary_only else len(measured_rows)
-    summary_result = count_metrics(summary_counts)
+    summary_result = count_metrics(summary_counts, summary_gaps)
     summary_result["functionalCoverage"] = dict(measurements=count)
     if summary_only:
         return dict(summary=summary_result)
