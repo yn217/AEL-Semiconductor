@@ -1159,17 +1159,19 @@ class Model:
 
     def check_pattern(self, r):
         rid = r["id"]
+        field_kinds = fields(r)
+        profiles_in_pattern = set(r["profiles"])
         for req in r["requirements"]:
             self.ref(rid, req, "Requirement")
         covered = set()
         for cp in r["expected"]:
-            if fields(r).get(cp["stimulusRef"]) != "stimulus" or not cp["obligationRefs"]:
+            if field_kinds.get(cp["stimulusRef"]) != "stimulus" or not cp["obligationRefs"]:
                 self.report("VP-001", rid, f"Invalid stimulus or obligation: {cp['id']}")
             for oid in cp["obligationRefs"]:
                 ob = self.ref(rid, oid, "VerificationObligation")
                 if ob:
                     covered.add(ob["requirementId"])
-                    if ob["profileId"] not in r["profiles"]:
+                    if ob["profileId"] not in profiles_in_pattern:
                         self.report("VP-001", rid, "Obligation profile mismatch: " + oid)
         if covered != set(r["requirements"]):
             self.report("VP-002", rid, "Requirements and referenced obligations differ")
