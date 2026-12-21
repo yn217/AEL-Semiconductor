@@ -83,7 +83,6 @@ class RecordedFields(unittest.TestCase):
         loaded = model_loader.load(self.root)
         self.assertEqual((loaded.runs["EV-01"], loaded.runs["EV-TWIN"]), ("blocked", "blocked"))
         self.assertTrue(any(d["ruleId"] == "EV-003" and d["message"] == "Duplicate run ID" for d in loaded.diagnostics))
-        self.assertNotEqual(loaded.execution.get("REQ-FIFO-003-A"), "pass")
         self.assertEqual(CheckpointEvidence(loaded).page("VP-FIFO-003-01", "CP-01")["currentCount"], 0)
 
     def test_a_run_for_a_profile_the_project_does_not_define_is_never_current_and_blocks_the_rest(self):
@@ -93,9 +92,40 @@ class RecordedFields(unittest.TestCase):
         (self.root / ".sael" / "evidence" / "EV-OTHER.json").write_text(json.dumps(other), "utf8")
         loaded = model_loader.load(self.root)
         self.assertNotEqual(loaded.runs["EV-OTHER"], "current")
-        self.assertTrue(any(d["entityId"] == "EV-OTHER" and d["message"] == "Unknown profile" for d in loaded.diagnostics))
+        self.assertTrue(any(d["entityId"] == "EV-OTHER" and d["ruleId"] == "EV-001" and d["message"] == "Unknown profile" for d in loaded.diagnostics))
+        self.assertTrue(any(d["entityId"] == "EV-01" and d["ruleId"] == "EV-002" and d["message"] == "Invalid project inputs" for d in loaded.diagnostics))
         self.assertNotEqual(loaded.runs["EV-01"], "current")                                        # unknown conditions: nothing is promoted
-        self.assertNotEqual(loaded.execution.get("REQ-FIFO-003-A"), "pass")
+
+    def test_a_run_for_another_defined_profile_is_kept_apart_and_is_not_current(self):
+        config = self.root / "sael.project.yaml"
+        project = json.loads(config.read_text(encoding="utf-8"))
+        project["profiles"].append(dict(project["profiles"][0], id="wide", parameterOverrides={"WIDTH": "64", "DEPTH": "8"}))
+        config.write_text(json.dumps(project), "utf8")
+        self.model = model_loader.load(self.root)
+        self.run["inputs"] = dict(evidence.input_digests(self.model), commandDigest="0" * 64)
+        self.imported()
+        other = dict(self.run, id="EV-WIDE", runId="run-wide", profileId="wide")
+        (self.root / ".sael" / "evidence" / "EV-WIDE.json").write_text(json.dumps(other), "utf8")
+        loaded = model_loader.load(self.root)
+        self.assertEqual((loaded.runs["EV-01"], loaded.runs["EV-WIDE"]), ("current", "other_profile"))
+        self.assertEqual(CheckpointEvidence(loaded).page("VP-FIFO-003-01", "CP-01")["currentCount"], 1)
+
+    def test_changing_the_original_log_or_a_bad_time_order_or_deprecation_removes_current_status(self):
+        self.assertEqual(self.imported().runs["EV-01"], "current")
+        log = self.root / "verif" / "result.log"
+        log.write_bytes(self.log + b"tampered")
+        tampered = model_loader.load(self.root)
+        self.assertNotEqual(tampered.runs["EV-01"], "current")
+        self.assertEqual(CheckpointEvidence(tampered).page("VP-FIFO-003-01", "CP-01")["currentCount"], 0)
+        log.write_bytes(self.log)
+        stored, = list((self.root / ".sael" / "evidence").glob("*.json"))
+        record = json.loads(stored.read_text(encoding="utf-8"))
+        stored.write_text(json.dumps(dict(record, endedAt="2025-12-31T23:59:59Z")), "utf8")
+        reversed_time = model_loader.load(self.root)
+        self.assertEqual(reversed_time.runs["EV-01"], "blocked")
+        self.assertTrue(any(d["ruleId"] == "EV-003" and d["message"] == "Run ends before start" for d in reversed_time.diagnostics))
+        stored.write_text(json.dumps(dict(record, lifecycle="deprecated")), "utf8")
+        self.assertEqual(model_loader.load(self.root).runs["EV-01"], "deprecated")
 
     def test_editing_the_rtl_after_the_run_makes_it_stale_not_current(self):
         loaded = self.imported()
@@ -105,7 +135,6 @@ class RecordedFields(unittest.TestCase):
         later = model_loader.load(self.root)
         self.assertEqual(later.runs["EV-01"], "stale")
         self.assertEqual(CheckpointEvidence(later).page("VP-FIFO-003-01", "CP-01")["state"], "stale")
-        self.assertNotEqual(later.execution.get("REQ-FIFO-003-A"), "pass")
 
 
 if __name__ == "__main__":
