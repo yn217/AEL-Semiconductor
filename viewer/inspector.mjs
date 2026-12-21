@@ -1,11 +1,11 @@
 // Context for the active requirement and its registered links. The inspector
 // never changes review state or treats a proposed link as approved.
-export function setupInspector(toggle,workspace,{file,openAnchor,openAll}){
+export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSource}){
   const panel=document.createElement('aside')
   panel.id='context-inspector';panel.hidden=true;panel.setAttribute('aria-label','選択対象の Inspector')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   workspace.after(panel)
-  let context=null, selected=null, owner=null, page=0
+  let context=null, selected=null, owner=null, page=0, sourceCheck=null, sourceRequest=null, sourceError=''
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
   const action=(text,fn)=>{const b=node('button',text);b.onclick=fn;return b}
   const states={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
@@ -19,6 +19,32 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll}){
     const description=node('p',text.slice(0,2000))
     if(text.length>2000)description.append('…')
     const source=node('p','仕様 '+(requirement.sourceAnchors?.length??'未取得')+' 範囲')
+    const comparison=node('section','')
+    comparison.className='inspector-source-check'
+    const check=action(sourceRequest?'照合中…':'原文と要求文を照合',async()=>{
+      if(sourceRequest)return
+      const request=sourceRequest=new AbortController()
+      sourceError='';render()
+      try{
+        const result=await checkSource(requirement.id,request.signal)
+        if(!request.signal.aborted)sourceCheck=result
+      }catch(error){if(!request.signal.aborted)sourceError=error.message}
+      finally{if(sourceRequest===request){sourceRequest=null;render()}}
+    })
+    check.disabled=!!sourceRequest
+    comparison.append(check)
+    if(sourceError)comparison.append(node('p',sourceError))
+    if(sourceCheck){
+      const labels={contained:'要求文が原文に含まれます',different:'文字列が一致しません。意味の確認が必要です。',
+        unknown:'原文を取得できない範囲があります。',empty:'比較する本文がありません。'}
+      comparison.append(node('p',labels[sourceCheck.status]||'未判定'))
+      comparison.append(node('strong','構造化要求'),node('p',sourceCheck.statement))
+      for(const item of sourceCheck.sources){
+        comparison.append(node('small',item.anchorId+' · '+(item.artifactId||'')),
+          node('p',item.text??'取得不可'))
+      }
+      comparison.append(node('small','空白を正規化した文字列照合です。意味の一致は判定しません。'))
+    }
     const total=impact.targetCount??impact.targets.length, size=20
     const list=node('div',''), start=page*size
     const targets=impact.targets.slice(start,start+size)
@@ -44,7 +70,7 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll}){
       controls.append(prev,node('small',start+1+'–'+Math.min(start+size,impact.targets.length)),next)
     }
     controls.append(action('関連箇所をすべて確認',openAll))
-    panel.replaceChildren(header,title,description,source,node('h3','関連範囲 · '+total+' 件'),list,controls)
+    panel.replaceChildren(header,title,description,source,comparison,node('h3','関連範囲 · '+total+' 件'),list,controls)
   }
   function setOpen(open){
     panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open))
@@ -53,7 +79,10 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll}){
   toggle.onclick=()=>setOpen(panel.hidden)
   return {update(requirement,impact,jump){
     const next=jump?.artifact?jump.id:null
-    if(owner!==requirement.id){owner=requirement.id;page=0;selected=null}
+    if(owner!==requirement.id){
+      sourceRequest?.abort();sourceRequest=null;sourceCheck=null;sourceError=''
+      owner=requirement.id;page=0;selected=null
+    }
     if(next)selected=next
     const changed=context?.requirement!==requirement||context?.impact!==impact||context?.selected!==selected
     context={requirement,impact,selected}

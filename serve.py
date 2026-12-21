@@ -4708,6 +4708,15 @@ class Handler(BaseHTTPRequestHandler):
                 result = source_diff.compare(model, self.state.project, params["artifact"],
                                              params["revision"], int(first))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path == "/api/v1/requirement-source-check":
+                import requirement_source_check
+                if set(params) != {"snapshot", "requirement"} or not all(params.values()):
+                    return self.error(400, "Snapshot and requirement are required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                result = requirement_source_check.compare(model, params["requirement"])
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/trace-diff":
                 import trace_diff
                 if set(params) - {"snapshot", "trace", "revision", "start", "oldPath"} or not all(

@@ -109,3 +109,12 @@ Review レコードの承認状態は
 ローカル画面用の読取経路は `GET /api/v1/trace-diff`。入力は snapshot、
 trace、revision、任意の start と oldPath。snapshot 不一致は競合として扱う。
 正式な外部 API 契約への追加は契約レビューの対象とする。
+
+## 要求文と原文の照合
+
+Inspector の「原文と要求文を照合」は表示 snapshot の解決済みアンカーを読み、
+構造化要求文と原文を表示する。空白を正規化し、要求文が原文に含まれるかを
+文字列で確認する。文字列が異なる場合は意味の確認を促す。未解決・取得失敗・
+上限超過は未判定とする。意味の同一性や承認状態は判定しない。
+画面用読取経路は `GET /api/v1/requirement-source-check` で、snapshot と
+requirement を指定する。正式な API 契約への追加は契約レビューの対象とする。

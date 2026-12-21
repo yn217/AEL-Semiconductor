@@ -3271,6 +3271,16 @@ function openTraceList(){
 traceListToggle.onclick=openTraceList
 const inspector=setupInspector(inspectorToggle,$('workspace'),{
   file:id=>db.get(id),
+  checkSource:async(id,signal)=>{
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,requirement:id})
+    const response=await fetch('/api/v1/requirement-source-check?'+params,{
+      headers:{'X-SAEL-Session':snapshot.session||''},signal})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.message||'原文を照合できません。')
+    if(result.snapshotId!==snapshot.snapshotId||result.data.requirementId!==id)
+      throw Error('要求または版が変わりました。')
+    return result.data
+  },
   openAnchor:anchor=>{
     const kind=db.get(anchor.artifact)?.artifactKind
     if(kind==='rtl')rightKind='rtl'
