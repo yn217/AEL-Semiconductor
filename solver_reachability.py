@@ -1,0 +1,198 @@
+"""Counterexample, cache and abnormal-end rules for the bounded solver (docs/91 §8.5).
+
+Builds on bounded_solver (not a SAT/SMT backend). Nothing here is simulation evidence, and a model-derived
+unreachability is only an exclusion *candidate* that needs human review.
+"""
+from copy import deepcopy
+from hashlib import sha256
+from itertools import product
+import json
+import multiprocessing
+import time
+
+import bounded_solver
+from bounded_solver import SolverCache, SOLVER_VERSION, _digest, _show, _truth, _values
+from expr_eval import evaluate_condition
+
+LANE = 'solver_witness'  # never merged into the RTL simulation waveform lane
+
+
+def _hash(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
+
+
+def witness_table(task, result):
+    """Convert a sat witness into a time-series table labelled as solver-derived. None when there is no witness."""
+    witness = result.get('witness')
+    if result.get('status') != 'sat' or witness is None:
+        return None
+    steps = witness if isinstance(witness, list) else [witness]
+    names = sorted(steps[0]) if steps else []
+    return dict(lane=LANE, origin='solver', simulated=False, evidence=False, taskId=result.get('taskId'),
+                solverVersion=result.get('solverVersion'), inputDigest=result.get('inputDigest'),
+                scope=result.get('scope'), columns=['time'] + names,
+                rows=[dict(time=i, **{n: step.get(n) for n in names}) for i, step in enumerate(steps)])
+
+
+def _bind(variables, shown):
+    """Rebuild typed bindings from displayed values; ValueError if a value is outside its declared domain."""
+    bindings = {}
+    for name, domain in variables.items():
+        if name not in shown:
+            raise ValueError('missing ' + name)
+        match = [v for v in _values(domain) if _show(v) == shown[name] and type(_show(v)) is type(shown[name])]
+        if len(match) != 1:
+            raise ValueError('out of domain ' + name)
+        bindings[name] = match[0]
+    return bindings
+
+
+def _holds(text, bindings):
+    return _truth(text, bindings, [])
+
+
+def validate_witness(task, result):
+    """Re-evaluate types and constraints of the witness. A mismatch turns the result into status=error."""
+    if result.get('status') != 'sat':
+        return result
+    problems = []
+    try:
+        if result['kind'] == 'reachability':
+            problems = _check_path(task, result['witness'])
+        else:
+            bindings = _bind(task.get('variables') or {}, result['witness'])
+            approved = [a['expr'] for a in task.get('assumptions', []) if a.get('reviewState') == 'approved']
+            if not all(_holds(t, bindings) is True for t in list(task.get('domain', [])) + approved):
+                problems.append('legal region violated')
+            values = [_holds(t, bindings) for t in task['queries']]
+            if None in values:
+                problems.append('query undecided')
+            else:
+                hit = {'satisfiability': lambda: values[0], 'overlap': lambda: all(values),
+                       'gap': lambda: not any(values), 'inclusion': lambda: values[0] and not values[1],
+                       'equivalence': lambda: values[0] != values[1]}[result['kind']]()
+                if not hit:
+                    problems.append('query not satisfied')
+    except (ValueError, KeyError, TypeError) as exc:
+        problems.append('invalid witness: %s' % exc)
+    if not problems:
+        return result
+    return dict(result, status='error', witness=None, modelValid=False,
+                diagnostics=list(result.get('diagnostics', [])) +
+                [dict(code='WITNESS_MODEL_MISMATCH', detail=problems)])
+
+
+def _check_path(model, path):
+    states, inputs = model.get('states') or {}, model.get('inputs') or {}
+    if not path or len(path) > model['bound'] + 1:
+        return ['path length outside bound']
+    steps = [_bind(states, s) for s in path]
+    if not all(_holds(t, steps[0]) is True for t in model.get('initial', [])):
+        return ['initial predicate violated']
+    approved = [a['expr'] for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
+    rules = list(model.get('transition', [])) + approved
+    names = sorted(inputs)
+    for i in range(len(steps) - 1):
+        for combo in product(*[_values(inputs[n]) for n in names]):
+            env = dict(steps[i], **dict(zip(names, combo)), **{'next_' + n: v for n, v in steps[i + 1].items()})
+            if all(_holds(t, env) is True for t in rules):
+                break
+        else:
+            return ['transition %d not allowed' % i]
+    if _holds(model['target'], steps[-1]) is not True:
+        return ['target not met']
+    return []
+
+
+def cache_key(task, solver_version=SOLVER_VERSION):
+    """snapshot / profile / model / assumption / query / bound / solver version / whole-input digest."""
+    snapshot, profile = task.get('snapshotId'), task.get('profileId')
+    if not snapshot or not profile:
+        raise ValueError('Task needs snapshotId and profileId to be cached')
+    approved = sorted((a.get('id'), a.get('expr')) for a in task.get('assumptions', [])
+                      if a.get('reviewState') == 'approved')
+    model = {k: task.get(k) for k in ('variables', 'domain', 'states', 'inputs', 'initial', 'transition')}
+    query = task.get('queries') if 'queries' in task else task.get('target')
+    return (snapshot, profile, task.get('modelDigest') or _hash(model), _hash(approved), _hash(query),
+            task.get('bound'), solver_version, _digest(task))
+
+
+class ReachabilityCache(SolverCache):
+    """Decided results only. timeout/unknown/error/canceled are never cached, in particular not as unsat."""
+
+    def __init__(self, max_entries=256):
+        super().__init__(max_entries)
+        self.partials = {}
+
+    def get(self, task):
+        found = self._items.get(cache_key(task))
+        return deepcopy(found) if found is not None else None
+
+    def put(self, task, result):
+        if result['status'] not in ('sat', 'unsat') or result.get('solverVersion') != SOLVER_VERSION:
+            return False
+        if len(self._items) >= self.max_entries:
+            self._items.pop(next(iter(self._items)))
+        self._items[cache_key(task)] = deepcopy(result)
+        return True
+
+    def invalidate(self, snapshot_id=None, profile_id=None):
+        stale = [k for k in self._items if (snapshot_id is None or k[0] == snapshot_id)
+                 and (profile_id is None or k[1] == profile_id)]
+        for key in stale:
+            del self._items[key]
+        return len(stale)
+
+    def save_partial(self, task, partial):
+        self.partials[cache_key(task)] = deepcopy(partial)
+
+
+def exclusion_candidate(model, result):
+    """A bounded-unsat reachability result is only a candidate to exclude a requirement; never automatic."""
+    if result.get('kind') != 'reachability' or result.get('status') != 'unsat':
+        return None
+    return dict(kind='requirement_exclusion_candidate', origin='model_unreachability', taskId=result.get('taskId'),
+                scope=result.get('scope'), bound=result.get('bound'), inputDigest=result.get('inputDigest'),
+                reviewState='pending', requiresHumanReview=True, excluded=False,
+                note='Unreachable only within the finite model and bound; not a proof about the RTL or the spec.')
+
+
+def _worker(kind, payload, queue):
+    queue.put((bounded_solver.reach if kind == 'reach' else bounded_solver.solve)(payload))
+
+
+def run_cancellable(kind, payload, cancel=None, hard_timeout_s=30.0, cache=None):
+    """Run in a separate process; cancel() -> True (or the hard timeout) terminates it and stores a partial record."""
+    context = multiprocessing.get_context('spawn')
+    queue = context.Queue()
+    proc = context.Process(target=_worker, args=(kind, payload, queue), daemon=True)
+    started = time.monotonic()
+    proc.start()
+    result, reason = None, None
+    while True:
+        try:
+            result = queue.get(timeout=0.05)
+            break
+        except Exception:
+            pass
+        if cancel is not None and cancel():
+            reason = 'canceled'
+        elif time.monotonic() - started > hard_timeout_s:
+            reason = 'timeout'
+        elif not proc.is_alive() and queue.empty():
+            reason = 'error'
+        if reason:
+            break
+    if proc.is_alive():
+        proc.terminate()
+    proc.join(5)
+    elapsed = int((time.monotonic() - started) * 1000)
+    if result is not None:
+        return validate_witness(payload, result) if result.get('status') == 'sat' else result
+    partial = dict(taskId=payload.get('id'), kind='reachability' if kind == 'reach' else payload.get('kind'),
+                   status=reason, scope='bounded', solverVersion=SOLVER_VERSION, inputDigest=_digest(payload),
+                   witness=None, elapsedMs=elapsed, partial=True, workerStopped=not proc.is_alive(),
+                   diagnostics=[dict(code='WORKER_STOPPED', reason=reason)])
+    if cache is not None and payload.get('snapshotId') and payload.get('profileId'):
+        cache.save_partial(payload, partial)
+    return partial
