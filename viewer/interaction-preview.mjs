@@ -1,5 +1,6 @@
 import {formatDecisionCsvCell} from './decision-preview.mjs'
 import {createInteractionEditor} from './interaction-editor.mjs'
+import {setupCombinationNavigation,takeCombinationResume} from './combination-navigation.mjs'
 
 // CLI reports are local, untrusted files. Matching a snapshot establishes
 // compatibility only; it does not authenticate the report or approve a case.
@@ -158,6 +159,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
     <div data-matrix class="decision-scroll"></div><section data-cases></section>
     <section data-timeline></section><section data-detail></section>`
   document.body.append(dialog)
+  setupCombinationNavigation(dialog,'interaction')
   const el=key=>dialog.querySelector('[data-'+key+']')
   const status=dialog.querySelector('[role=status]'), size=12
   let reportTicket=0
@@ -1024,6 +1026,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
     if(!el('draft-view').checked)gapList(null)
   }
   button.onclick=()=>{
+    if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
   }

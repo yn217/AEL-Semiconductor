@@ -1,4 +1,5 @@
 import {createDecisionEditor} from './decision-editor.mjs'
+import {setupCombinationNavigation,takeCombinationResume} from './combination-navigation.mjs'
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const CSV_ROW_LIMIT=200n
@@ -177,6 +178,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
     '<section data-detail aria-label="セルの根拠"></section>'
   document.body.append(dialog)
+  setupCombinationNavigation(dialog,'decision')
   const diffDialog=document.createElement('dialog')
   diffDialog.className='decision-preview'
   diffDialog.setAttribute('aria-label','決定表候補の差分')
@@ -944,7 +946,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
     digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
-  button.onclick=()=>{digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)}
+  button.onclick=()=>{
+    if(takeCombinationResume(button)){dialog.showModal();page(offset);return}
+    digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)
+  }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('cancel',event=>{
     if(detail.childNodes.length||selected.size){
