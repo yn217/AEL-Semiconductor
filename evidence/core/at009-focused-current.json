@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-21T18:51:13.617302+00:00",
+  "cases": {
+    "AT-009": {
+      "focusedUnit": {
+        "module": "test_reviews.py",
+        "selectors": [
+          "ReviewTests.test_inverted_write_condition_requires_new_review"
+        ]
+      },
+      "tests": [
+        "test_sv_adapter.py",
+        "test_reviews.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_reviews.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_reviews.py",
+            "ReviewTests.test_inverted_write_condition_requires_new_review"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-21T18:51:18.216232+00:00",
+          "endedAt": "2026-12-21T18:51:28.137409+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 1,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": [
+        "test_sv_adapter.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "21665816133bc29bee73d0eb63de9ff884b71a7185a2b147eb72a57679d3f60e",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "21665816133bc29bee73d0eb63de9ff884b71a7185a2b147eb72a57679d3f60e",
+  "sourceUnchanged": true
+}
