@@ -267,6 +267,14 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
+  dialog.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!detail.childNodes.length)return
+    event.preventDefault();event.stopPropagation()
+    const current=body.querySelector('[aria-selected="true"]')
+    for(const cell of body.querySelectorAll('[aria-selected="true"]'))cell.setAttribute('aria-selected','false')
+    selected.clear();pivot=null;retainedCell=null;detail.replaceChildren()
+    current?.focus()
+  })
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]')
   const searchInput=dialog.querySelector('[data-search]')

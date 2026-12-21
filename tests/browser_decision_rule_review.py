@@ -52,6 +52,11 @@ def main():
                         expect(dialog.locator('tbody tr td').first).to_have_text(case_id)
                         dialog.locator('[data-search-clear]').click()
                         expect(dialog.locator('tbody tr')).to_have_count(20)
+                        dialog.locator('tbody td button').first.click()
+                        expect(dialog.locator('[data-detail]')).not_to_be_empty()
+                        page.keyboard.press('Escape')
+                        expect(dialog).to_be_visible()
+                        expect(dialog.locator('[data-detail]')).to_be_empty()
                         sticky = dialog.locator('.decision-scroll').evaluate("""el => {
                           const oldWidth=el.style.width
                           el.style.width='450px'
