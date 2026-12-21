@@ -448,4 +448,10 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     else if(mode==='structure')compareStructure(next,pinned,artifact)
     else if(mode==='sections')compareSections(next,pinned,artifact)
     else compare(next,pinned,artifact)}}
+  return {openTrace(id){
+    el('trace').value=id
+    el('trace-path').value=''
+    if(!dialog.open)dialog.showModal()
+    compareTrace(0,el('revision').value.trim()||'HEAD',id,'')
+  }}
 }

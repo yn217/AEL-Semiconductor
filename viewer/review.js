@@ -650,6 +650,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       add(panel, 'p', '追加予定　' + trace.id + ' · 新規アンカー ' + local.size + ' 件')
     } else {
       add(panel, 'small', states[trace.reviewState] + ' · ' + trace.targetDigest.slice(0,12))
+      if(trace.kind==='Trace'){
+        add(panel,'button','Git 版と関連付けを比較').onclick=()=>
+          document.dispatchEvent(new CustomEvent('sael:trace-diff',{detail:trace.id}))
+      }
       if (!trace.canApprove) add(panel, 'p', 'このリンクは承認できません。範囲や履歴を確認してください。')
       if(trace.relation==='implemented_by'){
         add(panel,'button','範囲修正案を作成').onclick=()=>beginRangeRevision(trace)

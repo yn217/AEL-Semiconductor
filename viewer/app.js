@@ -359,11 +359,16 @@ contextControl.onchange=()=>{
 }
 setupProjectSettings(snapshot)
 const openRelationMap=setupRelationMap()
-bindLazyButton($('diff-open'),async()=>{
+const ensureSourceDiff=createLazyFeature(async()=>{
   const {setupSourceDiff}=await import('./source-diff.js')
-  setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
+  return setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
     openCatalogItem(patternId,{requirementId,checkpointId}))
-},error=>{$('notice').textContent=error.message})
+})
+bindLazyButton($('diff-open'),ensureSourceDiff,error=>{$('notice').textContent=error.message})
+document.addEventListener('sael:trace-diff',async event=>{
+  try{(await ensureSourceDiff()).openTrace(event.detail)}
+  catch(error){$('notice').textContent=error.message}
+})
 const columnDialog=document.createElement('dialog')
 columnDialog.setAttribute('aria-label','原文の列表示')
 columnDialog.innerHTML='<header><strong>原文の列表示</strong><button data-close>閉じる</button></header>'+
