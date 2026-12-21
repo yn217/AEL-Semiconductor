@@ -128,3 +128,42 @@ def import_status(report_imported, analysis_ran, diagnostics):
     count = len(diagnostics) if isinstance(diagnostics, (list, tuple)) else 0
     return dict(imported=report_imported is True, analysisSucceeded=analysis_ran if isinstance(analysis_ran, bool) else None,
                 diagnosticCount=count, safetyClaim="none")
+
+
+def cycle_ref(clock, cycle):
+    """A cycle number only means something on its own clock; the reference always carries that clock."""
+    return dict(clock=clock, cycle=cycle) if _name(clock) and type(cycle) is int and cycle >= 0 else None
+
+
+def compare_cycles(a, b):
+    """Cycles of different clocks have no common time base, so they are never compared or equated (docs/40 §8.4)."""
+    if not (isinstance(a, dict) and isinstance(b, dict) and _name(a.get("clock")) and _name(b.get("clock"))):
+        return dict(comparable=False, reason="cycle_reference_missing")
+    if a["clock"] != b["clock"]:
+        return dict(comparable=False, reason="different_clock_domains")
+    return dict(comparable=True, order=(a["cycle"] > b["cycle"]) - (a["cycle"] < b["cycle"]))
+
+
+_LINKS = ("circuit", "sdc", "source", "evidence")
+
+
+def build_matrix(clocks, relations, crossings, *, mode=None):
+    """Domain matrix -> crossings -> circuit/SDC/source/evidence links for the viewer, from the same Core checks.
+    A link the record does not declare stays None (shown as unlinked, never filled in). No verdict is produced."""
+    crossings = [c for c in (crossings if isinstance(crossings, (list, tuple)) else ()) if isinstance(c, dict)]
+    names = sorted({c[k] for c in crossings for k in ("sourceClock", "destClock") if _name(c.get(k))}
+                   | {n for n in (clocks if isinstance(clocks, dict) else {}) if _name(n)})
+    cells, rows = {}, []
+    for c in crossings:
+        findings = check_crossing(c, clocks, relations, mode=mode)
+        rel = relation(clocks, relations, c.get("sourceClock"), c.get("destClock"), mode)
+        links = {k: c.get(k + "Ref") if _name(c.get(k + "Ref")) else None for k in _LINKS}
+        row = dict(id=c.get("id"), anchorRef=c.get("anchorRef"), sourceClock=c.get("sourceClock"), destClock=c.get("destClock"),
+                   relation=rel["relation"], findings=findings, links=links)
+        rows.append(row)
+        cells.setdefault((c.get("sourceClock"), c.get("destClock")), []).append(row)
+    matrix = [dict(source=s, dest=d, relation=r[0]["relation"] if len({x["relation"] for x in r}) == 1 else "unknown",
+                   crossingIds=[x["id"] for x in r],
+                   findingCodes=sorted({f["code"] for x in r for f in x["findings"]}))
+              for (s, d), r in sorted(cells.items(), key=lambda kv: tuple(str(x) for x in kv[0]))]
+    return dict(mode=mode, domains=names, cells=matrix, crossings=rows, commonCycle=False)
