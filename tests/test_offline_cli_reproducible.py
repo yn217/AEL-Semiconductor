@@ -23,6 +23,9 @@ socket.socket.connect = _deny
 socket.socket.connect_ex = _deny
 socket.create_connection = _deny
 socket.getaddrinfo = _deny
+socket.gethostbyname = _deny
+socket.gethostbyname_ex = _deny
+socket.socket.sendto = _deny
 '''
 
 COMMANDS = (["check"], ["check", "--strict"], ["coverage"], ["evidence", "inputs"])
@@ -59,20 +62,18 @@ class OfflineCli(unittest.TestCase):
         return done.returncode, done.stdout, done.stderr
 
     def test_the_same_fixture_gives_identical_output_and_exit_codes_twice_with_the_network_blocked(self):
+        outputs = {}
         for name, drift in (("clean", False), ("drifted", True)):
             project = self.fixture(name, drift)
             before = sources(project)
-            seen = []
             for args in COMMANDS:
                 first, second = self.run_cli(project, args), self.run_cli(project, args)
                 self.assertEqual(first, second, name + " " + " ".join(args))
                 self.assertTrue(first[1].strip(), "no diagnostics were printed: " + " ".join(args))
-                seen.append(first)
+                outputs[name, tuple(args)] = first
             self.assertEqual(sources(project), before)                                  # no source file was touched
-            if drift:
-                self.assertNotEqual(seen[0][1], self.clean_check, "the drifted fixture should report something different")
-            else:
-                self.clean_check = seen[0][1]
+        self.assertNotEqual(outputs["drifted", ("check",)][1], outputs["clean", ("check",)][1],
+                            "the drifted fixture should report something different")
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8").strip(),
                          "network access was attempted: " + (self.log.read_text(encoding="utf-8") if self.log.exists() else ""))
 
