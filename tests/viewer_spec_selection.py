@@ -1,5 +1,6 @@
 """Focused source selection to trace proposal check."""
 from pathlib import Path
+import os
 from threading import Thread
 import sys
 from playwright.sync_api import expect, sync_playwright
@@ -17,7 +18,7 @@ if __name__ == "__main__":
         try:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel="msedge", headless=True)
-                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page = browser.new_page(viewport={"width": 1920, "height": 1080})
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 row = page.locator('#spec .raw[data-line="39"]')
                 expect(row).to_be_attached()
@@ -52,6 +53,21 @@ if __name__ == "__main__":
                 page.locator('#source-format').click()
                 cell=page.locator('#spec [data-cell-start]').first
                 cell.click()
+                if os.environ.get('SAEL_UI_EVIDENCE'):
+                    output=Path(os.environ['SAEL_UI_EVIDENCE'])
+                    output.mkdir(parents=True,exist_ok=True)
+                    page.screenshot(path=str(output/'selected-cell-dark.png'))
+                    def toggle_theme():
+                        menu=page.locator('details:has(#theme)')
+                        if not menu.evaluate('el => el.open'):
+                            menu.locator('summary').click()
+                        page.locator('#theme').click()
+                        if menu.evaluate('el => el.open'):
+                            menu.locator('summary').click()
+                        cell.click()
+                    toggle_theme()
+                    page.screenshot(path=str(output/'selected-cell-light.png'))
+                    toggle_theme()
                 page.locator('#review-open').click()
                 expect(page.locator('#review-source-context')).to_contain_text('仕様原文 ART-SPEC')
                 page.locator('#review-close').click()
