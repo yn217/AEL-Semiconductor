@@ -2706,7 +2706,10 @@ function patternSectionControls(section,page){
     (page.previous===null?'disabled':'')+'>前へ</button><small>'+section+' '+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total+
     '</small><button data-section="'+section+'" data-section-page="'+(page.next??page.start)+'" '+(page.next===null?'disabled':'')+'>次へ</button></span>'
 }
+const checkpointPatterns=new Map()
 function checkpointTable(p,expected){
+  checkpointPatterns.delete(p.id);checkpointPatterns.set(p.id,p)
+  while(checkpointPatterns.size>128)checkpointPatterns.delete(checkpointPatterns.keys().next().value)
   if(!expected.items.length)return '<small>期待結果が未定義です。</small>'
   const rows=expected.items.map(cp=>{
     const position=itemPosition(p.stimulus,cp.stimulusRef), stimulus=position<0?null:p.stimulus[position]
@@ -2714,7 +2717,9 @@ function checkpointTable(p,expected){
       '<td>'+(stimulus?'<small>'+esc(stimulus.id)+'</small><br>'+esc(stimulus.action):'刺激未関連')+'</td>'+
       '<td><button class="cp-select" data-checkpoint="'+esc(cp.id)+'" aria-pressed="'+
         (selectedPattern===p.id&&selectedCheckpoint===cp.id)+'">'+esc(cp.id)+'</button><br>'+esc(cp.expected)+
-        '<br><small>'+esc(cp.timing)+' · '+esc(cp.observables.join(', '))+'</small></td>'+
+        '<br><small>'+esc(cp.timing)+' · '+esc(cp.observables.join(', '))+'</small>'+
+        '<br><button type="button" data-checkpoint-obligations="'+esc(cp.id)+'" data-pattern-id="'+esc(p.id)+'">'+
+        '検証義務 · '+(cp.obligationRefs?.length||0)+' 件</button></td>'+
       '<td><span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span></td>'+
       '<td><button type="button" data-checkpoint-evidence="'+esc(cp.id)+'" data-pattern-id="'+esc(p.id)+
         '" aria-expanded="false">証跡を確認</button><div class="checkpoint-evidence" hidden></div></td></tr>'
@@ -3854,6 +3859,20 @@ $('rtl').setAttribute('aria-label','比較原文。Alt+Enter で RTL 定義を�
 definitionButton.onclick=()=>openDefinitionPicker(definitionButton)
 document.onclick=async e=>{
   selectionLookup.cancel()
+  const obligation=e.target.closest('[data-checkpoint-obligations]')
+  if(obligation){
+    const pattern=checkpointPatterns.get(obligation.dataset.patternId)
+    const position=pattern?itemPosition(pattern.expected,obligation.dataset.checkpointObligations):-1
+    if(position<0){$('notice').textContent='チェックポイントを再表示してください。';return}
+    try{
+      const {openCheckpointObligations}=await import('./checkpoint-obligations.mjs')
+      openCheckpointObligations(pattern.expected[position],{request:fetch,snapshot,openRequirement:async id=>{
+        if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
+        await openCatalogItem(id)
+      }})
+    }catch(error){$('notice').textContent='検証義務を表示できません。'+error.message}
+    return
+  }
   const checkpointEvidence=e.target.closest('[data-checkpoint-evidence]')
   if(checkpointEvidence){
     const result=checkpointEvidence.nextElementSibling
