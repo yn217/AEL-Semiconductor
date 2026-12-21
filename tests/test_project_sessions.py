@@ -31,6 +31,10 @@ class ProjectSessionsTest(unittest.TestCase):
             spec = second / 'specs' / 'sael_gate.md'
             with spec.open('a', encoding='utf8') as stream:
                 stream.write('\nSecond project only.\n')
+            config_path = second / 'sael.project.yaml'
+            config = json.loads(config_path.read_text(encoding='utf8'))
+            config['profiles'].append(dict(config['profiles'][0], id='alternate'))
+            config_path.write_text(json.dumps(config), encoding='utf8')
             with socket.socket() as listener:
                 listener.bind(('127.0.0.1', 0))
                 port = listener.getsockname()[1]
@@ -65,6 +69,15 @@ class ProjectSessionsTest(unittest.TestCase):
                     self.assertNotEqual(initial['session'], other['session'])
                     self.assertNotEqual(initial['instanceId'], other['instanceId'])
                     self.assertNotEqual(initial['snapshotId'], other['snapshotId'])
+                    request = Request(origin + '/api/v1/projects',
+                        json.dumps(dict(action='open', projectId='1', profileId='alternate')).encode(),
+                        headers={'Content-Type': 'application/json', 'Origin': origin,
+                                 'X-SAEL-Session': initial['session'], 'X-SAEL-Confirm': 'yes'})
+                    with urlopen(request, timeout=15) as response:
+                        alternate = json.load(response)['data']['url'].rstrip('/')
+                    alternate_snapshot = snapshot(alternate)
+                    self.assertEqual(alternate_snapshot['profileId'], 'alternate')
+                    self.assertNotEqual(other['session'], alternate_snapshot['session'])
                     with self.assertRaises(HTTPError) as denied:
                         urlopen(Request(target + '/api/v1/projects', b'{"action":"list"}',
                             headers={'Content-Type': 'application/json', 'Origin': target,
@@ -80,16 +93,19 @@ class ProjectSessionsTest(unittest.TestCase):
             first, second = root / 'first', root / 'second'
             for path in (first, second):
                 path.mkdir()
-                (path / 'sael.project.yaml').write_text('projectId: test\n', encoding='utf8')
+                (path / 'sael.project.yaml').write_text(json.dumps({
+                    'defaultProfile': 'default', 'profiles': [{'id': 'default'}, {'id': 'fast'}]
+                }), encoding='utf8')
             children = []
-            def factory(path, sessions):
+            def factory(path, sessions, profile):
                 child = serve.WorkbenchHTTPServer(('127.0.0.1', 0), serve.Handler)
                 child.state = SimpleNamespace(token='child')
                 child.project_sessions = sessions
+                child.profile = profile
                 children.append(child)
                 return child
             with serve.WorkbenchHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
-                server.state = SimpleNamespace(token='test-token')
+                server.state = SimpleNamespace(token='test-token', project=first)
                 recent = root / 'cache' / 'recent.json'
                 sessions = ProjectSessions(first, [second], factory, recent)
                 sessions.register_initial(server)
@@ -125,6 +141,12 @@ class ProjectSessionsTest(unittest.TestCase):
                     self.assertEqual(url, post({'action': 'open', 'projectId': '1'})['url'])
                     self.assertEqual(len(children), 1)
                     self.assertNotEqual(url, origin + '/')
+                    alternate = post({'action': 'open', 'projectId': '1', 'profileId': 'fast'})['url']
+                    self.assertNotEqual(alternate, url)
+                    self.assertEqual(children[-1].profile, 'fast')
+                    with self.assertRaises(HTTPError) as invalid_profile:
+                        post({'action': 'open', 'projectId': '1', 'profileId': 'unknown'})
+                    self.assertEqual(invalid_profile.exception.code, 422)
                     restored = ProjectSessions(first, [second], factory, recent)
                     self.assertEqual(restored.catalog()[0]['id'], '1')
                     restricted = ProjectSessions(first, [], factory, recent)

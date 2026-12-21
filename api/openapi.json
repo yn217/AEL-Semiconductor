@@ -40,7 +40,7 @@
               "schema": {
                 "oneOf": [
                   {"type": "object", "required": ["action"], "properties": {"action": {"const": "list"}}, "additionalProperties": false},
-                  {"type": "object", "required": ["action", "projectId"], "properties": {"action": {"const": "open"}, "projectId": {"type": "string", "pattern": "^[0-9]+$"}}, "additionalProperties": false}
+                  {"type": "object", "required": ["action", "projectId"], "properties": {"action": {"const": "open"}, "projectId": {"type": "string", "pattern": "^[0-9]+$"}, "profileId": {"type": "string", "minLength": 1}}, "additionalProperties": false}
                 ]
               }
             }
@@ -57,7 +57,7 @@
                   "properties": {
                     "data": {
                       "oneOf": [
-                        {"type": "object", "required": ["projects"], "properties": {"projects": {"type": "array", "items": {"type": "object", "required": ["id", "path", "available"], "properties": {"id": {"type": "string"}, "path": {"type": "string"}, "available": {"type": "boolean"}}}}}},
+                        {"type": "object", "required": ["projects", "currentProjectId"], "properties": {"currentProjectId": {"type": "string"}, "projects": {"type": "array", "items": {"type": "object", "required": ["id", "path", "available", "profiles", "defaultProfile"], "properties": {"id": {"type": "string"}, "path": {"type": "string"}, "available": {"type": "boolean"}, "profiles": {"type": "array", "items": {"type": "string"}}, "defaultProfile": {"type": ["string", "null"]}}}}}},
                         {"type": "object", "required": ["url"], "properties": {"url": {"type": "string", "format": "uri"}}}
                       ]
                     }

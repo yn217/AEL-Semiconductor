@@ -28,7 +28,30 @@ class ProjectSessions:
         with self._lock:
             order = {path: i for i, path in enumerate(self._recent)}
             roots = sorted(enumerate(self._roots), key=lambda item: order.get(str(item[1]), len(order) + item[0]))
-        return [dict(id=str(i), path=str(root), available=self._valid(root)) for i, root in roots]
+        result = []
+        for i, root in roots:
+            profiles, default = self._profiles(root)
+            result.append(dict(id=str(i), path=str(root), available=bool(profiles),
+                               profiles=profiles, defaultProfile=default))
+        return result
+
+    def project_id(self, root):
+        return str(self._roots.index(Path(root).resolve()))
+
+    @staticmethod
+    def _profiles(root):
+        if not ProjectSessions._valid(root):
+            return [], None
+        try:
+            from model_loader import read_object, safe_path
+            config = read_object(safe_path(root, 'sael.project.yaml'))
+            profiles = [p['id'] for p in config['profiles'] if isinstance(p.get('id'), str)]
+            default = config['defaultProfile']
+            if not profiles or len(set(profiles)) != len(profiles) or default not in profiles:
+                return [], None
+            return profiles, default
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            return [], None
 
     def _remember(self, root):
         self._recent = [str(root)] + [p for p in self._recent if p != str(root)]
@@ -57,10 +80,11 @@ class ProjectSessions:
             return False
 
     def register_initial(self, server):
-        self._servers[self._roots[0]] = server
+        _, default = self._profiles(self._roots[0])
+        self._servers[(self._roots[0], getattr(server, 'profile', None) or default)] = server
         self._remember(self._roots[0])
 
-    def open(self, project_id):
+    def open(self, project_id, profile_id=None):
         if (not isinstance(project_id, str) or len(project_id) > 8
                 or not project_id.isascii() or not project_id.isdecimal()):
             raise ValueError('登録済みプロジェクトを選択してください。')
@@ -69,14 +93,17 @@ class ProjectSessions:
             raise ValueError('登録済みプロジェクトを選択してください。')
         root = self._roots[index]
         with self._lock:
-            if self._closed or not self._valid(root):
+            profiles, default = self._profiles(root)
+            profile = default if profile_id is None else profile_id
+            if self._closed or not profiles or profile not in profiles:
                 raise ValueError('プロジェクトを開けません。')
-            server = self._servers.get(root)
+            key = root, profile
+            server = self._servers.get(key)
             if server is None:
-                server = self._factory(root, self)
+                server = self._factory(root, self, profile)
                 thread = Thread(target=server.serve_forever, daemon=True)
                 thread.start()
-                self._servers[root] = server
+                self._servers[key] = server
             self._remember(root)
             return f'http://127.0.0.1:{server.server_port}/'
 

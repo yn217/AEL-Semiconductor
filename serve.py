@@ -4742,9 +4742,12 @@ class Handler(BaseHTTPRequestHandler):
                 if sessions is None:
                     return self.error(503, "Project selection is unavailable")
                 if body.get("action") == "list" and set(body) == {"action"}:
-                    result = dict(projects=sessions.catalog())
-                elif body.get("action") == "open" and set(body) == {"action", "projectId"}:
-                    result = dict(url=sessions.open(body.get("projectId")))
+                    result = dict(projects=sessions.catalog(), currentProjectId=sessions.project_id(self.state.project))
+                elif (body.get("action") == "open"
+                      and set(body) in ({"action", "projectId"}, {"action", "projectId", "profileId"})):
+                    if "profileId" in body and not isinstance(body["profileId"], str):
+                        return self.error(422, "Invalid profile")
+                    result = dict(url=sessions.open(body.get("projectId"), body.get("profileId")))
                 else:
                     return self.error(422, "Unknown project action")
                 return self.send(encode(dict(data=result)))
@@ -5190,10 +5193,10 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.external_send_enabled = bool(external_send_enabled)
         server.state = State(server)
         from project_sessions import ProjectSessions
-        def create_project_server(root, sessions):
+        def create_project_server(root, sessions, selected_profile):
             child = WorkbenchHTTPServer(("127.0.0.1", 0), Handler)
             try:
-                child.project, child.profile = root, None
+                child.project, child.profile = root, selected_profile
                 child.task_providers, child.task_adapters = (), {}
                 child.external_send_enabled = False
                 child.project_sessions = sessions

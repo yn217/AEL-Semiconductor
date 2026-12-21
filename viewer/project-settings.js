@@ -13,6 +13,7 @@ export function setupProjectSettings(snapshot){
     <button data-import>仕様書を追加</button>
     <fieldset><legend>登録済みプロジェクト</legend>
       <select data-projects aria-label="開くプロジェクト"></select>
+      <select data-project-profile aria-label="開くプロファイル" disabled></select>
       <button data-open-project disabled>選択したプロジェクトを開く</button>
       <p data-project-status role="status"></p>
     </fieldset><p>追加のプロジェクトは起動時に --project-to-open で登録できます。</p>`
@@ -42,13 +43,24 @@ export function setupProjectSettings(snapshot){
     if(!response.ok)throw Error(data.message||'プロジェクトを開けません。')
     return data.data
   }
-  const projects=find('[data-projects]'), open=find('[data-open-project]'), projectStatus=find('[data-project-status]')
-  projects.onchange=()=>open.disabled=!projects.value
+  const projects=find('[data-projects]'), profile=find('[data-project-profile]')
+  const open=find('[data-open-project]'), projectStatus=find('[data-project-status]')
+  let catalog=new Map()
+  projects.onchange=()=>{
+    const item=catalog.get(projects.value)
+    profile.replaceChildren()
+    for(const id of item?.profiles||[])profile.add(new Option(id,id))
+    if(item)profile.value=item.id===currentProjectId&&item.profiles.includes(snapshot.profileId)
+      ?snapshot.profileId:item.defaultProfile
+    profile.disabled=!item
+    open.disabled=!item||!profile.value
+  }
+  let currentProjectId=null
   open.onclick=async()=>{
     if(!projects.value)return
     open.disabled=true;projectStatus.textContent='プロジェクトを準備中…'
     try{
-      const {url}=await projectRequest({action:'open',projectId:projects.value})
+      const {url}=await projectRequest({action:'open',projectId:projects.value,profileId:profile.value})
       const target=new URL(url)
       if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||target.pathname!=='/'||target.search||target.hash)
         throw Error('接続先を確認できません。')
@@ -59,9 +71,12 @@ export function setupProjectSettings(snapshot){
     width.value=splitter.value
     find('[data-status]').textContent='確認中…'
     dialog.showModal()
-    projects.replaceChildren(new Option('選択してください',''));open.disabled=true
+    projects.replaceChildren(new Option('選択してください',''))
+    profile.replaceChildren();profile.disabled=true;open.disabled=true
     projectStatus.textContent='登録を確認中…'
     projectRequest({action:'list'}).then(data=>{
+      catalog=new Map(data.projects.map(item=>[item.id,item]))
+      currentProjectId=data.currentProjectId
       for(const item of data.projects){
         const option=new Option(item.path+(item.available?'':' · 利用不可'),item.id)
         option.disabled=!item.available;projects.add(option)
