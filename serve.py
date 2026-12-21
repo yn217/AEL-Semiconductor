@@ -35,6 +35,7 @@ from browse import (BrowseIndex, EAGER_LIMIT, IMPLEMENTATION_REF_WINDOW_LIMIT,
 from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
 from pattern_checkpoint import PatternCheckpoints
 from rtl_result_store import RtlResultStore
+from assignment_progress import AssignmentProgress
 from source_index import Changed, PAGE
 
 
@@ -1382,7 +1383,7 @@ class State:
                 "totalUnits": saved["totalUnits"], "message": "再起動前のcheckpointから再開できます"
                     if state == "canceled" else saved["message"], "data": data,
                 "diagnostics": saved.get("diagnostics", []), "_task": task, "_plan": plan, "_model": model,
-                "_finishedAssignments": set(saved["finishedAssignments"]), "_cancelRequested": False,
+                "_finishedAssignments": AssignmentProgress(len(plan.assignments), saved["finishedAssignments"]), "_cancelRequested": False,
                 "_staleRequested": saved.get("staleRequested", False)}
             if indices is not None:
                 job["_unprocessedRefs"] = tuple(task.slices[i] for i in indices)
@@ -2279,7 +2280,7 @@ class State:
                    "totalUnits": len(plan.assignments), "message": "キューに登録しました",
                    "data": None, "diagnostics": [], "created": time.monotonic(),
                    "_task": task, "_plan": plan, "_model": model,
-                   "_finishedAssignments": set(), "_cancelRequested": False}
+                   "_finishedAssignments": AssignmentProgress(len(plan.assignments)), "_cancelRequested": False}
             self.task_jobs[job_id] = job
             try:
                 self._persist_rtl_job_locked(job)
@@ -2690,7 +2691,7 @@ class State:
                 proposals = list(previous.get("proposals", []))
                 unresolved = {item["requirementId"]: item for item in previous.get("unresolved", [])}
                 searched = set(previous.get("searchedArtifactIds", []))
-                finished = set(job["_finishedAssignments"])
+                finished = job["_finishedAssignments"].copy()
                 # Preserve previews from checkpoints written before result paging.
                 if previous and not previous.get("resultStoreVersion"):
                     self.rtl_results.put(job_id, [(-1, {"proposals": proposals,
