@@ -28,6 +28,9 @@ class RequirementSourceRangesTest(unittest.TestCase):
         self.assertEqual(selected[0]["artifact"], "ART-54")
         self.assertEqual(selected[0]["snapshot"]["span"]["startLine"], 56)
         self.assertEqual(index.impact_ranges("REQ-ONE", "ART-00", 56, 56, source_only=True), [])
+        locations = index.source_locations("REQ-ONE", "ART-00")
+        self.assertEqual(locations["total"], 2)
+        self.assertEqual([a["id"] for a in locations["items"]], ["ANC-0", "ANC-0"])
         with self.assertRaises(ValueError):
             index.source_files("REQ-ONE", -1)
 
@@ -47,6 +50,11 @@ class RequirementSourceRangesTest(unittest.TestCase):
         page = index.trace_dock_sources("REQ-ONE", 5000)
         self.assertEqual(page["total"], 5001)
         self.assertEqual(page["items"][0]["id"], "ANC-5000")
+        locations = index.source_locations("REQ-ONE", "ART-SPEC", 4000)
+        self.assertEqual(locations["total"], 5001)
+        self.assertEqual(locations["items"][0]["id"], "ANC-4000")
+        self.assertEqual(len(locations["items"]), 50)
+        self.assertEqual(index.source_locations("REQ-ONE", "ART-OTHER")["total"], 0)
         data = index.impact_ranges("REQ-ONE", "ART-SPEC", 4000, 4001,
                                    source_only=True, binary=True)
         self.assertEqual(struct.unpack("<8d", data), (4000, 2, 4000, 4, 4001, 2, 4001, 4))

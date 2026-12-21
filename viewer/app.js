@@ -3265,12 +3265,13 @@ const specFilesButton=document.createElement('button')
 specFilesButton.textContent='関連仕様ファイル'
 specFilesButton.hidden=true
 $('spec-tabs').before(specFilesButton)
-setupSpecFiles({button:specFilesButton,endpoint:browse+'source-files/',getOwner:()=>current?.id,request:fetch,
-  choose:(owner,file)=>{
+setupSpecFiles({button:specFilesButton,endpoint:browse+'source-files/',locationsEndpoint:browse+'source-locations/',
+  getOwner:()=>current?.id,request:fetch,
+  choose:(owner,file,anchor)=>{
     if(current?.id!==owner)return
     selectedSpecFile={owner,id:file.id,firstLine:file.firstLine}
     preserveSpecScroll=false
-    render()
+    render(anchor)
   }})
 const stopLeftRtlPreview=document.createElement('button')
 stopLeftRtlPreview.textContent='候補表示を終了'

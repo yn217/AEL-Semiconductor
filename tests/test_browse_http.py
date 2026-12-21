@@ -572,6 +572,18 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(path + "?start=-1")
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_requirement_source_locations_contract(self):
+        rid = "REQ-FIFO-002"
+        index = self.model.trace_dock_index
+        anchor = index.anchors[index.records[rid]["sourceAnchors"][0]]
+        path = (f"/api/browse/{self.revision}/source-locations/{rid}"
+                f"?artifact={anchor['artifact']}")
+        page = self.get(path)
+        self.assertIn(anchor["id"], [a["id"] for a in page["items"]])
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + "&start=-1")
+        self.assertEqual(invalid.exception.code, 400)
+
     def test_implementation_proposed_ranges_are_separate_from_approved(self):
         path = ("/api/browse/" + self.revision +
                 "/impact-ranges/REQ-FIFO-002?artifact=ART-RTL&first=1&last=100")

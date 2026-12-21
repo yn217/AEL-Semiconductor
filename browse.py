@@ -142,6 +142,7 @@ class BrowseIndex:
         self.trace_edge_cache = OrderedDict()
         self.source_paint_cache = OrderedDict()
         self.source_files_cache = OrderedDict()
+        self.source_locations_cache = OrderedDict()
         self.impact_builds = {}
         self.reason_pages = OrderedDict()
         self.reason_builds = {}
@@ -1225,6 +1226,28 @@ class BrowseIndex:
         matching = [f for f in files if needle in f["path"].casefold() or needle in f["id"].casefold()] if needle else files
         return dict(items=matching[start:start+50], total=len(matching), offset=start)
 
+    def source_locations(self, rid, artifact, start=0):
+        """Page exact source anchors in file order for one requirement."""
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        if type(start) is not int or not 0 <= start <= 10**9 or not isinstance(artifact, str):
+            raise ValueError("Invalid source locations query")
+
+        def build():
+            rows = []
+            for aid in req.get("sourceAnchors", ()):
+                anchor = self.anchors.get(aid)
+                if anchor and anchor["valid"] and anchor["artifact"] == artifact:
+                    rows.append(anchor)
+            rows.sort(key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                     a["snapshot"]["span"]["startColumn"], a["id"]))
+            return {"rows": rows}
+
+        rows = self._cached_impact(("source-locations", rid, artifact), build)["rows"]
+        return dict(items=[{k: a[k] for k in ("id", "valid", "artifact", "snapshot")}
+                           for a in rows[start:start+50]], total=len(rows), offset=start)
+
     def trace_dock_page(self, rid, start=0, state="all", query=""):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
@@ -1936,7 +1959,8 @@ class BrowseIndex:
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)
-        cache = (self.source_files_cache if verification and rid[0] == "source-files" else
+        cache = (self.source_locations_cache if verification and rid[0] == "source-locations" else
+                 self.source_files_cache if verification and rid[0] == "source-files" else
                  self.source_paint_cache if verification and rid[0] == "source-paint" else
                  self.trace_edge_cache if verification and rid[0] == "trace-edges" else
                  self.verification_cache if verification else self.impact_cache)
