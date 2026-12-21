@@ -31,9 +31,17 @@ def _cells(row):
     """(text, startColumn, endColumn) per cell; columns are 1-based and end-exclusive like anchor spans."""
     cells, start, text = [], 0, row
     pieces, last = [], 0
-    for match in re.finditer(r"(?<!\\)\|", text):
-        pieces.append((last, match.start()))
-        last = match.end()
+    for match in re.finditer(r"\|", text):
+        # An odd run escapes the pipe. An even run represents literal
+        # backslashes followed by a real table delimiter.
+        pipe = match.start()
+        before = pipe
+        while before > 0 and text[before - 1] == "\\":
+            before -= 1
+        if (pipe - before) % 2:
+            continue
+        pieces.append((last, pipe))
+        last = pipe + 1
     pieces.append((last, len(text)))
     if pieces and not text[pieces[0][0]:pieces[0][1]].strip() and text.lstrip().startswith("|"):
         pieces = pieces[1:]
