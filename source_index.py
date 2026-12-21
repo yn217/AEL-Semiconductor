@@ -18,6 +18,7 @@ STRIDE = 256
 SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
 PAGE = 192
 LIMIT = 2**20
+OFFSET_CHECKSUM_VERSION = b"lf-crlf-v2\0"
 OFFSET_CACHE_LIMIT = 8192
 PREVIEW_CACHE_BYTES = 8 * 1024 * 1024
 PREVIEW_CACHE_PAGES = 64
@@ -291,6 +292,11 @@ class Source:
                 pending = b"\r" if chunk.endswith(b"\r") else b""
                 if pending:
                     chunk = chunk[:-1]
+                # Coordinates are indexed by LF. A standalone CR would be
+                # interpreted as a newline by text readers but not by the
+                # offset index, producing incorrect search and trace jumps.
+                if b"\r" in chunk and re.search(rb"\r(?!\n)", chunk):
+                    raise ValueError("Unsupported standalone CR newline; use LF or CRLF")
                 if sha is not None:
                     sha.update(chunk.replace(b"\r\n", b"\n"))
                 start = 0
@@ -318,8 +324,8 @@ class Source:
                             # Still allow byte-based line seeking past malformed input.
                             column, incomplete = INVALID_COLUMN, b""
                     checkpoints.append((count + 1, column, offset - len(incomplete)))
-            if sha is not None:
-                sha.update(pending)
+            if pending:
+                raise ValueError("Unsupported standalone CR newline; use LF or CRLF")
             self.check(stream)
         self.lines = count + 1
         self._checkpoints = tuple(checkpoints)
@@ -1465,7 +1471,7 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             if row:
                 digest, lines, data, checksum = row
                 if (len(digest) == 128 and len(data) == index_size(lines, stamp[2])
-                        and hashlib.sha256(digest.encode() + str(lines).encode() + data).hexdigest() == checksum):
+                        and hashlib.sha256(OFFSET_CHECKSUM_VERSION + digest.encode() + str(lines).encode() + data).hexdigest() == checksum):
                     src = Source.__new__(Source)
                     src._init_caches()
                     src.path, src.stamp, src.lines = path, stamp, lines
@@ -1558,7 +1564,7 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                 if key in missing and not (verify and previous and src is previous.get(key)):
                     data = src.pack_index()
                     digest = src.hash + src.lf_hash
-                    checksum = hashlib.sha256(digest.encode() + str(src.lines).encode() + data).hexdigest()
+                    checksum = hashlib.sha256(OFFSET_CHECKSUM_VERSION + digest.encode() + str(src.lines).encode() + data).hexdigest()
                     db.execute("INSERT OR REPLACE INTO offsets VALUES(?,?,?,?,?,?)",
                                (str(src.path), repr(src.stamp), digest, src.lines, data, checksum))
         return {key: result[key] for key in paths}

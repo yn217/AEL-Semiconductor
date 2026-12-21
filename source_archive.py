@@ -41,7 +41,7 @@ class SourceArchive:
 
     def _write_index(self, source):
         data = source.pack_index()
-        header = json.dumps(dict(hash=source.hash, lfHash=source.lf_hash, lines=source.lines,
+        header = json.dumps(dict(format=2, hash=source.hash, lfHash=source.lf_hash, lines=source.lines,
                                  stamp=source.stamp), separators=(",", ":")).encode()
         checksum = hashlib.sha256(header + data).digest()
         temporary = None
@@ -67,7 +67,7 @@ class SourceArchive:
                 header, checksum = stream.read(size), stream.read(32)
                 meta = json.loads(header)
                 lines = meta["lines"]
-                if (meta["hash"] != digest or tuple(meta["stamp"]) != stamp
+                if (meta.get("format") != 2 or meta["hash"] != digest or tuple(meta["stamp"]) != stamp
                         or not isinstance(lines, int) or not 1 <= lines <= stamp[2] + 1):
                     return None
                 length = source_index.index_size(lines, stamp[2])
