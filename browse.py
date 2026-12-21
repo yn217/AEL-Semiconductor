@@ -736,6 +736,29 @@ class BrowseIndex:
                 future.set_result(owners)
         return dict(total=len(owners), start=start, items=owners[start:start + 20])
 
+    def question_support_page(self, rid, parent_id, valid_traces, start=0):
+        """Page test and checker links for a selected requirement's pattern trace."""
+        parent = self.records.get(parent_id)
+        if (not parent or parent["kind"] != "Trace" or parent_id not in valid_traces
+                or parent["from"]["id"] != rid or parent["relation"] != "verified_by"
+                or parent["reviewState"] not in ("approved", "proposed")
+                or parent["to"]["id"] not in self.patterns):
+            raise KeyError(parent_id)
+        if not isinstance(start, int) or not 0 <= start <= 10**9:
+            raise ValueError("Invalid question support cursor")
+        links = self.non_implementation_links.get(parent["to"]["id"], ())
+        cursor, items = start, []
+        while cursor < len(links):
+            trace = links[cursor]
+            cursor += 1
+            if (trace["id"] not in valid_traces or trace["relation"] not in ("realized_by", "observed_by")
+                    or trace["reviewState"] not in ("approved", "proposed")):
+                continue
+            items.append({k: trace[k] for k in ("id", "relation", "to", "reviewState", "from")})
+            if len(items) == 20:
+                break
+        return dict(items=items, next=cursor if cursor < len(links) else None)
+
     def question_targets_page(self, rid, valid_traces, start=0):
         """Page direct comparison traces for an explicit local AI question."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":

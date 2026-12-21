@@ -52,6 +52,23 @@ class AnswerPreviewTests(unittest.TestCase):
         answer = dict(self.answer, requirementId=trace['from']['id'], targetRefs=[trace['id']], findings=[])
         self.assertEqual(preview_answer(self.model, answer)['status'], 'candidate_review')
 
+    def test_support_trace_requires_its_selected_pattern(self):
+        parent = self.model.records['TR-VP-001-01-001']
+        child = self.model.records['TR-CP-001-01-CP-02']
+        anchor = child['anchors'][0]['anchorId']
+        request = dict(snapshotId=self.model.snapshot_id, profileId=self.model.profile,
+                       requirementId=parent['from']['id'], targetRefs=[child['id'], parent['id']], question='Check SVA')
+        bundle = question_bundle(self.model, request)
+        self.assertIn(anchor, [item['anchorId'] for item in bundle['citations']])
+        with self.assertRaises(ValueError):
+            question_bundle(self.model, dict(request, targetRefs=[child['id']]))
+        citation = next(item for item in bundle['citations'] if item['anchorId'] == anchor)
+        answer = dict(self.answer, requirementId=parent['from']['id'], targetRefs=request['targetRefs'],
+                      findings=[dict(self.answer['findings'][0], anchorId=anchor, quote=citation['quote'])])
+        self.assertEqual(preview_answer(self.model, answer)['findings'][0]['anchorId'], anchor)
+        with self.assertRaises(ValueError):
+            preview_answer(self.model, dict(answer, targetRefs=[child['id']]))
+
     def test_rejects_stale_forged_and_out_of_scope(self):
         for change in ('snapshot', 'profile', 'quote', 'trace', 'anchor'):
             answer = copy.deepcopy(self.answer)

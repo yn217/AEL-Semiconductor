@@ -8,22 +8,30 @@ import reviews
 
 
 def selected_targets(model, requirement, refs):
-    """Resolve only explicitly selected, current direct comparison traces."""
+    """Resolve direct traces and explicitly selected children of selected patterns."""
     if len(set(refs)) != len(refs):
         raise ValueError('Duplicate trace reference')
     anchors, patterns = set(requirement.get('sourceAnchors', [])), []
+    traces = []
     for ref in refs:
         trace = model.records.get(ref)
-        if (not trace or trace['kind'] != 'Trace' or trace['from']['id'] != requirement['id']
-                or trace['relation'] not in ('implemented_by', 'verified_by')
+        if (not trace or trace['kind'] != 'Trace'
                 or model.profile not in trace['scope'] or ref not in model.valid_traces
                 or reviews.describe(model, trace)['reviewState'] not in ('approved', 'proposed')):
             raise ValueError('Trace is outside the selected requirement')
-        anchors.update(a['anchorId'] for a in trace['anchors'])
+        traces.append(trace)
         target = model.records.get(trace['to']['id'])
-        if trace['relation'] == 'verified_by' and target and target['kind'] == 'VerificationPattern':
+        if (trace['from']['id'] == requirement['id'] and trace['relation'] == 'verified_by'
+                and target and target['kind'] == 'VerificationPattern'):
             patterns.append(dict(traceId=ref, reviewState=reviews.describe(model, trace)['reviewState'],
                                  pattern=target))
+    pattern_ids = {p['pattern']['id'] for p in patterns}
+    for trace in traces:
+        direct = trace['from']['id'] == requirement['id'] and trace['relation'] in ('implemented_by', 'verified_by')
+        support = trace['from']['id'] in pattern_ids and trace['relation'] in ('realized_by', 'observed_by')
+        if not direct and not support:
+            raise ValueError('Trace is outside the selected requirement')
+        anchors.update(a['anchorId'] for a in trace['anchors'])
     return anchors, patterns
 
 

@@ -3531,10 +3531,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(page))
             if action == "question-targets" and key:
                 try:
-                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
-                    if pairs and (pairs[0][0] != "start" or not pairs[0][1].isdecimal() or len(pairs[0][1]) > 10):
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                    params = dict(pairs)
+                    start = params.get("start", "0")
+                    parent = params.get("parent")
+                    if (len(params) != len(pairs) or set(params) - {"start", "parent"}
+                            or not start.isdecimal() or len(start) > 10
+                            or parent is not None and not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", parent)):
                         raise ValueError()
-                    page = index.question_targets_page(key, model.valid_traces, int(pairs[0][1]) if pairs else 0)
+                    page = (index.question_support_page(key, parent, model.valid_traces, int(start)) if parent
+                            else index.question_targets_page(key, model.valid_traces, int(start)))
                 except KeyError:
                     return self.error(404, "Unknown requirement")
                 except ValueError:

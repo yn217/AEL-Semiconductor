@@ -39,7 +39,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   function targetsFor(scope){
     let page=targetPages.get(scope)
     if(!page){
-      page={items:[],next:0,selected:new Set(),loading:false,error:''}
+      page={items:[],next:0,selected:new Set(),support:new Map(),supportOwners:new Map(),loading:false,error:''}
       targetPages.set(scope,page)
       if(targetPages.size>20)targetPages.delete(targetPages.keys().next().value)
     }
@@ -59,6 +59,28 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       page.loading=false
       if(!panel.hidden&&scope===currentKey())render()
     }
+  }
+  function removeTarget(page,id){
+    page.selected.delete(id)
+    page.supportOwners.delete(id)
+    page.support.delete(id)
+    for(const [child,parent] of page.supportOwners){
+      if(parent===id){page.selected.delete(child);page.supportOwners.delete(child)}
+    }
+  }
+  async function loadSupport(scope,page,parent,start=0){
+    let support=page.support.get(parent)
+    if(!support){support={items:[],next:0,loading:false,error:''};page.support.set(parent,support)}
+    if(support.loading||start===null)return
+    support.loading=true;support.error=''
+    try{
+      const id=scope.split('/').at(-1), query=new URLSearchParams({parent,start:String(start)})
+      const response=await fetch('/api/browse/'+snapshot.snapshotId+'/question-targets/'+id+'?'+query)
+      if(!response.ok)throw Error('テスト・SVA関連付けを取得できません。')
+      const data=await response.json()
+      support.items=data.items;support.next=data.next
+    }catch(error){support.error=error.message}
+    finally{support.loading=false;if(!panel.hidden&&scope===currentKey())render()}
   }
   function render(){
     if(panel.hidden)return
@@ -114,12 +136,39 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
         check.type='checkbox';check.dataset.target=item.id;check.checked=page.selected.has(item.id)
         check.onchange=()=>{
           if(check.checked&&page.selected.size>=20){check.checked=false;return}
-          if(check.checked)page.selected.add(item.id);else page.selected.delete(item.id)
+          if(check.checked)page.selected.add(item.id);else removeTarget(page,item.id)
           render()
           panel.querySelector('[data-target="'+item.id+'"]')?.focus({preventScroll:true})
         }
         label.append(check,node('span',' '+item.id+' · '+item.relation+' → '+item.to.id+' · '+item.reviewState))
         choices.append(label)
+        if(item.relation==='verified_by'&&page.selected.has(item.id)){
+          const support=page.support.get(item.id), group=node('div','')
+          if(!support){
+            group.append(button('テスト・SVA関連付けを取得',()=>{loadSupport(scope,page,item.id);render()}))
+          }else{
+            for(const child of support.items){
+              const row=node('label',''), box=document.createElement('input')
+              box.type='checkbox';box.dataset.target=child.id;box.checked=page.selected.has(child.id)
+              box.onchange=()=>{
+                if(box.checked&&page.selected.size>=20){box.checked=false;return}
+                if(box.checked){page.selected.add(child.id);page.supportOwners.set(child.id,item.id)}
+                else removeTarget(page,child.id)
+                render();panel.querySelector('[data-target="'+child.id+'"]')?.focus({preventScroll:true})
+              }
+              row.append(box,node('span',' '+child.id+' · '+child.relation+' → '+child.to.id+' · '+child.reviewState))
+              group.append(row)
+            }
+            if(support.error)group.append(node('p',support.error))
+            if(support.next!==null){
+              const more=button(support.loading?'取得中…':support.error?'再試行':'次のテスト・SVA',
+                ()=>{loadSupport(scope,page,item.id,support.next);render()})
+              more.disabled=support.loading;group.append(more)
+            }
+            if(support.next!==0)group.append(button('先頭のテスト・SVAへ',()=>{loadSupport(scope,page,item.id,0);render()}))
+          }
+          choices.append(group)
+        }
       }
       if(page.error)choices.append(node('p',page.error))
       if(page.next!==null){
@@ -132,7 +181,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       }
       if(page.selected.size){
         const selected=node('p','選択中 ')
-        for(const id of page.selected)selected.append(button(id+' ×',()=>{page.selected.delete(id);render()}))
+        for(const id of page.selected)selected.append(button(id+' ×',()=>{removeTarget(page,id);render()}))
         choices.append(selected)
       }
       content.append(choices)
