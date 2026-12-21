@@ -22,9 +22,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   const input=dialog.querySelector('form input:not([data-file-filter])'), status=dialog.querySelector('[role=status]')
   const rtlFiles=dialog.querySelector('[data-rtl-files]'), filter=dialog.querySelector('[data-file-filter]')
   const fileSelect=dialog.querySelector('[data-file-select]')
-  let rtlCatalog=[], rtlById=new Map(), rtlInitialized=false, fileTicket=0, fileTimer
+  let rtlCatalog=[], rtlById=new Map(), rtlInitialized=false, fileTicket=0, fileTimer, pendingRtlTerm=null
   function initRtlCatalog(){
-    if(rtlInitialized)return
+    if(worker||rtlInitialized)return
     rtlCatalog=getFiles().filter(f=>f.artifactKind==='rtl')
     rtlById=new Map(rtlCatalog.map(f=>[f.id,f]));rtlInitialized=true
   }
@@ -47,17 +47,29 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     fileTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'rtl-dialog',ticket,term}),term?120:0)
   }
   worker?.addEventListener('message',({data})=>{
-    if(data?.type==='file-search'&&data.side==='rtl-dialog'&&data.ticket===fileTicket)
+    if(data?.type==='file-search'&&data.side==='rtl-dialog'&&data.ticket===fileTicket){
+      rtlById.clear()
+      if(file)rtlById.set(file.id,file)
+      for(const entry of data.entries||[])if(entry)rtlById.set(entry.id,entry)
+      if(!file&&pendingRtlTerm!==null&&data.total===1)file=rtlById.get(data.ids[0])||null
       showRtlFiles(data.ids,data.total)
+      if(pendingRtlTerm!==null){
+        const term=pendingRtlTerm;pendingRtlTerm=null
+        if(file){input.value=term;dialog.querySelector('form').requestSubmit()}
+        else status.textContent='検索する RTL ファイルを選択してください。'
+      }
+    }
   })
   dialog.addEventListener('close',()=>{
-    ++fileTicket;clearTimeout(fileTimer)
+    ++fileTicket;clearTimeout(fileTimer);pendingRtlTerm=null
+    if(worker)rtlById.clear()
     worker?.postMessage({type:'file-search-cancel',side:'rtl-dialog'})
   })
   filter.oninput=fillRtlFiles
   fileSelect.onchange=()=>{
     controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
     file=rtlById.get(fileSelect.value)||null
+    dialog.querySelector('form').hidden=false
     status.textContent=file?.path||'RTLファイルを選択してください。'
   }
   const results=dialog.querySelector('[data-results]'), next=dialog.querySelector('[data-next]')
@@ -210,11 +222,12 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     pane=target||'spec'
     file=getFile(pane)
     if(pane==='rtl'){
+      if(file)rtlById.set(file.id,file)
       initRtlCatalog();rtlFiles.hidden=false;filter.value='';fillRtlFiles()
     }
     controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
     status.textContent=file?.path||'検索できる原文がありません。'
-    dialog.querySelector('form').hidden=!file
+    dialog.querySelector('form').hidden=!file&&pane!=='rtl'
     structure.hidden=!(target==='rtl'&&file)
     trace.hidden=true
     dialog.showModal()
@@ -565,6 +578,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     e.preventDefault();term=input.value;cursor=null;history=[]
     if(term&&globalFiles)scanGlobal()
     else if(term&&file)scan()
+    else if(term)status.textContent='検索するファイルを選択してください。'
   }
   next.onclick=()=>{if(cursor){history.push(pageStart);(globalFiles?scanGlobal:scan)(cursor)}}
   prev.onclick=()=>{if(history.length)(globalFiles?scanGlobal:scan)(history.pop())}
@@ -615,6 +629,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
       fillRtlFiles();dialog.querySelector('form').hidden=false;structure.hidden=true
       input.value=term
       if(file)dialog.querySelector('form').requestSubmit()
+      else if(worker)pendingRtlTerm=term
       else status.textContent='検索する RTL ファイルを選択してください。'
     }else if(term&&file){input.value=term;dialog.querySelector('form').requestSubmit()}
   }}
