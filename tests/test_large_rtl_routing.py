@@ -17,6 +17,41 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_sparse_lexical_windows_skip_unselected_bytes(self):
+        from contextlib import contextmanager
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sparse.sv"
+            gap = 2 * 1024 * 1024
+            raw = b" ready " + b" " * gap + b" xready ready " + b" " * gap + b" ready "
+            path.write_bytes(raw)
+            source = open_source(path)
+            middle = raw.index(b" xready")
+            last = raw.rindex(b" ready ")
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, 7, "a" * 64),
+                    ContextSlice("ART-RTL", "R-TWO", middle + 2, middle + 14, "b" * 64),
+                    ContextSlice("ART-RTL", "R-THREE", last, len(raw), "c" * 64))
+            reads = []
+            class CountedStream:
+                def __init__(self, stream):
+                    self.stream = stream
+                def __getattr__(self, name):
+                    return getattr(self.stream, name)
+                def read(self, size=-1):
+                    data = self.stream.read(size)
+                    reads.append(len(data))
+                    return data
+            class CountedPath:
+                def stat(self):
+                    return path.stat()
+                @contextmanager
+                def open(self, mode):
+                    with path.open(mode) as stream:
+                        yield CountedStream(stream)
+            source.path = CountedPath()
+            hints = task_router.large_rtl_search_hints(None, source, refs, {"ready"})
+            self.assertEqual([start for _, start, _ in hints], [1, middle + 8, last + 1])
+            self.assertLess(sum(reads), 2048)
+
     def test_dense_range_validation_and_sparse_fallback(self):
         refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i, i + 1, "a" * 64) for i in range(4096))
         dense = task_router._validate_slice_ids(refs)["ART-RTL"]

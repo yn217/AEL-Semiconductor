@@ -1376,7 +1376,20 @@ def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, c
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("RTL search canceled")
-            chunk = stream.read(256 * 1024)
+            # Seek over unselected source regions. Keep one preceding byte
+            # and 130 trailing bytes for identifier boundary validation.
+            current = bisect_right(starts, processed) - 1
+            if current < 0 or processed >= refs[current].end_byte:
+                following = current + 1
+                if following >= len(refs):
+                    break
+                offset = refs[following].start_byte
+                stream.seek(max(0, offset - 1))
+                tail = stream.read(1) if offset else b""
+                total = processed = offset
+                current = following
+            read_size = min(256 * 1024, refs[current].end_byte + 130 - total)
+            chunk = stream.read(max(1, read_size))
             base = total - len(tail)
             data = tail + chunk
             total += len(chunk)
