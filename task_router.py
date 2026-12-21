@@ -513,7 +513,9 @@ class PackedHeavyRanges(Set):
             index = int(suffix)
             if index >= MAX_RTL_PLAN_RANGES:
                 raise ValueError("generated routing range exceeds plan limit")
-            group = groups.setdefault(artifact, (prefix, bytearray()))
+            group = groups.get(artifact)
+            if group is None:
+                group = groups[artifact] = (prefix, bytearray())
             if group[0] != prefix:
                 raise ValueError("inconsistent generated routing prefix")
             bits = group[1]
@@ -535,13 +537,17 @@ class PackedHeavyRanges(Set):
         return self._count
 
     def __contains__(self, key):
-        if not isinstance(key, tuple) or len(key) != 2 or not all(isinstance(part, str) for part in key):
+        if (not isinstance(key, tuple) or len(key) != 2
+                or not isinstance(key[0], str) or not isinstance(key[1], str)):
             return False
         group = self._groups.get(key[0])
         if group is None:
             return False
-        prefix, separator, suffix = key[1].rpartition("-")
-        if prefix != group[0] or not separator or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+        range_id = key[1]
+        if len(range_id) != len(group[0]) + 9 or range_id[-9] != "-" or range_id[:-9] != group[0]:
+            return False
+        suffix = range_id[-8:]
+        if not suffix.isascii() or not suffix.isdecimal():
             return False
         byte, bit = divmod(int(suffix), 8)
         return byte < len(group[1]) and bool(group[1][byte] & (1 << bit))
