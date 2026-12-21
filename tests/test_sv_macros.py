@@ -102,6 +102,15 @@ class MacroNavigationTest(unittest.TestCase):
             with self.assertRaises(source_index.Changed):
                 sv_macros.definition(model, 'ART-1', 1, 2)
 
+    def test_many_calls_use_bounded_position_index(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model = self.model(Path(folder), ['`define W 8\n', '`W\n' * 100001])
+            found, result = sv_macros.definition(model, 'ART-1', 100001, 2)
+            self.assertTrue(found)
+            self.assertEqual(result['artifactId'], 'ART-0')
+            _, calls, _, _ = sv_macros.scan(model.sources['ART-1'])
+            self.assertEqual(len(calls), (model.sources['ART-1'].stamp[2] + 7) // 8)
+
 
 if __name__ == '__main__':
     unittest.main()

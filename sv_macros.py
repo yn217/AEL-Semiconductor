@@ -7,9 +7,9 @@ from source_index import Changed, version
 
 NAME = rb'[A-Za-z_][A-Za-z0-9_$]*'
 TOKENS = re.compile(rb'//[^\r\n]*|/\*|"|\\[^\s]+|`(?:' + NAME + rb')?')
-MAX_BYTES = 32 * 1024**2
+MAX_BYTES = 64 * 1024**2
 MAX_PROFILE_BYTES = 64 * 1024**2
-MAX_OCCURRENCES = 100_000
+MAX_DIRECTIVES = 100_000
 _summary_lock = RLock()
 
 
@@ -18,14 +18,18 @@ def scan(source):
     """Return original definition/call spans; conditional definitions stay uncertain."""
     if source.stamp[2] > MAX_BYTES:
         raise ValueError('Macro source exceeds navigation budget')
-    definitions, calls, invalid, includes = {}, {}, set(), []
+    definitions, invalid, includes = {}, set(), []
+    # Calls need only a start-position membership test for navigation.
+    calls = bytearray((source.stamp[2] + 7) // 8)
     block = string = escape = continuation = False
-    depth = count = 0
+    depth = count = byte_offset = 0
     with source.path.open('rb') as stream:
         source.check(stream)
         line = 0
         while raw := stream.readline(65537):
             line += 1
+            line_start = byte_offset
+            byte_offset += len(raw)
             if len(raw) > 65536 and not raw.endswith(b'\n'):
                 raise ValueError('Macro source line exceeds navigation budget')
             if continuation:
@@ -62,9 +66,6 @@ def scan(source):
                 elif token == b'"':
                     string = True
                 elif token.startswith(b'`') and len(token) > 1:
-                    count += 1
-                    if count > MAX_OCCURRENCES:
-                        raise ValueError('Macro occurrence budget exceeded')
                     name = token[1:].decode('ascii')
                     if name in ('ifdef', 'ifndef'):
                         depth += 1
@@ -73,6 +74,9 @@ def scan(source):
                     elif name in ('else', 'elsif'):
                         pass
                     elif name in ('define', 'undef'):
+                        count += 1
+                        if count > MAX_DIRECTIVES:
+                            raise ValueError('Macro directive budget exceeded')
                         target = re.match(rb'[ \t]+(' + NAME + rb')', raw[pos:])
                         if target:
                             key = target[1].decode('ascii')
@@ -84,6 +88,9 @@ def scan(source):
                         continuation = raw.rstrip(b'\r\n').endswith(b'\\')
                         break
                     elif name == 'include':
+                        count += 1
+                        if count > MAX_DIRECTIVES:
+                            raise ValueError('Macro directive budget exceeded')
                         literal = re.fullmatch(rb'[ \t]+"([A-Za-z0-9_./-]+)"[ \t]*(?://[^\r\n]*)?[\r\n]*', raw[pos:])
                         path = literal[1].decode('ascii') if literal else None
                         includes.append((line, path, bool(depth)))
@@ -91,8 +98,8 @@ def scan(source):
                     elif name == 'undefineall':
                         raise ValueError('Macro scope reset is unsupported')
                     else:
-                        col = len(raw[:match.start()].decode('utf8')) + 1
-                        calls.setdefault(line, []).append((col, name))
+                        offset = line_start + match.start()
+                        calls[offset >> 3] |= 1 << (offset & 7)
             # SV strings may continue across an escaped newline only.
             if string and not escape:
                 string = False
@@ -116,7 +123,8 @@ def definition(model, artifact, line, column):
     name = hit[1]
     try:
         _, calls, _, _ = scan(source)
-        if (hit.start() + 1, name) not in calls.get(line, []):
+        offset = source.byte_offset(line, hit.start() + 1)
+        if not calls[offset >> 3] & (1 << (offset & 7)):
             return True, None
         profile = model.profiles[model.profile]
         if name in profile.get('defines', {}):
