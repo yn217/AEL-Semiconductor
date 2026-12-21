@@ -152,6 +152,7 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-018": {
+    "recordedBrowser": "evidence/browser/at018-conflict.json",
     "tests": [
       "test_reviews.py",
       "viewer_review.py",
