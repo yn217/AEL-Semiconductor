@@ -791,7 +791,7 @@ class TaskRouter:
                 if index % 1024 == 0:
                     check_cancelled()
                 rtl_sizes[ref.artifact_id] = rtl_sizes.get(ref.artifact_id, 0) + ref.size_bytes
-        is_large_context = ((task.kind not in {"propose_pattern", "propose_rtl_links"}
+        is_large_context = ((task.kind not in {"propose_pattern", "propose_rtl_links", "extract_requirement"}
                              and task.context_bytes > self.large_context_threshold)
                             or (task.kind in {"propose_checkpoint_links", "review_change_impact"}
                                 and source_bytes > self.large_context_threshold))
@@ -809,6 +809,10 @@ class TaskRouter:
         providers = tuple(sorted(providers, key=lambda p: (-p.priority, p.in_flight, p.provider_id, p.model_id)))
         budgets = {p: p.max_input_bytes - self.envelope_reserve - task.serialized_preamble_bytes
                    for p in providers}
+        if task.kind == "extract_requirement":
+            for p in providers:
+                if p.provider_id != self.large_context_provider:
+                    budgets[p] = min(budgets[p], self.large_context_threshold - len(task.preamble))
         alternatives = tuple(p for p in providers if p.provider_id != self.large_context_provider)
         chosen = []
         pending = []
@@ -836,9 +840,11 @@ class TaskRouter:
                           rtl_sizes[item.artifact_id] + len(task.preamble) > self.large_context_threshold
                           and (item.artifact_id in task.heavy_artifacts or task.heavy_ranges is None or
                                (item.artifact_id, item.range_id) in task.heavy_ranges))
+            large_slice = (task.kind == "extract_requirement" and
+                           item.size_bytes + len(task.preamble) > self.large_context_threshold)
             candidates = [p for p in providers if budgets[p] >= item_bytes
-                          and (not large_file or p.provider_id == self.large_context_provider)]
-            if not is_large_context and not large_file and alternatives:
+                          and (not (large_file or large_slice) or p.provider_id == self.large_context_provider)]
+            if not is_large_context and not large_file and not large_slice and alternatives:
                 alternative_candidates = [p for p in alternatives if budgets[p] >= item_bytes]
                 if alternative_candidates:
                     candidates = sorted(alternative_candidates, key=lambda p: (p.in_flight, -p.priority,
@@ -847,7 +853,7 @@ class TaskRouter:
                 if task.kind != "propose_rtl_links":
                     close_batch()
                 unprocessed.append(item)
-                large_unprocessed |= large_file
+                large_unprocessed |= large_file or large_slice
                 continue
             provider = current_provider if current_provider in candidates else candidates[0]
             if task.kind == "propose_rtl_links":

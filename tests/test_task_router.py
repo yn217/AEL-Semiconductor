@@ -33,6 +33,21 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_requirement_extraction_routes_independent_windows(self):
+        router = TaskRouter(large_context_threshold=1000, envelope_reserve=0)
+        caps, sensitivity = frozenset({"extract_requirement"}), frozenset({"internal"})
+        secondary = ProviderSpec("MODEL-B", "B", caps, 10000, sensitivity)
+        astra = ProviderSpec("ASTRA", "A", caps, 10000, sensitivity)
+        request = task("extract_requirement", [part("SPEC-1", 600), part("SPEC-2", 600, offset=600),
+                                              part("SPEC-3", 1200, offset=1200)])
+        plan = router.plan(request, [astra, secondary], external_send_enabled=True)
+        self.assertEqual(plan.status, "queued")
+        self.assertEqual([(a.provider_id, [s.range_id for s in a.slices]) for a in plan.assignments],
+                         [("MODEL-B", ["SPEC-1"]), ("MODEL-B", ["SPEC-2"]), ("ASTRA", ["SPEC-3"])])
+        partial = router.plan(request, [secondary], external_send_enabled=True)
+        self.assertEqual(partial.status, "incomplete_search")
+        self.assertEqual([s.range_id for s in partial.unprocessed], ["SPEC-3"])
+
     def test_ordinary_work_prefers_available_secondary_provider(self):
         router = TaskRouter(envelope_reserve=0)
         busy = ProviderSpec("MODEL-B", "B", frozenset({"propose_pattern"}), 10000,
