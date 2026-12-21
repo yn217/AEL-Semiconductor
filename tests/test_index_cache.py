@@ -120,6 +120,11 @@ class CacheTest(unittest.TestCase):
                      b"x" * idx.LIMIT + b"\r\ny\r\n",
                      b"x" * (idx.LIMIT - 1) + b"\r\nend\r"):
             path.write_bytes(data)
+            if b"\r" in data.replace(b"\r\n", b"\n"):
+                with self.assertRaises(idx.UnsupportedNewline) as error:
+                    idx.open_source(path)
+                self.assertEqual(error.exception.digest, sha256(data).hexdigest())
+                continue
             source = idx.open_source(path)
             self.assertEqual(source.hash, sha256(data).hexdigest())
             self.assertEqual(source.lf_hash, sha256(data.replace(b"\r\n", b"\n")).hexdigest())

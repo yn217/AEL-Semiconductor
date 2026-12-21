@@ -101,16 +101,19 @@ class UnsupportedSource(ValueError):
     def __init__(self, message, digest):
         super().__init__(message)
         self.digest = digest
+        self.reason = None
 
 
 class UnsupportedNewline(UnsupportedSource):
     def __init__(self, digest):
         super().__init__("Unsupported standalone CR newline; use LF or CRLF", digest)
+        self.reason = "newline"
 
 
 class UnsupportedEncoding(UnsupportedSource):
     def __init__(self, digest):
         super().__init__("Invalid UTF-8 source; provide a UTF-8 copy", digest)
+        self.reason = "encoding"
 
 
 class ValidationReader:
@@ -1426,6 +1429,11 @@ def _build_verified_source(path, stamp, previous, cancel_event):
     return Source(path, stamp, cancel_event)
 
 
+def _rejection_checksum(stamp, digest, reason):
+    return hashlib.sha256(OFFSET_CHECKSUM_VERSION +
+        (stamp + "\0" + digest + "\0" + reason).encode("ascii")).hexdigest()
+
+
 def _offset_batches(db, items, skip=lambda key: False):
     """Read sparse indices in bounded batches to avoid one SQL call per file."""
     from itertools import islice
@@ -1433,8 +1441,12 @@ def _offset_batches(db, items, skip=lambda key: False):
     while batch := list(islice(iterator, 128)):
         names = list(dict.fromkeys(str(path) for key, path in batch if not skip(key)))
         by_path = {}
+        rejections = {}
         if names:
             placeholders = ",".join("?" for _ in names)
+            rejections = dict((row[0], row[1:]) for row in db.execute(
+                "SELECT path,stamp,digest,reason,checksum FROM rejected_sources WHERE path IN ("
+                + placeholders + ")", names))
             sizes = dict(db.execute("SELECT path,length(data) FROM offsets WHERE path IN ("
                                     + placeholders + ")", names))
             groups, group, size = [], [], 0
@@ -1467,7 +1479,8 @@ def _offset_batches(db, items, skip=lambda key: False):
                     + ",".join("?" for _ in group) + ")", group)
                 by_path.update((row[0], row[1:]) for row in rows)
                 loaded = index
-            yield key, path, None if skip(key) else by_path.get(name)
+            yield (key, path, None if skip(key) else by_path.get(name),
+                   None if skip(key) else rejections.get(name))
 
 
 def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_event=None,
@@ -1490,13 +1503,16 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
         db.execute("""CREATE TABLE IF NOT EXISTS offsets(
             path TEXT PRIMARY KEY, stamp TEXT, digest TEXT, lines INTEGER,
             data BLOB, checksum TEXT)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS rejected_sources(
+            path TEXT PRIMARY KEY, stamp TEXT, digest TEXT, reason TEXT, checksum TEXT)""")
         result, missing = {}, {}
         owners, aliases, cached, stamps, rejected = {}, {}, {}, {}, {}
+        stale_rejections, reused_rejections = set(), set()
         skip = lambda key: bool(verify and previous and key in previous)
-        entries = ((key, path, None) for key, path in paths.items()) if full else _offset_batches(db, paths.items(), skip)
-        for position, (key, path, stored) in enumerate(entries):
+        entries = ((key, path, None, None) for key, path in paths.items()) if full else _offset_batches(db, paths.items(), skip)
+        for position, (key, path, stored, rejection) in enumerate(entries):
             if progress and position % 128 == 0:
-                progress("sources", len(result), len(paths))
+                progress("sources", len(result) + len(rejected), len(paths))
             check_cancelled()
             # Multiple artifacts may reference the same physical path. Take
             # one initial stamp per path and verify it again before publication.
@@ -1508,6 +1524,17 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                 aliases[key] = owners[identity]
                 continue
             owners[identity] = key
+            if rejection:
+                stale_rejections.add(path)
+                old_stamp, digest, reason, checksum = rejection
+                if (source_errors is not None and not verify and old_stamp == repr(stamp)
+                        and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest)
+                        and reason in ("newline", "encoding")
+                        and _rejection_checksum(old_stamp, digest, reason) == checksum):
+                    error = (UnsupportedNewline if reason == "newline" else UnsupportedEncoding)(digest)
+                    rejected[key] = dict(message=str(error), hash=digest)
+                    reused_rejections.add(key)
+                    continue
             row = (stored[1:] if stored and stored[0] == repr(stamp)
                    and not (verify and previous and key in previous) else None)
             if row:
@@ -1530,7 +1557,8 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             missing[key] = path, stamp
         from collections import Counter
         alias_counts = Counter(aliases.values())
-        completed = len(result) + sum(alias_counts[key] for key in result)
+        completed = (len(result) + len(rejected) + sum(alias_counts[key] for key in result)
+                     + sum(alias_counts[key] for key in rejected))
         reported = completed
         if progress:
             progress("sources", completed, len(paths))
@@ -1587,6 +1615,7 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                             if source_errors is None:
                                 raise
                             rejected[key] = dict(message=str(exc), hash=exc.digest)
+                            stale_rejections.add(paths[key])
                         completed += 1 + alias_counts[key]
                     if progress and (completed - reported >= 128 or completed == len(paths) and completed != reported):
                         progress("sources", completed, len(paths))
@@ -1606,6 +1635,21 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
             source_errors.update(rejected)
         with db:
             written = set()
+            if full:
+                db.execute("DELETE FROM rejected_sources")
+            for (path, stamp), key in owners.items():
+                if key in rejected:
+                    if version(path.stat()) != stamp:
+                        raise Changed
+                    error = rejected[key]
+                    if key not in reused_rejections:
+                        db.execute("DELETE FROM offsets WHERE path=?", (str(path),))
+                        reason = "newline" if error["message"].startswith("Unsupported standalone CR") else "encoding"
+                        checksum = _rejection_checksum(repr(stamp), error["hash"], reason)
+                        db.execute("INSERT OR REPLACE INTO rejected_sources VALUES(?,?,?,?,?)",
+                                   (str(path), repr(stamp), error["hash"], reason, checksum))
+                elif path in stale_rejections:
+                    db.execute("DELETE FROM rejected_sources WHERE path=?", (str(path),))
             for key, src in result.items():
                 check_cancelled()
                 if src.path in written:

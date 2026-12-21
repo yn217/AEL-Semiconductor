@@ -60,6 +60,37 @@ class SourceNewlineTests(unittest.TestCase):
             self.assertEqual(set(sources), {"good"})
             self.assertIn("UTF-8", errors["bad"]["message"])
 
+    def test_rejection_cache_reuses_only_matching_verified_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "bad.sv"
+            path.write_bytes(b"bad\rsource")
+            cache = root / "cache"
+            cache.mkdir()
+            def index(**options):
+                errors = {}
+                sources = source_index.index_files({"rtl": path}, root, cache=cache,
+                                                   source_errors=errors, **options)
+                return sources, errors
+            _, initial = index()
+            with patch.object(source_index, "Source", wraps=source_index.Source) as scan:
+                self.assertEqual(index()[1], initial)
+                scan.assert_not_called()
+                index(verify=True)
+                self.assertEqual(scan.call_count, 1)
+            with closing(sqlite3.connect(cache / "offsets-v1.sqlite")) as db:
+                db.execute("UPDATE rejected_sources SET checksum='corrupt'")
+                db.commit()
+            with patch.object(source_index, "Source", wraps=source_index.Source) as scan:
+                self.assertEqual(index()[1], initial)
+                self.assertEqual(scan.call_count, 1)
+            path.write_bytes(b"fixed\n")
+            sources, errors = index()
+            self.assertIn("rtl", sources)
+            self.assertFalse(errors)
+            with closing(sqlite3.connect(cache / "offsets-v1.sqlite")) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM rejected_sources").fetchone()[0], 0)
+
     def test_legacy_archive_with_invalid_encoding_is_not_restored(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
