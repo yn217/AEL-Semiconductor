@@ -11,6 +11,13 @@ PLAN = dict(id='PLAN-1', revision=1)
 
 
 class SkeletonTests(unittest.TestCase):
+    def test_large_catalog_random_access(self):
+        operations = range(1_000_000_000)
+        for kind, arity in (("simultaneous_pair", 2), ("simultaneous_triple", 3)):
+            total = skeleton_count(kind, len(operations))
+            self.assertEqual(skeleton_at(kind, operations, 0), (0,) * arity)
+            self.assertEqual(skeleton_at(kind, operations, total - 1), (len(operations) - 1,) * arity)
+
     def test_exp_d01_ten_operations_give_55_100_and_220(self):
         self.assertEqual([skeleton_count(kind, 10) for kind in KINDS], [55, 100, 220])
         self.assertEqual([skeleton_count(kind, 0) for kind in KINDS], [0, 0, 0])

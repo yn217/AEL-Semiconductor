@@ -50,15 +50,25 @@ def _multiset(n, size, ordinal):
     result, low = [], 0
     for position in range(size):
         remaining = size - position - 1
-        for value in range(low, n):
-            block = comb(n - value + remaining - 1, remaining)  # tuples that start with `value` here
-            if ordinal < block:
-                result.append(value)
-                low = value
-                break
-            ordinal -= block
-        else:
+        # The hockey-stick identity gives the number of tuples skipped
+        # before value without walking every operation in the catalog.
+        base = comb(n - low + remaining, remaining + 1)
+
+        def skipped(value):
+            return base - comb(n - value + remaining, remaining + 1)
+
+        left, right = low, n
+        while left + 1 < right:
+            middle = (left + right) // 2
+            if skipped(middle) <= ordinal:
+                left = middle
+            else:
+                right = middle
+        if left >= n or skipped(left) > ordinal:
             raise ValueError('Ordinal out of range')
+        ordinal -= skipped(left)
+        result.append(left)
+        low = left
     return tuple(result)
 
 
