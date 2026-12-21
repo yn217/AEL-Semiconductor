@@ -142,7 +142,7 @@
 | EXP-AT-09 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [RTL由来期待を仕様根拠として承認しない。](../docs/35-operation-extraction-and-exploration.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
 | EXP-AT-10 | M2 / manual_only | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [予算切れ、blocked、failedでも独立タスク継続、完了偽装なし。](../docs/35-operation-extraction-and-exploration.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
 | GREV-AT-01 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [未定義候補と根拠未確認を別表示し、原文へ双方向ジャンプ。](../docs/36-specification-gap-review-workbench.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
-| GREV-AT-02 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [競合規則を左右比較し、優先順位なしで期待を決定しない。](../docs/36-specification-gap-review-workbench.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
+| GREV-AT-02 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [競合規則を左右比較し、優先順位なしで期待を決定しない。](../docs/36-specification-gap-review-workbench.md) | 規則レビューで版付き原文抜粋と原文ジャンプを表示。`python -m unittest discover -s tests -p test_decision_rule_review.py` と `python tests/browser_decision_rule_review.py` で対象機能を確認。競合比較を含む正式受入は未確認。 |
 | GREV-AT-03 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [仕様修正案が正本に自動反映されない。](../docs/36-specification-gap-review-workbench.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
 | GREV-AT-04 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [snapshot変更で旧案の競合を検出し再レビュー。](../docs/36-specification-gap-review-workbench.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
 | GREV-AT-05 | M2 / full | [#29](https://github.com/yn217/AEL--Semiconductor/issues/29) | [一つの期待の修正から複数義務・パタンへの影響を表示。](../docs/36-specification-gap-review-workbench.md) | 候補台帳では未実行。現行版の正式受入は未確認。 |
