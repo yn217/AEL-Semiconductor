@@ -16,7 +16,7 @@
 
 ### 2026-12-21 Windows 限定再確認
 
-[実行記録](../evidence/core/dev001-windows-focused.json)は Windows 10 / Python 3.10.9 / SQLite 3.39.4。loopback、占有ポート拒否、再起動時の snapshot 一致と、SV・Unicode・CRLF の選択した位置試験6件が成功した。現在のスパイクは指定した試験のみを実行する。Linux の同一版再測定、配布全体のライセンス審査、独立レビューは未実施。
+[Windows 実行記録](../evidence/core/dev001-windows-focused.json)は Windows 10 / Python 3.10.9 / SQLite 3.39.4。[Linux 実行記録](../evidence/core/dev001-linux-focused.json)は WSL2 / Python 3.10.22 / SQLite 3.53.1。両環境で loopback、占有ポート拒否、再起動時の snapshot 一致と、SV・Unicode・CRLF の選択した位置試験6件が成功した。fixture SHA は一致し、Linux は固定依存を隔離環境に導入した。配布全体のライセンス審査と独立レビューは未実施。
 
 2026-12-18 の再確認結果を示す。
 
