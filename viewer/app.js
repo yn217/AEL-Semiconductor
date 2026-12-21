@@ -6,7 +6,7 @@ import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from 
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
-import {sourcePaintSpans,singlePaintRange} from './source-paint.mjs'
+import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setupPatternCatalog} from './pattern-catalog.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
@@ -1933,7 +1933,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket)
         window.dispatchEvent(new CustomEvent('sael:pane-rendered',{detail:{
           requirementId:metricSelection,pane:id,artifact:art,first,windowMove:!!windowMove,
-          linked,hydrated:metricHydrated
+          linked,hydrated:metricHydrated,painted:id==='rtl'&&linked&&hasVisibleSourcePaint(pane)
         }}))
     }))
   }

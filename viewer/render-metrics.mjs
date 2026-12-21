@@ -25,13 +25,28 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
   const samples={selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
   const first={}, phases={}, limit=1000, initialReady=createInitialPaneReadiness()
+  const outcomes={selection:{completed:0,timeout:0,superseded:0,stopped:0},
+    link:{completed:0,timeout:0,superseded:0,stopped:0}}
   let interactiveMs=null
   let selection=null, link=null
   const now=()=>performance.now()
   const append=(key,value)=>{samples[key].push(value);if(samples[key].length>limit)samples[key].shift()}
+  function finish(kind,result){
+    const pending=kind==='selection'?selection:link
+    if(!pending)return
+    clearTimeout(pending.timer);outcomes[kind][result]++
+    if(kind==='selection')selection=null
+    else link=null
+  }
+  function pending(kind,id){
+    finish(kind,'superseded')
+    const item={id,start:now(),timer:setTimeout(()=>finish(kind,'timeout'),15000)}
+    if(kind==='selection')selection=item
+    else link=item
+  }
   window.addEventListener('sael:selection-start',event=>{
-    selection={id:event.detail.id,start:now()}
-    link=null
+    pending('selection',event.detail.id)
+    finish('link','superseded')
   },listenerOptions)
   window.addEventListener('sael:render-phase',({detail:{phase,ms}})=>{
     const values=phases[phase]??=[]
@@ -39,10 +54,16 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     if(values.length>limit)values.shift()
   },listenerOptions)
   document.addEventListener('click',event=>{
-    if(event.target.closest('#links button[data-id]'))link={start:now(),id:document.querySelector('#jump').value}
+    // A manual candidate preview starts a separate interaction. Do not charge
+    // the time spent waiting for that click to the preceding selection.
+    if(event.target.closest('#candidate-preview'))finish('selection','superseded')
+    if(event.target.closest('#links button[data-id]')){
+      finish('selection','superseded')
+      pending('link',document.querySelector('#jump').value)
+    }
   },{capture:true,signal:lifetime.signal})
   window.addEventListener('sael:pane-rendered',event=>{
-    const {pane,requirementId,windowMove,linked}=event.detail
+    const {pane,requirementId,windowMove,painted,hydrated}=event.detail
     if(initialStartup&&initialReady(event.detail)){
       interactiveMs=now()
       performance.mark('sael-interactive-ready')
@@ -53,13 +74,13 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       append('selectionToSpec',now()-selection.start)
       selection.specSeen=true
     }
-    if(pane==='rtl'&&linked&&selection?.id===requirementId){
-      if(!link)append('selectionToRtl',now()-selection.start)
-      selection=null
+    if(pane==='rtl'&&painted&&hydrated&&selection?.id===requirementId){
+      append('selectionToRtl',now()-selection.start)
+      finish('selection','completed')
     }
-    if(pane==='rtl'&&linked&&link?.id===requirementId){
+    if(pane==='rtl'&&painted&&hydrated&&link?.id===requirementId){
       append('explicitLinkToRtl',now()-link.start)
-      link=null
+      finish('link','completed')
     }
   },listenerOptions)
   const button=document.createElement('button')
@@ -79,6 +100,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       firstPaneMs:first,interactiveMs,selectionToSpec:summarizeSamples(samples.selectionToSpec),
       selectionToRtl:summarizeSamples(samples.selectionToRtl),
       explicitLinkToRtl:summarizeSamples(samples.explicitLinkToRtl),
+      outcomes,
       phases:Object.fromEntries(Object.entries(phases).map(([key,values])=>[key,summarizeSamples(values)])),
       scope:'Browser navigation start to first pane, and user actions to two animation frames'}
     dialog.querySelector('pre').textContent=JSON.stringify(report,null,2)
@@ -87,11 +109,14 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.querySelector('[data-refresh]').onclick=refresh
   dialog.querySelector('[data-reset]').onclick=()=>{
+    finish('selection','superseded');finish('link','superseded')
+    for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
     for(const values of [...Object.values(samples),...Object.values(phases)])values.length=0
     refresh()
   }
   function stop(){
     if(lifetime.signal.aborted)return
+    finish('selection','stopped');finish('link','stopped')
     lifetime.abort()
     document.documentElement.removeAttribute('data-render-metrics')
     dialog.close()
