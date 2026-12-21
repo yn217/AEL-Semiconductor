@@ -54,6 +54,11 @@ class DocumentTests(unittest.TestCase):
             report, text = docs.plan(model, "specs/external.docx", "specs/external.md")
             self.assertIn(b"Keep data.", text)
             self.assertEqual(report["artifact"]["documentSource"]["locations"][1]["unit"], 2)
+            from project_write_lock import publication_lock, WriteBusy
+            with publication_lock(project):
+                with self.assertRaises(WriteBusy):
+                    docs.publish(model, "specs/external.docx", "specs/external.md", report["planDigest"])
+            self.assertFalse((project / "specs" / "external.md").exists())
             docs.publish(model, "specs/external.docx", "specs/external.md", report["planDigest"])
             current = model_loader.load(project)
             aid = report["artifact"]["id"]
