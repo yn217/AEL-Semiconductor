@@ -21,6 +21,16 @@
 [ライト](docs/images/workbench/trace-gutters-light.png)。
 `python tests/capture_trace_gutters.py` で再撮影できます。
 
+### 仕様・RTL・検証パタンの3ペイン比較
+
+1920×1080 のFIFOデモで、未承認のRTL候補を選択した画面です。
+仕様とRTLの選択範囲を関連線で結び、右側で検証パタンを確認できます。
+
+![3ペイン比較](evidence/browser/three-pane/three-pane-1920-dark.png)
+
+[ライト表示](evidence/browser/three-pane/three-pane-1920-light.png)。
+`python tests/browser_three_pane.py` で配置と縮小時の動作を確認できます。
+
 ### 仕様と検証パタン
 
 ![仕様と検証パタンの比較](docs/images/workbench/spec-pattern.png)

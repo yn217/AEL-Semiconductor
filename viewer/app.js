@@ -4372,8 +4372,11 @@ function setThreePane(enabled,redraw=true,restoreKind=false){
   if(redraw)render()
 }
 function updateThreePaneAvailability(){
-  const available=threePaneAvailable(window.innerWidth,window.innerHeight)
+  const bounds=$('workspace').getBoundingClientRect()
+  const available=threePaneAvailable(bounds.width,bounds.height)
   threeButton.disabled=!available
+  threeButton.title=available?'仕様・RTL・検証パタンを横並びで表示します。':
+    '仕様・RTL・検証パタンの表示にはワークスペースの幅1040px、高さ360px以上が必要です。'
   if(!available&&threePane)setThreePane(false,true,true)
 }
 threeButton.onclick=()=>setThreePane(!threePane,true,true)
@@ -4382,6 +4385,8 @@ compareToggle.addEventListener('click',event=>{
   if(threePane){event.preventDefault();event.stopImmediatePropagation();setThreePane(false)}
 },true)
 window.addEventListener('resize',updateThreePaneAvailability)
+const threePaneObserver=new ResizeObserver(updateThreePaneAvailability)
+threePaneObserver.observe($('workspace'))
 updateThreePaneAvailability()
 if(!current){
   if(snapshot.session){

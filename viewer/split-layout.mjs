@@ -1,8 +1,8 @@
 // The ratio describes the specification pane even when the panes are swapped.
-export function splitGeometry(width, paddingLeft, paddingRight, divider, ratio){
+export function splitGeometry(width, paddingLeft, paddingRight, divider, ratio, minimumRight=360){
   const available=Math.max(0,width-paddingLeft-paddingRight-divider)
-  if(available<720)return {available,ratio,pixels:null,min:0,max:100}
-  const min=360/available*100, max=100-min
+  if(available<360+minimumRight)return {available,ratio,pixels:null,min:0,max:100}
+  const min=360/available*100, max=100-minimumRight/available*100
   const bounded=Math.max(min,Math.min(max,ratio))
   return {available,ratio:bounded,pixels:available*bounded/100,min,max}
 }
@@ -30,7 +30,8 @@ export function stackedPointerRatio(rect,top,bottom,divider,y,swapped){
 // Use the actual comparison pane width, including navigator and splitter
 // changes, to keep both RTL and verification readable.
 export function compareInline(width){return width>=620}
-export function threePaneAvailable(width,height){return width>=2560&&height>=1440}
+// The right section needs 620px of content plus its two border pixels.
+export function threePaneAvailable(width,height){return width>=1040&&height>=360}
 
 export function compareRatio(width,ratio){
   const available=Math.max(1,width-8), min=260/available*100, max=100-220/available*100
@@ -153,7 +154,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     const {rect,left,right,divider}=drag?.geometry||measure()
     if(orientationButton)orientationButton.disabled=!stacked&&rect.height<272
     const geometry=stacked?stackedGeometry(rect.height,left,right,divider,preferred):
-      splitGeometry(rect.width,left,right,divider,preferred)
+      splitGeometry(rect.width,left,right,divider,preferred,beforePreset?622:360)
     if(geometry.pixels===null){
       if(stacked)workspace.style.setProperty('--top','50%')
       return
@@ -166,7 +167,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     preferred=Math.max(1,Math.min(99,Number(value)||45))
     const {rect,left,right,divider}=drag?.geometry||measure()
     const geometry=stacked?stackedGeometry(rect.height,left,right,divider,preferred):
-      splitGeometry(rect.width,left,right,divider,preferred)
+      splitGeometry(rect.width,left,right,divider,preferred,beforePreset?622:360)
     if(geometry.pixels!==null)preferred=geometry.ratio
     render()
     if(save&&!beforePreset)try{localStorage.setItem(stacked?key+':stacked-ratio':key,String(preferred))}catch{}
