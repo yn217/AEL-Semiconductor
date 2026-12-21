@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor, wait
 from array import array
 from bisect import bisect_left, bisect_right, insort
 from collections import OrderedDict
@@ -1126,6 +1127,7 @@ class Source:
 
 
 _global_search_slots = threading.BoundedSemaphore(2)
+_global_search_pool = ThreadPoolExecutor(max_workers=8, thread_name_prefix="sael-source-search")
 
 
 def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
@@ -1143,7 +1145,6 @@ def global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel
 
 def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cancel=None):
     """Search bounded source windows with look-ahead and stable catalog order."""
-    from concurrent.futures import ThreadPoolExecutor
     if (not isinstance(term, str) or not 1 <= len(term) <= 128 or "\n" in term or "\r" in term
             or not 0 <= index <= len(catalog) or min(line, column) < 1):
         raise ValueError("Invalid global source search")
@@ -1154,55 +1155,61 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
             return stop.is_set() or (cancel is not None and cancel.is_set())
 
     token = SearchCancellation()
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        try:
-            end = min(index + 32, len(catalog))
-            windows = 0
-            while index < end:
+    # Reuse worker threads across cursor pages. The two request slots each
+    # submit at most four tasks, keeping the shared pool bounded.
+    pool = _global_search_pool
+    tasks = []
+    try:
+        end = min(index + 32, len(catalog))
+        windows = 0
+        while index < end:
+            if token.is_set():
+                raise IndexCancelled("source search canceled")
+            # Each speculative read uses the same immutable snapshot and
+            # stops when an earlier catalog entry supplies a result.
+            tasks = []
+            for i in range(index, min(index + 4, end)):
+                start_line, start_column = (line, column) if i == index else (1, 1)
+                tasks.append(pool.submit(sources[catalog[i]["id"]].search_page,
+                                         term, start_line, start_column, cancel=token))
+            for task in tasks:
                 if token.is_set():
                     raise IndexCancelled("source search canceled")
-                # Each speculative read uses the same immutable snapshot and
-                # stops when an earlier catalog entry supplies a result.
-                tasks = []
-                for i in range(index, min(index + 4, end)):
-                    start_line, start_column = (line, column) if i == index else (1, 1)
-                    tasks.append(pool.submit(sources[catalog[i]["id"]].search_page,
-                                             term, start_line, start_column, cancel=token))
-                for task in tasks:
+                file = catalog[index]
+                page = task.result()
+                windows += 1
+                file_windows = 1
+                # Empty windows in a large file need no browser round trip.
+                # Bound both per-file and request work, and retain the exact
+                # source cursor when the budget is exhausted.
+                while (not page["items"] and page["next"] and file_windows < 8
+                       and windows < 32):
                     if token.is_set():
                         raise IndexCancelled("source search canceled")
-                    file = catalog[index]
-                    page = task.result()
+                    page = sources[file["id"]].search_page(term, **page["next"], cancel=token)
                     windows += 1
-                    file_windows = 1
-                    # Empty windows in a large file need no browser round trip.
-                    # Bound both per-file and request work, and retain the exact
-                    # source cursor when the budget is exhausted.
-                    while (not page["items"] and page["next"] and file_windows < 8
-                           and windows < 32):
-                        if token.is_set():
-                            raise IndexCancelled("source search canceled")
-                        page = sources[file["id"]].search_page(term, **page["next"], cancel=token)
-                        windows += 1
-                        file_windows += 1
-                    if token.is_set():
-                        raise IndexCancelled("source search canceled")
-                    if page["next"]:
-                        cursor = dict(index=index, position=page["next"])
-                    else:
-                        cursor = (dict(index=index + 1, position=dict(line=1, column=1))
-                                  if index + 1 < len(catalog) else None)
-                    if page["items"] or page["next"]:
-                        return dict(file=file if page["items"] else None, items=page["items"],
-                                    next=cursor, index=index, total=len(catalog))
-                    index += 1
-                    line, column = 1, 1
-                    if windows >= 32:
-                        cursor = (dict(index=index, position=dict(line=1, column=1))
-                                  if index < len(catalog) else None)
-                        return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
-        finally:
-            stop.set()
+                    file_windows += 1
+                if token.is_set():
+                    raise IndexCancelled("source search canceled")
+                if page["next"]:
+                    cursor = dict(index=index, position=page["next"])
+                else:
+                    cursor = (dict(index=index + 1, position=dict(line=1, column=1))
+                              if index + 1 < len(catalog) else None)
+                if page["items"] or page["next"]:
+                    return dict(file=file if page["items"] else None, items=page["items"],
+                                next=cursor, index=index, total=len(catalog))
+                index += 1
+                line, column = 1, 1
+                if windows >= 32:
+                    cursor = (dict(index=index, position=dict(line=1, column=1))
+                              if index < len(catalog) else None)
+                    return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
+    finally:
+        stop.set()
+        for task in tasks:
+            task.cancel()
+        wait(tasks)
     if cancel is not None and cancel.is_set():
         raise IndexCancelled("source search canceled")
     cursor = dict(index=index, position=dict(line=line, column=column)) if index < len(catalog) else None

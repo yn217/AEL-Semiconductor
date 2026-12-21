@@ -11,6 +11,17 @@ from source_index import IndexCancelled, global_source_page
 
 
 class GlobalSourceParallelTest(unittest.TestCase):
+    def test_cursor_pages_reuse_worker_pool(self):
+        class Source:
+            def search_page(self, term, line, column, cancel):
+                return dict(items=[dict(line=line, column=column)],
+                            next=dict(line=line+1, column=1))
+        args = ([dict(id='a')], dict(a=Source()), 'x')
+        with patch('source_index.ThreadPoolExecutor', side_effect=AssertionError('New worker pool')):
+            first = global_source_page(*args)
+            second = global_source_page(*args, **first['next']['position'])
+        self.assertEqual(second['items'][0]['line'], 2)
+
     def test_catalog_admission_is_bounded_and_wait_is_cancelable(self):
         entered = threading.Event()
         release = threading.Event()
