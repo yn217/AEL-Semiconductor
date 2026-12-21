@@ -65,7 +65,8 @@ class SourceNewlineTests(unittest.TestCase):
                 {"good": good, "bad": bad, "alias": bad}, root, cache=cache, source_errors=errors)
             self.assertEqual(set(sources), {"good"})
             self.assertEqual(set(errors), {"bad", "alias"})
-            self.assertIn("standalone CR", errors["bad"])
+            self.assertIn("standalone CR", errors["bad"]["message"])
+            self.assertEqual(errors["bad"]["hash"], hashlib.sha256(bad.read_bytes()).hexdigest())
 
     def test_project_remains_browsable_with_unsupported_source(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -83,6 +84,11 @@ class SourceNewlineTests(unittest.TestCase):
             self.assertTrue(model.sources)
             self.assertFalse(model.complete)
             self.assertTrue(any("standalone CR" in d["message"] for d in model.diagnostics))
+            with rtl.open("ab") as stream:
+                stream.write(b"changed")
+            with patch.object(source_index, "cache_dir", return_value=cache):
+                changed = model_loader.load(project)
+            self.assertNotEqual(model.snapshot_id, changed.snapshot_id)
 
 
 if __name__ == "__main__":

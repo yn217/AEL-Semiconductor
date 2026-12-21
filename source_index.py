@@ -98,6 +98,10 @@ class IndexCancelled(Exception):
 class UnsupportedNewline(ValueError):
     """A source uses line endings that cannot be indexed safely."""
 
+    def __init__(self, digest):
+        super().__init__("Unsupported standalone CR newline; use LF or CRLF")
+        self.digest = digest
+
 
 class ValidationReader:
     """Scoped reader for validating many anchors against one source version."""
@@ -281,6 +285,7 @@ class Source:
         column, incomplete = 1, b""
         sha = None
         raw_sha = hashlib.sha256()
+        unsupported_newline = False
         with path.open("rb") as stream:
             count = offset = 0
             pending = b""
@@ -300,7 +305,9 @@ class Source:
                 # interpreted as a newline by text readers but not by the
                 # offset index, producing incorrect search and trace jumps.
                 if b"\r" in chunk and re.search(rb"\r(?!\n)", chunk):
-                    raise UnsupportedNewline("Unsupported standalone CR newline; use LF or CRLF")
+                    unsupported_newline = True
+                if unsupported_newline:
+                    continue
                 if sha is not None:
                     sha.update(chunk.replace(b"\r\n", b"\n"))
                 start = 0
@@ -329,8 +336,10 @@ class Source:
                             column, incomplete = INVALID_COLUMN, b""
                     checkpoints.append((count + 1, column, offset - len(incomplete)))
             if pending:
-                raise UnsupportedNewline("Unsupported standalone CR newline; use LF or CRLF")
+                unsupported_newline = True
             self.check(stream)
+        if unsupported_newline:
+            raise UnsupportedNewline(raw_sha.hexdigest())
         self.lines = count + 1
         self._checkpoints = tuple(checkpoints)
         self.hash = raw_sha.hexdigest()
@@ -1548,7 +1557,7 @@ def index_files(paths, project, *, full=False, cache=None, workers=4, cancel_eve
                         except UnsupportedNewline as exc:
                             if source_errors is None:
                                 raise
-                            rejected[key] = str(exc)
+                            rejected[key] = dict(message=str(exc), hash=exc.digest)
                         completed += 1 + alias_counts[key]
                     if progress and (completed - reported >= 128 or completed == len(paths) and completed != reported):
                         progress("sources", completed, len(paths))

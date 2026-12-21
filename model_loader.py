@@ -1445,8 +1445,8 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.sources = source_index.index_files(model.paths, model.root, full=full,
         verify=verify, previous=previous.sources if verify and previous and not full else None,
         cancel_event=cancel_event, progress=progress, source_errors=source_errors)
-    for artifact, message in source_errors.items():
-        model.report("ANC-001", artifact, message, partial=True)
+    for artifact, error in source_errors.items():
+        model.report("ANC-001", artifact, error["message"], partial=True)
     if cancel_event is not None and cancel_event.is_set():
         raise source_index.IndexCancelled("project indexing canceled")
     if previous and not full and previous.profile == model.profile:
@@ -1476,6 +1476,10 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
                     and model.sources[art].stamp == previous.sources[art].stamp):
                 model.sv_anchor_indexes[(art, name)] = index
     manifest = {p.relative_to(model.root).as_posix(): h for p,h in model.manifest.items()}
+    # Even rejected sources participate in snapshot identity. Their bytes are
+    # unavailable to navigation, but changes must invalidate prior diagnostics.
+    for artifact, error in source_errors.items():
+        manifest["@source-invalid/" + artifact] = error["hash"]
     from document_source import verified_hashes
     model.document_hashes = {}
     model.document_stamps = {}
