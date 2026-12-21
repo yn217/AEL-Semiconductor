@@ -6,6 +6,7 @@ import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setupPatternCatalog} from './pattern-catalog.mjs'
+import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from './field-pages.mjs'
@@ -2723,9 +2724,10 @@ function checkpointTable(p,expected){
   while(checkpointPatterns.size>128)checkpointPatterns.delete(checkpointPatterns.keys().next().value)
   if(!expected.items.length)return '<small>期待結果が未定義です。</small>'
   const rows=expected.items.map(cp=>{
-    const position=itemPosition(p.stimulus,cp.stimulusRef), stimulus=position<0?null:p.stimulus[position]
+    const stimulus=stimulusForCheckpoint(p,cp)
     return '<tr class="'+(selectedPattern===p.id&&selectedCheckpoint===cp.id?'selected-cp':'')+'">'+
-      '<td>'+(stimulus?'<small>'+esc(stimulus.id)+'</small><br>'+esc(stimulus.action):'刺激未関連')+'</td>'+
+      '<td>'+(stimulus?'<small>'+esc(stimulus.id)+' · '+esc(stimulusTiming(stimulus))+'</small><br>'+
+        esc(stimulus.action)+'<br>'+fieldLinks(p,'stimulus',stimulus.id):'刺激参照を解決できません')+'</td>'+
       '<td><button class="cp-select" data-checkpoint="'+esc(cp.id)+'" aria-pressed="'+
         (selectedPattern===p.id&&selectedCheckpoint===cp.id)+'">'+esc(cp.id)+'</button><br>'+esc(cp.expected)+
         '<br><small>'+esc(cp.timing)+' · '+esc(cp.observables.join(', '))+'</small>'+
@@ -3070,7 +3072,9 @@ function renderComparePatterns(r,allPatterns){
       selectedPattern=selected.id;selectedCheckpoint=cp.id;preserveSpecScroll=true;render()
       ;[...comparePanel.querySelectorAll('[data-compare-cp]')].find(b=>b.dataset.compareCp===cp.id)?.focus({preventScroll:true})
     }
-    description.textContent=cp.expected+' · '+cp.timing+' · '+cp.observables.join(', ')
+    const stimulus=stimulusForCheckpoint(selected,cp)
+    description.textContent=(stimulus?stimulus.id+' · '+stimulus.action+' · '+stimulusTiming(stimulus):
+      '刺激参照を解決できません')+' → '+cp.expected+' · '+cp.timing+' · '+cp.observables.join(', ')
     row.append(pick,description);body.append(row)
   }
   sectionNav(body,'expected',expectedPage)
