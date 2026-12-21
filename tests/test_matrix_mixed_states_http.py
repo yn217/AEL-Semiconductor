@@ -92,10 +92,17 @@ class MixedStates(unittest.TestCase):
                 self.assertEqual(ids("FAIL 記録", term=FAIL_OB.lower()), {FAIL_OB})            # search narrows a filter
                 self.assertEqual(ids("FAIL 記録", term=PASS_OB.lower()), set())
                 self.assertEqual(get("matrix", flag="FAIL 記録", term="no-such-text")["total"], 0)
+                gap = ids("証跡不足")                                                          # evidence missing or not tied to an artifact
+                for key in (PASS_OB, FAIL_OB, NOTRUN_OB):
+                    self.assertNotIn(key, gap)                                                  # their run cites a registered log artifact
+                self.assertNotIn(NA_OB, gap)                                                    # approved N/A needs no evidence
+                self.assertTrue(gap)                                                            # the untouched obligations have none
+                for key in gap:
+                    self.assertEqual(rows[key]["ob"]["applicability"], "applicable" if key != UNDECIDED_OB else "undecided")
+                self.assertEqual(ids("証跡不足", term=NOTRUN_OB.lower()), set())
                 summary = get("matrix-coverage")["summary"]
                 counts, rates = summary["counts"], summary["rates"]
-                self.assertEqual((counts["na"], counts["undecided"]), (1, 1 + sum(
-                    1 for r in rows.values() if r["ob"]["applicability"] == "undecided" and r["ob"]["id"] != UNDECIDED_OB)))
+                self.assertEqual((counts["na"], counts["undecided"]), (1, 1))                  # exactly what the fixture set
                 self.assertEqual(counts["applicable"] + counts["na"] + counts["undecided"], rates["applicability"]["denominator"])
                 self.assertEqual(rates["applicability"]["denominator"], total)
                 # The run reported PASS / FAIL / not_run, but nothing here is linked or approved, so none of it counts as covered:
