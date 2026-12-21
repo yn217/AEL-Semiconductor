@@ -1,5 +1,6 @@
 """Measure source cache initialization memory without reading project files."""
 import argparse
+from array import array
 import gc
 import json
 from pathlib import Path
@@ -11,14 +12,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import Source
 
 
-def measure(count, eager):
+class DynamicSource:
+    pass
+
+
+def measure(count, eager=False, slotted=True):
     gc.collect()
     tracemalloc.start()
     try:
         sources = []
         for _ in range(count):
-            source = Source.__new__(Source)
-            source._init_caches()
+            if slotted:
+                source = Source.__new__(Source)
+                source._init_caches()
+            else:
+                source = DynamicSource()
+                source._preview_bytes = 0
+            source.path = source.stamp = None
+            source.lines, source.hash, source.lf_hash = 1, "", ""
+            source.offsets, source._checkpoints = array("Q", [0]), ()
             if eager:
                 source._cache_lock = threading.Lock()
                 source._search_slots = threading.BoundedSemaphore(2)
@@ -34,6 +46,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if args.sources < 1:
         parser.error("sources must be positive")
-    print(json.dumps(dict(sources=args.sources, eagerMiB=measure(args.sources, True),
-                          lazyMiB=measure(args.sources, False),
-                          scope="Synthetic cache initialization only; excludes source indices and file data"), indent=2))
+    print(json.dumps(dict(sources=args.sources, dynamicLazyMiB=measure(args.sources, slotted=False),
+                          slottedLazyMiB=measure(args.sources), eagerMiB=measure(args.sources, eager=True),
+                          scope="Synthetic empty source objects; excludes file data and nonempty indices"), indent=2))

@@ -321,6 +321,11 @@ def index_size(lines, size):
 
 
 class Source:
+    # Keep the fields present on every indexed file out of the instance
+    # dictionary. Optional caches still use __dict__ on first access.
+    __slots__ = ("path", "stamp", "lines", "hash", "lf_hash", "offsets",
+                 "_checkpoints", "_preview_bytes", "__dict__", "__weakref__")
+
     _lazy_cache_factories = {
         "_cache_lock": threading.Lock,
         "_search_slots": lambda: threading.BoundedSemaphore(2),
