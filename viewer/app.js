@@ -4010,8 +4010,7 @@ document.onclick=async e=>{
     selectedPattern=card?.dataset.id||selectedPattern
     selectedCheckpoint=checkpoint.dataset.checkpoint
     if(leftPattern&&checkpoint.closest('#spec')){
-      follow=true
-      if(!artifactTabs.current&&!['test','sva','evidence'].includes(rightKind)){rightKind='sva';assertions=true}
+      if(follow&&!artifactTabs.current&&!['test','sva','evidence'].includes(rightKind)){rightKind='sva';assertions=true}
     }else{rightKind='pattern';assertions=false}
     patternKey=null;preserveSpecScroll=true;preserveRightScroll=true;render()
     return
@@ -4118,8 +4117,7 @@ document.onclick=async e=>{
   if(item?.kind==='VerificationPattern'){
     if(leftPattern&&e.target.closest('#spec')){
       selectedPattern=item.id;selectedCheckpoint=item.expected[0]?.id||null
-      follow=true
-      if(!artifactTabs.current&&!['test','sva'].includes(rightKind)){rightKind='sva';assertions=true}
+      if(follow&&!artifactTabs.current&&!['test','sva'].includes(rightKind)){rightKind='sva';assertions=true}
       preserveSpecScroll=true;render()
       return
     }
@@ -4130,7 +4128,6 @@ document.onclick=async e=>{
     return
   }
   if(id==='requirement'){raw=true;render();return}
-  follow=true
   if(id==='test'||id==='assert'||db.get(item?.artifact)?.artifactKind==='sva')preserveSpecScroll=true
   if(db.get(item?.artifact)?.artifactKind==='sva'){
     const owners=incoming.get(item.id)||[]

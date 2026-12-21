@@ -27,6 +27,11 @@ async function run(){
     assert.equal(await page.locator('#jump').inputValue(),'REQ-FIFO-002')
     assert.equal(await page.locator('#spec').evaluate(el=>el.scrollTop),scroll)
     assert.ok((await page.locator('#rtl [data-linked="1"]').innerText()).includes('rd_accept'))
+    await page.locator('#compare-preset').selectOption('pattern-sva')
+    if(!await page.locator('#follow').isVisible())await page.locator('#work-overflow summary').click()
+    await page.locator('#follow').click()
+    await page.locator('#spec button[data-checkpoint="CP-02"]').first().click()
+    assert.equal(await page.locator('#follow').getAttribute('aria-pressed'),'false')
     assert.deepEqual(errors,[])
     console.log('Specification, pattern checkpoint and SVA source comparison: PASS')
   }finally{await browser.close()}
