@@ -25,6 +25,18 @@ async function click(selector){
 }
 try{
   await waitFor(()=>find('#jump option[value="REQ-FIFO-003"]'),'catalog')
+  await waitFor(()=>find('#spec [data-source-line]')&&find('#rtl [data-source-line]')&&
+    find('#independent-rtl-notice:not([hidden])'),'initial independent RTL')
+  check(find('#independent-rtl-notice').textContent.includes('独立表示'),'Independent RTL is labelled')
+  check(!find('#rtl mark'),'Independent RTL has no linked highlight')
+  const specBounds=find('#spec').getBoundingClientRect(), rtlBounds=find('#rtl').getBoundingClientRect()
+  check(specBounds.width>0&&specBounds.height>0&&rtlBounds.width>0&&rtlBounds.height>0&&
+    (specBounds.right<=rtlBounds.left+1||specBounds.bottom<=rtlBounds.top+1),'Both source panes visible')
+  await click('#independent-rtl-notice button')
+  await waitFor(()=>find('#rtl mark')&&find('#independent-rtl-notice').hidden,'candidate preview')
+  check(find('.candidate-state')?.textContent.includes('未承認'),'Candidate remains unapproved')
+  await click('#candidate-preview')
+  await waitFor(()=>!find('#independent-rtl-notice').hidden,'independent view restored')
   change('#jump','REQ-FIFO-003')
   await waitFor(()=>find('#spec .selected')&&find('#links [data-id="ANC-RTL-WR-ACCEPT"]'),'requirement')
   check(find('#jump').value==='REQ-FIFO-003','Requirement selected')
