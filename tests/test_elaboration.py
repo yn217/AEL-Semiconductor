@@ -12,6 +12,27 @@ from source_index import open_source
 
 
 class ElaborationTests(unittest.TestCase):
+    def test_repeated_includes_are_resolved_once_and_keep_source_order(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "rtl").mkdir()
+            texts = {"rtl/top.sv": '`include "leaf.svh"\n' * 100,
+                     "rtl/leaf.svh": "// leaf\n"}
+            for path, text in texts.items():
+                (root / path).write_text(text, encoding="utf8")
+            records = {path: dict(kind="Artifact", path=path, profiles=["default"]) for path in texts}
+            profile = dict(orderedSources=list(texts), includeDirs=[], topModules=["top"],
+                           defines={}, parameterOverrides={})
+            model = SimpleNamespace(root=root, profile="default", records=records, profiles={"default": profile},
+                sources={path: open_source(root / path) for path in texts})
+            import model_loader
+            with unittest.mock.patch.object(model_loader, "safe_path", wraps=model_loader.safe_path) as safe:
+                result = elaboration.payload(model)
+            self.assertEqual(safe.call_count, 1)
+            self.assertEqual([item["path"] for item in result["sources"]], list(texts))
+            self.assertEqual(result["includes"], [])
+            self.assertEqual(result["includeEdges"], {"rtl/top.sv": ["rtl/leaf.svh"]})
+
     def test_registered_include_and_source_location(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

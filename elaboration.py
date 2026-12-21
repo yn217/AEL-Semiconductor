@@ -1,5 +1,7 @@
 """Bounded profile elaboration in a disposable pyslang subprocess."""
 import argparse
+from collections import deque
+from functools import lru_cache
 import json
 import os
 import re
@@ -20,9 +22,23 @@ def payload(model):
     sources, includes, visited, size, has_includes = [], [], set(), 0, False
     edges = {}
     include_dirs = [model_loader_path(p) for p in profile["includeDirs"]]
-    pending = [(model_loader_path(p), True) for p in profile["orderedSources"]]
+    pending = deque((model_loader_path(p), True) for p in profile["orderedSources"])
+    scheduled = {path for path, _ in pending}
+
+    @lru_cache(maxsize=4096)
+    def resolve_include(parent, name):
+        import model_loader
+        for base in [parent, *include_dirs]:
+            candidate = str(PurePosixPath(base) / name)
+            actual = model_loader.safe_path(model.root, candidate)
+            if actual.is_file():
+                if candidate not in by_path or by_path[candidate] not in model.sources:
+                    raise ValueError("Include must be registered in the active profile: " + name)
+                return candidate
+        raise ValueError("Include must be registered in the active profile: " + name)
+
     while pending:
-        path, ordered = pending.pop(0)
+        path, ordered = pending.popleft()
         if path in visited:
             continue
         visited.add(path)
@@ -38,28 +54,17 @@ def payload(model):
         if size > MAX_INPUT:
             raise ValueError("Elaboration input exceeds 32 MiB")
         text = raw.decode("utf-8-sig")
-        directives = list(re.finditer(r"`\s*include\b([^\r\n]*)", text))
-        has_includes |= bool(directives)
-        for directive in directives:
+        for directive in re.finditer(r"`\s*include\b([^\r\n]*)", text):
+            has_includes = True
             match = re.match(r'\s*"([^"]+)"\s*(?://.*)?$', directive[1])
             if not match:
                 raise ValueError("Only literal include paths are supported")
             name = model_loader_path(match[1])
-            candidates = [str(PurePosixPath(base) / name) for base in
-                          [str(PurePosixPath(path).parent), *include_dirs]]
-            import model_loader
-            found = None
-            for candidate in candidates:
-                actual = model_loader.safe_path(model.root, candidate)
-                if actual.is_file():
-                    if candidate not in by_path or by_path[candidate] not in model.sources:
-                        raise ValueError("Include must be registered in the active profile: " + name)
-                    found = candidate
-                    break
-            if found is None:
-                raise ValueError("Include must be registered in the active profile: " + name)
+            found = resolve_include(str(PurePosixPath(path).parent), name)
             edges.setdefault(aid, set()).add(by_path[found])
-            pending.append((found, False))
+            if found not in scheduled:
+                scheduled.add(found)
+                pending.append((found, False))
         (sources if ordered else includes).append(dict(id=aid, path=path, text=text))
     return dict(sources=sources, tops=profile["topModules"], defines=profile["defines"],
                 parameters=profile["parameterOverrides"], includes=includes, includeDirs=include_dirs,
