@@ -208,12 +208,33 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const title=document.createElement('p');title.textContent='表題: '+diff.titleChange.before+' → '+diff.titleChange.after;content.append(title)
       }
       for(const [label,rows] of [['追加座標の例',diff.newCoordinates],['削除座標の例',diff.removedCoordinates]]){
+        if(rows.count==='0')continue
         const heading=document.createElement('h3');heading.textContent=label+(rows.truncated?'（先頭20件）':'')
         const pre=document.createElement('pre');pre.textContent=JSON.stringify(rows.examples,null,2);content.append(heading,pre)
       }
       for(const [kind,changes] of Object.entries(diff.changes)){
+        const groups=[['追加',changes.added],['削除',changes.removed],['変更',changes.changed]].filter(([,group])=>group.count)
+        if(!groups.length)continue
         const heading=document.createElement('h3');heading.textContent={axes:'条件軸',outputs:'出力',rules:'規則'}[kind]
-        const pre=document.createElement('pre');pre.textContent=JSON.stringify(changes,null,2);content.append(heading,pre)
+        content.append(heading)
+        for(const [label,group] of groups){
+          const details=document.createElement('details'), summary=document.createElement('summary')
+          summary.textContent=label+' '+group.count+' 件'
+          const ids=document.createElement('p');ids.textContent=group.ids.join(', ')+(group.count>group.ids.length?' …':'')
+          details.append(summary,ids)
+          if(label==='変更')for(const detail of changes.details){
+            const item=document.createElement('details'), name=document.createElement('summary')
+            name.textContent=detail.id;item.append(name)
+            if(detail.omitted){const p=document.createElement('p');p.textContent='詳細はサイズ上限のため省略されました。';item.append(p)}
+            else for(const [field,value] of Object.entries(detail.fields)){
+              const p=document.createElement('p'), pre=document.createElement('pre')
+              p.textContent=field;pre.textContent='変更前\n'+JSON.stringify(value.before,null,2)+'\n変更後\n'+JSON.stringify(value.after,null,2)
+              item.append(p,pre)
+            }
+            details.append(item)
+          }
+          content.append(details)
+        }
       }
       const note=document.createElement('p')
       note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
