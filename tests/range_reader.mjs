@@ -34,9 +34,15 @@ await new Promise(resolve=>setTimeout(resolve,0))
 assert.deepEqual(dispatched,[0,1])
 await assert.rejects(mapConcurrent([1],0,async x=>x),RangeError)
 controller.abort()
+await assert.rejects(read(file,spans[0],192),error=>error.name==='AbortError')
 await assert.rejects(read(file,{startLine:99,startColumn:1,endLine:99,endColumn:2},192))
 await assert.rejects(read(file,{startLine:0,startColumn:1,endLine:1,endColumn:2},192))
 const long={startLine:2,startColumn:3,endLine:250,endColumn:4}
+const previewController=new AbortController()
+await assert.rejects(readRangePreview(async()=>{
+  previewController.abort()
+  return 'obsolete'
+},file,spans[0],192,previewController.signal),error=>error.name==='AbortError')
 let requested
 const preview=await readRangePreview(async(_file,span)=>{requested=span;return 'prefix'},file,long,192)
 assert.deepEqual(requested,{startLine:2,startColumn:3,endLine:18,endColumn:1})

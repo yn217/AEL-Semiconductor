@@ -17,6 +17,7 @@ export async function mapConcurrent(items, limit, fn) {
 export function createRangeReader(signal) {
   const pending=new Map()
   return function read(file,span,page){
+    if(signal?.aborted)return Promise.reject(signal.reason)
     const {startLine:lo,startColumn:a,endLine:hi,endColumn:b}=span
     if(!file||lo<1||hi<lo||hi>file.lines||hi-lo>=page||a<1||b<1||(lo===hi&&a>=b))
       return Promise.reject(Error('行・列の範囲を確認してください。'))
@@ -30,7 +31,9 @@ export function createRangeReader(signal) {
           error.status=response.status
           throw error
         }
-        return (await response.json()).text
+        const data=await response.json()
+        signal?.throwIfAborted()
+        return data.text
       })()
       pending.set(key,request)
       if(pending.size>128)pending.delete(pending.keys().next().value)
@@ -43,9 +46,16 @@ export function createRangeReader(signal) {
 // Preview large anchors without treating an excerpt as the complete source
 // used for anchor hashing. Keep the original span for navigation and review.
 export async function readRangePreview(read,file,span,page,signal) {
+  const readChecked=async range=>{
+    signal?.throwIfAborted()
+    const text=await read(file,range,page)
+    signal?.throwIfAborted()
+    return text
+  }
   try {
     if(span.endLine-span.startLine>=page)throw Object.assign(Error('Range exceeds page'),{status:400})
-    return {text:await read(file,span,page),truncated:false}
+    const text=await readChecked(span)
+    return {text,truncated:false}
   } catch(error) {
     if(signal?.aborted||error.name==='AbortError')throw error
     if(error.status===404)return {text:null,truncated:true}
@@ -57,7 +67,7 @@ export async function readRangePreview(read,file,span,page,signal) {
       while(length>0){
         signal?.throwIfAborted()
         const prefix={...span,endColumn:span.startColumn+length}
-        try{return {text:await read(file,prefix,page),truncated:true}}
+        try{return {text:await readChecked(prefix),truncated:true}}
         catch(prefixError){
           if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
           length=Math.floor(length/2)
@@ -70,7 +80,7 @@ export async function readRangePreview(read,file,span,page,signal) {
         if(count<1)continue
         const prefix={startLine:span.startLine,startColumn:span.startColumn,
           endLine:span.startLine+count,endColumn:1}
-        try{return {text:await read(file,prefix,page),truncated:true}}
+        try{return {text:await readChecked(prefix),truncated:true}}
         catch(prefixError){
           if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
         }
@@ -81,7 +91,7 @@ export async function readRangePreview(read,file,span,page,signal) {
         signal?.throwIfAborted()
         const prefix={startLine:span.startLine,startColumn:span.startColumn,
           endLine:span.startLine,endColumn:span.startColumn+length}
-        try{return {text:await read(file,prefix,page),truncated:true}}
+        try{return {text:await readChecked(prefix),truncated:true}}
         catch(prefixError){
           if(signal?.aborted||prefixError.name==='AbortError'||![400,404].includes(prefixError.status))throw prefixError
         }
