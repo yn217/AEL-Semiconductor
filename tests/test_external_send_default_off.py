@@ -18,7 +18,7 @@ import model_loader
 import serve
 from task_router import ProviderSpec
 
-REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
+REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links", "extract_requirement"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
 
 
 class Spy:
@@ -143,6 +143,37 @@ class ExternalSend(unittest.TestCase):
                 if all(job["state"] not in ("queued", "running") for job in self.state.task_jobs.values()):
                     break
             time.sleep(0.05)
+
+    def test_requirement_execute_is_refused_when_either_key_is_gone_and_nothing_is_sent(self):
+        self.serve_with(external_send_enabled=True)
+        _, body = self.post("/api/v1/tasks/requirements/plan", snapshotId=self.model.snapshot_id,
+                            artifactId="ART-SPEC", externalAllowed=True)
+        plan = body["data"]
+        self.assertEqual((plan["status"], plan["assignments"][0]["providerId"]), ("queued", "REMOTE-MODEL"))
+        jobs_before = set(self.state.task_jobs)
+        self.state.external_send_enabled = False                                           # server key revoked
+        status, body = self.post("/api/v1/tasks/requirements/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertEqual(status, 403, body)
+        self.assertEqual((self.spy.calls, self.attempts, set(self.state.task_jobs)), (0, [], jobs_before))
+        self.assertIn(plan["taskId"], self.state.task_plans)
+        self.state.external_send_enabled = True
+        status, body = self.post("/api/v1/tasks/requirements/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertEqual(status, 202, body)
+        for _ in range(100):
+            with self.state.task_lock:
+                if all(job["state"] not in ("queued", "running") for job in self.state.task_jobs.values()):
+                    break
+            time.sleep(0.05)
+
+    def test_requirement_plan_without_the_task_key_cannot_be_executed_remotely(self):
+        self.serve_with(external_send_enabled=True)
+        _, body = self.post("/api/v1/tasks/requirements/plan", snapshotId=self.model.snapshot_id, artifactId="ART-SPEC")
+        plan = body["data"]
+        self.assertEqual((plan["status"], plan["assignments"]), ("needs_input", []))
+        jobs_before = set(self.state.task_jobs)
+        status, _ = self.post("/api/v1/tasks/requirements/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertGreaterEqual(status, 400)
+        self.assertEqual((self.spy.calls, self.attempts, set(self.state.task_jobs)), (0, [], jobs_before))
 
 
 if __name__ == "__main__":
