@@ -3,7 +3,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from spec_expression import acceptance_references, describe_acceptance, parse_condition, parse_expected, parse_timing
+from spec_expression import (acceptance_references, acceptance_search_limits, describe_acceptance,
+                             parse_condition, parse_expected, parse_timing)
 
 
 class SpecExpressionTest(unittest.TestCase):
@@ -73,3 +74,9 @@ class SpecExpressionTest(unittest.TestCase):
         self.assertEqual(result['tree']['kind'], 'and')
         self.assertEqual(result['exceptions'][0]['kind'], 'unresolved')
         self.assertEqual(result['reviewState'], 'candidate')
+
+    def test_search_limits_preserve_uninterpreted_fields(self):
+        description = describe_acceptance(dict(id='AC', condition='空の場合', expected='pointer hold',
+                                               timing='next cycle', exceptions=['reset']))
+        self.assertEqual(acceptance_search_limits(description), ['condition_unparsed', 'expected_unparsed',
+                         'timing_unresolved', 'exceptions_unresolved'])

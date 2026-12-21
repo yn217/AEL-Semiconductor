@@ -134,6 +134,21 @@ def describe_acceptance(ac):
                 reviewState='candidate')
 
 
+def acceptance_search_limits(description):
+    """Report interpretation gaps that identifier search cannot resolve."""
+    limits = []
+    if description['tree']['kind'] == 'unknown':
+        limits.append('condition_unparsed')
+    if description['expected']['kind'] == 'unknown':
+        limits.append('expected_unparsed')
+    timing = description['timing']
+    if timing['kind'] == 'unknown' or timing.get('clock') == 'unknown':
+        limits.append('timing_unresolved')
+    if description['exceptions']:
+        limits.append('exceptions_unresolved')
+    return limits
+
+
 def acceptance_references(acceptance, descriptions):
     """Collect explicit identifiers for search, keeping their source roles separate."""
     refs = {}

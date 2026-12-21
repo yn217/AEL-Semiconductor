@@ -4144,7 +4144,7 @@ class Handler(BaseHTTPRequestHandler):
                                 or model.profile not in requirement["applicability"]["profiles"]):
                             return self.error(409, "Requirement unavailable in profile")
                         acceptance = requirement.get("acceptance", [])
-                        from spec_expression import describe_acceptance, acceptance_references
+                        from spec_expression import describe_acceptance, acceptance_references, acceptance_search_limits
                         if set(params) in (candidate_check, check_page):
                             signal = params["checkSignal"]
                             candidate = index.write_candidate(signal, module, int(params["checkStart"]), int(params["checkEnd"]))
@@ -4266,7 +4266,8 @@ class Handler(BaseHTTPRequestHandler):
                             conditions=conditions,
                             groups=groups, checksDeferred=set(params) == deferred,
                             bundles=acceptance_bundles(per_acceptance, groups, [a["id"] for a in acceptance],
-                                snapshot_id=model.snapshot_id, profile_id=model.profile),
+                                snapshot_id=model.snapshot_id, profile_id=model.profile,
+                                descriptions={d['acceptanceId']: acceptance_search_limits(d) for d in conditions}),
                             unresolvedSignals=[s for s in signals if s not in valid],
                             evidence="observable_name_and_syntax_only", snapshotId=model.snapshot_id)))
                     result = index.search([params["symbol"]], params["mode"], snapshot_id=model.snapshot_id,

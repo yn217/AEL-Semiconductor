@@ -434,8 +434,13 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
           }
           const note=document.createElement('p')
           const coverage=bundle.structuralCoverage
+          const limitLabels={condition_unparsed:'条件未解析',expected_unparsed:'期待未解析',
+            timing_unresolved:'時点の意味未確定',exceptions_unresolved:'例外未解析',
+            identifier_not_searchable:'検索できない識別子',search_truncated:'検索結果を打切り',
+            bundle_limit:'候補束の表示上限',no_identified_roles:'役割を抽出できず'}
           note.textContent=(coverage?'構文候補の役割 · '+coverage.found+' / '+coverage.required+' · ':'')+
             (bundle.missing.length?'候補未取得 · '+describe(bundle.missing)+' · ':'')+
+            (bundle.limitations?.length?'未確認 · '+bundle.limitations.map(key=>limitLabels[key]||key).join(' / ')+' · ':'')+
             '構文上の候補です。意味・接続・時刻の一致は未確認です。'
           details.append(note);results.append(details)
         }

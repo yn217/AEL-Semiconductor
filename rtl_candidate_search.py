@@ -7,6 +7,7 @@ from collections import OrderedDict, defaultdict, deque
 from concurrent.futures import Future
 from heapq import merge, nlargest
 from itertools import groupby, islice
+import re
 from threading import Lock
 from time import perf_counter
 from rtl_candidate_ranking import rank
@@ -37,7 +38,7 @@ def candidate_acceptance_page(acceptance, signal, offset=0, limit=8):
 
 
 def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8, *,
-                       snapshot_id=None, profile_id=None):
+                       snapshot_id=None, profile_id=None, descriptions=None):
     """Cover explicit signal roles with bounded syntax candidates per acceptance.
 
     A covered role means a syntax hint exists, never semantic satisfaction.
@@ -56,6 +57,11 @@ def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8
     for aid in acceptance_ids:
         required = {(role, symbol) for symbol, ref in references_by_acceptance[aid].items()
                     for role in ref["roles"]}
+        limitations = list((descriptions or {}).get(aid, ()))
+        if any(not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_$]{0,255}', symbol) for _, symbol in required):
+            limitations.append('identifier_not_searchable')
+        if any(group.get('truncated') for group in groups_by_acceptance[aid]):
+            limitations.append('search_truncated')
         options = {}
         for group in groups_by_acceptance[aid]:
             mode, symbol = group["mode"], group["signal"]
@@ -86,9 +92,14 @@ def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8
             for role, symbol in item['roles']:
                 present[(symbol, role)].append(i)
         coverage = role_coverage([[(symbol, role) for role, symbol in sorted(required)]], present)
+        if missing and len(selected) >= limit:
+            limitations.append('bundle_limit')
+        if not required:
+            limitations.append('no_identified_roles')
         result.append(dict(acceptanceId=aid, candidates=selected, missing=sorted(missing),
                            structuralCoverage=dict(complete=coverage['complete'], required=len(required),
-                                                   found=len(required)-len(missing)), evidence="syntax_only"))
+                                                   found=len(required)-len(missing), scope='identified_roles'),
+                           limitations=sorted(set(limitations)), evidence="syntax_only"))
     return result
 
 
