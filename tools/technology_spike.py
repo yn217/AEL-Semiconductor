@@ -38,6 +38,22 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
+def code_digest():
+    """Identify the executable inputs independent of checkout line endings."""
+    paths = list(ROOT.glob('*.py'))
+    for directory in ('viewer', 'schemas', 'api', 'db'):
+        paths.extend(p for p in (ROOT / directory).rglob('*') if p.is_file()
+                     and p.suffix in {'.py', '.js', '.mjs', '.css', '.html', '.json', '.sql'})
+    paths.extend(ROOT / 'tests' / name for name in ('test_sv_adapter.py', 'test_sv_unit_stream.py',
+                                                   'test_source_range.py'))
+    paths.extend((Path(__file__).resolve(), ROOT / 'requirements.txt'))
+    result = sha256()
+    for path in sorted(set(paths), key=lambda p: p.relative_to(ROOT).as_posix()):
+        raw = path.read_bytes().replace(b'\r\n', b'\n')
+        result.update(path.relative_to(ROOT).as_posix().encode() + b'\0' + sha256(raw).digest())
+    return result.hexdigest()
+
+
 def dependency(name):
     try:
         dist = metadata.distribution(name)
@@ -129,7 +145,8 @@ def run_spike():
     check('focused source position probes', result.returncode == 0 and not skipped, exitCode=result.returncode,
           workingDirectory='tests', command=['python', '-B', '-m', 'unittest', *POSITION_PROBES],
           output=output[:16000], outputSha256=sha256(result.stdout + result.stderr).hexdigest(), skipped=skipped)
-    return dict(environment=environment(), fixtureSha256=sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
+    return dict(environment=environment(), codeSha256=code_digest(),
+                fixtureSha256=sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
                 checks=checks, passed=all(c['passed'] for c in checks))
 
 

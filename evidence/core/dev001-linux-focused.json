@@ -31,6 +31,7 @@
       }
     }
   },
+  "codeSha256": "cba1d36ead82ad2de3fd9d32619f47b1605b68fb03bb4e422cc326966297ca4b",
   "fixtureSha256": "55d928b6e0e0754fdb29a8e9732c059cd3dad05f95859b7ba87f04b25259429f",
   "checks": [
     {
@@ -65,8 +66,8 @@
         "test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions",
         "test_source_range.SourceRangeTest.test_unicode_crlf_and_limits"
       ],
-      "output": "......\n----------------------------------------------------------------------\nRan 6 tests in 0.532s\n\nOK\n",
-      "outputSha256": "eb07f94285827f918d6515a62f8b40bbb1f7f1d54d74e62b098efca1e3119a1a",
+      "output": "......\n----------------------------------------------------------------------\nRan 6 tests in 0.519s\n\nOK\n",
+      "outputSha256": "6b43073ee747eedeef5fa763ed31c33c7ee406641d4505ba675d3a4fb626689d",
       "skipped": false
     }
   ],

@@ -18,6 +18,12 @@
 
 [Windows 実行記録](../evidence/core/dev001-windows-focused.json)は Windows 10 / Python 3.10.9 / SQLite 3.39.4。[Linux 実行記録](../evidence/core/dev001-linux-focused.json)は WSL2 / Python 3.10.22 / SQLite 3.53.1。両環境で loopback、占有ポート拒否、再起動時の snapshot 一致と、SV・Unicode・CRLF の選択した位置試験6件が成功した。fixture SHA は一致し、Linux は固定依存を隔離環境に導入した。配布全体のライセンス審査と独立レビューは未実施。
 
+実装・fixture・依存版・試験項目の一致は次で確認する。実装変更後は両OSでスパイクを再実行する。照合成功は独立承認を付与しない。
+
+```sh
+python -B tools/compare_technology_spikes.py evidence/core/dev001-windows-focused.json evidence/core/dev001-linux-focused.json
+```
+
 2026-12-18 の再確認結果を示す。
 
 |環境|結果|
