@@ -1037,7 +1037,7 @@ class BrowseIndex:
         return dict(total=total, start=start, items=[
             dict(anchor=a, approved=ok, traceId=tid) for a, ok, tid in links])
 
-    def pattern_catalog(self, rid, query='', sort='id', descending=False, start=0):
+    def pattern_catalog(self, rid, query='', sort='id', descending=False, start=0, profile=None):
         """Page lightweight pattern summaries across the entire requirement scope."""
         if rid not in self.records or self.records[rid]['kind'] != 'Requirement':
             raise KeyError(rid)
@@ -1045,15 +1045,16 @@ class BrowseIndex:
                 or type(descending) is not bool or type(start) is not int or not 0 <= start <= 10**9):
             raise ValueError('Invalid pattern catalog query')
         query = query.casefold().strip()
-        key = rid, query, sort, descending
+        key = rid, query, sort, descending, profile
         with self.pattern_catalog_lock:
             ids = self.pattern_catalog_cache.get(key)
             if ids is not None:
                 self.pattern_catalog_cache.move_to_end(key)
         if ids is None:
-            ids = [pid for pid in self.pattern_ids(rid) if not query or any(
-                query in str(self.patterns[pid].get(field, '')).casefold()
-                for field in ('id', 'title', 'method', 'viewpoints'))]
+            ids = [pid for pid in self.pattern_ids(rid)
+                   if (profile is None or profile in self.patterns[pid].get('profiles', []))
+                   and (not query or any(query in str(self.patterns[pid].get(field, '')).casefold()
+                        for field in ('id', 'title', 'method', 'viewpoints')))]
             ids.sort(key=lambda pid: (str(self.patterns[pid].get(sort, '')).casefold(), pid), reverse=descending)
             with self.pattern_catalog_lock:
                 if key in self.pattern_catalog_cache:

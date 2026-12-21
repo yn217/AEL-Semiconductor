@@ -32,6 +32,9 @@ class PatternCatalogTest(unittest.TestCase):
         viewpoint = index.pattern_catalog('REQ-1', 'boundary')
         self.assertEqual(viewpoint['total'], 1)
         self.assertEqual(viewpoint['items'][0]['viewpoints'], ['BOUNDARY'])
+        self.assertEqual(index.pattern_catalog('REQ-1', profile='default')['total'], 123)
+        self.assertEqual(index.pattern_catalog('REQ-1', profile='other')['total'], 0)
+        self.assertEqual(index.pattern_catalog('REQ-1')['total'], 123)
         with self.assertRaises(ValueError):
             index.pattern_catalog('REQ-1', sort='invalid')
         with self.assertRaises(KeyError):

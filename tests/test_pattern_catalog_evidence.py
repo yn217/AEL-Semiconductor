@@ -16,7 +16,7 @@ class PatternCatalogEvidenceTest(unittest.TestCase):
                 dict(id='R3', runId='3', profileId='p', provenance='tool',
                      results=[dict(patternId='VP', checkpointId='C', status='fail', reason='failure')])
             ]})
-        index = SimpleNamespace(patterns={'VP': {'expected': [{'id': x} for x in 'ABCD']}},
+        index = SimpleNamespace(patterns={'VP': {'profiles': ['p'], 'expected': [{'id': x} for x in 'ABCD']}},
             non_implementation_links={'VP': [
                 dict(id='T1', relation='realized_by', reviewState='approved', scope=['p']),
                 dict(id='T2', relation='realized_by', reviewState='proposed', scope=['p']),
@@ -25,3 +25,7 @@ class PatternCatalogEvidenceTest(unittest.TestCase):
         result = summarize(index, CheckpointEvidence(model), 'VP', 'p', {'T1', 'T2', 'T3'})
         self.assertEqual(result['checkpointStates'], dict(demo=1, stale=1, fail=1, not_run=1))
         self.assertEqual(result['approvedImplementationLinks'], 1)
+        self.assertTrue(result['profileApplicable'])
+        other = summarize(index, CheckpointEvidence(model), 'VP', 'other', {'T3'})
+        self.assertFalse(other['profileApplicable'])
+        self.assertEqual(other['checkpointStates'], {})

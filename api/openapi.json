@@ -17551,6 +17551,12 @@
             }
           },
           {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "string", "enum": ["profile", "all"], "default": "profile"}
+          },
+          {
             "name": "start",
             "in": "query",
             "required": false,
@@ -17635,8 +17641,9 @@
                           },
                           "verification": {
                             "type": "object",
-                            "required": ["checkpointStates", "approvedImplementationLinks"],
+                            "required": ["profileApplicable", "checkpointStates", "approvedImplementationLinks"],
                             "properties": {
+                              "profileApplicable": {"type": "boolean"},
                               "checkpointStates": {
                                 "type": "object",
                                 "additionalProperties": {"type": "integer", "minimum": 1}

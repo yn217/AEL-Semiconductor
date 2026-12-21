@@ -43,7 +43,8 @@ def main():
                         q.get('sort', ['id'])[0], q.get('desc', ['0'])[0] == '1',
                         int(q.get('start', ['0'])[0]))
                     for item in page['items']:
-                        item['verification'] = dict(checkpointStates={'not_run': 1}, approvedImplementationLinks=0)
+                        item['verification'] = dict(profileApplicable=True, checkpointStates={'not_run': 1},
+                                                    approvedImplementationLinks=0)
                     data, mime = json.dumps(page).encode(), 'application/json'
                 except ValueError:
                     self.send_error(400)

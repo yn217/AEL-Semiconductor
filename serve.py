@@ -3703,17 +3703,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid pattern field page")
             if action == "pattern-catalog" and key:
                 try:
-                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                    pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
                     params = dict(pairs)
                     start = params.get('start', '0')
-                    if (len(params) != len(pairs) or set(params) - {'q', 'sort', 'desc', 'start'}
+                    if (len(params) != len(pairs) or set(params) - {'q', 'sort', 'desc', 'start', 'scope'}
                             or params.get('desc', '0') not in {'0', '1'}
+                            or params.get('scope', 'profile') not in {'profile', 'all'}
                             or not start.isdecimal() or len(start) > 10):
                         raise ValueError('Invalid catalog query')
                     from checkpoint_evidence import CheckpointEvidence
                     from pattern_catalog_evidence import summarize
                     page = index.pattern_catalog(key, params.get('q', ''),
-                        params.get('sort', 'id'), params.get('desc') == '1', int(start))
+                        params.get('sort', 'id'), params.get('desc') == '1', int(start),
+                        model.profile if params.get('scope', 'profile') == 'profile' else None)
                     with model.checkpoint_evidence_lock:
                         if model.checkpoint_evidence_index is None:
                             model.checkpoint_evidence_index = CheckpointEvidence(model)

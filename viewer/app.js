@@ -2749,7 +2749,8 @@ function pattern(p){
     fieldLinks(p,'stimulus',step.id)+'</span>').join(' / ')
   return '<article data-id="'+esc(p.id)+'" class="pattern-card'+(selectedPattern===p.id?' active':'')+'"><small>'+p.id+'　/　'+esc(p.method)+'</small><strong>'+esc(p.title)+'</strong>'+
     (deferredPatterns.has(p.id)?'<small>大量リンクのため、各項目のリンクを必要時に取得します。</small>':'')+
-    refLinks+
+    '<small>Profile · '+esc((p.profiles||[]).join(', '))+
+    ((p.profiles||[]).includes(snapshot.profileId)?'':' · 現在のProfile対象外')+'</small>'+refLinks+
     '<p><small>前提　</small>'+esc(pre.items.map(x=>x.text).join(' / '))+patternSectionControls('preconditions',pre)+'</p>'+
     '<p><small>刺激　</small>'+stimulus+patternSectionControls('stimulus',stim)+'</p>'+
     checkpointTable(p,expected)+patternSectionControls('expected',expected)+'</article>'

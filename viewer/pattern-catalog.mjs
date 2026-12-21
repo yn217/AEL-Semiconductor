@@ -6,7 +6,8 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   dialog.className='pattern-catalog-dialog'
   dialog.setAttribute('aria-label','検証パタン一覧')
   dialog.innerHTML='<header><strong>検証パタン一覧</strong><button type="button" data-close>閉じる</button></header>'+
-    '<form><label>検索 <input name="q" maxlength="128" placeholder="ID・タイトル・手法・観点"></label><button>検索</button></form>'+
+    '<form><label>検索 <input name="q" maxlength="128" placeholder="ID・タイトル・手法・観点"></label>'+
+    '<label><input type="checkbox" data-all> 全Profile</label><button>検索</button></form>'+
     '<p role="status"></p><div class="pattern-catalog-scroll" tabindex="0" aria-label="パタン一覧のスクロール領域">'+
     '<table><thead><tr></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前の50件</button><button data-next>次の50件</button></nav>'
@@ -60,7 +61,8 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     const ticket=generation, request=new AbortController(), signal=request.signal
     pending.set(offset,request);activeRequests++
     try{
-      const params=new URLSearchParams({q:query,sort,desc:desc?'1':'0',start:String(offset)})
+      const params=new URLSearchParams({q:query,sort,desc:desc?'1':'0',start:String(offset),
+        scope:dialog.querySelector('[data-all]').checked?'all':'profile'})
       const response=await fetch('/api/browse/'+snapshot.snapshotId+'/pattern-catalog/'+requirement+'?'+params,{signal})
       if(!response.ok)throw Error('パタン一覧を取得できません。')
       const page=await response.json()
@@ -106,7 +108,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
         const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',stale:'旧版',demo:'DEMO',
           blocked:'保留',inconclusive:'判定不能',multiple:'複数実行'}
         const v=item.verification
-        content.textContent='承認済み実装リンク '+v.approvedImplementationLinks+' · '+
+        content.textContent=!v.profileApplicable?'現在のProfile対象外':'承認済み実装リンク '+v.approvedImplementationLinks+' · '+
           (Object.entries(v.checkpointStates).map(([state,count])=>(labels[state]||state)+' '+count).join(' / ')||'期待なし')
       }else content.textContent=Array.isArray(item[key])?item[key].join(' / ')+(key==='expected'&&item.expectedCount>2?' …':''):item[key]
       content.title=content.textContent;td.append(content);tr.append(td)
@@ -145,10 +147,12 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     scroller.querySelector('table').setAttribute('aria-rowcount',String(total+1))
   }
   button.onclick=()=>{requirement=owner();if(!requirement)return
-    query='';input.value='';sort='id';desc=false;headers();dialog.showModal();reset()}
+    query='';input.value='';dialog.querySelector('[data-all]').checked=false
+    sort='id';desc=false;headers();dialog.showModal();reset()}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>{controller?.abort();cancelPending();if(frame)cancelAnimationFrame(frame);frame=0})
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();query=input.value.trim();reset()}
+  dialog.querySelector('[data-all]').onchange=()=>{query=input.value.trim();reset()}
   scroller.addEventListener('scroll',schedule,{passive:true})
   new ResizeObserver(schedule).observe(scroller)
   prev.onclick=()=>scroller.scrollBy(0,-PAGE*HEIGHT)

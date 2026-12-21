@@ -523,6 +523,11 @@ class BrowseHTTPTest(unittest.TestCase):
         schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
         Draft202012Validator(schema).validate(page)
         self.assertTrue(all('checkpointStates' in p['verification'] for p in page['items']))
+        self.assertTrue(all(p['verification']['profileApplicable'] for p in page['items']))
+        self.assertEqual(self.get(base + '?scope=all')['total'], self.get(base + '?scope=profile')['total'])
+        with self.assertRaises(HTTPError) as scope_error:
+            self.get(base + '?scope=unknown')
+        self.assertEqual(scope_error.exception.code, 400)
         self.assertTrue(all('empty' in (p['id'] + p['title'] + p['method']).lower() for p in page['items']))
         with self.assertRaises(HTTPError) as invalid:
             self.get(base + '?sort=unsupported')
