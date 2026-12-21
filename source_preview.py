@@ -5,6 +5,7 @@ import hashlib
 import heapq
 import json
 import os
+from concurrent.futures import Future
 from bisect import bisect_left
 from collections import OrderedDict
 from pathlib import Path
@@ -21,6 +22,7 @@ RTL_EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
 # entries after additions, removals and renames. Oversized directories use the
 # bounded batch scanner below instead of retaining an unbounded listing.
 _directory_cache = OrderedDict()
+_directory_builds = {}
 _directory_lock = Lock()
 _directory_name_limit = 200_000
 _directory_entry_limit = 64
@@ -31,11 +33,42 @@ def _directory_listing(directory):
     global _directory_weight
     stamp = lambda stat: (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns)
     before = stamp(directory.stat())
+    key = (directory, before)
     with _directory_lock:
         cached = _directory_cache.get(directory)
         if cached and cached[0] == before:
             _directory_cache.move_to_end(directory)
             return cached[1]
+        pending = _directory_builds.get(key)
+        owner = pending is None
+        if owner:
+            pending = _directory_builds[key] = Future()
+    if not owner:
+        return pending.result()
+    try:
+        listing = _build_directory_listing(directory)
+        unchanged = stamp(directory.stat()) == before
+        if unchanged:
+            with _directory_lock:
+                old = _directory_cache.pop(directory, None)
+                if old:
+                    _directory_weight -= len(old[1] or ())
+                _directory_cache[directory] = (before, listing)
+                _directory_weight += len(listing or ())
+                while len(_directory_cache) > _directory_entry_limit or _directory_weight > _directory_name_limit:
+                    _, (_, removed) = _directory_cache.popitem(last=False)
+                    _directory_weight -= len(removed or ())
+        pending.set_result(listing)
+        return listing
+    except BaseException as exc:
+        pending.set_exception(exc)
+        raise
+    finally:
+        with _directory_lock:
+            _directory_builds.pop(key, None)
+
+
+def _build_directory_listing(directory):
     names = []
     with os.scandir(directory) as entries:
         for entry in entries:
@@ -44,19 +77,7 @@ def _directory_listing(directory):
                 break
             if not entry.is_symlink():
                 names.append((entry.name, entry.is_dir(follow_symlinks=False)))
-    listing = tuple(sorted(names)) if names is not None else None
-    if stamp(directory.stat()) != before:
-        return listing  # Do not publish a listing collected during a change.
-    with _directory_lock:
-        old = _directory_cache.pop(directory, None)
-        if old:
-            _directory_weight -= len(old[1] or ())
-        _directory_cache[directory] = (before, listing)
-        _directory_weight += len(listing or ())
-        while len(_directory_cache) > _directory_entry_limit or _directory_weight > _directory_name_limit:
-            _, (_, removed) = _directory_cache.popitem(last=False)
-            _directory_weight -= len(removed or ())
-    return listing
+    return tuple(sorted(names)) if names is not None else None
 
 
 def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limit=200, budget=2000):

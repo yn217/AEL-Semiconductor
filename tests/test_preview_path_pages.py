@@ -2,6 +2,8 @@ import sys
 import os
 import tempfile
 import unittest
+from concurrent.futures import Future, ThreadPoolExecutor
+from threading import Event
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,6 +13,36 @@ from source_preview import path_page, _directory_listing
 
 
 class PreviewPathPages(unittest.TestCase):
+    def test_concurrent_directory_listing_shares_build_and_retries_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp).resolve()
+            (directory / 'a.md').touch()
+            started, waiting, release = Event(), Event(), Event()
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+            def fail_build(path):
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError('test synchronization')
+                raise PermissionError('directory unavailable')
+            with patch('source_preview.Future', ObservedFuture), patch(
+                    'source_preview._build_directory_listing', side_effect=fail_build) as build:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(_directory_listing, directory)
+                    self.assertTrue(started.wait(5))
+                    second = pool.submit(_directory_listing, directory)
+                    try:
+                        self.assertTrue(waiting.wait(5))
+                    finally:
+                        release.set()
+                    for result in (first, second):
+                        with self.assertRaises(PermissionError):
+                            result.result(timeout=5)
+                self.assertEqual(build.call_count, 1)
+            self.assertEqual(_directory_listing(directory), (('a.md', False),))
+
     def test_directory_listing_reused_and_invalidated(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()
