@@ -4265,7 +4265,8 @@ class Handler(BaseHTTPRequestHandler):
                             sourceAnchors=requirement["sourceAnchors"], sources=sources, acceptance=acceptance,
                             conditions=conditions,
                             groups=groups, checksDeferred=set(params) == deferred,
-                            bundles=acceptance_bundles(per_acceptance, groups, [a["id"] for a in acceptance]),
+                            bundles=acceptance_bundles(per_acceptance, groups, [a["id"] for a in acceptance],
+                                snapshot_id=model.snapshot_id, profile_id=model.profile),
                             unresolvedSignals=[s for s in signals if s not in valid],
                             evidence="observable_name_and_syntax_only", snapshotId=model.snapshot_id)))
                     result = index.search([params["symbol"]], params["mode"], snapshot_id=model.snapshot_id,

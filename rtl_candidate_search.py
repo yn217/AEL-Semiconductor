@@ -10,6 +10,7 @@ from itertools import groupby, islice
 from threading import Lock
 from time import perf_counter
 from rtl_candidate_ranking import rank
+from semantic_trace_bundles import role_coverage
 
 ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
 POSTING_BITS = 256
@@ -35,7 +36,8 @@ def candidate_acceptance_page(acceptance, signal, offset=0, limit=8):
     return selected, None
 
 
-def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8):
+def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8, *,
+                       snapshot_id=None, profile_id=None):
     """Cover explicit signal roles with bounded syntax candidates per acceptance.
 
     A covered role means a syntax hint exists, never semantic satisfaction.
@@ -45,6 +47,9 @@ def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8
         raise ValueError("Invalid bundle limit")
     groups_by_acceptance = defaultdict(list)
     for group in groups:
+        if ((snapshot_id is not None and group.get('snapshotId') != snapshot_id)
+                or (profile_id is not None and group.get('profileId') != profile_id)):
+            continue
         for aid in group["acceptanceIds"]:
             groups_by_acceptance[aid].append(group)
     result = []
@@ -74,8 +79,16 @@ def acceptance_bundles(references_by_acceptance, groups, acceptance_ids, limit=8
             selected.append(dict(artifact=candidate["artifact"], span=candidate["span"],
                                  symbol=candidate["symbol"], roles=sorted(covered)))
             missing.difference_update(covered)
+        # Reuse the structural coverage evaluator with local signal IDs. These
+        # identifiers describe search hints and are never persisted as atoms.
+        present = defaultdict(list)
+        for i, item in enumerate(selected):
+            for role, symbol in item['roles']:
+                present[(symbol, role)].append(i)
+        coverage = role_coverage([[(symbol, role) for role, symbol in sorted(required)]], present)
         result.append(dict(acceptanceId=aid, candidates=selected, missing=sorted(missing),
-                           evidence="syntax_only"))
+                           structuralCoverage=dict(complete=coverage['complete'], required=len(required),
+                                                   found=len(required)-len(missing)), evidence="syntax_only"))
     return result
 
 

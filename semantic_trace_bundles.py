@@ -7,6 +7,16 @@ describes available candidates only; it never grants review or functional PASS.
 CONTEXT = ('snapshotId', 'profileId', 'indexDigest')
 
 
+def role_coverage(alternatives, present):
+    """Evaluate explicit (atom ID, role) alternatives against candidate IDs."""
+    results = []
+    for group in alternatives:
+        missing = [dict(atomId=a, role=r) for a, r in group if (a, r) not in present]
+        results.append(dict(missing=missing, complete=bool(group) and not missing,
+                            candidateIds=[cid for key in group for cid in present.get(key, [])]))
+    return dict(complete=any(group['complete'] for group in results), alternatives=results)
+
+
 def evaluate_bundle(context, alternatives, candidate_ids, candidates, fragments, atoms):
     if any(not isinstance(context.get(k), str) or not context[k] for k in CONTEXT):
         raise ValueError('Incomplete context')
@@ -65,10 +75,5 @@ def evaluate_bundle(context, alternatives, candidate_ids, candidates, fragments,
             key = (candidate['atomId'], candidate['role'])
             present.setdefault(key, []).append(cid)
 
-    results = []
-    for group in required:
-        missing = [dict(atomId=a, role=r) for a, r in group if (a, r) not in present]
-        results.append(dict(missing=missing, complete=not missing,
-                            candidateIds=[cid for key in group for cid in present.get(key, [])]))
-    return dict(complete=any(group['complete'] for group in results), alternatives=results,
-                rejected=rejected, reviewState='candidate', functionalStatus='not_evaluated')
+    return dict(**role_coverage(required, present), rejected=rejected,
+                reviewState='candidate', functionalStatus='not_evaluated')

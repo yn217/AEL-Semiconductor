@@ -433,7 +433,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
               ()=>comparison.showBundle(bundle.candidates,index)))
           }
           const note=document.createElement('p')
-          note.textContent=(bundle.missing.length?'候補未取得 · '+describe(bundle.missing)+' · ':'')+
+          const coverage=bundle.structuralCoverage
+          note.textContent=(coverage?'構文候補の役割 · '+coverage.found+' / '+coverage.required+' · ':'')+
+            (bundle.missing.length?'候補未取得 · '+describe(bundle.missing)+' · ':'')+
             '構文上の候補です。意味・接続・時刻の一致は未確認です。'
           details.append(note);results.append(details)
         }

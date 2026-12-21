@@ -46,6 +46,12 @@ class RankingTest(unittest.TestCase):
         limited = acceptance_bundles(refs, groups, ["AC1"], limit=1)[0]
         self.assertEqual(len(limited["candidates"]), 1)
         self.assertIn(("condition", "empty"), limited["missing"])
+        self.assertEqual(first['structuralCoverage'], dict(complete=False, required=4, found=3))
+        scoped = [dict(g, snapshotId='S', profileId='P') for g in groups]
+        scoped[1]['snapshotId'] = 'old'
+        result = acceptance_bundles(refs, scoped, ['AC1'], snapshot_id='S', profile_id='P')[0]
+        self.assertIn(('expected', 'rd_accept'), result['missing'])
+        self.assertEqual(result['structuralCoverage']['found'], 1)
 
     def test_unknown_not_renormalized(self):
         result = score({'role': dict(value=1, evidence='role review'),
