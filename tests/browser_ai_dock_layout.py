@@ -25,6 +25,9 @@ def main():
             page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'bottom'")
             assert right.is_disabled()
             assert draft.input_value() == '確認事項'
+            page.set_viewport_size({'width': 1440, 'height': 900})
+            page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'right'")
+            assert draft.input_value() == '確認事項'
             assert not errors, errors
             print('AI dock responsive placement: PASS')
         finally:

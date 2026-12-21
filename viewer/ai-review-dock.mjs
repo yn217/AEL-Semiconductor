@@ -1,4 +1,5 @@
 import {request as fetch} from './connection.mjs'
+import {aiDockPlacement} from './ai-dock-placement.mjs'
 // Displays source-validated review candidates from the task runner. Results
 // stay in this page session and never change an approval or execution record.
 export function setupAiReviewDock(toggle,workspace,{snapshot}){
@@ -7,7 +8,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map(), drafts=new Map(), targetPages=new Map()
   area.after(panel)
-  let requirement=null, pinned=null, follow=true, placement='bottom', maximized=false, size=240, rightSize=280
+  let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
   let importPreview=null, importMessage='', importTicket=0
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
   const button=(text,fn)=>{const el=node('button',text);el.onclick=fn;return el}
@@ -15,11 +16,11 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   const storageKey='sael:ai-dock:'+snapshot.projectId+':'+snapshot.profileId
   try{
     const settings=JSON.parse(localStorage.getItem(storageKey)||'{}')
-    if(settings.placement==='right')placement='right'
+    if(settings.placement==='right'||settings.placement==='bottom')preferredPlacement=settings.placement
     if(Number.isFinite(settings.size))size=Math.max(120,Math.min(480,settings.size))
     if(Number.isFinite(settings.rightSize))rightSize=Math.max(240,Math.min(320,settings.rightSize))
   }catch{}
-  function save(){try{localStorage.setItem(storageKey,JSON.stringify({placement,size,rightSize}))}catch{}}
+  function save(){try{localStorage.setItem(storageKey,JSON.stringify({placement:preferredPlacement,size,rightSize}))}catch{}}
   function availableWidth(){
     return workspace.getBoundingClientRect().width+
       (panel.parentElement===area&&!panel.hidden&&!maximized?panel.getBoundingClientRect().width:0)
@@ -27,13 +28,13 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   function minimumWorkspace(){return workspace.classList.contains('three-pane')?1040:776}
   function canPlaceRight(){return availableWidth()>=minimumWorkspace()+240}
   function layout(){
-    const canRight=canPlaceRight()
-    if(placement==='right'&&!canRight){placement='bottom';maximized=false}
-    if(placement==='right')rightSize=Math.min(rightSize,Math.floor(availableWidth()-minimumWorkspace()))
+    const resolved=aiDockPlacement(preferredPlacement,availableWidth(),minimumWorkspace())
+    if(resolved!==placement){placement=resolved;maximized=false}
+    const displayedSize=placement==='right'?Math.min(rightSize,Math.floor(availableWidth()-minimumWorkspace())):size
     const anchor=placement==='right'&&!maximized?workspace:area
     if(anchor.nextElementSibling!==panel)anchor.after(panel)
     panel.dataset.placement=placement;panel.classList.toggle('maximized',maximized)
-    panel.style.setProperty('--ai-dock-size',(placement==='right'?rightSize:size)+'px')
+    panel.style.setProperty('--ai-dock-size',displayedSize+'px')
   }
   function currentKey(){return pinned||key(requirement?.id||'')}
   function targetsFor(scope){
@@ -87,11 +88,11 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     const editing=panel.contains(document.activeElement)&&document.activeElement.tagName==='TEXTAREA'
       ? {start:document.activeElement.selectionStart,end:document.activeElement.selectionEnd}:null
     const header=node('header',''), title=node('strong','AI判断候補 · 実行証跡とは別管理')
-    const right=button('右',()=>{placement='right';maximized=false;save();layout();render()})
+    const right=button('右',()=>{preferredPlacement='right';maximized=false;save();layout();render()})
     right.disabled=!canPlaceRight()
     right.title=right.disabled?'比較領域の幅が不足しています':''
     right.dataset.aiRight='true'
-    const bottom=button('下',()=>{placement='bottom';maximized=false;save();layout();render()})
+    const bottom=button('下',()=>{preferredPlacement='bottom';maximized=false;save();layout();render()})
     const maximize=button(maximized?'元に戻す':'最大化',()=>{maximized=!maximized;layout();render()})
     const close=button('閉じる',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus()})
     const followButton=button(follow?'選択に追従 ON':'対象を固定中',()=>{
@@ -278,7 +279,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     if(panel.hidden)return
     const wasRight=placement==='right'
     layout()
-    if(wasRight&&placement!=='right')render()
+    if(wasRight!==(placement==='right'))render()
     const right=panel.querySelector('[data-ai-right]')
     if(right){right.disabled=!canPlaceRight();right.title=right.disabled?'比較領域の幅が不足しています':''}
   }
