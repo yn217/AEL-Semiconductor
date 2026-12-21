@@ -1,6 +1,6 @@
 # v0.96 性能評価・高速化統合契約（候補）
 
-Core の `tests/workbench_scale.py` は従来の時間分布に加え、正確性の確認状態を `assessment` に出力する。現行の操作計測には独立 oracle が接続されていないため `unverified` となり、性能合格を示さない。`performance_summary.summarize_trials` は確認済み試行のみを分位値の対象とし、欠測・失敗・timeout・中断・未確認があれば合格を返さない。環境と fixture の比較可能性は呼出側で確認する。ブラウザの描画時間は Core 計測に含まれない。
+Core の `tests/workbench_scale.py` は従来の時間分布に加え、正確性の確認状態を `assessment` に出力する。各操作の `assessment` は独立 oracle 未接続のため `unverified` となる。原文読み取りには別経路の逐次読み取り oracle を接続し、`sourceAssessment` に照合結果を出力する。oracle は計測前にOSキャッシュを温める可能性がある。`performance_summary.summarize_trials` は確認済み試行のみを分位値の対象とし、欠測・失敗・timeout・中断・未確認があれば合格を返さない。環境と fixture の比較可能性は呼出側で確認する。ブラウザの描画時間は Core 計測に含まれない。
 
 Workbench の「描画計測」は選択の完了、15秒のタイムアウト、途中の選択変更・候補表示による中断を分けて記録する。RTLの完了には、要求の取得後に表示領域内の強調範囲が描画されたことを要する。2フレーム後のDOMと表示範囲を確認する。成功分の分位値だけでは B02 の合格を判定できない。
 03/48/96、rendering-performance-contract、rendering-advanced-optimization-contract、v0.90〜95を補完。48はDUT性能でありAEL製品性能と混同しない。既存P0目標を維持。追加数値は未承認候補、実測なし。

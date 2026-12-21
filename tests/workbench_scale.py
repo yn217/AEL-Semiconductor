@@ -34,6 +34,40 @@ def summarize(values):
             "assessment": assessment}
 
 
+def source_oracle(source, starts, size=192):
+    """Read requested lines independently in one sequential pass, outside timing."""
+    if not 1 <= size <= 192 or any(not 1 <= start <= source.lines for start in starts):
+        raise ValueError('Invalid oracle window')
+    wanted = {line for start in starts for line in range(start, min(source.lines + 1, start + size))}
+    last = max(wanted, default=0)
+    lines = {}
+    with source.path.open('rb') as stream:
+        source.check(stream)
+        line = 0
+        ended_with_newline = True
+        while line < last:
+            raw = stream.readline(1024 * 1024 + 1)
+            if not raw:
+                # Source coordinates include the empty line after a final LF,
+                # and line 1 for an empty file.
+                if ended_with_newline and line + 1 == source.lines:
+                    line += 1
+                    if line in wanted:
+                        lines[line] = ''
+                break
+            line += 1
+            ended_with_newline = raw.endswith(b'\n')
+            if len(raw) > 1024 * 1024:
+                raise ValueError('Oracle line exceeds 1 MiB')
+            if line in wanted:
+                lines[line] = raw.removesuffix(b'\n').removesuffix(b'\r').decode('utf8')
+        source.check(stream)
+    if lines.keys() != wanted:
+        raise ValueError('Oracle source line count differs')
+    return {start: [lines[line] for line in range(start, min(source.lines + 1, start + size))]
+            for start in starts}
+
+
 def run(project, samples=30, seed=42, *, allow_bundles=False):
     if samples < 1:
         raise ValueError("samples must be positive")
@@ -49,9 +83,15 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
             raise ValueError("Expected a generated scale project")
         rng = random.Random(seed)
         source = warm.sources["ART-SCALE-RTL"]
+        # Separate RNG keeps requirement selection stable. Oracle I/O is outside
+        # the timed operation and may warm the OS file cache.
+        source_rng = random.Random(seed ^ 0x534F5552)
+        starts = [source_rng.randint(1, max(1, source.lines - 191)) for _ in range(samples)]
+        expected = source_oracle(source, starts)
+        source_trials = []
         index, browse_ms = timed(lambda: BrowseIndex(display_records(warm, compact_reviews=True)))
         operations = {name: [] for name in ("window", "impact", "ranges", "reverse", "source")}
-        for _ in range(samples):
+        for first in starts:
             rid = rng.choice(ids)
             page, ms = timed(lambda: index.window(rid))
             operations["window"].append(ms)
@@ -65,14 +105,18 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
             operations["ranges"].append(ms)
             _, ms = timed(lambda: index.reverse_many([anchor["id"]]))
             operations["reverse"].append(ms)
-            _, ms = timed(lambda: source.read(rng.randint(1, max(1, source.lines - 191)), 192))
+            actual, ms = timed(lambda: source.read(first, 192))
             operations["source"].append(ms)
+            matches = actual == expected[first]
+            source_trials.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
         return {"environment": {"python": platform.python_version(), "os": platform.platform(),
                                 "machine": platform.machine(), "logicalCpus": os.cpu_count()},
                 "snapshotId": warm.snapshot_id, "seed": seed, "requirements": len(ids),
                 "traces": len(warm.by_kind["Trace"]), "rtlLines": source.lines,
                 "coldSourceCacheMs": cold_ms, "incrementalMs": warm_ms, "browseIndexMs": browse_ms,
                 "operations": {name: summarize(values) for name, values in operations.items()},
+                "sourceAssessment": summarize_trials(source_trials, required_count=samples),
+                "sourceOracleCacheEffect": "Sequential oracle read precedes timing; OS cache may be warm",
                 "scope": "Core only; browser rendering and HTTP latency excluded"}
 
 

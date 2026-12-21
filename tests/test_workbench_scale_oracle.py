@@ -1,0 +1,40 @@
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from source_index import open_source
+from workbench_scale import source_oracle
+
+
+class SourceOracleTests(unittest.TestCase):
+    def test_unicode_crlf_overlaps_and_final_line(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'source.sv'
+            path.write_bytes('先頭\r\nsecond\r\n末尾'.encode('utf8'))
+            source = open_source(path)
+            expected = source_oracle(source, [1, 2, 3], size=2)
+            self.assertEqual(expected, {1: ['先頭', 'second'], 2: ['second', '末尾'], 3: ['末尾']})
+            for first, lines in expected.items():
+                self.assertEqual(source.read(first, 2), lines)
+
+    def test_invalid_window(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'source.sv'
+            path.write_bytes(b'line\n')
+            source = open_source(path)
+            with self.assertRaises(ValueError):
+                source_oracle(source, [0])
+
+    def test_final_empty_coordinate(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'source.sv'
+            for raw in (b'', b'line\n', b'line\r\n'):
+                path.write_bytes(raw)
+                source = open_source(path)
+                self.assertEqual(source_oracle(source, [source.lines])[source.lines], [''])
+
+
+if __name__ == '__main__':
+    unittest.main()
