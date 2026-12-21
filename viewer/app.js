@@ -521,6 +521,13 @@ bindLazyButton(diagnosticsButton,async()=>{
       await openCatalogItem(id)
     }})
 },error=>{$('notice').textContent=error.message})
+const configurationButton=document.createElement('button')
+configurationButton.textContent='構成差分'
+diagnosticsButton.before(configurationButton)
+bindLazyButton(configurationButton,async()=>{
+  const {setupConfigurationContract}=await import('./configuration-contract.mjs')
+  setupConfigurationContract(configurationButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

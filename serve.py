@@ -3483,6 +3483,25 @@ class Handler(BaseHTTPRequestHandler):
                 unselected=result.get("unselected", [])[:100],
                 unselectedTotal=len(result.get("unselected", [])),
                 unselectedTruncated=bool(result.get("unselectedTruncated")))))
+        config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
+        if config_diff:
+            import configuration_contract
+            sides = [next((m for m in versions if m.snapshot_id == sid), None) for sid in config_diff.groups()]
+            if None in sides:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+
+            def side(model):
+                # Only an already elaborated result is used; this route never starts an elaboration.
+                return dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                            profile=model.profiles.get(model.profile),
+                            elaboration=getattr(model, "elaboration_result", None),
+                            obligations=list(model.by_kind["VerificationObligation"]),
+                            runs=[dict(id=r["id"], profileId=r["profileId"],
+                                       freshness=getattr(model, "runs", {}).get(r["id"], "unknown"))
+                                  for r in model.by_kind["EvidenceRun"]])
+            return self.send(encode(configuration_contract.diff(*(side(m) for m in sides))))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right
