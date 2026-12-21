@@ -9,6 +9,14 @@ import serve
 
 
 class ServeLaunchTests(unittest.TestCase):
+    def test_direct_entry_forwards_options_without_opening_browser(self):
+        with patch.object(sael, 'main', return_value=0) as cli:
+            self.assertEqual(serve.main(['--project', 'other', '--profile', 'fast', '--port', '9001']), 0)
+            cli.assert_called_once_with(['--project', 'other', '--profile', 'fast', 'serve', '--no-open', '--port', '9001'])
+        with patch.object(sael, 'main', return_value=0) as cli:
+            serve.main([])
+            cli.assert_called_once_with(['--project', str(serve.PROJECT), 'serve', '--no-open'])
+
     def test_cli_opens_by_default_and_can_disable(self):
         project = Path("fixture")
         with patch.object(sael, "project_dir", return_value=project), patch.object(serve, "run") as run:

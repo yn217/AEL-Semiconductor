@@ -403,6 +403,8 @@ loopback ポートとセッションで動作する。追加プロジェクト�
 
 リポジトリのルートで `python serve.py` を実行し、Chrome または Edge で [ローカルの比較ビュー](http://127.0.0.1:8765/) を開く。Python 3.10 以上を使用し、初回は `python -m pip install -r requirements.txt` で依存を導入する。停止は端末で Ctrl+C。
 
+`python serve.py --port 9000 --project <project-root> --profile <profile-id>` で起動先を指定できる。直接起動はブラウザを自動起動しない。共通の起動オプションは `python serve.py --help` で確認する。
+
 1. 左の「Full受付禁止」（REQ-FIFO-003-A）を選び、「候補を表示・追従」を押す。中央で `wr_accept` の代入式、右で検証パターンの刺激と期待値を確認する。
 2. 左の「原文」で仕様書の該当箇所を開く。右の「SVA ↗ L17」から対応するアサーションに移動する。
 3. 「RTL 固定」を押し、別の要求を選んでも中央の表示が維持されることを確認する。行番号が色付きのコード行からは関連要求を逆引きできる。
