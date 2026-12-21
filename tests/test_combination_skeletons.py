@@ -1,13 +1,55 @@
 from pathlib import Path
+import json
+import shutil
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from combination_skeletons import explore
 from test_combination_catalog import fixture
+import model_loader
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class CombinationSkeletonTests(unittest.TestCase):
+    def test_cli_with_real_project_snapshot(self):
+        with TemporaryDirectory() as temp:
+            project = Path(temp) / "fifo"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            model = model_loader.load(project)
+            _, entries, _, _ = fixture()
+            anchors = [r["id"] for r in model.by_kind["Anchor"] if r["id"] in model.resolved]
+            replacements = {"snap-fixture": model.snapshot_id, "COMP-FIFO": "CMP-FIFO",
+                            "ANC-REQ-007": anchors[0], "ANC-REQ-004": anchors[1]}
+
+            def replace(value):
+                if isinstance(value, str):
+                    return replacements.get(value, value)
+                if isinstance(value, list):
+                    return [replace(v) for v in value]
+                if isinstance(value, dict):
+                    return {k: replace(v) for k, v in value.items()}
+                return value
+
+            path = project / "analysis/catalog-test.json"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(dict(catalog=replace(entries), cases=[])), encoding="utf8")
+            command = [sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(project),
+                       "--format", "json", "combination-explore", "--input", "analysis/catalog-test.json",
+                       "--kind", "ordered_pair", "--all-operations", "--size", "2"]
+
+            def call(extra):
+                return json.loads(subprocess.check_output(command + extra, text=True, encoding="utf8"))["data"]
+
+            first = call([])
+            second = call(["--cursor", json.dumps(first["cursor"])])
+            self.assertEqual(first["total"], "4")
+            self.assertEqual(second["cursor"]["nextOrdinal"], "4")
+            self.assertTrue(second["cursor"]["exhausted"])
+
     def test_catalog_paging_and_scope_binding(self):
         model, entries, _, _ = fixture()
         first = explore(model, entries, "ordered_pair", ["OP-WR", "OP-RD"], size=2)
