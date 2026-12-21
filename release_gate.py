@@ -183,8 +183,10 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
         memberships[field] = set(values)
     stage = scope.get("stage")
     if stage in ("M2", "M3", "M4", "M5"):
-        # Later releases retain the browser MVP obligations. Their policy
-        # digest may additionally bind the requirements of the later stage.
+        # Later stages retain MVP obligations and need their own reviewed
+        # policy before this evaluator can establish readiness for them.
+        if stage != "M2":
+            block("STAGE_POLICY_NOT_IMPLEMENTED", stage)
         if stage == "M2" and scope.get("policyDigest") != m2_policy_digest():
             block("M2_POLICY_MISMATCH", "scope")
         try:

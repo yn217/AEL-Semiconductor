@@ -153,6 +153,15 @@ class ReleaseGateTest(unittest.TestCase):
                 self.assertIn({"code": "M2_SCOPE_ITEM_OMITTED", "target": "PRD-002"},
                               self.run_gate()["blockers"])
 
+    def test_later_stage_cannot_use_m2_policy_as_release_proof(self):
+        self.scope.update(requirementIds=sorted(M2_REQUIREMENTS), devTaskIds=sorted(M2_DEV_TASKS),
+                          acceptanceIds=sorted(M2_ACCEPTANCE), policyDigest=m2_policy_digest())
+        for stage in ("M3", "M4", "M5"):
+            with self.subTest(stage=stage):
+                self.scope["stage"] = stage
+                self.assertIn({"code": "STAGE_POLICY_NOT_IMPLEMENTED", "target": stage},
+                              self.run_gate()["blockers"])
+
     def test_mapping_is_bound_to_scope_approval(self):
         self.scope.update(stage="M2", policyDigest=m2_policy_digest(),
                           requirementMappingDigest=mapping_digest(self.requirement_gates))
