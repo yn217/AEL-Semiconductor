@@ -1,6 +1,8 @@
 """Read-only specification previews before the project index is available."""
 import codecs
+import base64
 import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -10,6 +12,83 @@ from source_index import Changed, version
 WINDOW = 64 * 1024
 EXTENSIONS = {".md", ".markdown"}
 RTL_EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
+
+
+def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limit=200, budget=2000):
+    """Resume a bounded, ordered directory scan without walking completed branches."""
+    model = Model(project, profile, False)
+    if (kind not in {"spec", "rtl"} or not isinstance(query, str) or len(query) > 200
+            or "\0" in query or not 1 <= limit <= 200 or not 1 <= budget <= 20000):
+        raise ValueError("Invalid preview search")
+    query = query.strip().casefold()
+    configured = list(dict.fromkeys(safe_path(model.root, p) for p in model.config["roots"]["specs" if kind == "spec" else "rtl"]))
+    roots = [p for p in configured if not any(p != other and p.is_relative_to(other)
+             and other.is_dir() for other in configured)]
+    scope = hashlib.sha256(repr((str(model.root), profile, kind, query, roots)).encode()).hexdigest()
+    root_index, marker = 0, ()
+    if cursor:
+        try:
+            if len(cursor) > 8192:
+                raise ValueError
+            bound, root_index, parts = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
+            if (bound != scope or type(root_index) is not int or not 0 <= root_index < len(roots)
+                    or not isinstance(parts, list) or not parts or any(not isinstance(p, str) or
+                    p in {"", ".", ".."} or "/" in p or "\\" in p or "\0" in p for p in parts)):
+                raise ValueError
+            marker = tuple(parts)
+        except (ValueError, TypeError, UnicodeError) as exc:
+            raise ValueError("Invalid preview cursor") from exc
+
+    def token(index, parts):
+        return base64.urlsafe_b64encode(json.dumps([scope, index, parts]).encode()).decode()
+
+    extensions = EXTENSIONS if kind == "spec" else RTL_EXTENSIONS
+    items, visited, last = [], 0, None
+    for index in range(root_index, len(roots)):
+        base = roots[index]
+        after = marker if index == root_index else ()
+        base_file = base.is_file()
+        if base_file:
+            entries = [(base, (base.name,), False)]
+        else:
+            entries = []
+            def children(directory, prefix):
+                try:
+                    with os.scandir(directory) as stream:
+                        return [(Path(e.path), prefix + (e.name,), e.is_dir(follow_symlinks=False))
+                                for e in sorted(stream, key=lambda e: e.name) if not e.is_symlink()]
+                except (FileNotFoundError, NotADirectoryError, PermissionError):
+                    return []
+            entries = list(reversed(children(base, ())))
+        while entries:
+            path, parts, directory = entries.pop()
+            if model.ignored(path):
+                continue
+            if parts <= after:
+                if not directory or after[:len(parts)] != parts:
+                    continue
+                # Re-enter the cursor's ancestors without charging the scan budget.
+                try:
+                    safe_path(model.root, path.relative_to(model.root).as_posix())
+                except ValueError:
+                    continue
+            else:
+                relative = path.relative_to(model.root).as_posix()
+                try:
+                    safe_path(model.root, relative)
+                except ValueError:
+                    continue
+                visited += 1
+                last = parts
+                if not directory and path.suffix.lower() in extensions and query in relative.casefold() and path.is_file():
+                    if relative not in items:
+                        items.append(relative)
+                if len(items) >= limit or visited >= budget:
+                    return dict(items=items, nextCursor=token(index, last), truncated=True)
+            if directory:
+                entries.extend(reversed(children(path, parts)))
+        marker = ()
+    return dict(items=items, nextCursor=None, truncated=False)
 
 
 def indexed_line(source, offset, preview_version):

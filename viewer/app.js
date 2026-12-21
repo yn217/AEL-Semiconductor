@@ -293,7 +293,7 @@ if(snapshot.error){
   $('fresh').hidden=false;$('fresh').textContent='索引を再試行';$('fresh').onclick=()=>location.reload()
   throw Error(snapshot.error)
 }
-$('index-preview-open').hidden=true
+$('index-preview-open').hidden=false
 const {records,page:wirePage,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans}=snapshot
 // Start the default comparison window before catalog hydration. The returned
 // approved anchor identifies the actual RTL window to warm.
