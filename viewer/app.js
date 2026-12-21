@@ -4678,7 +4678,7 @@ const sourceSearch=setupSourceSearch(id=>{
   return view&&$(id)?.contains(view.node)?view.file:null
 },()=>snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&
   ['spec','rtl','sva','checker','coverage','test','uvm'].includes(r.artifactKind))
-  .sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id)))
+  .sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id)),worker)
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
   const specTraceButton=$('spec-trace-open')
   const updateSpecTrace=()=>{specTraceButton.hidden=$('right-kind').value!=='rtl'}

@@ -2,7 +2,7 @@ import {request as fetch} from './connection.mjs'
 import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
 
-export function setupSourceSearch(getFile,getFiles=()=>[]){
+export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   const dialog=document.createElement('dialog')
   dialog.id='source-search'
   dialog.setAttribute('aria-label','原文を検索')
@@ -22,21 +22,42 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
   const input=dialog.querySelector('form input:not([data-file-filter])'), status=dialog.querySelector('[role=status]')
   const rtlFiles=dialog.querySelector('[data-rtl-files]'), filter=dialog.querySelector('[data-file-filter]')
   const fileSelect=dialog.querySelector('[data-file-select]')
-  let rtlCatalog=[]
-  function fillRtlFiles(){
-    const selected=file?.id, query=filter.value.toLowerCase()
-    const matches=rtlCatalog.filter(f=>(f.path||f.id).toLowerCase().includes(query))
-    fileSelect.replaceChildren(new Option('選択してください',''))
-    for(const f of matches.slice(0,100))fileSelect.add(new Option(f.path||f.id,f.id))
-    if(selected&&!matches.slice(0,100).some(f=>f.id===selected))
-      fileSelect.add(new Option(file.path||file.id,file.id))
-    if(selected&&[...fileSelect.options].some(o=>o.value===selected))fileSelect.value=selected
-    fileSelect.title=matches.length>100?'先頭100件を表示。パスで絞り込んでください。':''
+  let rtlCatalog=[], rtlById=new Map(), rtlInitialized=false, fileTicket=0, fileTimer
+  function initRtlCatalog(){
+    if(rtlInitialized)return
+    rtlCatalog=getFiles().filter(f=>f.artifactKind==='rtl')
+    rtlById=new Map(rtlCatalog.map(f=>[f.id,f]));rtlInitialized=true
   }
+  function showRtlFiles(ids,total){
+    const selected=file?.id
+    fileSelect.replaceChildren(new Option('選択してください',''))
+    for(const id of ids){const f=rtlById.get(id);if(f)fileSelect.add(new Option(f.path||f.id,f.id))}
+    if(selected&&rtlById.has(selected)&&!ids.includes(selected))fileSelect.add(new Option(file.path||file.id,file.id))
+    if(selected&&rtlById.has(selected))fileSelect.value=selected
+    fileSelect.title=total>100?'先頭100件を表示。パスで絞り込んでください。':''
+  }
+  function fillRtlFiles(){
+    const ticket=++fileTicket, term=filter.value
+    clearTimeout(fileTimer)
+    if(!worker){
+      const matches=rtlCatalog.filter(f=>(f.path||f.id).toLowerCase().includes(term.toLowerCase()))
+      showRtlFiles(matches.slice(0,100).map(f=>f.id),matches.length);return
+    }
+    worker.postMessage({type:'file-search-cancel',side:'rtl-dialog'})
+    fileTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'rtl-dialog',ticket,term}),term?120:0)
+  }
+  worker?.addEventListener('message',({data})=>{
+    if(data?.type==='file-search'&&data.side==='rtl-dialog'&&data.ticket===fileTicket)
+      showRtlFiles(data.ids,data.total)
+  })
+  dialog.addEventListener('close',()=>{
+    ++fileTicket;clearTimeout(fileTimer)
+    worker?.postMessage({type:'file-search-cancel',side:'rtl-dialog'})
+  })
   filter.oninput=fillRtlFiles
   fileSelect.onchange=()=>{
     controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
-    file=rtlCatalog.find(f=>f.id===fileSelect.value)||null
+    file=rtlById.get(fileSelect.value)||null
     status.textContent=file?.path||'RTLファイルを選択してください。'
   }
   const results=dialog.querySelector('[data-results]'), next=dialog.querySelector('[data-next]')
@@ -188,6 +209,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     dialog.setAttribute('aria-label','原文を検索')
     pane=target||'spec'
     file=getFile(pane)
+    if(pane==='rtl'){
+      initRtlCatalog();rtlFiles.hidden=false;filter.value='';fillRtlFiles()
+    }
     controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
     status.textContent=file?.path||'検索できる原文がありません。'
     dialog.querySelector('form').hidden=!file
@@ -585,8 +609,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[]){
     },open:(target,term='')=>{
     open(target)
     if(term&&target==='rtl'){
-      rtlCatalog=getFiles().filter(f=>f.artifactKind==='rtl')
-      rtlFiles.hidden=false;filter.value='';fillRtlFiles()
+      initRtlCatalog()
+      rtlFiles.hidden=false;filter.value=''
       if(!file&&rtlCatalog.length===1)file=rtlCatalog[0]
       fillRtlFiles();dialog.querySelector('form').hidden=false;structure.hidden=true
       input.value=term
