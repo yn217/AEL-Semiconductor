@@ -3708,8 +3708,17 @@ class Handler(BaseHTTPRequestHandler):
                             or params.get('desc', '0') not in {'0', '1'}
                             or not start.isdecimal() or len(start) > 10):
                         raise ValueError('Invalid catalog query')
-                    return self.send(encode(index.pattern_catalog(key, params.get('q', ''),
-                        params.get('sort', 'id'), params.get('desc') == '1', int(start))))
+                    from checkpoint_evidence import CheckpointEvidence
+                    from pattern_catalog_evidence import summarize
+                    page = index.pattern_catalog(key, params.get('q', ''),
+                        params.get('sort', 'id'), params.get('desc') == '1', int(start))
+                    with model.checkpoint_evidence_lock:
+                        if model.checkpoint_evidence_index is None:
+                            model.checkpoint_evidence_index = CheckpointEvidence(model)
+                        evidence = model.checkpoint_evidence_index
+                    for item in page['items']:
+                        item['verification'] = summarize(index, evidence, item['id'], model.profile, model.valid_traces)
+                    return self.send(encode(page))
                 except KeyError:
                     return self.error(404, 'Unknown requirement')
                 except ValueError:

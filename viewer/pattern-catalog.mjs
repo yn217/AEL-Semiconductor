@@ -16,7 +16,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   let requirement=null, query='', sort='id', desc=false, start=0, next=null, controller=null
   const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],
     ['profiles','Profile',120],['preconditions','前提（先頭2件）',180],['stimulus','刺激（先頭2件）',180],
-    ['expected','期待結果',250],['lifecycle','状態',100]]
+    ['expected','期待結果',250],['verification','実装・実行証跡',220],['lifecycle','状態',100]]
   function headers(){
     head.replaceChildren()
     for(const [key,label,width] of columns){
@@ -65,6 +65,13 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
               finally{link.disabled=false}
             }
             td.append(link)
+          }else if(key==='verification'){
+            const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',stale:'旧版',demo:'DEMO',
+              blocked:'保留',inconclusive:'判定不能',multiple:'複数実行'}
+            const v=item.verification
+            td.textContent='承認済み実装リンク '+v.approvedImplementationLinks+' · '+
+              (Object.entries(v.checkpointStates).map(([state,count])=>(labels[state]||state)+' '+count).join(' / ')||'期待なし')
+            td.title='チェックポイント別の状態件数。カバレッジは要求単位の測定を参照。'
           }else td.textContent=Array.isArray(item[key])?item[key].join(' / ')+(key==='expected'&&item.expectedCount>2?' …':''):item[key]
           tr.append(td)
         }

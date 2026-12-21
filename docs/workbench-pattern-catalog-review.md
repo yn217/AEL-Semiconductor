@@ -10,9 +10,13 @@
 |PC-03|詳細への移動時に対象カードが画面外に残り得る|選択カードへフォーカスとスクロールを移す|ブラウザ操作で選択と詳細表示を確認|
 
 一覧は最大 50 行ずつ取得する。列幅はドラッグまたは区切りの左右キーで変更できる。
-実行結果・カバレッジの集計列と連続仮想スクロールは残課題。既存の証跡表示を使用して確認する。
+実装・実行証跡列は、有効な承認済み実装リンク数とチェックポイント別の状態件数を表示する。
+現在のプロファイルの証跡を使用し、複数実行は単一の PASS に統合しない。
+カバレッジ測定は要求単位の契約のため、パタン単位の値として表示しない。
+連続仮想スクロールとパタン単位のカバレッジ契約は残課題。
 一覧の状態はパタンの lifecycle であり、検証実行の合否を表さない。
 
 確認コマンドは `python -B -m unittest discover -s tests -p test_pattern_catalog.py` と
 `python -B -m unittest discover -s tests -p test_browse_http.py -k test_pattern_catalog_contract`。
+証跡状態とリンクの検査は `python -B -m unittest discover -s tests -p test_pattern_catalog_evidence.py`。
 ブラウザでは要求を選択し「パタン一覧」から検索、列見出しでソート、ID で詳細へ移動する。

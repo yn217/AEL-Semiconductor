@@ -17628,6 +17628,18 @@
                               "type": "string"
                             }
                           },
+                          "verification": {
+                            "type": "object",
+                            "required": ["checkpointStates", "approvedImplementationLinks"],
+                            "properties": {
+                              "checkpointStates": {
+                                "type": "object",
+                                "additionalProperties": {"type": "integer", "minimum": 1}
+                              },
+                              "approvedImplementationLinks": {"type": "integer", "minimum": 0}
+                            },
+                            "additionalProperties": false
+                          },
                           "stimulus": {
                             "type": "array",
                             "maxItems": 2,

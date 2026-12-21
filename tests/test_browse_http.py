@@ -516,6 +516,13 @@ class BrowseHTTPTest(unittest.TestCase):
         base = '/api/browse/' + self.revision + '/pattern-catalog/REQ-FIFO-002'
         page = self.get(base + '?q=empty&sort=title&desc=1&start=0')
         self.assertGreater(page['total'], 0)
+        from jsonschema import Draft202012Validator
+        from pathlib import Path
+        import json
+        api = json.loads((Path(__file__).resolve().parents[1] / 'api/openapi.json').read_text(encoding='utf8'))
+        schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
+        Draft202012Validator(schema).validate(page)
+        self.assertTrue(all('checkpointStates' in p['verification'] for p in page['items']))
         self.assertTrue(all('empty' in (p['id'] + p['title'] + p['method']).lower() for p in page['items']))
         with self.assertRaises(HTTPError) as invalid:
             self.get(base + '?sort=unsupported')
