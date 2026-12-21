@@ -75,7 +75,7 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
     const text=requirement.statement||'要求本文は仕様ペインで確認してください。'
     const description=node('p',text.slice(0,2000))
     if(text.length>2000)description.append('…')
-    const source=node('p','仕様 '+(requirement.sourceAnchors?.length??'未取得')+' 範囲')
+    const source=node('p','仕様 '+(requirement.deferredSourceCount??requirement.sourceAnchors?.length??'未取得')+' 範囲')
     const comparison=node('section','')
     comparison.className='inspector-source-check'
     const check=action(sourceRequest?'照合中…':'原文と要求文を照合',async()=>{

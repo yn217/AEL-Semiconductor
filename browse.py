@@ -706,6 +706,9 @@ class BrowseIndex:
                         "requiredRelations") if name in row}
             if len(row["sourceAnchors"]) > 5000:
                 item["deferredSourceCount"] = len(row["sourceAnchors"])
+                # Individual IDs remain available through trace-dock-sources.
+                # Avoid transferring an unbounded ID list in every catalog page.
+                item["sourceAnchors"] = []
                 item["sourcePreview"] = next((self.anchors[a] for a in row["sourceAnchors"]
                     if a in self.anchors and self.anchors[a]["valid"]), None)
             else:

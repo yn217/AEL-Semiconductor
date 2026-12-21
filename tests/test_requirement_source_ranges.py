@@ -19,7 +19,11 @@ class RequirementSourceRangesTest(unittest.TestCase):
         rows = index.window("REQ-ONE")["records"]
         item = next(r for r in rows if r["id"] == "REQ-ONE")
         self.assertEqual(item["deferredSourceCount"], 5001)
+        self.assertEqual(item["sourceAnchors"], [])
         self.assertFalse(any(r["kind"] == "Anchor" for r in rows))
+        page = index.trace_dock_sources("REQ-ONE", 5000)
+        self.assertEqual(page["total"], 5001)
+        self.assertEqual(page["items"][0]["id"], "ANC-5000")
         data = index.impact_ranges("REQ-ONE", "ART-SPEC", 4000, 4001,
                                    source_only=True, binary=True)
         self.assertEqual(struct.unpack("<8d", data), (4000, 2, 4000, 4, 4001, 2, 4001, 4))

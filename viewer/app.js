@@ -5056,7 +5056,7 @@ if(snapshot.session){
       const contains=(span)=>
         (Number(left.line)>span.startLine||Number(left.line)===span.startLine&&left.column>=span.startColumn)&&
         (Number(right.line)<span.endLine||Number(right.line)===span.endLine&&right.column<=span.endColumn)
-      const linked=(current.sourceAnchors||[]).some(id=>{
+      const linked=current.deferredSourceCount?null:(current.sourceAnchors||[]).some(id=>{
         const anchor=db.get(id)
         return anchor?.valid&&anchor.artifact===art&&contains(anchor.snapshot.span)
       })
@@ -5078,7 +5078,7 @@ if(snapshot.session){
     const specView=mounted.get('spec')
     if(cellNode?.isConnected&&selectedCell?.art===specView?.art&&selectedCell?.hash===specView?.hash){
       const cell=selectedCell
-      const linked=(current.sourceAnchors||[]).some(id=>{
+      const linked=current.deferredSourceCount?null:(current.sourceAnchors||[]).some(id=>{
         const anchor=db.get(id), span=anchor?.snapshot?.span
         return anchor?.valid&&anchor.artifact===cell.art&&span&&
           (cell.first>span.startLine||cell.first===span.startLine&&cell.column>=span.startColumn)&&
