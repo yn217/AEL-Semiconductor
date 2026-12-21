@@ -1,8 +1,8 @@
 import {request as fetch} from './connection.mjs'
-import {valueAt,signalEvents} from './waveform-values.mjs'
+import {valueAt} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
-import {wavePixels} from './wave-pixels.mjs'
+import {createWaveRenderCache} from './wave-pixels.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -33,6 +33,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const $=s=>panel.querySelector('[data-'+s+']')
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
   let cursorGeometry=null
+  const renderSignal=createWaveRenderCache()
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, offset=0, search='', cursor=null
@@ -164,9 +165,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     wave.signals.forEach((signal,i)=>{
       const y=26+i*lane
       ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
-      const events=signalEvents(signal,start,end)
-      if(events.length>width-label){
-        const buckets=wavePixels(events,start,end,width-label-12)
+      const {events,buckets}=renderSignal(signal,start,end,width-label-12)
+      if(buckets){
         let from=label, value=events[0][1]
         const segment=(left,right,v)=>{
           if(right<=left)return
