@@ -52,6 +52,13 @@ try{
   await waitFor(()=>find('#right-kind')?.value==='sva'&&
     [...document.querySelectorAll('#verification mark')].some(n=>n.textContent.includes('a_full_simultaneous')),'SVA span')
   check(find('#jump').value==='REQ-FIFO-003-A','SVA checkpoint preserves requirement')
+  const specPane=find('#spec')
+  specPane.scrollTop=Math.min(160,specPane.scrollHeight-specPane.clientHeight)
+  const specScroll=specPane.scrollTop, selectedText=find('#spec mark')?.textContent
+  change('#right-kind','rtl')
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  check(specScroll>0&&Math.abs(specPane.scrollTop-specScroll)<=1,'RTL switch preserves specification scroll')
+  check(!!selectedText&&find('#spec mark')?.textContent===selectedText,'RTL switch preserves specification selection')
 }catch(error){
   checks.push({check:String(error.message),passed:false})
 }
