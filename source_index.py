@@ -372,8 +372,11 @@ class Source:
                 self._seek_line(stream, line)
                 start = stream.tell()
             remaining, offset, pending = column - base_column, start, b""
-            while True:
-                chunk = stream.readline(64 * 1024)
+            final = True
+            while remaining:
+                # A Unicode character uses at most four UTF-8 bytes. Avoid
+                # reading and decoding 64 KiB for the usual short anchor.
+                chunk = stream.readline(min(64 * 1024, remaining * 4 + 2))
                 data = pending + chunk
                 final = not chunk or chunk.endswith(b"\n")
                 text, consumed = codecs.utf_8_decode(data, "strict", final)

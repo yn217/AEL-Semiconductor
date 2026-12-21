@@ -2,6 +2,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import Changed, Source, ValidationReader, version
@@ -10,6 +11,41 @@ from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_short_offsets_do_not_read_a_long_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "wide.sv"
+            path.write_bytes(("信😀" * 100000).encode("utf8"))
+            source = Source(path, version(path.stat()))
+            reads = []
+            original_open = Path.open
+
+            class Stream:
+                def __init__(self, stream):
+                    self.stream = stream
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *args):
+                    return self.stream.__exit__(*args)
+
+                def __getattr__(self, name):
+                    return getattr(self.stream, name)
+
+                def readline(self, size):
+                    reads.append(size)
+                    return self.stream.readline(size)
+
+            def tracked_open(path, *args, **kwargs):
+                return Stream(original_open(path, *args, **kwargs))
+
+            with patch.object(Path, "open", tracked_open):
+                self.assertEqual(source.byte_offset(1, 1), 0)
+                self.assertEqual(reads, [])
+                self.assertEqual(source.byte_offset(1, 2), len("信".encode()))
+                self.assertLessEqual(max(reads), 6)
+                self.assertEqual(source.byte_offset(1, 3), len("信😀".encode()))
+
     def test_scoped_multiline_validation_and_version_change(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rtl.sv"
