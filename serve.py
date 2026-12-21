@@ -140,6 +140,7 @@ STATIC.add("/lazy-action.mjs")
 STATIC.add("/source-pin-queue.mjs")
 INIT = threading.Lock()
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
+IMPACT_PATH_LIMIT = 100
 MAX_PARALLEL_ASSIGNMENTS_PER_JOB = 2
 
 
@@ -3335,16 +3336,18 @@ class Handler(BaseHTTPRequestHandler):
                     ELABORATION_SLOT.release()
             items = result["items"]
             impact = None
-            previous = next((m for m in versions if m.snapshot_id != model.snapshot_id
-                             and getattr(m, "elaboration_result", None) is not None), None)
+            # Only the newest snapshot is compared with the one before it; an older snapshot has nothing newer to be judged against.
+            previous = next((m for m in versions[1:] if getattr(m, "elaboration_result", None) is not None), None) \
+                if versions and versions[0].snapshot_id == model.snapshot_id and offset == 0 else None
             if previous is not None and previous.elaboration_result.get("status") != "error":
                 try:
                     impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
                     impact["baselineSnapshotId"] = previous.snapshot_id
                     for key in ("affectedPaths", "unaffectedPaths"):
                         impact[key + "Total"] = len(impact[key])
-                        impact[key] = impact[key][:100]
-                except (ValueError, KeyError, TypeError, OSError):
+                        impact[key] = impact[key][:IMPACT_PATH_LIMIT]
+                except (ValueError, KeyError, TypeError, OSError) as exc:
+                    sys.stderr.write("elaboration impact unavailable: " + type(exc).__name__ + "\n")
                     impact = None
             return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"], impact=impact,
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),

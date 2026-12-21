@@ -69,9 +69,27 @@ class ElaborationImpactHttp(unittest.TestCase):
         self.assertEqual(impact['affectedPathsTotal'] + impact['unaffectedPathsTotal'], len(paths))
         self.assertTrue(impact['affectedPaths'])                    # the edited file defines the top instance
 
-        # Elaborating the older snapshot again compares against the newer one and reports its own difference.
-        unchanged = self.elaborate(second_id)
-        self.assertEqual(unchanged['impact']['changedFiles'], impact['changedFiles'])  # cached, stable
+        self.assertEqual(self.elaborate(second_id)['impact']['changedFiles'], impact['changedFiles'])  # cached, stable
+        # The older snapshot has nothing newer to be judged against: no impact is reported for it (no reversed direction).
+        self.assertIsNone(self.elaborate(first_id)['impact'])
+        # Paging through the items does not recompute or repeat the impact.
+        request = Request(self.base + '/api/elaboration/' + second_id + '?offset=50', headers={'X-SAEL-Session': self.state.token})
+        with urlopen(request, timeout=60) as response:
+            self.assertIsNone(json.loads(response.read())['impact'])
+
+    def test_listed_paths_are_capped_but_totals_stay_exact(self):
+        first_id = self.state.versions[0].snapshot_id
+        paths = {row['path'] for row in self.elaborate(first_id)['items']}
+        rtl = self.project / 'rtl' / 'sync_fifo.sv'
+        rtl.write_text(rtl.read_text(encoding='utf-8') + '\n// edit\n', encoding='utf-8')
+        self.state.publish(model_loader.load(self.project))
+        real = serve.IMPACT_PATH_LIMIT
+        serve.IMPACT_PATH_LIMIT = 1
+        self.addCleanup(setattr, serve, 'IMPACT_PATH_LIMIT', real)
+        impact = self.elaborate(self.state.versions[0].snapshot_id)['impact']
+        self.assertEqual(len(impact['affectedPaths']) + len(impact['unaffectedPaths']) <= 2, True)
+        self.assertLessEqual(len(impact['affectedPaths']), 1)
+        self.assertEqual(impact['affectedPathsTotal'] + impact['unaffectedPathsTotal'], len(paths))
 
     def test_identical_sources_report_scope_none(self):
         first_id = self.state.versions[0].snapshot_id
