@@ -3260,6 +3260,42 @@ function focusLine(id,index=0){
 }
 let patternKey, patternScroll=0, lastPattern, patternOffset=0, patternOwner=null
 const patternPageSize=20
+let patternListRatio=35
+function patternWorkspace(list,offset){
+  const remote=remotePatterns.get(current.id), total=remote?.total??list.length
+  const items=remote?list:list.slice(offset,offset+patternPageSize)
+  if(!items.length)return '<article>直接リンクなし。子要求を選択してください。</article>'
+  const selected=items.find(p=>p.id===selectedPattern)||items[0]
+  const nav=total>patternPageSize?'<nav class="pattern-pages"><button data-pattern-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+(offset+1)+'–'+Math.min(offset+patternPageSize,total)+' / '+total+'</small><button data-pattern-page="1" '+(offset+patternPageSize>=total?'disabled':'')+'>次へ</button></nav>':''
+  return '<div class="pattern-workspace" style="--pattern-list-height:'+patternListRatio+'%"><div class="pattern-index">'+nav+
+    '<table><thead><tr><th>パタン ID</th><th>検証観点</th><th>手法</th></tr></thead><tbody>'+
+    items.map(p=>'<tr class="'+(p.id===selected.id?'selected':'')+'"><td><button data-id="'+esc(p.id)+'" aria-current="'+(p.id===selected.id?'true':'false')+'">'+esc(p.id)+'</button></td><td>'+esc(p.title)+'</td><td>'+esc(p.method)+'</td></tr>').join('')+
+    '</tbody></table></div><div class="pattern-divider" role="separator" tabindex="0" aria-label="検証一覧の高さ" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="70" aria-valuenow="'+patternListRatio+'"></div>'+
+    '<div class="pattern-detail" data-pattern-id="'+esc(selected.id)+'">'+pattern(selected)+'</div></div>'
+}
+function setPatternRatio(workspace,value){
+  patternListRatio=Math.max(15,Math.min(70,Math.round(value)))
+  workspace.style.setProperty('--pattern-list-height',patternListRatio+'%')
+  workspace.querySelector('.pattern-divider').setAttribute('aria-valuenow',patternListRatio)
+}
+document.addEventListener('pointerdown',e=>{
+  const divider=e.target.closest('.pattern-divider')
+  if(!divider)return
+  divider.setPointerCapture(e.pointerId)
+  e.preventDefault()
+})
+document.addEventListener('pointermove',e=>{
+  const divider=e.target.closest('.pattern-divider')
+  if(!divider?.hasPointerCapture(e.pointerId))return
+  const workspace=divider.parentElement, rect=workspace.getBoundingClientRect()
+  if(rect.height)setPatternRatio(workspace,(e.clientY-rect.top)/rect.height*100)
+})
+document.addEventListener('keydown',e=>{
+  const divider=e.target.closest('.pattern-divider')
+  if(!divider||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return
+  e.preventDefault()
+  setPatternRatio(divider.parentElement,e.key==='Home'?15:e.key==='End'?70:patternListRatio+(e.key==='ArrowUp'?-5:5))
+})
 function patternPage(list,offset){
   const remote=remotePatterns.get(current.id), total=remote?.total??list.length
   const items=(remote?list:list.slice(offset,offset+patternPageSize)).map(pattern).join('')
@@ -3721,7 +3757,17 @@ function render(jump){
         jumpSVA?line(jump):autoLine,!auto&&!explicitSVA&&!jumpSVA)
     }else if(patternKey!==key){
       patternKey=key
-      $('verification').innerHTML=matrixGap?'<article class="matrix-gap"><strong>対応パタンなし</strong><p>'+esc(matrixGap)+'</p></article>':patternPage(ps,patternOffset)||'<article>直接リンクなし。子要求を選択してください。</article>'
+      const oldIndex=$('verification').querySelector('.pattern-index')
+      const indexScroll=oldIndex?.scrollTop||0
+      const focusedId=oldIndex?.contains(document.activeElement)?document.activeElement.dataset.id:null
+      const oldDetail=$('verification').querySelector('.pattern-detail')
+      const detailId=oldDetail?.dataset.patternId, detailScroll=oldDetail?.scrollTop||0
+      $('verification').innerHTML=matrixGap?'<article class="matrix-gap"><strong>対応パタンなし</strong><p>'+esc(matrixGap)+'</p></article>':patternWorkspace(ps,patternOffset)
+      const newIndex=$('verification').querySelector('.pattern-index')
+      if(newIndex)newIndex.scrollTop=indexScroll
+      if(focusedId)newIndex?.querySelector('button[data-id="'+CSS.escape(focusedId)+'"]')?.focus({preventScroll:true})
+      const newDetail=$('verification').querySelector('.pattern-detail')
+      if(newDetail&&newDetail.dataset.patternId===detailId)newDetail.scrollTop=detailScroll
       $('verification').scrollTop=lastPattern===key?patternScroll:0
     }
   }
@@ -4127,8 +4173,8 @@ document.onclick=async e=>{
     }
     const last=Math.max(0,Math.ceil(list.length/patternPageSize)-1)
     patternOffset=Math.max(0,Math.min(last,Math.floor(patternOffset/patternPageSize)+Number(patternPageStep)))*patternPageSize
-    if(leftPattern)render()
-    else $('verification').innerHTML=patternPage(list,patternOffset)
+    if(!leftPattern){selectedPattern=null;selectedCheckpoint=null;patternKey=null}
+    render()
     $(leftPattern?'spec':'verification').scrollTop=0
     return
   }

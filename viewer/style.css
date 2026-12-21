@@ -339,6 +339,17 @@ main.stacked.max-spec>section:first-child,main.stacked.max-right>section:nth-of-
 #pattern-back{white-space:nowrap;padding:2px 7px}
 .pattern-card{border-left:3px solid transparent}
 .pattern-card.active{border-left-color:var(--a)}
+#verification:has(> .pattern-workspace){overflow:hidden;padding:0}
+.pattern-workspace{height:100%;display:grid;grid-template-rows:var(--pattern-list-height,35%) 8px minmax(0,1fr);overflow:hidden}
+.pattern-index,.pattern-detail{overflow:auto;min-height:0;scrollbar-width:thin}
+.pattern-index table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
+.pattern-index th{position:sticky;top:0;background:var(--bar);z-index:1}
+.pattern-index th,.pattern-index td{padding:5px 8px;border-bottom:1px solid var(--line)}
+.pattern-index tr.selected{background:var(--bar)}
+.pattern-index button[data-id]{white-space:nowrap;text-align:left}
+.pattern-divider{background:var(--bar);border-block:1px solid var(--line);cursor:row-resize;touch-action:none}
+.pattern-divider:focus-visible,.pattern-divider:hover{background:var(--a);outline:none}
+.pattern-detail .pattern-card{margin:0}
 .pattern-section-pages{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
 .pattern-section-pages[hidden]{display:none}
 .cp-select{padding:1px 6px;margin-right:8px;font:12px Consolas,monospace}
