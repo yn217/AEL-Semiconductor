@@ -137,6 +137,8 @@ def page(plan, cursor, total, produce, size=100):
     if type(exhausted) is not bool:
         raise ValueError('Invalid cursor state')
     start = _ordinal(cursor)
+    if total is not None and start > total:
+        raise ValueError('Cursor exceeds the total')
     if exhausted and total is not None and start < total:
         raise ValueError('Cursor claims exhaustion before the total')  # never accept an unprocessed remainder
     if exhausted or (total is not None and start >= total):

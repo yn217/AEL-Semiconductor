@@ -72,6 +72,14 @@ def parse(argv):
     coverage.add_argument("--run", help="select one current evidence run ID")
     combinations = commands.add_parser("combination-check", help="validate a local M2 catalog and case candidate bundle")
     combinations.add_argument("--input", required=True, help="project-relative JSON candidate bundle")
+    skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
+    skeletons.add_argument("--input", required=True, help="project-relative JSON catalog bundle")
+    skeletons.add_argument("--kind", required=True, choices=["simultaneous_pair", "ordered_pair", "simultaneous_triple"])
+    selection = skeletons.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--operation", action="append", help="operation ID; repeat to select more")
+    selection.add_argument("--all-operations", action="store_true")
+    skeletons.add_argument("--cursor", help="JSON cursor returned by the preceding page")
+    skeletons.add_argument("--size", type=int, default=100)
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
@@ -275,6 +283,23 @@ def execute(args):
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
                 else spec_import.plan(m, args.file)[0])
         return data, 1 if data["problems"] else 0
+    if args.command == "combination-explore":
+        from combination_catalog import CombinationCatalog
+        from combination_skeletons import explore
+        from preview_file import read_preview
+        raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
+        bundle = json.loads(raw)
+        if not isinstance(bundle, dict) or not isinstance(bundle.get("catalog"), list):
+            raise ValueError("Expected a catalog array")
+        entries = bundle["catalog"]
+        if args.all_operations:
+            catalog = CombinationCatalog(m, entries)
+            operations = [key for key in catalog.records if catalog.get(key, "OperationDefinition")]
+        else:
+            operations = args.operation
+        cursor = json.loads(args.cursor) if args.cursor else None
+        result["data"] = dict(explore(m, entries, args.kind, operations, cursor, args.size), inputDigest=input_digest)
+        return result, 0
     if args.command == "combination-check":
         from combination_catalog import check_bundle
         from preview_file import read_preview

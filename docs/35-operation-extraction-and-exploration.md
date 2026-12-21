@@ -66,3 +66,19 @@ EXP-D01 10動作の同時55、方向100、三つ組220。EXP-D02 120対象の50�
 
 ## v0.32 条件分割・高次探索
 [詳細契約](condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。
+# 手動カタログの骨格列挙 CLI
+
+`sael combination-explore` は `combination-check` と同じ形式のローカル JSON の
+`catalog` を読み、現在の snapshot/profile に対して参照を検証する。
+候補は承認済み仕様として扱わない。例として、対象プロジェクトに有効な
+`analysis/catalog.json` がある場合は次のように実行する。
+
+```text
+python sael.py --project PROJECT --format json combination-explore --input analysis/catalog.json --kind simultaneous_pair --all-operations --size 100
+```
+
+`--operation ID` を繰り返すと対象を限定できる。次ページは応答の
+`data.cursor` を JSON として `--cursor` に渡す。カタログ、選択、関係種別、
+snapshot、profile が変わった cursor は拒否する。
+未選択動作は `unselectedOperations` に残る。出力は骨格のみで、phase、資源、
+時間条件の展開、到達性評価、承認、検証実行は行わない。
