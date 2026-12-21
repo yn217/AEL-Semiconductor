@@ -183,6 +183,7 @@ class RtlCandidateIndex:
         self._module_postings = {key: tuple(value) for key, value in module_postings.items()}
         self._search_cache = OrderedDict()
         self._search_lock = Lock()
+        self._search_builds = {}
         self._bitmap_lock = Lock()
         self._bitmap_modes = OrderedDict()
         self._bitmap_builds = {}
@@ -370,13 +371,30 @@ class RtlCandidateIndex:
             cached = self._search_cache.get(cache_key)
             if cached is not None:
                 self._search_cache.move_to_end(cache_key)
+            else:
+                future = self._search_builds.get(cache_key)
+                owner = future is None
+                if owner:
+                    future = self._search_builds[cache_key] = Future()
         if cached is None:
-            selected, total = self._select(symbols, mode, scope, limit)
-            with self._search_lock:
-                self._search_cache[cache_key] = selected, total
-                self._search_cache.move_to_end(cache_key)
-                while len(self._search_cache) > 64:
-                    self._search_cache.popitem(last=False)
+            if owner:
+                try:
+                    cached = self._select(symbols, mode, scope, limit)
+                except BaseException as error:
+                    with self._search_lock:
+                        self._search_builds.pop(cache_key, None)
+                    future.set_exception(error)
+                    raise
+                with self._search_lock:
+                    self._search_cache[cache_key] = cached
+                    self._search_cache.move_to_end(cache_key)
+                    while len(self._search_cache) > 64:
+                        self._search_cache.popitem(last=False)
+                    self._search_builds.pop(cache_key, None)
+                future.set_result(cached)
+            else:
+                cached = future.result()
+            selected, total = cached
         else:
             selected, total = cached
         candidates = []

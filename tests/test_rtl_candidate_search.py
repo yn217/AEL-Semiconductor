@@ -4,7 +4,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from threading import Event
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -16,6 +16,51 @@ from boolean_trace_check import assignment_source, check_assignment, check_four_
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
 class RtlCandidateSearchTest(unittest.TestCase):
+    def test_identical_searches_share_work_without_blocking_other_queries(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'search.sv'
+            path.write_text('module m; assign q = a; assign z = b; endmodule', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            started, waiting, release = Event(), Event(), Event()
+            select = index._select
+            calls = []
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+            def delayed(symbols, mode, scope, limit):
+                calls.append(symbols)
+                if symbols == ('a',):
+                    started.set()
+                    if not release.wait(5):
+                        raise TimeoutError('test synchronization')
+                return select(symbols, mode, scope, limit)
+            def search(symbol):
+                return index.search([symbol], 'read', snapshot_id='S', profile_id='P')
+            with patch('rtl_candidate_search.Future', ObservedFuture), patch.object(index, '_select', side_effect=delayed), ThreadPoolExecutor(3) as pool:
+                first = pool.submit(search, 'a')
+                self.assertTrue(started.wait(5))
+                shared = pool.submit(search, 'a')
+                try:
+                    self.assertTrue(waiting.wait(5))
+                    self.assertEqual(pool.submit(search, 'b').result(timeout=3)['total'], 1)
+                finally:
+                    release.set()
+                self.assertEqual(first.result(timeout=3)['candidates'], shared.result(timeout=3)['candidates'])
+            self.assertEqual(calls.count(('a',)), 1)
+
+    def test_failed_search_is_not_cached(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'retry.sv'
+            path.write_text('module m; assign q = a; endmodule', encoding='utf8')
+            index = RtlCandidateIndex(sv_adapter.parse(source_index.open_source(path)), 'RTL', 'S', 'P')
+            def search():
+                return index.search(['a'], 'read', snapshot_id='S', profile_id='P')
+            with patch.object(index, '_select', side_effect=ValueError('failed')):
+                with self.assertRaises(ValueError):
+                    search()
+            self.assertEqual(search()['total'], 1)
+
     def test_bitmap_builds_share_one_scope_without_blocking_other_scopes(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'concurrent.sv'
