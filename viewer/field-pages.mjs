@@ -22,15 +22,18 @@ export function itemPosition(items,id){
 const fieldsByTraceList=new WeakMap()
 export function tracesForField(traces,field){
   let index=fieldsByTraceList.get(traces)
-  if(!index||index.length!==traces.length){
-    const fields=new Map()
-    for(const trace of traces){
+  if(!index||index.length>traces.length){
+    index={length:0,fields:new Map()}
+    fieldsByTraceList.set(traces,index)
+  }
+  if(index.length<traces.length){
+    for(let i=index.length;i<traces.length;i++){
+      const trace=traces[i], fields=index.fields
       const key=trace.from.fieldId
       if(!fields.has(key))fields.set(key,[])
       fields.get(key).push(trace)
     }
-    index={length:traces.length,fields}
-    fieldsByTraceList.set(traces,index)
+    index.length=traces.length
   }
   return index.fields.get(field)||[]
 }
