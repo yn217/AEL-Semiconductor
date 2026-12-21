@@ -266,6 +266,15 @@ class RouterTests(unittest.TestCase):
         self.assertTrue(sparse.contains_slices((sparse.slices[-1],)))
         self.assertIsNone(sparse._dense_slice_index)
 
+    def test_sorted_named_ranges_validate_without_full_slice_set(self):
+        refs = tuple(part(f"R-A{i:06d}", 4, offset=i*4) for i in range(5000))
+        request = task("propose_rtl_links", refs)
+        self.assertTrue(request.contains_slices((refs[0], refs[2500], refs[-1])))
+        self.assertFalse(request.contains_slices((replace(refs[2500], digest="b"*64),)))
+        self.assertFalse(request.contains_slices((replace(refs[2500], artifact_id="ART-X"),)))
+        self.assertFalse(request.contains_slices((replace(refs[2500], range_id="R-MISSING"),)))
+        self.assertNotIn("slice_set", request.__dict__)
+
     def test_large_rtl_is_split_across_astra_batches(self):
         request = task("propose_rtl_links", [part("AST-N1", 600_000), part("AST-N2", 600_000)])
         plan = self.router.plan(request, [self.general, self.astra], external_send_enabled=True)

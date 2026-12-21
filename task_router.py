@@ -506,6 +506,10 @@ class _SortedRangeIds:
         index = bisect_left(self.slices, value, self.start, self.end, key=_range_id)
         return index < self.end and self.slices[index].range_id == value
 
+    def matches(self, ref):
+        index = bisect_left(self.slices, ref.range_id, self.start, self.end, key=_range_id)
+        return index < self.end and self.slices[index] == ref
+
 
 def _validate_slice_ids(slices):
     # Generated RTL ranges have dense eight-digit suffixes. Avoid a hash-set
@@ -586,6 +590,10 @@ class TaskRequest:
         if not self.slices:
             raise ValueError("task requires bounded context references")
         ranges_by_artifact = _validate_slice_ids(self.slices)
+        if all(isinstance(group, _SortedRangeIds) for group in ranges_by_artifact.values()):
+            # Reuse the validated sorted ranges for membership checks without
+            # allocating a second hash set containing every source slice.
+            self.__dict__["_sorted_slice_index"] = ranges_by_artifact
         if self.heavy_ranges is not None:
             if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, frozenset):
                 raise ValueError("invalid RTL routing scope")
@@ -695,6 +703,10 @@ class TaskRequest:
     def contains_slices(self, refs):
         index = self._dense_slice_index
         if index is None:
+            sorted_index = self.__dict__.get("_sorted_slice_index")
+            if sorted_index is not None:
+                return all((group := sorted_index.get(ref.artifact_id)) is not None
+                           and group.matches(ref) for ref in refs)
             return all(ref in self.slice_set for ref in refs)
         for ref in refs:
             group = index.get(ref.artifact_id)
