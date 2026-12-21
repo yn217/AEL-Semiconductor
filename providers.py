@@ -249,6 +249,7 @@ class ResponsesAdapter:
     max_output_tokens: int = 12000
     is_local: bool = False
     max_input_bytes: int = 850_000
+    reasoning_effort: str | None = None
 
     def generate(self, task, assignment):
         key = os.environ.get(self.api_key_env)
@@ -331,6 +332,8 @@ class ResponsesAdapter:
             "text": {"format": {"type": "json_schema", "name": schema_name,
                                  "strict": True, "schema": schema}},
         }
+        if self.reasoning_effort is not None:
+            payload["reasoning"] = {"effort": self.reasoning_effort}
         # Provider route planning bounds raw context bytes. This second check
         # measures the actual logical prompt after JSON escaping, including
         # instructions and the structured-output schema, before network I/O.
@@ -385,7 +388,7 @@ def load_provider_config(path):
     for item in config["providers"]:
         required = {"providerId", "modelId", "baseUrl", "apiKeyEnv"}
         allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities",
-                              "maxConcurrentRequests"}
+                              "maxConcurrentRequests", "reasoningEffort"}
         if not isinstance(item, dict) or set(item) - allowed or not required.issubset(item):
             raise ValueError("invalid provider configuration entry")
         provider_id, model_id, base_url, key_env = (item[k] for k in ("providerId", "modelId", "baseUrl", "apiKeyEnv"))
@@ -399,6 +402,9 @@ def load_provider_config(path):
         output_tokens = item.get("maxOutputTokens", 12000)
         priority = item.get("priority", 0)
         concurrency = item.get("maxConcurrentRequests", 2)
+        effort = item.get("reasoningEffort")
+        if effort is not None and (not isinstance(effort, str) or effort not in {"low", "medium", "high", "xhigh", "max"}):
+            raise ValueError("invalid reasoningEffort")
         if type(concurrency) is not int or not 1 <= concurrency <= 8:
             raise ValueError("maxConcurrentRequests must be between 1 and 8")
         if any(not isinstance(v, int) or isinstance(v, bool) for v in (max_bytes, timeout, output_tokens, priority)) or min(max_bytes, timeout, output_tokens) < 1:
@@ -414,6 +420,7 @@ def load_provider_config(path):
         specs.append(spec)
         if os.environ.get(key_env):
             adapters[provider_id] = ResponsesAdapter(provider_id, model_id, base_url, key_env,
-                                                      timeout, output_tokens, max_input_bytes=max_bytes)
+                                                      timeout, output_tokens, max_input_bytes=max_bytes,
+                                                      reasoning_effort=effort)
         seen.add(provider_id)
     return tuple(specs), adapters

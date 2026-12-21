@@ -962,3 +962,9 @@ HTML の `modulepreload` でアプリとその依存モジュールの取得を�
 Windows 10 / Python 3.10.9 の合成10万範囲、6250割当の単回測定では、状態起動17.25 ms、要約取得0.04 ms、初回計画展開2480.39 ms、初回保存2052 msだった。ブラウザとプロバイダの時間は含まない。初回展開は引き続き待ち時間がある。[測定記録](../evidence/core/rtl-plan-100k-restored-progress.json)
 
 再測定は `python tests/rtl_plan_scale.py --ranges 100000 --updates 1 --report REPORT.json` を使用する。
+
+### モデル別の推論設定
+
+Provider 設定の `reasoningEffort` で low / medium / high / xhigh / max を指定できる。省略時は API の既定値を使用する。設定例では Astra を high、Sol を medium とする。処理時間や品質は実 API で未測定。外部送信許可は従来どおり必要。
+
+[OpenAI モデル仕様](https://developers.openai.com/api/docs/models)

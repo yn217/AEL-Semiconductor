@@ -42,7 +42,7 @@ class ProviderTests(unittest.TestCase):
             def read(self, _limit): return envelope
 
         adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
-                                   "TEST_PROVIDER_KEY")
+                                   "TEST_PROVIDER_KEY", reasoning_effort="high")
         with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
                 patch("providers._open_provider", return_value=Response()) as call:
             result = adapter.generate(self.task, self.assignment)
@@ -53,6 +53,21 @@ class ProviderTests(unittest.TestCase):
         self.assertFalse(body["store"])
         self.assertEqual(body["text"]["format"]["type"], "json_schema")
         self.assertEqual(body["model"], "configured-model")
+        self.assertEqual(body["reasoning"], {"effort": "high"})
+
+    def test_reasoning_effort_config_is_validated(self):
+        config = {"providers": [{"providerId": "ASTRA", "modelId": "configured-model",
+            "baseUrl": "https://api.openai.com/v1", "apiKeyEnv": "SAEL_TEST_KEY", "reasoningEffort": "high"}]}
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"SAEL_TEST_KEY": "test"}):
+            path = Path(directory) / "providers.json"
+            path.write_text(json.dumps(config), encoding="utf8")
+            _, adapters = load_provider_config(path)
+            self.assertEqual(adapters["ASTRA"].reasoning_effort, "high")
+            for value in ("none", "unknown", 1, []):
+                config["providers"][0]["reasoningEffort"] = value
+                path.write_text(json.dumps(config), encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "reasoningEffort"):
+                    load_provider_config(path)
 
     def test_serialized_prompt_budget_fails_closed_before_network(self):
         assignment = SimpleNamespace(**vars(self.assignment))
