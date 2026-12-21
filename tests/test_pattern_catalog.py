@@ -2,12 +2,32 @@ import sys
 import unittest
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from browse import BrowseIndex
 
 
 class PatternCatalogTest(unittest.TestCase):
+    def test_verification_sort_keeps_evidence_states_and_profile_separate(self):
+        rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])]
+        for pid, profile in [('VP-A', 'default'), ('VP-B', 'default'),
+                             ('VP-C', 'default'), ('VP-D', 'other')]:
+            rows.append(dict(id=pid, kind='VerificationPattern', title=pid, profiles=[profile],
+                lifecycle='draft', method='simulation',
+                requirements=['REQ-1'], expected=[dict(id='CP-1')]))
+        index = BrowseIndex(rows)
+        evidence = SimpleNamespace(states={('VP-A', 'CP-1'): ('pass', 1),
+            ('VP-B', 'CP-1'): ('fail', 1), ('VP-C', 'CP-1'): ('stale', 0)})
+        with self.assertRaises(ValueError):
+            index.pattern_catalog('REQ-1', sort='verification')
+        page = index.pattern_catalog('REQ-1', sort='verification', evidence=evidence,
+                                     evidence_profile='default', valid_traces=set())
+        self.assertEqual([item['id'] for item in page['items']], ['VP-B', 'VP-C', 'VP-A', 'VP-D'])
+        other = index.pattern_catalog('REQ-1', sort='verification', evidence=evidence,
+                                      evidence_profile='other', valid_traces=set())
+        self.assertEqual(other['items'][0]['id'], 'VP-D')
+
     def test_summary_columns_sort_across_pages(self):
         rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])]
         for i in range(65):

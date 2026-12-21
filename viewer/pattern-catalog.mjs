@@ -26,7 +26,8 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     head.replaceChildren()
     for(const [key,label,width] of columns){
       const th=document.createElement('th');th.style.width=(widths.get(key)||width)+'px';th.scope='col'
-      const title=document.createElement(key!=='verification'?'button':'span')
+      const title=document.createElement('button')
+      if(key==='verification')title.title='要確認の証跡から並べ替え'
       title.textContent=label+(sort===key?(desc?' ↓':' ↑'):'')
       if(title.tagName==='BUTTON'){
         title.type='button';title.onclick=()=>{desc=sort===key?!desc:false;sort=key;headers();reset()}

@@ -3823,13 +3823,14 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Invalid catalog query')
                     from checkpoint_evidence import CheckpointEvidence
                     from pattern_catalog_evidence import summarize
-                    page = index.pattern_catalog(key, params.get('q', ''),
-                        params.get('sort', 'id'), params.get('desc') == '1', int(start),
-                        model.profile if params.get('scope', 'profile') == 'profile' else None)
                     with model.checkpoint_evidence_lock:
                         if model.checkpoint_evidence_index is None:
                             model.checkpoint_evidence_index = CheckpointEvidence(model)
                         evidence = model.checkpoint_evidence_index
+                    page = index.pattern_catalog(key, params.get('q', ''),
+                        params.get('sort', 'id'), params.get('desc') == '1', int(start),
+                        model.profile if params.get('scope', 'profile') == 'profile' else None,
+                        evidence=evidence, evidence_profile=model.profile, valid_traces=model.valid_traces)
                     for item in page['items']:
                         item['verification'] = summarize(index, evidence, item['id'], model.profile, model.valid_traces)
                     return self.send(encode(page))

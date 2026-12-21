@@ -1049,17 +1049,20 @@ class BrowseIndex:
         return dict(total=total, start=start, items=[
             dict(anchor=a, approved=ok, traceId=tid) for a, ok, tid in links])
 
-    def pattern_catalog(self, rid, query='', sort='id', descending=False, start=0, profile=None):
+    def pattern_catalog(self, rid, query='', sort='id', descending=False, start=0, profile=None,
+                        *, evidence=None, evidence_profile=None, valid_traces=None):
         """Page lightweight pattern summaries across the entire requirement scope."""
         if rid not in self.records or self.records[rid]['kind'] != 'Requirement':
             raise KeyError(rid)
         sortable = ('id', 'title', 'method', 'viewpoints', 'profiles', 'preconditions',
-                    'stimulus', 'expected', 'lifecycle')
+                    'stimulus', 'expected', 'lifecycle', 'verification')
         if (not isinstance(query, str) or len(query) > 128 or sort not in sortable
                 or type(descending) is not bool or type(start) is not int or not 0 <= start <= 10**9):
             raise ValueError('Invalid pattern catalog query')
+        if sort == 'verification' and (evidence is None or evidence_profile is None or valid_traces is None):
+            raise ValueError('Verification sorting requires snapshot evidence')
         query = query.casefold().strip()
-        key = rid, query, sort, descending, profile
+        key = rid, query, sort, descending, profile, evidence_profile if sort == 'verification' else None
         with self.pattern_catalog_lock:
             ids = self.pattern_catalog_cache.get(key)
             if ids is not None:
@@ -1070,6 +1073,10 @@ class BrowseIndex:
                    and (not query or any(query in str(self.patterns[pid].get(field, '')).casefold()
                         for field in ('id', 'title', 'method', 'viewpoints')))]
             def sort_value(pid):
+                if sort == 'verification':
+                    from pattern_catalog_evidence import summarize, verification_sort_key
+                    summary = summarize(self, evidence, pid, evidence_profile, valid_traces)
+                    return verification_sort_key(summary), pid
                 value = self.patterns[pid].get(sort, '')
                 if sort in ('preconditions', 'stimulus', 'expected'):
                     field = {'preconditions': 'text', 'stimulus': 'action', 'expected': 'expected'}[sort]
