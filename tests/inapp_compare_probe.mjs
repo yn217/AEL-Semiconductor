@@ -1,0 +1,65 @@
+// Focused read-only acceptance for the primary specification comparison flow.
+const checks=[]
+const find=selector=>document.querySelector(selector)
+const pause=()=>new Promise(resolve=>setTimeout(resolve,50))
+async function waitFor(test,label){
+  const deadline=performance.now()+20000
+  while(performance.now()<deadline){
+    if(test())return
+    await pause()
+  }
+  throw Error('Timeout: '+label)
+}
+function check(value,label){
+  checks.push({check:label,passed:!!value})
+  if(!value)throw Error(label)
+}
+function change(selector,value){
+  const node=find(selector)
+  if(!node)throw Error('Missing '+selector)
+  node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}))
+}
+async function click(selector){
+  await waitFor(()=>find(selector),selector)
+  find(selector).click()
+}
+try{
+  await waitFor(()=>find('#jump option[value="REQ-FIFO-003"]'),'catalog')
+  change('#jump','REQ-FIFO-003')
+  await waitFor(()=>find('#spec .selected')&&find('#links [data-id="ANC-RTL-WR-ACCEPT"]'),'requirement')
+  check(find('#jump').value==='REQ-FIFO-003','Requirement selected')
+  change('#right-kind','rtl')
+  await click('#links [data-id="ANC-RTL-WR-ACCEPT"]')
+  await waitFor(()=>find('#rtl mark')?.textContent==='assign wr_accept = rst_n && wr_en && !full;','RTL span')
+  check(find('#rtl mark').textContent==='assign wr_accept = rst_n && wr_en && !full;','Exact RTL source span')
+  for(const [id,quote] of [
+    ['ANC-RTL-WR-GUARD','end else if (wr_accept) begin'],
+    ['ANC-RTL-WR-MEM','mem[wr_ptr] <= wr_data;'],
+    ['ANC-RTL-WR-PTR','wr_ptr <= next_ptr(wr_ptr);']
+  ]){
+    await click('#links [data-id="'+id+'"]')
+    await waitFor(()=>[...document.querySelectorAll('#rtl mark')].some(n=>n.textContent.includes(quote)),id)
+    check(true,'Exact RTL span '+id)
+  }
+  check(find('#jump').value==='REQ-FIFO-003','Multiple RTL spans preserve requirement')
+  change('#jump','REQ-FIFO-003-A')
+  change('#right-kind','pattern')
+  await click('#verification [data-id="VP-FIFO-003-03"]')
+  await click('#verification .pattern-card.active [data-checkpoint="CP-04"]')
+  await waitFor(()=>find('#verification [data-checkpoint="CP-04"][aria-pressed="true"]'),'checkpoint')
+  check(find('#jump').value==='REQ-FIFO-003-A','Pattern preserves requirement')
+  await click('#verification [data-observed-checkpoint="CP-04"] [data-id="ANC-SVA-A-FULL-SIMULTANEOUS"]')
+  await waitFor(()=>find('#right-kind')?.value==='sva'&&
+    [...document.querySelectorAll('#verification mark')].some(n=>n.textContent.includes('a_full_simultaneous')),'SVA span')
+  check(find('#jump').value==='REQ-FIFO-003-A','SVA checkpoint preserves requirement')
+}catch(error){
+  checks.push({check:String(error.message),passed:false})
+}
+let snapshotId=null
+try{snapshotId=(await (await fetch('/api/snapshot')).json()).snapshotId}catch{}
+const result={scope:'AT-003/004/005 focused fixture flow',checks,passed:checks.every(c=>c.passed),
+  viewport:[innerWidth,innerHeight],snapshotId}
+await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})
+const status=document.createElement('p')
+status.textContent='比較操作 '+(result.passed?'PASS':'FAIL')+' · '+checks.length
+document.querySelector('footer')?.append(status)
