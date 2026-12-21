@@ -186,11 +186,39 @@ def validators():
     return result
 
 
+@lru_cache(maxsize=1)
+def anchor_locator_validators():
+    """Specialize disjoint locator branches using the schema's required tag."""
+    base = validators()["Anchor"]
+    schema = base.schema
+    locator = schema.get("properties", {}).get("locator", {})
+    branches = locator.get("oneOf")
+    if set(locator) != {"oneOf"} or not isinstance(branches, list):
+        return {}
+    result = {}
+    for branch in branches:
+        if not isinstance(branch, dict) or branch.get("type") != "object" or "type" not in branch.get("required", []):
+            return {}
+        tag = branch.get("properties", {}).get("type", {}).get("const")
+        if not isinstance(tag, str) or tag in result:
+            return {}
+        specialized = dict(schema, properties=dict(schema["properties"], locator=branch))
+        result[tag] = base.evolve(schema=specialized)
+    return result
+
+
 def validate(obj, project=False):
     kind = obj.get("kind")
     if not project and (not isinstance(kind, str) or kind not in validators()):
         raise ValueError("unknown record kind")
-    error = next(validators()[None if project else kind].iter_errors(obj), None)
+    validator = validators()[None if project else kind]
+    if not project and kind == "Anchor" and isinstance(obj.get("locator"), dict):
+        tag = obj["locator"].get("type")
+        specialized = anchor_locator_validators().get(tag) if isinstance(tag, str) else None
+        if specialized is not None and specialized.is_valid(obj):
+            return
+    # Preserve the original schema's diagnostics for every rejected record.
+    error = next(validator.iter_errors(obj), None)
     if error:
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 

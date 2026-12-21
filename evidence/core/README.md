@@ -1,5 +1,27 @@
 # Core の構文状態取得計測
 
+## P0 規模の Core 比較操作
+
+[計測結果](p0-core-audit.json)は Windows 10、Python 3.10.9、
+論理20 CPU で取得した。基点は `2c4bbb7`、seed は42。
+1万要求、5万トレース、生成RTL 100万行を使用した。行索引の報告値は
+末尾空行を含む1000001行。レコードは256件単位の任意バンドル形式を使用した。
+30回の window p95 は3.29ms、範囲取得 p95 は0.23ms、逆引き p95 は0.14ms。
+初回ロードは66.35秒、増分は5.77秒、表示索引構築は6.70秒だった。
+HTTP、ブラウザ描画、標準の個別JSON形式の読込時間は含まない。
+P0のブラウザ受入判定には使用できない。
+
+[タグ分岐後の再計測](p0-core-dispatch.json)は同じ snapshot と条件で初回ロード
+57.59秒だった。前回66.35秒との各1回の比較で、実行環境の変動を含む。
+Anchor の locator は schema の必須かつ一意な type 定数を確認してから
+該当分岐を検証する。失敗時と未知のタグでは全スキーマで診断する。
+全スキーマとの比較は `python -B -m unittest discover -s tests -p test_anchor_schema_dispatch.py`。
+
+```powershell
+python -B tests/generate_scale_project.py .sael-cache/p0-core-audit --requirements 10000 --rtl-lines 1000000 --bundle-size 256
+python -B tests/workbench_scale.py .sael-cache/p0-core-audit --allow-bundles --samples 30 --report .sael-cache/p0-core-audit-result.json
+```
+
 ## FIFO 現行実装の実行記録
 
 [fifo-verilator-current](fifo-verilator-current/capture.json) は Verilator 5.052 で
