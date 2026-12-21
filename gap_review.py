@@ -79,6 +79,8 @@ def apply_action(state, action, *, verify_review, references, snapshot_id, reche
         raise ValueError("Target and inspected scope required")
     if op in ('reject', 'request_input', 'awaiting_change') and not refs:
         raise ValueError("Related evidence or scope required")
+    if op == 'reject' and not any(references[r] == 'Anchor' for r in refs):
+        raise ValueError("Counterevidence source anchor required")
     if op == 'draft_ready' and not any(references[r] in ('Proposal', 'LocalDraft') for r in refs):
         raise ValueError("Draft proposal required")
     if op in ('recheck', 'resolve'):

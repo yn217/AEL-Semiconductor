@@ -43,6 +43,16 @@ class GapWorkbenchTest(unittest.TestCase):
         with self.assertRaises(GapConflict):
             gap_workbench.submit(self.model, dict(body, id='GA-'+'B'*32))
 
+    def test_rejection_requires_current_specification_counterevidence(self):
+        self.model.records['SPEC'] = dict(kind='Artifact', artifactKind='spec', profiles=['P'])
+        body = dict(self.body(gap_workbench.view(self.model, self.gap['id'])),
+                    action='reject', relatedRefs=['C'])
+        with self.assertRaises(ValueError):
+            gap_workbench.submit(self.model, body)
+        self.assertFalse((self.model.root / '.sael-workbench').exists())
+        result = gap_workbench.submit(self.model, dict(body, relatedRefs=['A']))
+        self.assertEqual(result['state']['review'], 'rejected')
+
     def test_changed_basis_requires_explicit_reassessment(self):
         view = gap_workbench.view(self.model, self.gap['id'])
         gap_workbench.submit(self.model, self.body(view))

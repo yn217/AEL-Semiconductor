@@ -324,6 +324,18 @@ def submit(model, body):
         return dict(state=asdict(state), applied=True)
     if 'expectedCurrentDigest' in body:
         raise ValueError('Unexpected current digest')
+    counter_refs = {}
+    if body['action'] == 'reject':
+        if not body['relatedRefs']:
+            raise ValueError('Counterevidence source anchor required')
+        for key in body['relatedRefs']:
+            anchor = model.records.get(key, {})
+            artifact = model.records.get(anchor.get('artifact'), {})
+            if (key not in model.resolved or anchor.get('kind') != 'Anchor'
+                    or artifact.get('artifactKind') != 'spec'
+                    or model.profile not in artifact.get('profiles', ())):
+                raise ValueError('Resolved specification counterevidence required')
+            counter_refs[key] = 'Anchor'
     journal.path.parent.mkdir(exist_ok=True)
     try:
         state = journal.read(candidate.gap_id) if journal.path.exists() else journal.initialize(candidate)
@@ -337,6 +349,7 @@ def submit(model, body):
     refs = {key: model.records[key]['kind'] for key in gap['sourceAnchorRefs']
             if key in model.resolved and key in model.records}
     refs.update({key: 'Case' for key in gap['caseRefs']})
+    refs.update(counter_refs)
     if body['action'] == 'draft_ready':
         if len(body['relatedRefs']) != 1:
             raise ValueError('One current local draft revision is required')

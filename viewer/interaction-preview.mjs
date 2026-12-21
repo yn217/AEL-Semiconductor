@@ -429,13 +429,20 @@ export function setupInteractionPreview(button,{request,snapshot}){
       draftRef.placeholder='GDR-…:revision'
       for(const value of data.drafts||[]){const option=document.createElement('option');option.value=value;choices.append(option)}
       const draftLabel=label('保存済み下書きの ID と版',draftRef)
+      const counterRef=document.createElement('input')
+      counterRef.placeholder='ANC-…'
+      const counterLabel=label('反証となる仕様原文アンカー ID',counterRef)
+      const refLabel=label('関連根拠',ref)
       const showRisk=()=>{
         riskNotice.hidden=decision.value!=='accept_risk'
         draftLabel.hidden=decision.value!=='draft_ready'
         draftRef.required=!draftLabel.hidden
+        counterLabel.hidden=decision.value!=='reject'
+        counterRef.required=!counterLabel.hidden
+        refLabel.hidden=decision.value==='reject'||decision.value==='draft_ready'
       }
       decision.onchange=showRisk;showRisk()
-      form.append(label('担当者名',actor),label('判断',decision),label('関連根拠',ref),label('理由',reason),
+      form.append(label('担当者名',actor),label('判断',decision),refLabel,counterLabel,label('理由',reason),
         riskNotice,draftLabel,choices,label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
       let pending=null
       form.onsubmit=async event=>{
@@ -444,7 +451,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
         const fields={gapId:id,expectedRevision:state.revision,expectedDigest:state.digest,
           previousActionId:state.head,snapshotId:data.snapshotId,profileId:data.profileId,
           action:decision.value,reason:reason.value,actorId:actor.value,
-          relatedRefs:decision.value==='draft_ready'?[draftRef.value.trim()]:(ref.value?[ref.value]:[]),
+          relatedRefs:decision.value==='draft_ready'?[draftRef.value.trim()]:
+            decision.value==='reject'?[counterRef.value.trim()]:(ref.value?[ref.value]:[]),
           limitedScopeAcknowledged:limited.checked,confirmedByUser:consent.checked,
           ...(stale?{expectedCurrentDigest:data.currentDigest}:
             data.recheck?{expectedCurrentDigest:data.recheck.digest}:{})}
