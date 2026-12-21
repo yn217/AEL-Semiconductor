@@ -66,18 +66,46 @@ def runtime_sources():
     return [ROOT / name for name in sorted(included)]
 
 
+def bundled_paths():
+    """Use the Git index or an existing distribution's verified file list."""
+    if (ROOT / ".git").exists():
+        result = subprocess.run(["git", "ls-files", "--cached", "-z"], cwd=ROOT, capture_output=True)
+        if result.returncode:
+            raise ValueError("Cannot read Git bundle file list")
+        names = result.stdout.decode("utf8").split("\0")
+    elif (ROOT / MANIFEST).is_file():
+        verify(ROOT)
+        names = json.loads((ROOT / MANIFEST).read_text(encoding="utf8")).keys()
+    else:
+        raise ValueError("Build requires a Git checkout or a verified distribution manifest")
+    paths = set()
+    for name in names:
+        if not name:
+            continue
+        relative = Path(name)
+        if relative.anchor or ".." in relative.parts:
+            raise ValueError(f"Invalid bundle path: {name}")
+        paths.add(relative)
+    return paths
+
+
 def source_files():
-    yield from runtime_sources()
-    yield ROOT / "README.md"
-    yield ROOT / "requirements.txt"
-    for folder in ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs"):
-        for path in sorted((ROOT / folder).rglob("*")):
-            parts = path.relative_to(ROOT).parts
-            if (path.is_file() and not any(p in {"__pycache__", ".sael-cache", "node_modules"} for p in parts)
-                    and not (folder == "docs" and "benchmarks" in parts)):
-                if path.is_symlink():
-                    raise ValueError(f"Symlink is not permitted: {path}")
-                yield path
+    allowed = bundled_paths()
+    required = {path.relative_to(ROOT) for path in runtime_sources()} | {
+        Path("README.md"), Path("requirements.txt")}
+    if not required <= allowed:
+        raise ValueError("Runtime files must be included in the bundle file list")
+    folders = tuple(Path(p) for p in ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs"))
+    selected = required | {p for p in allowed if any(p.is_relative_to(folder) for folder in folders)
+                           and not any(part in {"__pycache__", ".sael-cache", "node_modules"} for part in p.parts)
+                           and not (p.is_relative_to(Path("docs")) and "benchmarks" in p.parts)}
+    for relative in sorted(selected):
+        path = ROOT / relative
+        if any(parent.is_symlink() for parent in (path, *path.parents) if parent != ROOT and parent.is_relative_to(ROOT)):
+            raise ValueError(f"Symlink is not permitted: {relative}")
+        if not path.is_file():
+            raise ValueError(f"Bundle file missing: {relative}")
+        yield path
 
 
 def build(wheelhouse, output):

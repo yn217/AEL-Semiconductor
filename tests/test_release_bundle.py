@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,6 +13,35 @@ import release_bundle
 
 
 class ReleaseBundleTest(unittest.TestCase):
+    def test_source_files_exclude_untracked_project_data(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            for name in ("README.md", "requirements.txt", "viewer/app.js",
+                         "examples/sync_fifo/.sael/private-review.json"):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("sample", encoding="utf8")
+            subprocess.run(["git", "add", "README.md", "requirements.txt", "viewer/app.js"],
+                           cwd=root, check=True)
+            with patch.object(release_bundle, "ROOT", root), patch.object(
+                    release_bundle, "runtime_sources", return_value=[]):
+                names = {p.relative_to(root).as_posix() for p in release_bundle.source_files()}
+            self.assertEqual(names, {"README.md", "requirements.txt", "viewer/app.js"})
+
+    def test_rebuild_uses_verified_distribution_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            item = root / "README.md"
+            item.write_text("original", encoding="utf8")
+            (root / release_bundle.MANIFEST).write_text(
+                json.dumps({"README.md": release_bundle.digest(item)}), encoding="utf8")
+            with patch.object(release_bundle, "ROOT", root):
+                self.assertEqual(release_bundle.bundled_paths(), {Path("README.md")})
+                item.write_text("modified", encoding="utf8")
+                with self.assertRaises(ValueError):
+                    release_bundle.bundled_paths()
+
     def test_runtime_imports_from_isolated_bundle(self):
         sources = release_bundle.runtime_sources()
         names = {path.name for path in sources}

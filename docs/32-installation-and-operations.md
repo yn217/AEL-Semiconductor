@@ -26,6 +26,8 @@ python release_bundle.py verify sael-offline
 
 Linuxでは同じ手順で配布物を作成し、`sh sael-offline/install.sh` を実行する。CLIは `.venv-sael/bin/python -B sael-offline/sael.py` で起動する。インストーラーは配布物の隣に仮想環境を作る。既存環境がある場合は上書きしない。
 
+配布ビルドはGitの追跡対象ファイルを使用する。未追跡のレビュー記録やローカル設定は同梱しない。追跡対象の内容は作業ツリーから読み込むため、配布前に変更内容を確認する。展開済み配布物からの再ビルドでは、検証済みmanifestの一覧を使用する。
+
 ビルド時にwheelの依存解決と実行環境との互換性をオフラインで検査する。配布物にはハッシュ付きlock、ファイル一覧、依存メタデータのSBOMを含む。SHA-256一覧は改変検出用で、配布元の認証には別途信頼できる経路または署名が必要。依存ライセンスの最終確認は配布前に行う。実行時は `-B` で配布物内へのbytecode書き込みを防ぐ。
 
 Windows 10 / Python 3.10.9 と WSL Ubuntu / Python 3.10.22 で、配布物の作成、依存のオフライン導入、WorkbenchのHTTP応答とsnapshot取得を確認した。導入後の起動確認は `python tests/bundle_smoke.py <配布物> <仮想環境のpython>` を開発リポジトリから実行する。
