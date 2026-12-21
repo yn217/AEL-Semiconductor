@@ -210,13 +210,12 @@ class Index:
                 check_cancel()
             if isinstance(node, syntax.SyntaxNode):
                 kind = node.kind.name
-                # A declaration may introduce several signals or parameters.
-                # Keep the existing declaration anchor and index each additional
-                # declarator independently at its own source range.
-                extra_declarator = (kind == "Declarator" and node.parent is not None
+                # Keep the declaration anchor for compatibility. For a list,
+                # expose every individual name at its own source range too.
+                list_declarator = (kind == "Declarator" and node.parent is not None
                     and node.parent.kind.name in ("DataDeclaration", "NetDeclaration", "ParameterDeclaration")
-                    and node != node.parent.declarators[0])
-                if kind in KINDS or extra_declarator:
+                    and len(node.parent.declarators) > 1)
+                if kind in KINDS or list_declarator:
                     kind_cache[node] = kind
                     if len(self.nodes) + len(pending) >= MAX_NODES:
                         raise NodeBudgetExceeded("Syntax node budget exceeded")

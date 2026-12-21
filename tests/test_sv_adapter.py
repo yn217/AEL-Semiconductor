@@ -19,7 +19,7 @@ import serve
 
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class SvAdapterTest(unittest.TestCase):
-    def test_secondary_declarators_have_independent_relocatable_anchors(self):
+    def test_list_declarators_have_independent_relocatable_anchors(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'declarations.sv'
             raw = b'module m; logic x, y; wire p, q; parameter int A=1, B=2; endmodule\n'
@@ -27,8 +27,17 @@ class SvAdapterTest(unittest.TestCase):
             before = sv_adapter.parse(source_index.open_source(path))
             self.assertEqual(before.parseLevel, 'L1', before.diagnostics)
             extra = {n['locator']['symbol']: n for n in before.nodes if n['locator']['nodeKind'] == 'Declarator'}
-            self.assertEqual(set(extra), {'m.y', 'm.q', 'm.B'})
+            self.assertEqual(set(extra), {'m.x', 'm.y', 'm.p', 'm.q', 'm.A', 'm.B'})
+            self.assertEqual(raw[extra['m.x']['startByte']:extra['m.x']['endByte']], b'x')
             self.assertEqual(raw[extra['m.B']['startByte']:extra['m.B']['endByte']], b'B=2')
+            ranges = []
+            for symbol, node in extra.items():
+                text = raw[node['startByte']:node['endByte']]
+                ranges.append(dict(id=symbol, locator=dict(type='range', textHash=sha256(text).hexdigest()),
+                                   snapshot=dict(contentHash=before.hash, span=node['span'])))
+            bound = before.bind(ranges)
+            self.assertEqual({key: value['symbol'] for key, value in bound.items()},
+                             {symbol: symbol for symbol in extra})
             anchor = dict(id='ANC-B', locator=extra['m.B']['locator'],
                           snapshot=dict(contentHash=before.hash, span=extra['m.B']['span']))
             path.write_bytes(b'// inserted\n' + raw)
