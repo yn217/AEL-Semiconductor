@@ -358,6 +358,27 @@ class TaskExecutionTests(unittest.TestCase):
         self.assertEqual(job["data"]["searchedArtifactIds"], ["ART-RTL"])
         self.assertEqual(calls, 4)
         self.assertEqual(maximum, 2)
+        if fail_third:
+            retried = []
+            def retry(_model, _task, _plan, assignment, _reader, _adapter, **_kwargs):
+                range_id = assignment.slices[0].range_id
+                retried.append(range_id)
+                return {"proposals": [{"id": "CAND-" + range_id}], "unresolved": [],
+                        "searchedArtifactIds": ["ART-RTL"]}
+            with patch.object(serve.task_router, "execute_assignment", side_effect=retry):
+                state.resume_rtl_job("JOB-PARALLEL", task.snapshot_id)
+                deadline = __import__('time').monotonic() + 3
+                while state.task_job("JOB-PARALLEL", task.snapshot_id)["state"] in {"queued", "running"}:
+                    if __import__('time').monotonic() > deadline:
+                        self.fail('retry did not finish')
+                    __import__('time').sleep(.01)
+            self.assertEqual(retried, ["RANGE-2"])
+            self.assertEqual(job["data"]["status"], "proposed")
+            self.assertEqual(job["completedUnits"], 4)
+            self.assertCountEqual([p["id"] for p in job["data"]["proposals"]],
+                                  [f"CAND-RANGE-{i}" for i in range(4)])
+            with self.assertRaises(ValueError):
+                state.resume_rtl_job("JOB-PARALLEL", task.snapshot_id)
 
     def test_cancel_checkpoints_completed_batches_and_resume_skips_them(self):
         refs = tuple(ContextSlice("ART-RTL", f"RANGE-{index}", index, index + 1, "b" * 64)

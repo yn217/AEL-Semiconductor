@@ -2586,8 +2586,10 @@ class State:
             job = self.task_jobs.get(job_id)
             if not job or job["snapshotId"] != snapshot_id or "_task" not in job:
                 raise Changed("task job is unavailable for this snapshot")
-            if job["state"] != "canceled":
-                raise ValueError("only a canceled RTL job can be resumed")
+            retryable = (job["state"] == "completed" and (job.get("data") or {}).get("status") == "incomplete_search"
+                         and len(job["_finishedAssignments"]) < len(job["_plan"].assignments))
+            if job["state"] != "canceled" and not retryable:
+                raise ValueError("only a canceled or partially failed RTL job can be resumed")
             if not self.versions or self.versions[0].snapshot_id != snapshot_id:
                 job["state"] = "stale"
                 self._persist_rtl_job_locked(job)
@@ -2599,11 +2601,12 @@ class State:
                  if i not in job["_finishedAssignments"]), job["_task"])
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
+            previous_state = job["state"]
             job.update(state="queued", message="残りの割当を再開します", _cancelRequested=False)
             try:
                 self._persist_rtl_job_locked(job)
             except Exception:
-                job.update(state="canceled", message="checkpointを書き込めず再開できません")
+                job.update(state=previous_state, message="checkpointを書き込めず再開できません")
                 self.task_slots.release()
                 raise
         worker = threading.Thread(target=self._run_rtl_task, args=(job_id,), daemon=True)
@@ -2611,8 +2614,9 @@ class State:
             worker.start()
         except RuntimeError:
             with self.task_lock:
-                job.update(state="canceled", message="再開に失敗しました")
+                job.update(state=previous_state, message="再開に失敗しました")
                 self.task_slots.release()
+                self._persist_rtl_job_locked(job)
             raise
         return self.task_job(job_id, snapshot_id)
 
