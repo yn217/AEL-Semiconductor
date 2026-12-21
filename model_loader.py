@@ -242,6 +242,31 @@ def validate(obj, project=False):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
+@lru_cache(maxsize=1)
+def fsm_candidate_validator():
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "schemas" / "fsm-contract-candidate.schema.json")
+    return Draft202012Validator(schema)
+
+
+def check_fsm_candidates(records):
+    """Schema-check candidate FSM records, then run the Core consistency checks.
+
+    Schema failures are returned as FSM-SCH diagnostics and skip the cross-record
+    checks, so malformed records never produce summaries.
+    """
+    from semiconductor_model import check_fsm_records
+    diagnostics = []
+    for index, record in enumerate(records):
+        error = next(fsm_candidate_validator().iter_errors(record), None)
+        if error:
+            rid = record.get("id", "#" + str(index)) if isinstance(record, dict) else "#" + str(index)
+            diagnostics.append(("FSM-SCH", rid, error.message[:240]))
+    if diagnostics:
+        return {}, diagnostics
+    return check_fsm_records(records)
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""

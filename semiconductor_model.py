@@ -295,3 +295,124 @@ def compare_rtl_instance(component, compiled, instance=None, error=None):
             diagnostics.append(("LNG-005", "Instance ports are explicitly unconnected: " +
                                 ", ".join(instance["unconnectedPorts"])))
     return diagnostics
+
+
+def check_fsm_records(records):
+    """Check candidate Fsm/State/Transition records; return (summaries, diagnostics).
+
+    Diagnostics are (rule, record id, message). Missing evidence yields "unknown",
+    never a resolved priority, reset state or encoding.
+    """
+    diagnostics = []
+
+    def emit(rule, rid, message):
+        diagnostics.append((rule, rid, message))
+
+    by_id = {}
+    for record in records:
+        rid = record["id"]
+        if rid in by_id:
+            emit("ID-001", rid, "Duplicate record id")
+            continue
+        by_id[rid] = record
+    scopes = {(r["snapshotId"], r["profileId"]) for r in by_id.values()}
+    if len(scopes) > 1:
+        emit("SNP-001", "", "Records mix snapshot/profile scopes: " + ", ".join(sorted("/".join(s) for s in scopes)))
+        return {}, diagnostics
+
+    def ref(owner, rid, kind, label):
+        target = by_id.get(rid)
+        if target is None:
+            emit("FSM-REF", owner["id"], label + " is unresolved: " + rid)
+        elif target["kind"] != kind:
+            emit("FSM-REF", owner["id"], label + " is not a " + kind + ": " + rid)
+        elif target["instancePath"] != owner["instancePath"]:
+            emit("FSM-INST", owner["id"], label + " belongs to another instance: " + rid)
+        else:
+            return target
+        return None
+
+    summaries = {}
+    owned_states, owned_transitions = {}, {}
+    for fsm in (r for r in by_id.values() if r["kind"] == "Fsm"):
+        fid = fsm["id"]
+        states = []
+        for sid in fsm["stateRefs"]:
+            state = ref(fsm, sid, "State", "stateRef")
+            if state:
+                states.append(state)
+                if owned_states.setdefault(sid, fid) != fid:
+                    emit("FSM-REF", sid, "State is shared by FSMs " + owned_states[sid] + " and " + fid)
+        state_ids = set(fsm["stateRefs"])
+        seen = {}
+        for state in states:
+            enc = state["encoding"]
+            if enc["status"] != "defined":
+                continue
+            value, width = int(enc["value"]), enc["width"]
+            if value >= 1 << width:
+                emit("FSM-ENC", state["id"], "Encoding does not fit its width")
+            if fsm["stateType"] == "onehot" and bin(value).count("1") != 1:
+                emit("FSM-ENC", state["id"], "One-hot encoding must have exactly one bit set")
+            key = (width, value)
+            if key in seen:
+                emit("FSM-ENC", state["id"], "Duplicate encoding with " + seen[key])
+            seen.setdefault(key, state["id"])
+        widths = {s["encoding"]["width"] for s in states if s["encoding"]["status"] == "defined"}
+        if len(widths) > 1:
+            emit("FSM-ENC", fid, "States declare different encoding widths")
+
+        reset = fsm["resetRule"]
+        if reset["status"] == "defined" and reset["stateRef"] not in state_ids:
+            emit("FSM-REF", fid, "resetRule state is not one of stateRefs: " + reset["stateRef"])
+        policy = fsm["illegalStatePolicy"]
+        if policy["status"] == "defined":
+            if policy["action"] == "recover_to_state":
+                if policy.get("stateRef") not in state_ids:
+                    emit("FSM-REF", fid, "illegalStatePolicy recovery state is missing or not in stateRefs")
+            elif "stateRef" in policy:
+                emit("FSM-REF", fid, "illegalStatePolicy stateRef is only valid for recover_to_state")
+
+        outgoing = {}
+        for tid in fsm["transitionRefs"]:
+            tr = ref(fsm, tid, "Transition", "transitionRef")
+            if not tr:
+                continue
+            if owned_transitions.setdefault(tid, fid) != fid:
+                emit("FSM-REF", tid, "Transition is shared by FSMs " + owned_transitions[tid] + " and " + fid)
+            for side in ("fromRef", "toRef"):
+                if tr[side] not in state_ids:
+                    emit("FSM-REF", tid, side + " is not one of the FSM stateRefs: " + tr[side])
+            if tr["priority"]["status"] == "defined" and not tr["priorityAnchors"]:
+                emit("FSM-PRI", tid, "Defined priority needs priorityAnchors; priority is not inferred")
+            if tr["priority"]["status"] == "unknown" and tr["priorityAnchors"]:
+                emit("FSM-PRI", tid, "priorityAnchors given while priority is unknown")
+            outgoing.setdefault(tr["fromRef"], []).append(tr)
+
+        priority = {}
+        for sid in fsm["stateRefs"]:
+            trs = outgoing.get(sid, [])
+            if len(trs) < 2:
+                priority[sid] = "not_needed"
+                continue
+            values = [t["priority"]["value"] for t in trs if t["priority"]["status"] == "defined"]
+            if len(values) != len(trs):
+                priority[sid] = "unknown"
+            elif len(set(values)) != len(values):
+                priority[sid] = "conflict"
+                emit("FSM-PRI", sid, "Outgoing transitions share a priority value")
+            else:
+                priority[sid] = "defined"
+        summaries[fid] = {
+            "resetRule": reset["status"],
+            "illegalStatePolicy": policy["status"],
+            "initialState": reset.get("stateRef") if reset["status"] == "defined" else None,
+            "outgoingPriority": priority,
+        }
+
+    for record in by_id.values():
+        if record["kind"] == "State" and record["id"] not in owned_states:
+            emit("FSM-REF", record["id"], "State is not referenced by any Fsm")
+        if record["kind"] == "Transition" and record["id"] not in owned_transitions:
+            emit("FSM-REF", record["id"], "Transition is not referenced by any Fsm")
+    return summaries, diagnostics

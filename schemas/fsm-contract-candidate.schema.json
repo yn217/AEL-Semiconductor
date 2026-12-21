@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/fsm-contract-candidate.schema.json",
+  "title": "SAEL 41 FSM data type contract candidate (9.1, not a normative record schema)",
+  "oneOf": [
+    {"$ref": "#/$defs/fsm"},
+    {"$ref": "#/$defs/state"},
+    {"$ref": "#/$defs/transition"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "anchors": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+    "unknown": {
+      "type": "object",
+      "properties": {"status": {"const": "unknown"}, "reason": {"type": "string", "minLength": 1}},
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "notApplicable": {
+      "type": "object",
+      "properties": {"status": {"const": "not_applicable"}, "reason": {"type": "string", "minLength": 1}},
+      "required": ["status", "reason"],
+      "additionalProperties": false
+    },
+    "common": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchors": {"$ref": "#/$defs/anchors"},
+        "approvalState": {"enum": ["draft", "approved", "rejected"]}
+      },
+      "required": ["id", "snapshotId", "profileId", "instancePath", "sourceAnchors", "approvalState"]
+    },
+    "fsm": {
+      "type": "object",
+      "properties": {
+        "id": true, "snapshotId": true, "profileId": true, "instancePath": true,
+        "sourceAnchors": true, "approvalState": true,
+        "kind": {"const": "Fsm"},
+        "stateType": {"enum": ["binary", "onehot", "gray", "enum", "unknown"]},
+        "stateRefs": {"$ref": "#/$defs/idList"},
+        "resetRule": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {"const": "defined"},
+                "stateRef": {"$ref": "#/$defs/id"},
+                "anchors": {"$ref": "#/$defs/anchors"}
+              },
+              "required": ["status", "stateRef", "anchors"],
+              "additionalProperties": false
+            },
+            {"$ref": "#/$defs/unknown"}
+          ]
+        },
+        "illegalStatePolicy": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {"const": "defined"},
+                "action": {"enum": ["recover_to_state", "hold", "flag_error"]},
+                "stateRef": {"$ref": "#/$defs/id"},
+                "anchors": {"$ref": "#/$defs/anchors"}
+              },
+              "required": ["status", "action", "anchors"],
+              "additionalProperties": false
+            },
+            {"$ref": "#/$defs/unknown"},
+            {"$ref": "#/$defs/notApplicable"}
+          ]
+        },
+        "transitionRefs": {"$ref": "#/$defs/idList"}
+      },
+      "required": ["kind", "stateType", "stateRefs", "resetRule", "illegalStatePolicy", "transitionRefs"],
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "object",
+      "properties": {
+        "id": true, "snapshotId": true, "profileId": true, "instancePath": true,
+        "sourceAnchors": true, "approvalState": true,
+        "kind": {"const": "State"},
+        "label": {"type": "string", "minLength": 1},
+        "encoding": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {"const": "defined"},
+                "width": {"type": "integer", "minimum": 1},
+                "value": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}
+              },
+              "required": ["status", "width", "value"],
+              "additionalProperties": false
+            },
+            {"$ref": "#/$defs/unknown"}
+          ]
+        },
+        "invariants": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      },
+      "required": ["kind", "label", "encoding", "invariants"],
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "additionalProperties": false
+    },
+    "transition": {
+      "type": "object",
+      "properties": {
+        "id": true, "snapshotId": true, "profileId": true, "instancePath": true,
+        "sourceAnchors": true, "approvalState": true,
+        "kind": {"const": "Transition"},
+        "fromRef": {"$ref": "#/$defs/id"},
+        "toRef": {"$ref": "#/$defs/id"},
+        "guardRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
+        "priority": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"status": {"const": "defined"}, "value": {"type": "integer", "minimum": 0}},
+              "required": ["status", "value"],
+              "additionalProperties": false
+            },
+            {"$ref": "#/$defs/unknown"}
+          ]
+        },
+        "priorityAnchors": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "actions": {"$ref": "#/$defs/idList"},
+        "timing": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {"status": {"const": "defined"}, "kind": {"enum": ["next_cycle", "same_cycle"]}},
+              "required": ["status", "kind"],
+              "additionalProperties": false
+            },
+            {"$ref": "#/$defs/unknown"}
+          ]
+        }
+      },
+      "required": ["kind", "fromRef", "toRef", "guardRef", "priority", "priorityAnchors", "actions", "timing"],
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "additionalProperties": false
+    }
+  }
+}
