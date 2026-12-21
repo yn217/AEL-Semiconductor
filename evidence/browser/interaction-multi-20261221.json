@@ -1,0 +1,26 @@
+{
+  "scope": "Multi-operation interaction filter",
+  "checks": [
+    {
+      "check": "Multi-operation cases available",
+      "passed": true
+    },
+    {
+      "check": "Operation intersection filter",
+      "passed": true
+    },
+    {
+      "check": "Case timeline opens",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1280,
+    720
+  ],
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "99a6faf857f0ed6da8963f5d2287b6a61db7f8eede855740d84131b7cf337b12",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-21T11:41:13.552720+00:00"
+}

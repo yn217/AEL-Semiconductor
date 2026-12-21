@@ -35,6 +35,26 @@ class InteractionPreviewTest(unittest.TestCase):
             self.assertEqual(first['total'], second['total'])
             self.assertLessEqual(pair['total'], first['total'])
 
+    def test_multi_operation_cases_count_instances_not_phases(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = data['cases'][0]
+        case['occurrences'] = [dict(id='A', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef='T1'),
+                               dict(id='B', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef='T2'),
+                               dict(id='C', operationId='READ', phaseId='request', stepRef='S0'),
+                               dict(id='D', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef='T1')]
+        case['relations'] = []
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            page = interaction_page(model, multi_ops=('READ', 'WRITE'))
+            selected = next(c for c in page['cases'] if c['id'] == case['id'])
+            self.assertEqual(selected['occurrenceCount'], 3)
+            self.assertNotIn(case['id'], [c['id'] for c in interaction_page(model, multi_ops=('RESET',))['cases']])
+            with self.assertRaises(ValueError):
+                interaction_page(model, multi_ops=('UNKNOWN',))
+
     def test_continuity_diagnostic_spans_timeline_pages(self):
         data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
         case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')

@@ -26,11 +26,14 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
+            bootstrap += b"\nif(new URLSearchParams(location.search).has('multiProbe')) import('/__multi_probe.mjs');\n"
             return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('layoutChild')) {} else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
         if path == "/__link_probe.mjs":
             return self.send((ROOT / "tests/inapp_link_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__compare_probe.mjs":
             return self.send((ROOT / "tests/inapp_compare_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/__multi_probe.mjs":
+            return self.send((ROOT / "tests/inapp_multi_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__relocation_probe.mjs":
             return self.send((ROOT / "tests/inapp_relocation_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__gap_probe.mjs":

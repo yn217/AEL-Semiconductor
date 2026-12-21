@@ -151,6 +151,9 @@ export function setupInteractionPreview(button,{request,snapshot}){
       <section data-report aria-label="候補検証レポート"></section></details>
     <nav><button data-up>行の前へ</button><button data-down>行の次へ</button>
       <button data-left>列の前へ</button><button data-right>列の次へ</button></nav>
+    <details><summary>3動作以上の組合せ</summary>
+      <label>動作 ID（すべて含む、最大8件） <input data-multi-ops placeholder="READ,WRITE"></label>
+      <button data-multi-search>候補を表示</button></details>
     <section data-gaplist aria-label="仕様不足の候補"></section>
     <div data-matrix class="decision-scroll"></div><section data-cases></section>
     <section data-timeline></section><section data-detail></section>`
@@ -333,6 +336,28 @@ export function setupInteractionPreview(button,{request,snapshot}){
       if(start)list.append(action('前の候補',()=>cases(left,right,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
+  }
+  async function multiCases(ops,start=0){
+    const signal=begin()
+    selectedPair=null
+    el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
+    try{
+      const data=await get({multi:'1',start:String(start),size:'20',...(ops.length?{ops:ops.join(',')}:{ }),
+        ...(gapsOnly?{gaps:'1'}:{})},signal)
+      const list=el('cases')
+      list.append(node('h3','3動作以上 · '+data.total+' 件'))
+      for(const c of data.cases)list.append(action(c.id+' · '+c.title+' · '+c.occurrenceCount+
+        ' 動作 · '+c.operations.join(', ')+(c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
+      if(start)list.append(action('前の候補',()=>multiCases(ops,Math.max(0,start-20))))
+      if(data.next!==null)list.append(action('次の候補',()=>multiCases(ops,data.next)))
+    }catch(error){fail(error,signal)}
+  }
+  el('multi-search').onclick=()=>{
+    const ops=[...new Set(el('multi-ops').value.trim().split(/[\s,]+/).filter(Boolean))]
+    if(ops.length>8||ops.some(op=>!/^[A-Z][A-Z0-9_-]{0,127}$/.test(op))){
+      status.textContent='動作 ID を8件以内で指定してください。';return
+    }
+    multiCases(ops)
   }
   const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
   function conflictCompare(gap){

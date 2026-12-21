@@ -67,6 +67,24 @@ class InteractionIndexes(dict):
         self.operations = sorted(operations)
         self.relation_kinds = sorted({key[0] for key in pairs})
         self.case_ids = tuple(sorted(cases))
+        def operation_count(case):
+            # Multiple phases of one operation/transaction are one action.
+            # Missing transaction IDs cannot establish separate instances.
+            return len({(o['operationId'], o.get('transactionRef')) for o in case['occurrences']})
+        self.multi_ids = tuple(key for key in self.case_ids if operation_count(cases[key]) >= 3)
+        self.multi_by_operation = defaultdict(set)
+        self.case_operations = {}
+        for key in self.multi_ids:
+            ops = tuple(sorted({o['operationId'] for o in cases[key]['occurrences']}))
+            self.case_operations[key] = ops
+            for op in ops:
+                self.multi_by_operation[op].add(key)
+
+    def multi_cases(self, operations):
+        if not operations:
+            return self.multi_ids
+        matches = [self.multi_by_operation.get(op, set()) for op in operations]
+        return tuple(sorted(set.intersection(*matches)))
 
 
 @lru_cache(maxsize=4)
@@ -213,7 +231,7 @@ def gap_candidates(model, group=None, *, case_id=None):
     return records
 
 
-def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False,
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, multi_ops=None, gaps_only=False,
                      draft_revision=None):
     if draft_revision is None:
         data, cases, pairs, preview_digest, indexes = load_interaction(model, indexed=True)
@@ -228,6 +246,21 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
     common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=preview_digest)
+    if multi_ops is not None:
+        if (matrix is not None or pair is not None or case_id is not None or len(multi_ops) > 8
+                or len(set(multi_ops)) != len(multi_ops) or any(op not in data['operations'] for op in multi_ops)):
+            raise ValueError('Invalid operation filter')
+        ids = indexes.multi_cases(multi_ops)
+        gaps = None
+        if gaps_only:
+            gaps, _, _ = _gap_index(model, cases, pairs, preview_digest)
+            ids = tuple(key for key in ids if gaps[key])
+        return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
+                    cases=[dict(id=key, title=cases[key]['title'], operations=indexes.case_operations[key],
+                                occurrenceCount=len({(o['operationId'], o.get('transactionRef'))
+                                                     for o in cases[key]['occurrences']}),
+                                gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key]))
+                           for key in ids[start:start+size]])
     if matrix is not None:
         row, col, kind = matrix
         if min(row, col) < 0 or size > 50:

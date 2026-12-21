@@ -4361,11 +4361,17 @@ class Handler(BaseHTTPRequestHandler):
                 keys = set(params) - {"gaps", "draft"}
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
                                 {"snapshot", "row", "col", "size", "relation"},
-                                {"snapshot", "left", "right", "relation", "start", "size"}):
+                                {"snapshot", "left", "right", "relation", "start", "size"},
+                                {"snapshot", "multi", "start", "size"},
+                                {"snapshot", "multi", "ops", "start", "size"}):
                     return self.error(400, "Invalid interaction arguments")
                 if params.get("gaps", "0") not in ("0", "1") or (
                         "gaps" in params and ("case" in keys or "row" in keys)):
                     return self.error(400, "Invalid interaction arguments")
+                if "multi" in keys and (params["multi"] != "1" or "ops" in keys and
+                        (len(params["ops"].split(",")) > 8 or any(not re.fullmatch(
+                            r"[A-Z][A-Z0-9_-]{0,127}", op) for op in params["ops"].split(",")))):
+                    return self.error(400, "Invalid operation filter")
                 numbers = (keys & {"start", "size", "row", "col"}) | ({"draft"} if "draft" in params else set())
                 if any(not params[k].isascii() or not params[k].isdecimal()
                         or len(params[k]) > 10 for k in numbers):
@@ -4388,6 +4394,7 @@ class Handler(BaseHTTPRequestHandler):
                         size=int(params.get("size", "50")), case_id=params.get("case"),
                         matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
                         pair=(params["relation"], params["left"], params["right"]) if "left" in params else None,
+                        multi_ops=tuple(params["ops"].split(",")) if "ops" in params else () if "multi" in keys else None,
                         gaps_only=params.get("gaps") == "1",
                         draft_revision=int(params["draft"]) if "draft" in params else None)
                 except FileNotFoundError:
