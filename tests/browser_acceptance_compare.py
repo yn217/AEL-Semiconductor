@@ -22,6 +22,15 @@ def check_requirement(page):
     expect(page.locator("#links button[data-id]").first).to_be_visible()
     page.locator("#links button[data-id]").first.click()
     expect(page.locator("#rtl mark").first).to_be_attached()
+    check_exact_write_accept(page)
+
+
+def check_exact_write_accept(page):
+    page.locator("#jump").select_option("REQ-FIFO-003-A")
+    page.locator("#links button[data-id='ANC-RTL-WR-ACCEPT']").click()
+    # Independent literal from the reference RTL, not a resolver-derived span.
+    expect(page.locator("#rtl mark")).to_have_text(
+        ["assign wr_accept = rst_n && wr_en && !full;"])
 
 
 def check_multiple_links(page):
@@ -31,9 +40,16 @@ def check_multiple_links(page):
     expect(links).to_have_count(4)
     ids = links.evaluate_all("els => els.map(e => e.dataset.id)")
     assert len(set(ids)) == len(ids)
+    expected = {
+        "ANC-RTL-WR-ACCEPT": "assign wr_accept = rst_n && wr_en && !full;",
+        "ANC-RTL-WR-GUARD": "end else if (wr_accept) begin",
+        "ANC-RTL-WR-MEM": "mem[wr_ptr] <= wr_data;",
+        "ANC-RTL-WR-PTR": "wr_ptr <= next_ptr(wr_ptr);",
+    }
+    assert set(ids) == set(expected), ids
     for link in ids:
         page.locator(f'#links button[data-id="{link}"]').click()
-        expect(page.locator("#rtl mark").first).to_be_attached()
+        expect(page.locator("#rtl mark").filter(has_text=expected[link])).to_have_text(expected[link])
 
 
 def check_verification(page):
