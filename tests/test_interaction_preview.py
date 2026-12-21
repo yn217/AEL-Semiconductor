@@ -368,6 +368,44 @@ class InteractionPreviewTest(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=repr(bad)):
                     interaction_page(model, size=5)
 
+    def test_status_axes_stay_independent(self):
+        from interaction_preview import case_status
+        case = dict(expectations=[dict(id='E', sourceAnchorRefs=['ANC-1'], stepRef='S0', phase='sample',
+                                       observable='x', value='1')], steps=[dict(id='S0', edge=0, domainRef='CLK')])
+        trace = lambda i, to: dict(id=i, relation='verified_by', from_=None, to=dict(id=to), scope=['p'])
+        def make(reviews=(), runs=(), states=None, traces=('T1',)):
+            records = []
+            for t in traces:
+                record = trace(t, 'PAT')
+                record['from'] = dict(id='REQ-1')
+                records.append(record)
+            return SimpleNamespace(
+                profile='p', snapshot_id='S', records={'ANC-1': dict(kind='Anchor', artifact='A')},
+                resolved={'ANC-1'}, anchor_spans={'ANC-1': (1, 2)},
+                by_kind=dict(Requirement=[dict(id='REQ-1', sourceAnchors=['ANC-1'])],
+                             VerificationPattern=[dict(id='PAT')], Trace=records, EvidenceRun=list(runs)),
+                reviews={k: dict(decision=v) for k, v in dict(reviews).items()},
+                valid_traces={'T1'}, runs=states or {})
+        run = lambda i, status: dict(id=i, profileId='p', provenance='simulation',
+                                     results=[dict(patternId='PAT', checkpointId='CP', status=status)])
+        status = lambda model: case_status(model, case)
+        self.assertEqual(status(make(traces=()))['plan']['state'], 'unplanned')
+        self.assertEqual(status(make(traces=()))['execution']['state'], 'not_run')
+        self.assertEqual(status(make())['plan']['state'], 'planned_candidate')
+        planned = dict(reviews={'T1': 'approved'})
+        self.assertEqual(status(make(**planned))['plan']['state'], 'planned')
+        self.assertEqual(status(make(**planned))['execution']['state'], 'not_run')
+        self.assertEqual(status(make(runs=[run('R', 'pass')], states={'R': 'current'}, **planned))['execution']['state'], 'pass')
+        self.assertEqual(status(make(runs=[run('R', 'pass')], states={'R': 'stale'}, **planned))['execution']['state'], 'stale')
+        self.assertEqual(status(make(runs=[run('R', 'fail')], states={'R': 'current'}, **planned))['execution']['state'], 'fail')
+        result = status(make(runs=[run('R', 'fail')], states={'R': 'current'}, **planned))
+        self.assertEqual(result['specification']['state'], 'stated')
+        self.assertFalse(result['behaviorVerified'])
+        self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['plan']['state'],
+                         'no_requirement')
+        self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['specification']['groups'],
+                         ['basis_unconfirmed'])
+
 
 if __name__ == '__main__':
     unittest.main()

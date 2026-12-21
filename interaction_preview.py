@@ -340,3 +340,70 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                 diagnostics=interaction_diagnostics(observations, anchors) + continuity,
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
                 behaviorVerified=False)
+
+
+def case_status(model, case):
+    """Specification, plan and execution state of a case, kept as independent axes.
+
+    A spec gap is never a failure and a missing plan is never a pass. Execution is read only
+    from approved verified_by links to patterns; anchor sharing alone does not plan a case.
+    The case table is a manual registration, so no combined verdict is produced.
+    """
+    gaps = case_gaps(model, case)
+    groups = sorted({GAP_GROUPS[g] for g in gaps})
+    specification = dict(state='gap' if gaps else 'stated', codes=gaps, groups=groups)
+    by_kind = getattr(model, 'by_kind', None) or {}
+    anchors = {a for e in case['expectations'] for a in e['sourceAnchorRefs']}
+    owners = sorted(r['id'] for r in by_kind.get('Requirement', ())
+                    if anchors.intersection(r.get('sourceAnchors', ())) and r.get('lifecycle') != 'deprecated')
+    reviews = getattr(model, 'reviews', {}) or {}
+    valid = getattr(model, 'valid_traces', ()) or ()
+    patterns = {p['id'] for p in by_kind.get('VerificationPattern', ())}
+    approved, candidate = set(), set()
+    for trace in by_kind.get('Trace', ()):
+        if (trace['from']['id'] not in owners or trace['relation'] != 'verified_by'
+                or trace['to']['id'] not in patterns or trace['id'] not in valid
+                or model.profile not in trace['scope'] or trace.get('lifecycle') == 'deprecated'):
+            continue
+        decision = reviews.get(trace['id'], {}).get('decision')
+        if decision == 'approved':
+            approved.add(trace['to']['id'])
+        elif decision != 'rejected':
+            candidate.add(trace['to']['id'])
+    if not owners:
+        plan_state = 'no_requirement'
+    elif approved:
+        plan_state = 'planned'
+    elif candidate:
+        plan_state = 'planned_candidate'
+    else:
+        plan_state = 'unplanned'
+    plan = dict(state=plan_state, requirementIds=owners, patternIds=sorted(approved),
+                candidatePatternIds=sorted(candidate - approved))
+    states = getattr(model, 'runs', {}) or {}
+    current, stale = {}, set()
+    for run in by_kind.get('EvidenceRun', ()):
+        if run.get('lifecycle') == 'deprecated' or run['profileId'] != model.profile or run['provenance'] == 'synthetic':
+            continue
+        for result in run['results']:
+            if result['patternId'] not in approved:
+                continue
+            if states.get(run['id']) == 'current':
+                current.setdefault(result['patternId'], []).append(result['status'])
+            else:
+                stale.add(result['patternId'])
+    statuses = {s for values in current.values() for s in values}
+    if not approved:
+        execution_state = 'not_run'
+    elif 'fail' in statuses:
+        execution_state = 'fail'
+    elif statuses == {'pass'} and set(current) == approved:
+        execution_state = 'pass'
+    elif statuses - {'not_run'}:
+        execution_state = 'partial' if 'pass' in statuses else 'inconclusive'
+    elif stale:
+        execution_state = 'stale'
+    else:
+        execution_state = 'not_run'
+    execution = dict(state=execution_state, patternIds=sorted(approved), stalePatternIds=sorted(stale - set(current)))
+    return dict(specification=specification, plan=plan, execution=execution, behaviorVerified=False)
