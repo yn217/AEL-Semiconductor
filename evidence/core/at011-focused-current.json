@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T22:21:37.568345+00:00",
+  "generatedAt": "2026-12-21T22:25:27.703969+00:00",
   "cases": {
     "AT-011": {
       "focusedUnit": {
@@ -25,8 +25,8 @@
             "OfflineDiagnosticsMatrixTest.test_cli_check_and_matrix_report_the_same_unlinked_requirements"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-21T22:21:42.784912+00:00",
-          "endedAt": "2026-12-21T22:22:28.192861+00:00",
+          "startedAt": "2026-12-21T22:25:32.235280+00:00",
+          "endedAt": "2026-12-21T22:26:12.894886+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -45,11 +45,11 @@
       ]
     }
   },
-  "sourceFingerprint": "617498676bd7c0afce483383db2e767d6151d44893e0ef7c9338850fe250623e",
+  "sourceFingerprint": "19f8ba50cd339c3e30e38e4a5f96f64cfdbf48b451b46a177088e68b3e9e29ca",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "617498676bd7c0afce483383db2e767d6151d44893e0ef7c9338850fe250623e",
+  "finalSourceFingerprint": "19f8ba50cd339c3e30e38e4a5f96f64cfdbf48b451b46a177088e68b3e9e29ca",
   "sourceUnchanged": true
 }

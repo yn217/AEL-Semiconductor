@@ -91,6 +91,13 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-010": {
+    "focusedUnit": {
+      "module": "test_resolver.py",
+      "selectors": [
+        "ResolverTest.test_relocation",
+        "ResolverTest.test_multiline_relocation_ignores_inline_block_comment"
+      ]
+    },
     "tests": [
       "test_resolver.py",
       "test_sv_unit_stream.py"
