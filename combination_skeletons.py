@@ -2,6 +2,54 @@
 from combination_catalog import CombinationCatalog
 from exploration_plan import KINDS, new_cursor, page, scope_statement, skeleton_at, skeleton_count
 from integer_partitions import digest
+import exploration_queue as queue
+from datetime import datetime, timezone
+import json
+
+
+def register_page(model, entries, kind, operations, conn, run_id, size=100):
+    """Atomically register one page in the opt-in candidate queue."""
+    if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
+        raise ValueError("Invalid run ID")
+    if type(size) is not int or not 1 <= size <= 200:
+        raise ValueError("Invalid page size")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    existing = conn.execute("SELECT * FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+    if existing:
+        if existing["project_id"] != model.config["projectId"]:
+            raise queue.QueueError("Run belongs to another project")
+        if existing["snapshot_id"] != model.snapshot_id or existing["profile_id"] != model.profile:
+            queue.mark_stale(conn, run_id, digest([model.snapshot_id, model.profile]), now)
+            raise queue.QueueError("Run snapshot or profile changed; use a new run ID")
+    first = explore(model, entries, kind, operations, size=1)
+    plan = first["plan"]
+    if existing:
+        if existing["input_digest"] != plan["id"]:
+            raise queue.QueueError("Run input changed; use a new run ID")
+        if existing["state"] in ("stale", "canceled"):
+            raise queue.QueueError("Run is no longer active")
+    else:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            queue.create_run(conn, dict(runId=run_id, projectId=model.config["projectId"],
+                snapshotId=model.snapshot_id, profileId=model.profile, planId=run_id,
+                planRevision=1, inputDigest=plan["id"], total=first["total"]), now)
+            conn.execute("UPDATE exploration_run SET frozen_input_json=? WHERE run_id=?",
+                         (json.dumps(dict(kind=kind, operations=first["operations"]), sort_keys=True), run_id))
+            conn.execute("COMMIT")
+        except BaseException:
+            conn.execute("ROLLBACK")
+            raise
+    state = queue.progress(conn, run_id)
+    if state["exhausted"]:
+        return dict(runId=run_id, progress=state, page=None, evaluated=False)
+    cursor = dict(planId=plan["id"], revision=plan["revision"],
+                  nextOrdinal=state["enumerated"], exhausted=False)
+    result = explore(model, entries, kind, operations, cursor, size)
+    end = result["cursor"]
+    items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
+    queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
+    return dict(runId=run_id, progress=queue.progress(conn, run_id), page=result, evaluated=False)
 
 
 def explore(model, entries, kind, operation_ids, cursor=None, size=100):

@@ -5,9 +5,12 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from contextlib import closing
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from combination_skeletons import explore
+from combination_skeletons import explore, register_page
+import exploration_queue as queue
 from test_combination_catalog import fixture
 import model_loader
 
@@ -15,6 +18,31 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CombinationSkeletonTests(unittest.TestCase):
+    def test_durable_resume_and_changed_scope(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "queue.sqlite"
+            with closing(queue.open_queue(path)) as conn:
+                with patch("combination_skeletons.queue.save_page", side_effect=RuntimeError("interrupted")):
+                    with self.assertRaises(RuntimeError):
+                        register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
+                self.assertEqual(queue.progress(conn, "R")["enumerated"], "0")
+                first = register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
+                self.assertEqual(first["progress"]["items"], {"queued": 2})
+            with closing(queue.open_queue(path)) as conn:
+                second = register_page(model, entries, "ordered_pair", ["OP-WR", "OP-RD"], conn, "R", 2)
+                self.assertTrue(second["progress"]["exhausted"])
+                self.assertEqual(second["progress"]["items"], {"queued": 4})
+                with self.assertRaises(queue.QueueError):
+                    register_page(model, entries, "simultaneous_pair", ["OP-RD", "OP-WR"], conn, "R")
+                self.assertIsNone(register_page(model, entries, "ordered_pair",
+                    ["OP-RD", "OP-WR"], conn, "R")["page"])
+                model.snapshot_id = "changed"
+                with self.assertRaises(queue.QueueError):
+                    register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R")
+                self.assertEqual(queue.progress(conn, "R")["items"], {"stale": 4})
+
     def test_cli_with_real_project_snapshot(self):
         with TemporaryDirectory() as temp:
             project = Path(temp) / "fifo"
@@ -49,6 +77,10 @@ class CombinationSkeletonTests(unittest.TestCase):
             self.assertEqual(first["total"], "4")
             self.assertEqual(second["cursor"]["nextOrdinal"], "4")
             self.assertTrue(second["cursor"]["exhausted"])
+            saved = call(["--run-id", "real-run"])
+            resumed = call(["--run-id", "real-run"])
+            self.assertEqual(saved["progress"]["enumerated"], "2")
+            self.assertEqual(resumed["progress"]["enumerated"], "4")
 
     def test_catalog_paging_and_scope_binding(self):
         model, entries, _, _ = fixture()

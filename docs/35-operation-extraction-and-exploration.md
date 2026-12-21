@@ -82,3 +82,11 @@ python sael.py --project PROJECT --format json combination-explore --input analy
 snapshot、profile が変わった cursor は拒否する。
 未選択動作は `unselectedOperations` に残る。出力は骨格のみで、phase、資源、
 時間条件の展開、到達性評価、承認、検証実行は行わない。
+
+`--run-id RUN-001` を指定すると、候補キューを使って1ページを登録する。
+同じ引数で再実行すると保存済み cursor から続行する。
+状態は `.sael-workbench/operation-exploration.sqlite` に保存する。
+ページと cursor は同一トランザクションで更新する。中断時は同じ位置から再開できる。
+snapshot または profile が変わった場合は旧 run を stale にして、新しい run ID を要求する。
+これは候補 DDL を使う明示的な試行経路であり、登録状態は queued のまま保持する。
+評価・承認の完了を意味しない。`--run-id` と `--cursor` は併用できない。

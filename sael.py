@@ -78,7 +78,9 @@ def parse(argv):
     selection = skeletons.add_mutually_exclusive_group(required=True)
     selection.add_argument("--operation", action="append", help="operation ID; repeat to select more")
     selection.add_argument("--all-operations", action="store_true")
-    skeletons.add_argument("--cursor", help="JSON cursor returned by the preceding page")
+    continuation = skeletons.add_mutually_exclusive_group()
+    continuation.add_argument("--cursor", help="JSON cursor returned by the preceding page")
+    continuation.add_argument("--run-id", help="create or resume a local durable enumeration")
     skeletons.add_argument("--size", type=int, default=100)
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
@@ -297,8 +299,25 @@ def execute(args):
             operations = [key for key in catalog.records if catalog.get(key, "OperationDefinition")]
         else:
             operations = args.operation
-        cursor = json.loads(args.cursor) if args.cursor else None
-        result["data"] = dict(explore(m, entries, args.kind, operations, cursor, args.size), inputDigest=input_digest)
+        if args.run_id:
+            from contextlib import closing
+            from combination_skeletons import register_page
+            import exploration_queue as queue
+            suffixes = ("", "-journal", "-wal", "-shm")
+            for suffix in suffixes:
+                loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite" + suffix)
+            path = loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
+            path.parent.mkdir(exist_ok=True)
+            loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
+            try:
+                with closing(queue.open_queue(path)) as conn:
+                    data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size)
+            except queue.QueueError as exc:
+                raise ValueError(str(exc)) from exc
+        else:
+            cursor = json.loads(args.cursor) if args.cursor else None
+            data = explore(m, entries, args.kind, operations, cursor, args.size)
+        result["data"] = dict(data, inputDigest=input_digest)
         return result, 0
     if args.command == "combination-check":
         from combination_catalog import check_bundle
