@@ -19,6 +19,11 @@ def main():
             page.locator('#three-pane').click()
             page.locator('#workspace.three-pane').wait_for()
             assert page.locator('#left-pattern').get_attribute('aria-pressed') == 'false'
+            page.locator('#jump').select_option('REQ-FIFO-002')
+            page.wait_for_function("() => new URLSearchParams(location.hash.slice(1)).get('req')==='REQ-FIFO-002'")
+            page.go_back()
+            page.locator('#workspace.three-pane').wait_for()
+            assert page.locator('#jump').input_value() == 'REQ-FIFO-003-A'
             page.locator('#three-pane').click()
             assert page.locator('#left-pattern').get_attribute('aria-pressed') == 'true'
             page.locator('#compare-preset').select_option('spec-rtl')

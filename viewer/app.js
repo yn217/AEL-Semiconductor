@@ -1432,7 +1432,7 @@ function recordView(jump){
       storeScroll()
       const key=historySession+'-'+(++historySerial)
       visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
-        priorCompare,priorRightKind,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
+        priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
       if(visits.length>128){visits.shift();pos--}
@@ -1472,6 +1472,7 @@ async function restore(index){
   const bounds=$('workspace').getBoundingClientRect()
   if(view.threePane&&rightKind==='rtl'&&threePaneAvailable(bounds.width,bounds.height)){
     setThreePane(true,false);priorCompare=view.priorCompare;priorRightKind=view.priorRightKind
+    if(view.priorThreeLeft)priorThreeLeft=view.priorThreeLeft
   }
   stackedView=view.stackedView||false
   splitLayout.setOrientation(stackedView)
