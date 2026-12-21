@@ -12,6 +12,7 @@ from bisect import bisect_left, bisect_right, insort
 from collections import OrderedDict
 from functools import lru_cache
 from operator import itemgetter
+from pathlib import Path
 
 STRIDE = 256
 SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
@@ -1277,6 +1278,48 @@ def cache_dir(project):
     directory = base / "sael" / "indices" / key
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     return directory
+
+
+def recover_offset_index(project, apply=False):
+    """Inspect or quarantine a corrupt generated offset database.
+
+    Stop Workbench processes for this project before applying recovery.
+    Source files and other cache databases are never modified.
+    """
+    import sqlite3
+    import uuid
+    from contextlib import closing
+    path = cache_dir(project).resolve() / "offsets-v1.sqlite"
+    result = dict(path=str(path), status="missing", applied=False)
+    if path.is_symlink():
+        raise ValueError("Offset index must not be a symbolic link")
+    if not path.exists():
+        return result
+    sidecars = [Path(str(path) + suffix) for suffix in ("-journal", "-wal", "-shm")]
+    if any(p.exists() for p in sidecars):
+        if apply:
+            raise ValueError("Index has active journal files; stop Workbench before recovery")
+        result["status"] = "in_use"
+        return result
+    stamp = version(path.stat())
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0)) as db:
+            checks = [row[0] for row in db.execute("PRAGMA quick_check")]
+        corrupt = checks != ["ok"]
+    except sqlite3.DatabaseError as exc:
+        # Lock and permission errors must never be treated as corruption.
+        if str(exc).lower() not in ("file is not a database", "database disk image is malformed"):
+            raise
+        corrupt = True
+    result["status"] = "corrupt" if corrupt else "healthy"
+    if not corrupt or not apply:
+        return result
+    if version(path.stat()) != stamp or any(p.exists() for p in sidecars):
+        raise ValueError("Index changed or has active journal files; stop Workbench before recovery")
+    destination = path.with_name(path.name + ".corrupt-" + uuid.uuid4().hex)
+    path.rename(destination)
+    result.update(applied=True, quarantine=str(destination))
+    return result
 
 
 def _verified_source(path, stamp, previous, cancel_event):

@@ -44,6 +44,16 @@ Windows 10 / Python 3.10.9 と WSL Ubuntu / Python 3.10.22 で、配布物の作
 キャッシュ削除は正本を消さない。索引再構築に必要な入力と版を確認。アプリ更新前にschemaVersionとmigration dry-runを確認。正本の変更はバックアップ/差分確認後。未知schemaの強制変換を禁止。
 大容量ログ/波形の取り込みは原本参照とhashを基本。コピーする場合は保存先と容量を明示。
 
+索引は既定でOSユーザー領域のプロジェクト別キャッシュに保存する。オフセット索引が破損した場合は、対象プロジェクトのWorkbenchとCLIを停止してから次を実行する。
+
+```powershell
+python sael.py --project <project> cache-recover
+python sael.py --project <project> cache-recover --apply
+python sael.py --project <project> index --full
+```
+
+最初のコマンドは整合性を検査する。破損時の `--apply` は対象DBを別名で隔離する。正常なDB、正本、他のキャッシュは変更しない。journal/WALが残る場合は隔離を停止する。
+
 ## 4. 障害時の表示と復旧
 |障害|画面/CLI|復旧|
 |---|---|---|

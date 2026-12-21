@@ -35,6 +35,8 @@ def parse(argv):
     index = commands.add_parser("index")
     index.add_argument("--full", action="store_true")
     index.add_argument("--dry-run", action="store_true")
+    recover = commands.add_parser("cache-recover", help="inspect the generated offset index; stop Workbench before applying")
+    recover.add_argument("--apply", action="store_true", help="quarantine a corrupt offset index")
     evaluate = commands.add_parser("eval-condition", help="evaluate a conservative condition; value/unknown/unsupported/error/limit stay distinct (reads no project: --project and --profile are ignored)")
     evaluate.add_argument("condition")
     evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
@@ -242,6 +244,9 @@ def execute(args):
         result = expr_eval.evaluate_condition(args.condition, bindings)
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
     project = project_dir(args.project)
+    if args.command == "cache-recover":
+        from source_index import recover_offset_index
+        return recover_offset_index(project, args.apply), 0
     if args.command == "serve":
         import serve
         if not 1 <= args.port <= 65535:

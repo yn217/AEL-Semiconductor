@@ -47,6 +47,29 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(list(sources), list(self.paths))
         return sources
 
+    def test_recover_corrupt_offset_index_without_touching_sources(self):
+        database = self.root / "offsets-v1.sqlite"
+        originals = {path: path.read_bytes() for path in self.paths.values()}
+        with patch.object(idx, "cache_dir", return_value=self.root):
+            self.assertEqual(idx.recover_offset_index(self.root)["status"], "missing")
+            database.write_bytes(b"not a sqlite database")
+            preview = idx.recover_offset_index(self.root)
+            self.assertEqual(preview["status"], "corrupt")
+            self.assertTrue(database.exists())
+            journal = Path(str(database) + "-wal")
+            journal.write_bytes(b"active")
+            with self.assertRaisesRegex(ValueError, "journal"):
+                idx.recover_offset_index(self.root, apply=True)
+            journal.unlink()
+            result = idx.recover_offset_index(self.root, apply=True)
+            self.assertEqual(Path(result["quarantine"]).read_bytes(), b"not a sqlite database")
+            self.assertFalse(database.exists())
+            rebuilt = idx.index_files(self.paths, self.root, cache=self.root)
+            self.assertEqual(idx.recover_offset_index(self.root, apply=True)["status"], "healthy")
+            self.assertTrue(database.exists())
+            self.assertEqual(rebuilt["a.sv"].read(1, 1), ["// a.sv"])
+        self.assertEqual({path: path.read_bytes() for path in self.paths.values()}, originals)
+
     def test_incremental(self):
         old = self.run_index(self.paths)
         self.run_index([])
