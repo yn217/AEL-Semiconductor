@@ -140,6 +140,13 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
         return {(row["req"], relation) for row in rows
                 for relation, flag in FLAG_FOR.items() if flag in row["flags"]}
 
+    def candidate_links(self, diagnostics):
+        # The matrix requires approval. The CLI reports candidate-only links
+        # separately from absent links, which are blocking in normal mode.
+        return {(item["entityId"], item["message"].removeprefix("Only candidates for "))
+                for item in diagnostics if item["ruleId"] == "TRC-001"
+                and item["message"].startswith("Only candidates for ")}
+
     def test_cli_check_and_matrix_report_the_same_unlinked_requirements(self):
         node = shutil.which("node")
         for name, project in self.projects.items():
@@ -154,6 +161,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                 self.assertEqual(EXPECTED[name], missing)
                 self.assertEqual(1 if missing else 0, first.returncode)
                 self.assertEqual(len(missing), result["summary"]["blocking"])
+                matrix_gaps = missing | self.candidate_links(result["diagnostics"])
 
                 snapshot = self.snapshot(project)
                 self.assertEqual(result["snapshotId"], snapshot["snapshotId"])
@@ -161,7 +169,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                 server_rows = [{"req": row["req"]["id"], "ob": row["ob"] and row["ob"]["id"],
                                 "flags": row["flags"]} for row in server_page["items"]]
                 self.assertEqual(server_page["total"], len(server_rows))
-                self.assertEqual(missing, self.flagged(server_rows))
+                self.assertEqual(matrix_gaps, self.flagged(server_rows))
                 if node:
                     script = Path(self.temp.name) / "matrix.mjs"
                     script.write_text(MATRIX_JS, "utf8")
@@ -170,7 +178,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                     browser = json.loads(subprocess.run(
                         [node, str(script), str(ROOT / "viewer/matrix-data.js"), str(data)],
                         check=True, capture_output=True, encoding="utf-8", timeout=60).stdout)
-                    self.assertEqual(missing, self.flagged(browser["items"]))
+                    self.assertEqual(matrix_gaps, self.flagged(browser["items"]))
                     self.assertEqual(server_rows, browser["items"])
                     self.assertEqual(server_page["summary"], browser["summary"])
 

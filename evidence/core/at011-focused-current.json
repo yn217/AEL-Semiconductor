@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-21T22:21:37.568345+00:00",
+  "cases": {
+    "AT-011": {
+      "focusedUnit": {
+        "module": "test_offline_diagnostics_matrix.py",
+        "selectors": [
+          "OfflineDiagnosticsMatrixTest.test_cli_check_and_matrix_report_the_same_unlinked_requirements"
+        ]
+      },
+      "tests": [
+        "test_model_cli.py",
+        "test_offline_diagnostics_matrix.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_offline_diagnostics_matrix.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_offline_diagnostics_matrix.py",
+            "OfflineDiagnosticsMatrixTest.test_cli_check_and_matrix_report_the_same_unlinked_requirements"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-21T22:21:42.784912+00:00",
+          "endedAt": "2026-12-21T22:22:28.192861+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 1,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": [
+        "test_model_cli.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "617498676bd7c0afce483383db2e767d6151d44893e0ef7c9338850fe250623e",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "617498676bd7c0afce483383db2e767d6151d44893e0ef7c9338850fe250623e",
+  "sourceUnchanged": true
+}

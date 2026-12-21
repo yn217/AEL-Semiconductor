@@ -99,8 +99,15 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-011": {
+    "focusedUnit": {
+      "module": "test_offline_diagnostics_matrix.py",
+      "selectors": [
+        "OfflineDiagnosticsMatrixTest.test_cli_check_and_matrix_report_the_same_unlinked_requirements"
+      ]
+    },
     "tests": [
-      "test_model_cli.py"
+      "test_model_cli.py",
+      "test_offline_diagnostics_matrix.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
