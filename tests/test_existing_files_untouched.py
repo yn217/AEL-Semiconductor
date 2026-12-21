@@ -8,6 +8,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,11 @@ class ExistingFilesUntouched(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
+        local = Path(temp.name).resolve() / "localappdata"                              # keep the offset-index cache out of the real profile
+        local.mkdir()
+        patch = unittest.mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local), "XDG_CACHE_HOME": str(local)})
+        patch.start()
+        self.addCleanup(patch.stop)
         self.root = Path(temp.name).resolve() / "existing"
         self.root.mkdir()
         for name in SOURCES:
