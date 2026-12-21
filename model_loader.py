@@ -1415,6 +1415,8 @@ class Model:
                 self.check_anchor(r)
             for aid in r.get("sourceAnchors", []):
                 self.ref(rid, aid, "Anchor")
+            if r["kind"] == "DecisionTable":
+                self.check_decision_table(r)
             if r.get("authority") == "source_document" and not r["sourceAnchors"]:
                 self.report("ANC-001", rid, "Missing source anchor", partial=True)
         done = set()
@@ -1465,6 +1467,36 @@ class Model:
                     self.report("TRC-001", rid, "Only candidates for " + rel, warning=True, partial=True)
         from evidence import evaluate
         evaluate(self)
+
+    def check_decision_table(self, r):
+        rid = r["id"]
+        if r["profileId"] not in self.profiles:
+            self.report("REF-001", rid, "Unknown profile: " + r["profileId"])
+        self.ref(rid, r["componentRef"], "Component")
+        anchors = list(r["sourceAnchorRefs"])
+        anchors += [a for c in r["domainConstraints"] for a in c["sourceAnchorRefs"]]
+        for group in ("axes", "outputs"):
+            anchors += [a for item in r[group] for a in item["sourceAnchorRefs"]]
+        anchors += [a for axis in r["axes"] for p in axis["partitions"] for a in p["sourceAnchorRefs"]]
+        anchors += [a for rule in r["rules"] for key in ("sourceAnchorRefs", "priorityAnchorRefs")
+                    for a in rule[key]]
+        for aid in dict.fromkeys(anchors):
+            self.ref(rid, aid, "Anchor")
+        for label, items in (("axis", r["axes"]), ("output", r["outputs"]), ("rule", r["rules"]),
+                             ("domain constraint", r["domainConstraints"])):
+            if len({i["id"] for i in items}) != len(items):
+                self.report("ID-001", rid, f"Duplicate {label} ID")
+        for axis in r["axes"]:
+            if len({p["id"] for p in axis["partitions"]}) != len(axis["partitions"]):
+                self.report("ID-001", rid, "Duplicate partition ID in axis " + axis["id"])
+        partitions = {a["id"]: {p["id"] for p in a["partitions"]} for a in r["axes"]}
+        outputs = {o["id"] for o in r["outputs"]}
+        for rule in r["rules"]:
+            for axis_id, chosen in rule["selector"].items():
+                if axis_id not in partitions or not set(chosen) <= partitions[axis_id]:
+                    self.report("REF-001", rid, f"Rule {rule['id']} selects an unknown axis or partition")
+            if not set(rule["expectations"]) <= outputs:
+                self.report("REF-001", rid, f"Rule {rule['id']} expects an unknown output")
 
     def waivers(self, baseline):
         waivers = self.by_kind["Waiver"][:]
