@@ -28,6 +28,7 @@ _line_block_lock = threading.Lock()
 _line_block_bytes = 0
 _verification_lock = threading.Lock()
 _verification_builds = {}
+_lex_init_lock = threading.Lock()
 INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
 
@@ -245,9 +246,17 @@ class Source:
         self._search_pages = OrderedDict()
         self._empty_searches = OrderedDict()
         self._empty_scans = OrderedDict()
-        self._fence_states = LexStateCache(None)
-        self._markdown_block_states = LexStateCache((None, False, False))
-        self._sv_states = LexStateCache({"block": False, "string": False})
+
+    def _init_lex_state(self, name):
+        # Most indexed files never open in a syntax-aware viewer. Allocate
+        # checkpoint maps only on first use, sharing them across readers.
+        if name in self.__dict__:
+            return
+        with _lex_init_lock:
+            if name not in self.__dict__:
+                initial = {"_fence_states": None, "_markdown_block_states": (None, False, False),
+                           "_sv_states": {"block": False, "string": False}}
+                self.__dict__[name] = LexStateCache(initial[name])
 
     def __init__(self, path, stamp, cancel_event=None):
         self.path, self.stamp = path, stamp
@@ -684,6 +693,7 @@ class Source:
         # per source so concurrent pane requests can reuse the first result.
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
+        self._init_lex_state("_sv_states")
         with self._cache_lock:
             checkpoint, _ = self._sv_states.checkpoint(first)
         if first - checkpoint >= STRIDE:
@@ -746,6 +756,7 @@ class Source:
         """Fence and HTML-comment state before a line, with bounded checkpoints."""
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid Markdown line")
+        self._init_lex_state("_markdown_block_states")
         with self._cache_lock:
             checkpoint, _ = self._markdown_block_states.checkpoint(first)
         # Only cold scans need serialization to share newly built checkpoints.
@@ -804,6 +815,7 @@ class Source:
     def markdown_fence(self, first):
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid Markdown line")
+        self._init_lex_state("_fence_states")
         with self._cache_lock:
             checkpoint, _ = self._fence_states.checkpoint(first)
         if first - checkpoint >= STRIDE:

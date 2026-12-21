@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -12,6 +13,23 @@ import source_index
 
 
 class SourceLineBlockTests(unittest.TestCase):
+    def test_lexer_checkpoints_are_lazy_and_shared(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'generated.sv'
+            path.write_bytes(b'/* comment\n' + b' text\n' * 600 + b'*/\n')
+            source = Source(path, version(path.stat()))
+            for name in ('_sv_states', '_fence_states', '_markdown_block_states'):
+                self.assertNotIn(name, vars(source))
+            def read_context(_):
+                state = source.sv_context(500)
+                return state, id(source._sv_states)
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                results = list(pool.map(read_context, range(32)))
+            self.assertTrue(all(state['block'] for state, _ in results))
+            self.assertEqual(len({identity for _, identity in results}), 1)
+            self.assertNotIn('_fence_states', vars(source))
+            self.assertNotIn('_markdown_block_states', vars(source))
+
     def test_random_jumps_and_version_checks(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'sample.sv'
