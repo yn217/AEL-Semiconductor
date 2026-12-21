@@ -45,8 +45,22 @@ function createTraceYield(){
 export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   yieldControl=createTraceYield()}={}){
   const indexes=new WeakMap(), targetIndexes=new WeakMap(), windows=new WeakMap(),
-    pending=new WeakSet(), failed=new WeakSet()
+    pending=new WeakSet(), failed=new WeakSet(), largeTargets=new WeakMap()
   let disposed=false, pendingCount=0, hasError=false
+  function needsTargetIndex(targets){
+    if(targets.length>256)return true
+    if(largeTargets.has(targets))return largeTargets.get(targets)
+    // A single destination can carry many references. Bound that case too,
+    // before the synchronous drawing path attempts to traverse them.
+    let count=0
+    for(const target of targets){
+      count+=(target.refs||[]).length
+      if(count>256)break
+    }
+    const large=count>256
+    largeTargets.set(targets,large)
+    return large
+  }
   function add(byArtifact,ids,ordinal){
     const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
     if(!anchor?.valid||!span)return
@@ -88,14 +102,17 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       for(const ref of target.refs||[]){
         const id=ref.node?.id
         if(id){
-          if(!refsByOwner.has(id))refsByOwner.set(id,[])
-          refsByOwner.get(id).push(ref)
+          if(!refsByOwner.has(id))refsByOwner.set(id,new Map())
+          // Drawing groups by trace ID and review state. Repeated references
+          // to that same trace do not create additional visual endpoints.
+          const key=JSON.stringify([ref.t?.id,ref.t?.reviewState])
+          if(!refsByOwner.get(id).has(key))refsByOwner.get(id).set(key,ref)
         }
         if(++work>=2048){work=0;await yieldControl();if(disposed)return}
       }
       for(const [id,refs] of refsByOwner){
         if(!index.has(id))index.set(id,[])
-        index.get(id).push({anchor:target.anchor,refs})
+        index.get(id).push({anchor:target.anchor,refs:[...refs.values()]})
         if(++work>=2048){work=0;await yieldControl();if(disposed)return}
       }
       if(++work>=2048){work=0;await yieldControl()}
@@ -132,7 +149,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   }
   resolve.targets=(targets,owner)=>{
     if(disposed)return []
-    if(targets.length<=256||!onReady)return directTargets(targets,owner)
+    if(!onReady||!needsTargetIndex(targets))return directTargets(targets,owner)
     const index=targetIndexes.get(targets)
     if(index)return index.get(owner)||[]
     start(targets,prepareTargets)
@@ -140,7 +157,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   }
   resolve.windowTargets=(targets,artifact,window,root)=>{
     if(disposed)return []
-    if(!window||targets.length<=256||!onReady)return windowTargets(targets,artifact,window)
+    if(!window||!onReady||!needsTargetIndex(targets))return windowTargets(targets,artifact,window)
     let artifacts=windows.get(targets)
     if(!artifacts){artifacts=new Map();windows.set(targets,artifacts)}
     let roots=artifacts.get(artifact)
@@ -167,9 +184,12 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         if(span&&target.anchor.artifact===artifact){
           let selected=target
           if(root){
-            const refs=[]
+            const refs=[], seen=new Set()
             for(const ref of target.refs||[]){
-              if(belongs(ref.node?.id))refs.push(ref)
+              if(belongs(ref.node?.id)){
+                const key=JSON.stringify([ref.node?.id,ref.t?.id,ref.t?.reviewState])
+                if(!seen.has(key)){seen.add(key);refs.push(ref)}
+              }
               if(++work>=2048){work=0;await yieldControl();if(disposed)return}
             }
             selected=refs.length?{anchor:target.anchor,refs}:null

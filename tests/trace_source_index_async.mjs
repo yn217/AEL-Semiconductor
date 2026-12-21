@@ -90,4 +90,21 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   assert.deepEqual([...scoped.windowTargets(overlap,'RTL',window,'ROOT')].map(t=>t.anchor.id),['A9999'])
   assert.equal(reads,overlap.length)
 }
+// One destination can contain a very large number of repeated references.
+// It must take the cooperative path and retain only distinct visual traces.
+{
+  const ref={node:{id:'REQ'},t:{id:'T',reviewState:'approved'}}
+  const other={node:{id:'REQ'},t:{id:'T2',reviewState:'proposed'}}
+  const targets=[{anchor:{id:'A',artifact:'RTL',snapshot:{span:{startLine:1,endLine:1}}},
+    refs:[...Array(10000).fill(ref),other]}]
+  const index=createTraceSourceIndex(()=>null,{
+    yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>{}
+  })
+  assert.deepEqual(index.targets(targets,'REQ'),[])
+  while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
+  assert.deepEqual(index.targets(targets,'REQ')[0].refs,[ref,other])
+  assert.deepEqual(index.windowTargets(targets,'RTL',{first:1,last:1},'REQ'),[])
+  while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
+  assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ')][0].refs,[ref,other])
+}
 console.log('Cooperative trace source and target indexes: PASS')
