@@ -532,8 +532,8 @@ function rangeEndpoint(owner){
     browse+'impact-ranges/'+(/^(ia|ip):/.test(owner)?owner.slice(3):owner)
 }
 function rangeUrl(owner,params){
-  if(owner.startsWith('v:'))params.set('kind','sva')
-  if(owner.startsWith('va:')){params.set('kind','sva');params.set('approved','1')}
+  if(owner.startsWith('v:'))params.set('kind','assertions')
+  if(owner.startsWith('va:')){params.set('kind','assertions');params.set('approved','1')}
   if(owner.startsWith('ia:'))params.set('approved','1')
   if(owner.startsWith('ip:'))params.set('proposed','1')
   return rangeEndpoint(owner)+'?'+params
@@ -543,7 +543,7 @@ function requestVerificationRanges(id){
   verificationRequest?.controller.abort()
   const controller=new AbortController()
   verificationRequest={id,controller}
-  fetch(browse+'verification/'+id+'?kind=sva',{signal:controller.signal}).then(response=>{
+  fetch(browse+'verification/'+id+'?kind=assertions',{signal:controller.signal}).then(response=>{
     if(!response.ok)throw Error('SVA対応範囲を取得できません。')
     return response.json()
   }).then(data=>{

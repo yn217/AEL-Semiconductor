@@ -64,3 +64,5 @@ GET /api/v1/tasks/rtl/jobs/{jobId}?snapshot=...&progress=1 は候補本文を含
 ## レビューリンクの絞り込み
 
 `GET /api/browse/{snapshot}/review-traces` は任意の `relation=implemented_by` で実装リンクに限定できる。省略時は全関係を対象とする。AI 独立反証レビューの対象選択では状態を `all` にしてページ取得する。未解決のリンクは計画時に検証する。
+
+Workbench の kind=assertions は SVA・Checker・Coverage をまとめて取得する。kind=sva は SVA のみを返す。範囲取得にも同じ指定を使用する。

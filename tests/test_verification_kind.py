@@ -21,6 +21,12 @@ class VerificationKindTest(unittest.TestCase):
         index = BrowseIndex(rows)
         self.assertEqual(index.verification_page('REQ-1')['activeCount'], 4)
         self.assertEqual(index.verification_page('REQ-1', 'sva')['activeCount'], 1)
+        self.assertEqual(index.verification_page('REQ-1', 'assertions')['activeCount'], 3)
+        for kind in ('SVA', 'CHECKER', 'COVERAGE'):
+            self.assertEqual(index.impact_ranges('REQ-1', 'ART-' + kind, 1, 10,
+                verification=True, artifact_kind='assertions')[0]['id'], 'ANC-' + kind)
+        self.assertEqual(index.impact_ranges('REQ-1', 'ART-TEST', 1, 10,
+            verification=True, artifact_kind='assertions'), [])
         self.assertEqual(index.impact_ranges('REQ-1', 'ART-TEST', 1, 10,
                                              verification=True, artifact_kind='sva'), [])
         self.assertEqual(index.impact_ranges('REQ-1', 'ART-SVA', 1, 10,
