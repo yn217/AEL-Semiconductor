@@ -1,0 +1,262 @@
+"""SoC consistency analysis rules (docs/54 section 9.2). Core-side judgement only.
+
+Stage order is fixed. Missing evidence yields "unknown", never a guessed value.
+A local (per-IP) PASS is never promoted to an SoC PASS by itself.
+"""
+from collections import defaultdict, deque
+
+STAGES = ("ip_version", "hierarchy", "connection", "address",
+          "domain", "interrupt", "performance", "evidence")
+VERDICTS = ("FAIL", "PARTIAL", "UNKNOWN", "PASS")
+
+
+def _finding(rule, stage, refs, cls, detail, anchors=(), deps=()):
+    return {"ruleId": rule, "stage": stage, "affectedRefs": sorted(refs),
+            "sourceAnchors": list(anchors), "classification": cls,
+            "dependencyRefs": list(deps), "detail": detail}
+
+
+def _int(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _ip_version(c, out, partial):
+    for b in c.get("ipBindings") or []:
+        inst = b.get("instanceRef")
+        if not b.get("definitionRef") or b.get("available") is False:
+            partial.add(inst)
+            out.append(_finding("ip.unavailable", "ip_version", [inst], "partial",
+                                "IP definition not retrieved; result is partial"))
+        elif not b.get("versionDigest"):
+            out.append(_finding("ip.version_unknown", "ip_version", [inst], "unknown",
+                                "versionDigest missing"))
+        elif b.get("profileRef") and c.get("profileRef") and b["profileRef"] != c["profileRef"]:
+            out.append(_finding("ip.profile_mismatch", "ip_version", [inst], "fail",
+                                "IP profile differs from SoC profile"))
+
+
+def _hierarchy(c, out):
+    insts = [b.get("instanceRef") for b in c.get("ipBindings") or []]
+    if not c.get("topRef"):
+        out.append(_finding("hier.top_unknown", "hierarchy", [], "unknown", "topRef missing"))
+    seen = set()
+    for i in insts:
+        if i in seen:
+            out.append(_finding("hier.duplicate_instance", "hierarchy", [i], "fail",
+                                "instanceRef bound more than once"))
+        seen.add(i)
+
+
+def _connection(c, out):
+    insts = {b.get("instanceRef") for b in c.get("ipBindings") or []}
+    for k in c.get("connectionRefs") or []:
+        ends = [k.get("from") or {}, k.get("to") or {}]
+        refs = [k["id"]] + [e.get("instanceRef") for e in ends if e.get("instanceRef")]
+        if any(e.get("instanceRef") not in insts for e in ends):
+            out.append(_finding("conn.dangling", "connection", refs, "fail",
+                                "endpoint instance is not bound"))
+            continue
+        w = [_int(e.get("width")) for e in ends]
+        if None in w:
+            out.append(_finding("conn.width_unknown", "connection", refs, "unknown",
+                                "port width missing on an endpoint"))
+        elif w[0] != w[1]:
+            out.append(_finding("conn.width_mismatch", "connection", refs, "fail",
+                                f"width {w[0]} != {w[1]} (both IPs may be legal alone)",
+                                k.get("sourceAnchors") or ()))
+
+
+def _address(c, out):
+    spans = []
+    for a in c.get("addressSpaceRefs") or []:
+        base, size = _int(a.get("base")), _int(a.get("size"))
+        if base is None or size is None or size <= 0:
+            out.append(_finding("addr.undefined", "address", [a.get("id"), a.get("instanceRef")],
+                                "unknown", "base/size undefined or non-positive"))
+        else:
+            spans.append((base, base + size, a))
+    spans.sort(key=lambda s: (s[0], s[1]))
+    for i, (b1, e1, a1) in enumerate(spans):
+        for b2, e2, a2 in spans[i + 1:]:
+            if b2 >= e1:
+                break
+            out.append(_finding("addr.overlap", "address",
+                                [a1["id"], a2["id"], a1.get("instanceRef"), a2.get("instanceRef")],
+                                "fail", f"overlap [{b2:#x},{min(e1, e2):#x})"))
+
+
+def _domain(c, out):
+    graph = defaultdict(set)
+    owner = {}
+    for d in c.get("domainRefs") or []:
+        r = d.get("resetRef")
+        if r:
+            owner[r] = d.get("instanceRef")
+            graph[r].update(d.get("after") or [])
+        if not d.get("clock") and d.get("instanceRef"):
+            out.append(_finding("dom.clock_unknown", "domain", [d["instanceRef"]], "unknown",
+                                "clock domain missing"))
+    state = {}
+
+    def visit(n, path):
+        state[n] = 1
+        for m in sorted(graph.get(n, ())):
+            if state.get(m) == 1:
+                return path[path.index(m):] + [m] if m in path else [n, m]
+            if m not in state:
+                cyc = visit(m, path + [m])
+                if cyc:
+                    return cyc
+        state[n] = 2
+        return None
+    for n in sorted(graph):
+        if n not in state:
+            cyc = visit(n, [n])
+            if cyc:
+                refs = set(cyc) | {owner.get(r) for r in cyc if owner.get(r)}
+                out.append(_finding("dom.reset_order_conflict", "domain", refs, "fail",
+                                    "reset order cycle: " + " -> ".join(cyc)))
+                break
+    for p in c.get("powerRefs") or []:
+        if not p.get("domain"):
+            out.append(_finding("dom.power_unknown", "domain", [p.get("id")], "unknown",
+                                "power domain missing"))
+
+
+def _interrupt(c, out):
+    seen = {}
+    for r in c.get("interruptRoutes") or []:
+        tgt = (r.get("target"), r.get("line"))
+        if None in tgt or not r.get("source"):
+            out.append(_finding("irq.undefined", "interrupt", [r.get("id")], "unknown",
+                                "route source/target/line undefined"))
+            continue
+        if tgt in seen:
+            out.append(_finding("irq.conflict", "interrupt", [seen[tgt], r["id"], r["target"]],
+                                "fail", f"line {tgt[1]} driven by two routes"))
+        else:
+            seen[tgt] = r["id"]
+
+
+def _performance(c, out):
+    for p in c.get("performanceBudgets") or []:
+        b, m = p.get("budget"), p.get("measured")
+        if not isinstance(b, (int, float)) or not isinstance(m, (int, float)):
+            out.append(_finding("perf.unknown", "performance", [p.get("id")], "unknown",
+                                "budget or measurement missing"))
+        elif m > b:
+            out.append(_finding("perf.over_budget", "performance", [p.get("id")], "fail",
+                                f"{m} > {b}"))
+
+
+def _evidence(c, ctx, out):
+    """Return (current_pass_count, local_pass_count). Stale records are not current."""
+    current = local = 0
+    for e in ctx.get("evidence") or []:
+        if e.get("result") != "PASS":
+            continue
+        local += 1
+        if e.get("snapshotId") == ctx.get("snapshotId") and e.get("profileRef") == c.get("profileRef"):
+            current += 1
+        else:
+            out.append(_finding("evid.stale", "evidence", [e.get("ref")], "stale",
+                                "evidence snapshot/profile differs from current"))
+    for ref, res in sorted((ctx.get("localResults") or {}).items()):
+        if res == "FAIL":
+            out.append(_finding("local.fail", "evidence", [ref], "fail", "individual check failed"))
+    return current, local
+
+
+def dependency_closure(deps, changed):
+    """deps: {ref: [refs it depends on]}. Returns changed refs plus transitive dependents."""
+    rev = defaultdict(set)
+    for r, ds in deps.items():
+        for d in ds:
+            rev[d].add(r)
+    seen, q = set(changed), deque(changed)
+    while q:
+        for n in rev.get(q.popleft(), ()):
+            if n not in seen:
+                seen.add(n)
+                q.append(n)
+    return seen
+
+
+def contract_dependencies(c):
+    """Dependency map derived from the contract: connections/addresses depend on instances."""
+    deps = {}
+    for b in c.get("ipBindings") or []:
+        deps[b["instanceRef"]] = []
+    for k in c.get("connectionRefs") or []:
+        deps[k["id"]] = [e["instanceRef"] for e in (k.get("from") or {}, k.get("to") or {})
+                         if e.get("instanceRef")]
+    for a in c.get("addressSpaceRefs") or []:
+        deps[a["id"]] = [a["instanceRef"]] if a.get("instanceRef") else []
+    for d in c.get("domainRefs") or []:
+        if d.get("resetRef"):
+            deps[d["resetRef"]] = ([d["instanceRef"]] if d.get("instanceRef") else []) + list(d.get("after") or [])
+    for r in c.get("interruptRoutes") or []:
+        deps[r["id"]] = [x for x in (r.get("source"), r.get("target")) if x]
+    return deps
+
+
+def analyze(contract, ctx=None):
+    """Evaluate in fixed stage order; separate causes from derived impact."""
+    ctx = ctx or {}
+    out, partial = [], set()
+    _ip_version(contract, out, partial)
+    _hierarchy(contract, out)
+    _connection(contract, out)
+    _address(contract, out)
+    _domain(contract, out)
+    _interrupt(contract, out)
+    _performance(contract, out)
+    current, local = _evidence(contract, ctx, out)
+    for i, f in enumerate(out):
+        f["id"] = f"F{i + 1:03d}"
+
+    order = {s: i for i, s in enumerate(STAGES)}
+    cause_by_inst = {}
+    for f in out:
+        if f["classification"] in ("fail", "partial"):
+            for r in f["affectedRefs"]:
+                cause_by_inst.setdefault(r, f)
+    for f in out:
+        if f["classification"] not in ("fail", "unknown"):
+            continue
+        upstream = [cause_by_inst[r] for r in f["affectedRefs"] if r in cause_by_inst
+                    and cause_by_inst[r] is not f
+                    and order[cause_by_inst[r]["stage"]] < order[f["stage"]]]
+        if upstream:
+            f["classification"] = "derived"
+            f["dependencyRefs"] = sorted({u["id"] for u in upstream})
+
+    cls = {f["classification"] for f in out}
+    if "fail" in cls:
+        verdict = "FAIL"
+    elif partial or "partial" in cls:
+        verdict = "PARTIAL"
+    elif "unknown" in cls or "stale" in cls or not (contract.get("ipBindings")):
+        verdict = "UNKNOWN"
+    elif current == 0:
+        verdict = "UNKNOWN"
+    else:
+        verdict = "PASS"
+    return {"snapshotId": ctx.get("snapshotId"), "profileRef": contract.get("profileRef"),
+            "stages": list(STAGES), "findings": out, "partialInstances": sorted(partial),
+            "verdict": verdict,
+            "promotionNote": ("local PASS only; not promoted to SoC PASS"
+                              if local and verdict != "PASS" else "")}
+
+
+def reevaluate(contract, ctx, changed):
+    """Re-run analysis and report which findings/refs fall in the change closure."""
+    closure = dependency_closure(contract_dependencies(contract), set(changed))
+    ctx = dict(ctx or {})
+    ctx["evidence"] = [dict(e, snapshotId=None) if closure & set(e.get("dependsOn") or ()) else e
+                       for e in ctx.get("evidence") or []]
+    result = analyze(contract, ctx)
+    result["staleRefs"] = sorted(closure)
+    result["findings"] = [f for f in result["findings"]
+                          if closure & (set(f["affectedRefs"]) | set(f["dependencyRefs"]))]
+    return result
