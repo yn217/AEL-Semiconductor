@@ -77,8 +77,19 @@ const resolve=()=>[++resolutions]
 assert.deepEqual(resolution.get('spec:1-20/rtl:5-30',resolve),[1])
 assert.deepEqual(resolution.get('spec:1-20/rtl:5-30',resolve),[1])
 assert.deepEqual(resolution.get('spec:2-21/rtl:5-30',resolve),[2])
+assert.deepEqual(resolution.get('spec:1-20/rtl:5-30',resolve),[1])
 resolution.clear()
 assert.deepEqual(resolution.get('spec:2-21/rtl:5-30',resolve),[3])
+{
+  const cache=createTraceResolutionCache(2)
+  let n=0
+  const build=()=>++n
+  assert.equal(cache.get('a',build),1)
+  assert.equal(cache.get('b',build),2)
+  assert.equal(cache.get('a',build),1)
+  assert.equal(cache.get('c',build),3)
+  assert.equal(cache.get('b',build),4)
+}
 
 assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})

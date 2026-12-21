@@ -296,14 +296,22 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
 // Pixel scrolling often leaves the same source rows visible. Resolve the
 // relationship set once per pair of visible line windows, then redraw its
 // endpoints at their current pixel positions.
-export function createTraceResolutionCache(){
-  let key=null, value=null
+export function createTraceResolutionCache(maxWindows=32){
+  const windows=new Map()
   return {
     get(windowKey,resolve){
-      if(key!==windowKey){value=resolve();key=windowKey}
+      if(windows.has(windowKey)){
+        const value=windows.get(windowKey)
+        windows.delete(windowKey);windows.set(windowKey,value)
+        return value
+      }
+      const value=resolve()
+      if(maxWindows<1)return value
+      windows.set(windowKey,value)
+      while(windows.size>maxWindows)windows.delete(windows.keys().next().value)
       return value
     },
-    clear(){key=null;value=null}
+    clear(){windows.clear()}
   }
 }
 
