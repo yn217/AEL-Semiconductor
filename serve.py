@@ -1769,11 +1769,17 @@ class State:
 
     def _check_resume_providers(self, assignments, task):
         assignments = tuple(assignments)
+        specs = {spec.provider_id: spec for spec in self.task_providers}
         missing = sorted({item.provider_id for item in assignments} - set(self.task_adapters))
         if missing:
             raise ValueError("provider adapter is not registered: " + ", ".join(missing))
         for item in assignments:
             adapter = self.task_adapters[item.provider_id]
+            spec = specs.get(item.provider_id)
+            if (not spec or not spec.enabled or spec.model_id != item.model_id or spec.is_local != item.is_local
+                    or task.kind not in spec.capabilities or task.sensitivity not in spec.allowed_sensitivity
+                    or item.context_bytes > spec.max_input_bytes):
+                raise Changed("provider policy changed; plan a new task")
             if (getattr(adapter, "provider_id", None) != item.provider_id
                     or getattr(adapter, "model_id", None) != item.model_id
                     or getattr(adapter, "is_local", None) != item.is_local):

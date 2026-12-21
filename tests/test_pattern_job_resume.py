@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 import sys
 import time
@@ -32,6 +33,7 @@ def make(count=160):
         "diagnostics": []}}
     state.task_adapters, state.local_adapter_locks = {
         "MODEL-B": SimpleNamespace(provider_id="MODEL-B", model_id="local", is_local=True)}, {}
+    state.task_providers = (provider,)
     state.provider_slots = {}
     state.provider_load_lock, state.provider_load = Lock(), {}
     state.external_send_enabled = False
@@ -247,6 +249,15 @@ class PatternJobResume(unittest.TestCase):
         self.assertEqual(job["state"], "completed")
         self.assertEqual(job["data"]["status"], "incomplete_search")
         self.assertEqual(job["completedUnits"], len(plan.assignments) - 1)
+        original = state.task_providers[0]
+        for policy in (replace(original, enabled=False), replace(original, capabilities=frozenset()),
+                       replace(original, allowed_sensitivity=frozenset()), replace(original, max_input_bytes=1),
+                       replace(original, model_id="different")):
+            state.task_providers = (policy,)
+            with self.assertRaises(Changed):
+                state.resume_pattern_job("JOB", "snap")
+            self.assertEqual(job["state"], "completed")
+        state.task_providers = (original,)
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls)):
             state.resume_pattern_job("JOB", "snap")
             self.wait(state, {"completed", "failed"})
