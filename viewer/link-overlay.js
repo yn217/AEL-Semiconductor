@@ -1,4 +1,4 @@
-import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,createRowGeometry,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
 // Draw registered RTL relationships individually. Other comparisons use
 // a shared trunk to indicate the selection as a whole.
 export function compareConnectorGeometry(panel,code,button,row,height){
@@ -151,12 +151,12 @@ export function setupLinkOverlay(){
     if(bottom<=top||rect.right<=b.left||rect.left>=b.right){hide();return}
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
-    const measure=createRowGeometry()
+    const measure=createRowGeometry(), measureText=createTextGeometry()
     let source=null
     for(const anchor of reference.sources){
       if(!anchor.valid)continue
       for(const row of visibleSpanElements(sourceRows(left,anchor.artifact),anchor.snapshot.span,a,measure)){
-        source=sourceRangePoint(row,anchor.snapshot.span,a,stacked||side?'right':'left')
+        source=sourceRangePoint(row,anchor.snapshot.span,a,stacked||side?'right':'left',measureText)
         if(source)break
       }
       if(source)break
@@ -195,7 +195,7 @@ export function setupLinkOverlay(){
     return entry.get(artifact)||[]
   }
   function drawTraces(left,right,a,b){
-    const measure=createRowGeometry()
+    const measure=createRowGeometry(), measureText=createTextGeometry()
     const paths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
@@ -206,7 +206,7 @@ export function setupLinkOverlay(){
       const span=anchor.snapshot.span
       let result=null
       for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds,measure)){
-        result=sourceRangePoint(row,span,bounds,direction)
+        result=sourceRangePoint(row,span,bounds,direction,measureText)
         if(result)break
       }
       measured.set(key,result);return result

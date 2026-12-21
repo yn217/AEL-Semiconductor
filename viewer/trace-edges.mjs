@@ -617,6 +617,16 @@ function nodeBounds(node){
   return range.getBoundingClientRect()
 }
 
+// Valid only for one drawing pass. Several anchors on a generated line can
+// seek the same highlighted tokens while resolving their visible endpoints.
+export function createTextGeometry(){
+  const bounds=new WeakMap()
+  return node=>{
+    if(!bounds.has(node))bounds.set(node,nodeBounds(node))
+    return bounds.get(node)
+  }
+}
+
 function columnsFor(node){
   if(node.data.length<=512)return null
   let entry=nodeColumns.get(node)
@@ -629,7 +639,7 @@ function columnsFor(node){
   return entry.index
 }
 
-export function sourceRangePoint(row,span,bounds,side){
+export function sourceRangePoint(row,span,bounds,side,measureNode=nodeBounds){
   const line=Number(row.dataset.sourceLine), first=line===span.startLine?span.startColumn-1:0
   const last=line===span.endLine?span.endColumn-1:Infinity
   const nodes=rowTextIndex(row)
@@ -649,7 +659,7 @@ export function sourceRangePoint(row,span,bounds,side){
       // generated line can contain thousands of syntax-highlighted nodes.
       while(lo<hi){
         const mid=(lo+hi)>>>1
-        if(nodeBounds(nodes[mid].node).left<bounds.right)lo=mid+1
+        if(measureNode(nodes[mid].node).left<bounds.right)lo=mid+1
         else hi=mid
       }
       stop=lo
@@ -657,7 +667,7 @@ export function sourceRangePoint(row,span,bounds,side){
     }else{
       while(lo<hi){
         const mid=(lo+hi)>>>1
-        if(nodeBounds(nodes[mid].node).right<=bounds.left)lo=mid+1
+        if(measureNode(nodes[mid].node).right<=bounds.left)lo=mid+1
         else hi=mid
       }
     }
@@ -669,7 +679,7 @@ export function sourceRangePoint(row,span,bounds,side){
       if(reverse&&nodes[i].end<=first||!reverse&&start>=last)break
       continue
     }
-    if(horizontal&&(reverse?nodeBounds(node).right<=bounds.left:nodeBounds(node).left>=bounds.right))break
+    if(horizontal&&(reverse?measureNode(node).right<=bounds.left:measureNode(node).left>=bounds.right))break
     const slice=index?index.slice(start,first,last):textSlice(node.data,start,first,last)
     if(!slice)continue
     const range=document.createRange()

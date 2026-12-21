@@ -61,7 +61,7 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterG
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTraceSourceIndex} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTextGeometry,createTraceSourceIndex} from '../viewer/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0
@@ -112,6 +112,18 @@ assert.equal(scans,1,'mapped rows reuse the text index across draws')
 assert.equal(invalidateSourceRange(row),true)
 sourceRangePoint(row,{startLine:1,startColumn:4,endLine:1,endColumn:5},bounds2,'right')
 assert.equal(scans,2,'changed rows rebuild the text index')
+
+const originalRange=document.createRange
+let measurements=0
+document.createRange=()=>({selectNodeContents(node){this.node=node},
+  getBoundingClientRect(){measurements++;return {left:this.node.x,right:this.node.x+1}}})
+const measureText=createTextGeometry(), token={x:12}
+assert.equal(measureText(token),measureText(token))
+assert.equal(measurements,1,'overlapping endpoints share token geometry in one frame')
+token.x=20
+assert.equal(createTextGeometry()(token).left,20,'a new frame measures current layout')
+assert.equal(measurements,2)
+document.createRange=originalRange
 
 const anchor=(id,artifact,startLine,endLine=startLine)=>({id,artifact,valid:true,
   snapshot:{span:{startLine,endLine,startColumn:1,endColumn:4}}})
