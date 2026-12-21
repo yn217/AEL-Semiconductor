@@ -56,13 +56,17 @@ export function invalidationNote(previous,data){
 // What a source change can have invalidated, from the server's comparison with the previous snapshot (REM-032).
 // 'instances' is a lower bound: packages, macros and shared units are not traced, and the note says so.
 export function impactNote(impact){
-  if(!impact||typeof impact!=='object'||impact.scope==='none'||!['all','instances'].includes(impact.scope))return null
-  const total=Number.isInteger(impact.affectedPathsTotal)?impact.affectedPathsTotal:(Array.isArray(impact.affectedPaths)?impact.affectedPaths.length:0)
+  if(!impact||typeof impact!=='object'||!['all','instances'].includes(impact.scope))return null
+  const listed=Array.isArray(impact.affectedPaths)?impact.affectedPaths.filter(path=>typeof path==='string').slice(0,100):[]
+  const total=Number.isInteger(impact.affectedPathsTotal)?impact.affectedPathsTotal:listed.length
   const files=Array.isArray(impact.changedFiles)?impact.changedFiles.length:0
-  if(impact.scope==='all')return {paths:Array.isArray(impact.affectedPaths)?impact.affectedPaths.slice(0,100):[],
-    text:'変更を局所化できないため、前回の版のすべてのインスタンス（'+total+' 件）が影響を受けうるものとして扱います。'}
-  return {paths:Array.isArray(impact.affectedPaths)?impact.affectedPaths.slice(0,100):[],
-    text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'}
+  const cut=total>listed.length?'（先頭 '+listed.length+' 件のみ表示）':''
+  if(total===0)return {paths:[],text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
+    (impact.scope==='instances'?'パッケージやマクロなど他の定義が依存するファイルは追跡していません。':'')}
+  if(impact.scope==='all')return {paths:listed,
+    text:'変更を局所化できないため、前回の版のすべてのインスタンス（'+total+' 件）が影響を受けうるものとして扱います。'+cut}
+  return {paths:listed,
+    text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'+cut}
 }
 
 export function setupHierarchy(panel,snapshotId,session,openSource){

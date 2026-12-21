@@ -12,4 +12,11 @@ const all=impactNote({scope:'all',changedFiles:[],affectedPaths:['top'],affected
 assert.match(all.text,/すべてのインスタンス（300 件）/); assert.doesNotMatch(all.text,/これより多い/)
 const capped=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:Array.from({length:500},(_,i)=>'p'+i),affectedPathsTotal:500})
 assert.equal(capped.paths.length,100)                                                  // the list is bounded
+assert.match(capped.text,/先頭 100 件のみ表示/)                                        // a capped list says so
+assert.doesNotMatch(local.text,/のみ表示/)                                             // a complete list does not
+const cappedAll=impactNote({scope:'all',affectedPaths:Array.from({length:300},(_,i)=>'p'+i),affectedPathsTotal:300})
+assert.equal(cappedAll.paths.length,100); assert.match(cappedAll.text,/先頭 100 件のみ表示/)
+const none=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:[],affectedPathsTotal:0})
+assert.match(none.text,/見つかりませんでした/); assert.doesNotMatch(none.text,/0 件/)
+assert.deepEqual(impactNote({scope:'instances',affectedPaths:['a',0,{},null,'b'],affectedPathsTotal:2}).paths,['a','b'])   // non-strings dropped
 console.log('impact note ok')
