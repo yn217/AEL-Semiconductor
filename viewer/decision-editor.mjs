@@ -1,4 +1,16 @@
 // The form edits a detached candidate. The server validates every saved revision.
+export function renameDecisionPartition(table,axis,oldId,newId){
+  if(!/^[A-Za-z0-9_.-]+$/.test(newId)||!axis.partitions.some(p=>p.id===oldId))
+    throw Error('区分 ID を確認してください。')
+  if(oldId===newId)return
+  if(axis.partitions.some(p=>p.id===newId))throw Error('区分 ID が重複しています。')
+  axis.partitions.find(p=>p.id===oldId).id=newId
+  for(const rule of table.rules){
+    if(!Object.hasOwn(rule.selector,axis.id))continue
+    rule.selector[axis.id]=rule.selector[axis.id].map(id=>id===oldId?newId:id)
+  }
+}
+
 export function createDecisionEditor(root, raw) {
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
   const mode=el('button','JSON を直接編集'), form=el('fieldset')
@@ -48,7 +60,24 @@ export function createDecisionEditor(root, raw) {
     if(item){
       const id=field('ID',item.id)
       if(group==='axes'){
-        const partitions=field('区分 ID（改行またはカンマ区切り）',item.partitions.map(p=>p.id).join('\n'),true)
+        const partitions=field('区分 ID（追加・削除、改行またはカンマ区切り）',item.partitions.map(p=>p.id).join('\n'),true)
+        const oldPartition=el('select'), newPartition=el('input')
+        oldPartition.setAttribute('aria-label','改名する区分')
+        newPartition.setAttribute('aria-label','新しい区分 ID')
+        newPartition.placeholder='新しい区分 ID'
+        for(const partition of item.partitions){
+          const option=el('option',partition.id);option.value=partition.id;oldPartition.append(option)
+        }
+        form.append(oldPartition,newPartition)
+        button('区分 ID を改名して規則に反映',()=>{
+          const oldId=oldPartition.value, next=newPartition.value.trim()
+          try{
+            // Apply the current form first so the axis ID and title are kept.
+            flush()
+            renameDecisionPartition(table,item,oldId,next)
+            draw()
+          }catch(error){alert(error.message)}
+        })
         readItem=()=>{rename(item,id.value.trim());item.partitions=list(partitions.value).map(id=>({id}))}
       }else if(group==='outputs'){
         readItem=()=>rename(item,id.value.trim())

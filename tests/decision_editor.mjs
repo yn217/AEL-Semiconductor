@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDecisionEditor} from '../viewer/decision-editor.mjs'
+import {createDecisionEditor,renameDecisionPartition} from '../viewer/decision-editor.mjs'
 
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};this.parentElement=null}
@@ -18,6 +18,12 @@ const table={id:'DT',profileId:'default',title:'FIFO',
   axes:[{id:'rst',partitions:[{id:'0'},{id:'1'}]}],outputs:[{id:'accept'}],
   rules:[{id:'R',selector:{rst:['1']},expectations:{accept:{kind:'unknown',sourceAnchorRefs:[]}},
     priority:null,priorityAnchorRefs:[],sourceAnchorRefs:[]}]}
+const renamed=structuredClone(table)
+renameDecisionPartition(renamed,renamed.axes[0],'1','high')
+assert.deepEqual(renamed.axes[0].partitions,[{id:'0'},{id:'high'}])
+assert.deepEqual(renamed.rules[0].selector.rst,['high'])
+assert.throws(()=>renameDecisionPartition(renamed,renamed.axes[0],'high','0'),/重複/)
+assert.throws(()=>renameDecisionPartition(renamed,renamed.axes[0],'missing','x'),/確認/)
 editor.load(table)
 const [mode,form]=root.children
 // Locate the ID input in the active axis form.

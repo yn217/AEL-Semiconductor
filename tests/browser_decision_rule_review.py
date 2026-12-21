@@ -72,18 +72,17 @@ def main():
                         expect(dialog.locator('[data-detail]')).to_contain_text('現在のフィルタまたはページの表示範囲外')
                         dialog.locator('[data-clear]').click()
                         expect(dialog.locator('[data-detail]')).not_to_contain_text('現在のフィルタまたはページの表示範囲外')
-                        for candidate in dialog.locator('tbody td button').all():
-                            candidate.click()
-                            compare = dialog.get_by_role('button', name='適用規則と根拠を比較')
-                            if compare.count():
-                                compare.click()
-                                comparison = page.get_by_role('dialog', name='適用規則の比較')
-                                expect(comparison.locator('[data-cards] section')).to_have_count(2)
-                                expect(comparison.locator('[data-cards] section pre').first).to_be_visible()
-                                comparison.get_by_role('button', name='閉じる').click()
-                                break
-                        else:
-                            raise AssertionError('競合規則が表示されません')
+                        # Locate the reset/full case by its axis values, independent of row ordering.
+                        row = dialog.locator('tbody tr').filter(has=page.locator('td:text-is("full")')).filter(
+                            has=page.locator('td:text-is("0")')).first
+                        row.locator('td button').first.click()
+                        compare = dialog.get_by_role('button', name='適用規則と根拠を比較')
+                        expect(compare).to_be_visible()
+                        compare.click()
+                        comparison = page.get_by_role('dialog', name='適用規則の比較')
+                        expect(comparison.locator('[data-cards] section')).to_have_count(2)
+                        expect(comparison.locator('[data-cards] section pre').first).to_be_visible()
+                        comparison.get_by_role('button', name='閉じる').click()
                         cell = dialog.locator("tbody td button").first
                         expect(cell).to_be_visible(timeout=30000)
                         cell.click()
@@ -102,6 +101,10 @@ def main():
                         partitions = editor.locator('[data-editor-form] textarea').first
                         expect(partitions).to_be_visible()
                         partitions.fill(partitions.input_value() + '\nextra')
+                        editor.get_by_label('改名する区分').select_option('0')
+                        editor.get_by_label('新しい区分 ID').fill('low')
+                        editor.get_by_role('button', name='区分 ID を改名して規則に反映').click()
+                        assert 'low' in editor.locator('[data-editor-form] textarea').first.input_value().splitlines()
                         editor.locator('[data-reason]').fill('Compare added partition')
                         editor.locator('[data-save]').click()
                         expect(editor).not_to_be_visible()
