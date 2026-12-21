@@ -7,6 +7,7 @@ Nothing is inferred from RTL, and M2 predicate text is never executed.
 """
 import re
 
+import expression_engine
 from spec_expression import parse_condition
 
 MAX_DEPTH = 128
@@ -131,9 +132,16 @@ def evaluate(tree, bindings=None):
             if left is short or right is short:
                 return _bool(short)
             return None if left is None or right is None else _bool(not short)
-        if kind not in _COMPARISONS:
+        if kind not in _COMPARISONS and kind not in ('case_eq', 'case_ne'):
             raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
         left, right = node(item['left'], depth + 1), node(item['right'], depth + 1)
+        if kind in ('case_eq', 'case_ne'):
+            if left is None or right is None:
+                return None
+            result = expression_engine.apply('===' if kind == 'case_eq' else '!==', left, right)
+            if result['status'] != 'value':
+                raise _Stop(result['status'], result['code'], result['message'])
+            return result['value']
         if left is None or right is None:
             return None
         _comparable(left, right)
