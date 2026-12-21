@@ -809,7 +809,7 @@ try{
     [...row.cells].some(cell=>/未定義|未判定|競合|要レビュー/.test(cell.textContent))),
     'Decision gap rows only')
   {
-    const originalFetch=window.fetch,create=URL.createObjectURL
+    const originalFetch=window.fetch,create=URL.createObjectURL,savePicker=window.showSaveFilePicker
     let csvBlob,requested=false
     const prevent=event=>{if(event.target.matches('a[download]'))event.preventDefault()}
     window.fetch=(input,options)=>{
@@ -817,6 +817,9 @@ try{
       return originalFetch(input,options)
     }
     URL.createObjectURL=blob=>{csvBlob=blob;return create.call(URL,blob)}
+    // Exercise the bounded download fallback even on browsers with a native
+    // save picker, which requires an interactive file dialog.
+    window.showSaveFilePicker=undefined
     document.addEventListener('click',prevent,true)
     try{
       find(decision+' [data-export-csv]').click()
@@ -826,7 +829,7 @@ try{
       check(csv.trimEnd().split('\r\n').slice(1).every(line=>line.endsWith(',true')),
         'Decision gap CSV contains only gaps')
     }finally{
-      window.fetch=originalFetch;URL.createObjectURL=create
+      window.fetch=originalFetch;URL.createObjectURL=create;window.showSaveFilePicker=savePicker
       document.removeEventListener('click',prevent,true)
     }
   }

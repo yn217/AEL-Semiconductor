@@ -32,12 +32,16 @@ export function findVisibleSelection(pane){
 }
 
 export function keepSelectionVisible(pane,find,suspended=()=>false){
-  let wasVisible=false, remembered=null, identity=null, dimensions=null
+  let wasVisible=false, remembered=null, identity=null, dimensions=null, userAway=false, userScroll=false
+  for(const event of ['wheel','touchmove','pointerdown','keydown'])
+    pane.addEventListener(event,()=>{userScroll=true},{passive:true})
   const rects=(item)=>{
     return item?{pane:pane.getBoundingClientRect(),item:item.getBoundingClientRect()}:null
   }
   const remember=()=>{
     remembered=find()
+    if(remembered?.dataset?.sourceLine!==identity?.line||remembered?.dataset?.sourceArtifact!==identity?.artifact)
+      userAway=false
     const bounds=pane.getBoundingClientRect()
     dimensions=[bounds.right-bounds.left,bounds.bottom-bounds.top]
     identity=remembered?.dataset?.sourceLine?{
@@ -54,7 +58,7 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
     const item=remembered&&pane.contains(remembered)&&remembered.matches('.selected')?remembered:same||find()
     const r=rects(item)
     if(!r)return false
-    const top=revealOffset(r.pane,r.item,pane.scrollTop,wasVisible)
+    const top=revealOffset(r.pane,r.item,pane.scrollTop,wasVisible||!userAway)
     if(top===null)return false
     pane.scrollTop=top
     return true
@@ -63,8 +67,28 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
   pane.addEventListener('scroll',()=>{
     const r=pane.getBoundingClientRect()
     const resized=dimensions&&(dimensions[0]!==r.right-r.left||dimensions[1]!==r.bottom-r.top)
+    if(userScroll&&!resized){
+      const item=find()
+      userAway=!!item&&!isVisible(r,item.getBoundingClientRect())
+    }
+    userScroll=false
     if(!suspended()&&!resized)remember()
   },{passive:true})
+  // Selection can change without scrolling (for example after a request jump).
+  // Record the rendered selection while the pane still has its old size.
+  let selectionFrame=0
+  const observer=new MutationObserver(()=>{
+    if(selectionFrame)return
+    selectionFrame=requestAnimationFrame(()=>{
+      selectionFrame=0
+      const r=pane.getBoundingClientRect()
+      const item=find()
+      // A visible selection is safe to remember even if the pane was hidden
+      // or its dimensions changed since the previous render.
+      if(!suspended()&&item&&isVisible(r,item.getBoundingClientRect()))remember()
+    })
+  })
+  observer.observe(pane,{childList:true,subtree:true,attributes:true,attributeFilter:['class']})
   remember()
   return {remember,restore}
 }

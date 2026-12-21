@@ -1711,7 +1711,7 @@ bindLazyButton(inventoryButton,async()=>{
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('./decision-preview.mjs')
-  setupDecisionPreview($('decision-preview-open'),{request:fetch,snapshot})
+  setupDecisionPreview($('decision-preview-open'),{request:(...args)=>fetch(...args),snapshot})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton($('sv-outline-open'),async()=>{
   const {setupSvOutline}=await import('./sv-outline.mjs')
@@ -2434,7 +2434,9 @@ function refreshSourceWindows(){
     const anchor=view.first+index, row=pane.children[base+index]
     const first=sourceWindowFirst(anchor,view.file.lines,page)
     const move={first,anchor,offset:row.getBoundingClientRect().top-bounds.top,x:pane.scrollLeft}
-    load(id,view.art,view.inputActive,anchor,false,move,view.archiveFile).catch(error=>{
+    load(id,view.art,view.inputActive,anchor,false,move,view.archiveFile).then(()=>{
+      if(Date.now()-lastResizeAt<1000)selectionKeepers[id==='spec'?0:id==='rtl'?1:-1]?.restore()
+    }).catch(error=>{
       if(error.name!=='AbortError')$('notice').textContent='表示範囲を更新できませんでした。'
     })
   }
