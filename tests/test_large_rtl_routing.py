@@ -17,6 +17,34 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_sparse_lexical_windows_match_identifier_oracle(self):
+        import random
+        import re
+        rng = random.Random(42)
+        identifier = re.compile(rb"(?<![A-Za-z0-9_$])ready(?![A-Za-z0-9_$])")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "random.sv"
+            for _ in range(25):
+                raw = b"".join(rng.choice((b" ready ", b" xready ", b" ready_extra ",
+                                           b" x ", b"\n", b" " * 1000)) for _ in range(300))
+                path.write_bytes(raw)
+                source = open_source(path)
+                refs, end = [], 0
+                for start in sorted(rng.sample(range(len(raw) - 100), 20)):
+                    if start < end:
+                        continue
+                    end = start + rng.randint(1, 100)
+                    refs.append(ContextSlice("ART-RTL", f"R-{len(refs)}", start, end, "a" * 64))
+                matches = list(identifier.finditer(raw))
+                expected = []
+                for ref in refs:
+                    for match in matches:
+                        if ref.start_byte <= match.start() < ref.end_byte:
+                            expected.append(("ready", match.start(), match.end()))
+                            break
+                self.assertEqual(list(task_router.large_rtl_search_hints(None, source, refs, {"ready"})),
+                                 expected)
+
     def test_sparse_lexical_windows_skip_unselected_bytes(self):
         from contextlib import contextmanager
         with tempfile.TemporaryDirectory() as tmp:
