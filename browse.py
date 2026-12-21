@@ -240,6 +240,7 @@ class BrowseIndex:
         self.lazy_anchors = force_lazy_anchors or len(self.anchors) > LAZY_ANCHOR_LIMIT
         self.anchor_indexes = {}
         self.small_anchors_by_artifact = defaultdict(list)
+        self.small_line_ranges = {}
         if not self.lazy_anchors:
             # Decide after counting. Large projects never allocate a second
             # catalog entry per anchor just to discard it before publication.
@@ -250,6 +251,19 @@ class BrowseIndex:
                 self.catalog.append(dict(id=anchor["id"], kind="Anchor", valid=anchor["valid"],
                                          artifact=anchor["artifact"],
                                          snapshot={"span": anchor["snapshot"]["span"]}))
+            for artifact, anchors in self.small_anchors_by_artifact.items():
+                intervals = []
+                for anchor in anchors:
+                    span = anchor["snapshot"]["span"]
+                    last = span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1)
+                    intervals.append((span["startLine"], last))
+                merged = []
+                for first, last in sorted(intervals):
+                    if merged and first <= merged[-1][1] + 1:
+                        merged[-1][1] = max(merged[-1][1], last)
+                    else:
+                        merged.append([first, last])
+                self.small_line_ranges[artifact] = ([a for a, _ in merged], [b for _, b in merged])
         if self.lazy_anchors:
             by_artifact = defaultdict(list)
             for anchor in self.anchors.values():
@@ -308,13 +322,9 @@ class BrowseIndex:
             raise ValueError("Invalid source window")
         index = self.anchor_indexes.get(artifact)
         if not index:
-            lines = set()
-            for anchor in self.small_anchors_by_artifact.get(artifact, ()):
-                span = anchor["snapshot"]["span"]
-                last_line = span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1)
-                lines.update(range(max(first, span["startLine"]), min(last, last_line) + 1))
-            return sorted(lines)
-        _, _, _, _, starts, ends = index
+            starts, ends = self.small_line_ranges.get(artifact, ((), ()))
+        else:
+            _, _, _, _, starts, ends = index
         pos = bisect_left(ends, first)
         result = []
         while pos < len(starts) and starts[pos] <= last:

@@ -9,6 +9,20 @@ from browse import BrowseIndex
 
 
 class LazyAnchorTest(unittest.TestCase):
+    def test_small_window_map_uses_precomputed_line_union(self):
+        anchors = [dict(id=f"ANC-{i}", kind="Anchor", valid=True, artifact="ART-ONE",
+                        snapshot=dict(span=dict(startLine=10, startColumn=1, endLine=12, endColumn=1)))
+                   for i in range(10000)]
+        with patch("browse.LAZY_ANCHOR_LIMIT", 20000):
+            index = BrowseIndex(anchors)
+        class NoScan:
+            def get(self, *args):
+                raise AssertionError("viewport queries must not scan anchors")
+        index.small_anchors_by_artifact = NoScan()
+        for _ in range(100):
+            self.assertEqual(index.mapped_lines("ART-ONE", 9, 13), [10, 11])
+            self.assertEqual(index.mapped_lines("ART-ONE", 12, 13), [])
+
     def test_exclusive_end_at_next_line_start(self):
         anchors = [dict(id="ANC-" + str(i), kind="Anchor", valid=True, artifact="ART-ONE",
                         snapshot=dict(span=dict(startLine=2, startColumn=3, endLine=4, endColumn=column)))
