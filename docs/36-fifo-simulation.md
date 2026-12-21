@@ -82,3 +82,13 @@ verilator --cc --exe --public-flat-rw --Mdir "$obj" --top-module sync_fifo \
 make -C "$obj" -f Vsync_fifo.mk
 "$obj/Vsync_fifo"
 ```
+
+### Verilator 5.052 による更新後の限定再実行
+
+WSL Ubuntu で Verilator 5.052 を一時ビルドし、現行の `prepare_sva` が生成した
+互換コピーを `--assert --coverage-user` で実行した。12 ケースが成功し、
+`coverage_counts` で 14 種の前提条件すべてに到達したことを確認した。
+例として full reject は 6 回、empty reject は 2 回、full/empty 同時要求は各 1 回だった。
+メモリ保持の値はセル別の網羅率を示さない。
+この限定実行では EvidenceRun の取り込みは行っていない。
+取り込みまで確認する場合は上記の runner の `--coverage` を使用する。
