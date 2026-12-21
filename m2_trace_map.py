@@ -1,5 +1,6 @@
 """Validate the proposed M2 requirement-to-acceptance trace map for review."""
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -18,12 +19,20 @@ def validate(document, root=ROOT):
     sources = document.get('sources')
     if not isinstance(sources, list) or not sources:
         raise ValueError('Source documents required')
+    if any(not isinstance(name, str) for name in sources) or len(set(sources)) != len(sources):
+        raise ValueError('Invalid or duplicate source documents')
+    digests = document.get('sourceDigests')
+    if not isinstance(digests, dict) or set(digests) != set(sources):
+        raise ValueError('Source digests must cover exactly the source documents')
     texts = []
     for name in sources:
         path = (root / name).resolve()
         if not path.is_relative_to(root.resolve()) or not path.is_file():
             raise ValueError('Invalid source document: ' + name)
-        texts.append(path.read_text(encoding='utf8'))
+        content = path.read_bytes().replace(b'\r\n', b'\n')
+        if sha256(content).hexdigest() != digests[name]:
+            raise ValueError('Source document changed; review required: ' + name)
+        texts.append(content.decode('utf8'))
     source_ids = set(re.findall(r'\b(?:PRD|DEV|AT|UIA|DT-AT|OPC-AT|EXP-AT|GREV-AT)-\d+\b', '\n'.join(texts)))
     required = (M2_REQUIREMENTS, M2_DEV_TASKS, M2_ACCEPTANCE)
     seen, coverage = set(), [set(), set(), set()]

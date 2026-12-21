@@ -2,10 +2,12 @@ import copy
 import json
 from pathlib import Path
 import sys
+import tempfile
+import shutil
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from m2_trace_map import DEFAULT, validate
+from m2_trace_map import DEFAULT, ROOT, validate
 
 
 class M2TraceMapTest(unittest.TestCase):
@@ -31,3 +33,16 @@ class M2TraceMapTest(unittest.TestCase):
                     document['status'] = 'approved'
                 with self.assertRaises(ValueError):
                     validate(document)
+
+    def test_changed_source_requires_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in self.document['sources']:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            validate(self.document, root)
+            target = root / self.document['sources'][0]
+            target.write_bytes(target.read_bytes() + b'\nChanged requirement\n')
+            with self.assertRaisesRegex(ValueError, 'Source document changed'):
+                validate(self.document, root)
