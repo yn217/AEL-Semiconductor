@@ -17,6 +17,25 @@ from semiconductor_model import evaluate_width
 
 
 class SemiconductorModelTest(unittest.TestCase):
+    def test_hdl_path_catalog_is_reused_across_profiles(self):
+        class Records(dict):
+            scans = 0
+
+            def items(self):
+                self.scans += 1
+                return super().items()
+
+        model = model_loader.Model.__new__(model_loader.Model)
+        model._sv_unit_lock = threading.Lock()
+        model._profile_module_sources = {}
+        model.records = Records({"A": {"kind": "Artifact", "artifactKind": "rtl", "path": "rtl/a.sv"}})
+        model.profiles = {"one": {"orderedSources": []}, "two": {"orderedSources": []}}
+        model.sources = {}
+        self.assertEqual(model.profile_module_sources("one"), ({}, None))
+        self.assertEqual(model.profile_module_sources("two"), ({}, None))
+        self.assertEqual(model.records.scans, 1)
+        self.assertEqual(model._hdl_paths, {"rtl/a.sv": ("A",)})
+
     def test_profile_catalog_reuses_outline_unit_scan(self):
         from source_index import open_source
         from sv_adapter import module_units
@@ -59,6 +78,7 @@ class SemiconductorModelTest(unittest.TestCase):
         self.assertEqual(first, ({"a": ("ART-A",), "dup": ("ART-A", "ART-A"), "b": ("ART-B",)}, None))
         model._profile_module_sources.clear()
         model.records["ART-C"] = dict(model.records["ART-A"])
+        model._hdl_paths = None  # Simulate a new immutable snapshot.
         self.assertIn("ambiguous", model.profile_module_sources("default")[1])
 
     def test_semiconductor_parameter_schema_branches(self):

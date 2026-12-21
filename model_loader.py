@@ -388,6 +388,7 @@ class Model:
         self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self.sv_module_names = {}
         self._profile_module_sources = {}
+        self._hdl_paths = None
         from sv_unit_cache import UnitBoundaryCache, DerivedUnitCache
         self.sv_unit_ranges = UnitBoundaryCache()
         self._sv_unit_builds = {}
@@ -1265,11 +1266,21 @@ class Model:
         """Build the ordered HDL module catalog once per immutable model/profile."""
         if profile_id in self._profile_module_sources:
             return self._profile_module_sources[profile_id]
-        by_path = defaultdict(list)
-        for item_id, item in self.records.items():
-            if item.get("kind") == "Artifact" and item.get("artifactKind") in {
-                    "rtl", "sva", "checker", "test", "uvm"}:
-                by_path[item.get("path", "").replace("\\", "/")].append(item_id)
+        with self._sv_unit_lock:
+            by_path = getattr(self, "_hdl_paths", None)
+        if by_path is None:
+            paths = defaultdict(list)
+            artifacts = (((item["id"], item) for item in self.by_kind["Artifact"])
+                         if hasattr(self, "by_kind") else self.records.items())
+            for item_id, item in artifacts:
+                if item.get("kind") == "Artifact" and item.get("artifactKind") in {
+                        "rtl", "sva", "checker", "test", "uvm"}:
+                    paths[item.get("path", "").replace("\\", "/")].append(item_id)
+            paths = {path: tuple(ids) for path, ids in paths.items()}
+            with self._sv_unit_lock:
+                if getattr(self, "_hdl_paths", None) is None:
+                    self._hdl_paths = paths
+                by_path = self._hdl_paths
         modules, error = defaultdict(list), None
         for source_path in self.profiles[profile_id].get("orderedSources", []):
             normalized = source_path.replace("\\", "/")
