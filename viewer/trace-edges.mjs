@@ -1,4 +1,7 @@
 import {createIntervalWindow,createIntervalWindowCooperatively} from './interval-window.mjs'
+// Source spans have an exclusive end column. A span ending at column 1
+// touches no text on that final line.
+const lastSpanLine=span=>span.endLine-Number(span.endLine>span.startLine&&span.endColumn===1)
 // A trace relates a requirement's source anchors to implementation anchors.
 // These edges describe that relationship, without asserting a finer pairing.
 export function candidateRanges(impact,artifact){
@@ -48,7 +51,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     const anchor=lookup(ids[ordinal]),span=anchor?.snapshot?.span
     if(!anchor?.valid||!span)return
     if(!byArtifact.has(anchor.artifact))byArtifact.set(anchor.artifact,[])
-    byArtifact.get(anchor.artifact).push({anchor,ordinal,start:span.startLine,end:span.endLine})
+    byArtifact.get(anchor.artifact).push({anchor,ordinal,start:span.startLine,end:lastSpanLine(span)})
   }
   function finish(ids,byArtifact){
     const index=new Map([...byArtifact].map(([id,rows])=>[id,createIntervalWindow(rows)]))
@@ -148,7 +151,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         if(disposed)return
         const target=targets[ordinal],span=target.anchor?.snapshot?.span
         if(span&&target.anchor.artifact===artifact)
-          rows.push({target,ordinal,start:span.startLine,end:span.endLine})
+          rows.push({target,ordinal,start:span.startLine,end:lastSpanLine(span)})
         if(ordinal%2048===2047)await yieldControl()
       }
       entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed)
@@ -306,7 +309,7 @@ function windowTargets(targets,artifact,window){
   if(!window)return targets
   if(targets.length<=256)return targets.filter(({anchor})=>{
     const span=anchor?.snapshot?.span
-    return anchor?.artifact===artifact&&span&&span.startLine<=window.last&&span.endLine>=window.first
+    return anchor?.artifact===artifact&&span&&span.startLine<=window.last&&lastSpanLine(span)>=window.first
   })
   let index=targetIndexes.get(targets)
   if(!index){
@@ -316,7 +319,7 @@ function windowTargets(targets,artifact,window){
       if(!span)continue
       const id=target.anchor.artifact
       if(!index.has(id))index.set(id,[])
-      index.get(id).push({target,ordinal:i,start:span.startLine,end:span.endLine})
+      index.get(id).push({target,ordinal:i,start:span.startLine,end:lastSpanLine(span)})
     }
     for(const [id,rows] of index)index.set(id,createIntervalWindow(rows))
     targetIndexes.set(targets,index)
@@ -459,7 +462,7 @@ export function* visibleSpanElements(rows,span,bounds,measure=row=>row.getBoundi
   }
   for(let i=lo;i<rows.length;i++){
     const row=rows[i], line=Number(row.dataset.sourceLine)
-    if(line>span.endLine)break
+    if(line>lastSpanLine(span))break
     if(line<span.startLine)continue
     const r=measure(row), top=Math.max(r.top,bounds.top), bottom=Math.min(r.bottom,bounds.bottom)
     if(top>=bounds.bottom)break
