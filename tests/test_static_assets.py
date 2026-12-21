@@ -2,7 +2,8 @@ import gzip
 import http.client
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Event, Thread
+from concurrent.futures import ThreadPoolExecutor
 import sys
 import unittest
 
@@ -36,6 +37,54 @@ class StaticAssetsTest(unittest.TestCase):
             second = cache.get(path)
             self.assertNotEqual(first.etag, second.etag)
             self.assertIsNone(second.compressed)
+
+    def test_parallel_assets_share_only_the_same_file(self):
+        with TemporaryDirectory() as tmp:
+            slow, fast = Path(tmp) / 'slow.js', Path(tmp) / 'fast.js'
+            slow.write_bytes(b'slow')
+            fast.write_bytes(b'fast')
+            entered, release = Event(), Event()
+            reads = []
+
+            class SlowCache(AssetCache):
+                def read_asset(self, path):
+                    reads.append(path)
+                    if path == slow:
+                        entered.set()
+                        if not release.wait(5):
+                            raise TimeoutError('test did not release read')
+                    return super().read_asset(path)
+
+            cache = SlowCache()
+            with ThreadPoolExecutor(max_workers=3) as pool:
+                first = pool.submit(cache.get, slow)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    same = pool.submit(cache.get, slow)
+                    self.assertEqual(pool.submit(cache.get, fast).result(5).body, b'fast')
+                finally:
+                    release.set()
+                self.assertIs(first.result(5), same.result(5))
+            self.assertEqual(reads.count(slow), 1)
+
+    def test_failed_read_releases_file_for_retry(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'app.js'
+            path.write_bytes(b'hello')
+
+            class FailingCache(AssetCache):
+                fail = True
+
+                def read_asset(self, path):
+                    if self.fail:
+                        self.fail = False
+                        raise OSError('read failed')
+                    return super().read_asset(path)
+
+            cache = FailingCache()
+            with self.assertRaises(OSError):
+                cache.get(path)
+            self.assertEqual(cache.get(path).body, b'hello')
 
     def test_http_revalidation_and_private_api(self):
         with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
