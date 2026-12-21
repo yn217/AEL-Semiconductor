@@ -12,6 +12,14 @@
 
 同期 FIFO の DEMO fixture を使った実ブラウザ操作です。候補リンクと検証実行証跡は区別して表示しています。
 
+### 比較プリセットと仕様・検証パタン
+
+比較の組合せを「仕様 / 検証パタン」に切り替えた画面です。
+
+![仕様と検証パタンの比較・ライト](evidence/browser/compare-preset-light.jpg)
+
+[ダーク表示](evidence/browser/compare-preset-dark.jpg)
+
 ### 仕様と RTL の照合
 
 ![仕様と RTL の照合](evidence/browser/mvp-review/dark-spec-rtl.png)

@@ -397,6 +397,8 @@ nav>button{white-space:nowrap}
 #work-guide{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-shrink:0;
   margin:0 14px 8px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
 #work-guide strong{font-size:12px;color:var(--a)}
+#work-guide>label{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:0 0 auto}
+#work-guide>label select{width:clamp(150px,13vw,220px);margin:0;flex:none}
 #work-guide [data-context]{color:var(--muted);min-width:0;overflow-wrap:anywhere}
 #work-guide [data-next]{margin-left:auto;border-color:var(--a);color:var(--a)}
 #work-guide button[hidden]{display:none}
