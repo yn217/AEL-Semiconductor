@@ -21,6 +21,7 @@ export class RecordStore extends Map {
   }
   constructor(records=[]) {
     super()
+    this.anchorVersion=0
     this.anchorCatalog=new Map()
     this.patternCatalog=new Map()
     this.destinationCatalog=new Map()
@@ -47,6 +48,7 @@ export class RecordStore extends Map {
   }
   set(id,record) {
     const previous=this.get(id)
+    if(previous?.kind==='Anchor'||record.kind==='Anchor')this.anchorVersion++
     if(this.has(id))this.index(this.get(id),true)
     super.set(id,record)
     this.index(record)
@@ -69,11 +71,13 @@ export class RecordStore extends Map {
   destinationVersion(kinds){return kinds.map(kind=>this.destinationVersions.get(kind)||0).join(',')}
   delete(id) {
     const previous=this.get(id)
+    if(previous?.kind==='Anchor')this.anchorVersion++
     if(this.has(id))this.index(this.get(id),true)
     this.invalidateDestinations(previous)
     return super.delete(id)
   }
   clear() {
+    this.anchorVersion++
     // Map.clear alone would leave the secondary catalogs and in-flight
     // destination searches pointing at records from the previous snapshot.
     const kinds=new Set([...this.destinationCatalog.keys(),...this.destinationVersions.keys()])

@@ -1,4 +1,5 @@
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
+import {createAnchorResolver} from './anchor-resolver.mjs'
 import {setupWorkGuide,setupWorkModes,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
@@ -914,9 +915,16 @@ function reverse(ids){
 }
 const links=(id,rel)=>outgoing.get(id+'/'+rel)||[]
 const emptyRanges=Object.freeze([]), specRanges=new WeakMap()
+const resolveLargeSpec=createAnchorResolver({lookup:id=>db.get(id),revision:()=>db.anchorVersion,
+  onReady:()=>{preserveSpecScroll=true;render()}})
 const spec = r=>{
   const ids=r.sourceAnchors
   if(!ids)return r.sourcePreview?.valid?[r.sourcePreview]:emptyRanges
+  if(ids.length>5000&&r===current){
+    const result=resolveLargeSpec(ids,()=>current?.sourceAnchors===ids)
+    $('spec-anchor-status').hidden=!result.pending
+    return result.ranges
+  }
   let ranges=specRanges.get(ids)
   if(!ranges){
     ranges=ids.map(id=>db.get(id)).filter(a=>a?.valid)
@@ -3297,6 +3305,7 @@ aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
 const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
 function render(jump){
+  $('spec-anchor-status').hidden=true
   if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null}
   $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current||leftRtlFollow,
     leftRtlFollow?'rtl':specTabs.current?.kind)
@@ -3473,8 +3482,11 @@ function render(jump){
     $('left-label').textContent='01　機能仕様'
     $('spec').classList.remove('code')
     start=-1
-    const specArtifact=jumpSpec?jump.artifact:spec(r)[0]?.artifact||defaultFile('spec')
-    if(!preserveSpecScroll||mounted.get('spec')?.art!==specArtifact)load('spec',specArtifact,spec(r),jumpSpec?line(jump):undefined,!!specScroll)
+    const specRanges=spec(r)
+    const specArtifact=jumpSpec?jump.artifact:specRanges[0]?.artifact||defaultFile('spec')
+    const specView=mounted.get('spec')
+    if(!preserveSpecScroll||specView?.art!==specArtifact||specView?.inputActive!==specRanges)
+      load('spec',specArtifact,specRanges,jumpSpec?line(jump):undefined,!!specScroll)
   }
   else{specTabs.invalidate();$('left-label').textContent='01　機能仕様';$('spec').classList.remove('code');displayList(r)}
   $('spec-tabs').style.display=leftPattern?'none':''
