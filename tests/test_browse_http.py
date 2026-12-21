@@ -8,6 +8,8 @@ import sys
 from threading import Thread
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest.mock import patch
 from urllib.request import urlopen
 from urllib.parse import urlencode
@@ -746,6 +748,25 @@ class BrowseHTTPTest(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             read(dict(query, snapshot="0" * 64))
         self.assertEqual(error.exception.code, 409)
+
+    def test_reverse_selection_shares_concurrent_build(self):
+        index = self.model.browse
+        entered, release = Event(), Event()
+        original = index.selection_page
+        def slow_selection(*args, **kwargs):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("selection test")
+            return original(*args, **kwargs)
+        with patch.object(index, "selection_page", side_effect=slow_selection) as build, ThreadPoolExecutor(2) as pool:
+            first = pool.submit(index.reverse_selection, "ART-RTL", 1, 1, 202, 1)
+            try:
+                self.assertTrue(entered.wait(5))
+                second = pool.submit(index.reverse_selection, "ART-RTL", 1, 1, 202, 1)
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=5), second.result(timeout=5))
+            self.assertEqual(build.call_count, 1)
 
     def test_reverse_selection_deduplicates_across_anchor_pages(self):
         index = self.model.browse

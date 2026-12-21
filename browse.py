@@ -1888,7 +1888,13 @@ class BrowseIndex:
             owners = self.reverse_cache.get(key)
             if owners is not None:
                 self.reverse_cache.move_to_end(key)
-        if owners is None:
+            future = self.reverse_builds.get(key)
+            builder = owners is None and future is None
+            if builder:
+                future = self.reverse_builds[key] = Future()
+        if owners is None and not builder:
+            owners = future.result()
+        elif builder:
             result, expanded = set(), set()
             def collect(anchor):
                 direct, expandable = self.by_anchor.get(anchor, ((), ()))
@@ -1897,13 +1903,21 @@ class BrowseIndex:
                     if owner not in expanded:
                         expanded.add(owner)
                         result.update(self.by_pattern.get(owner, ()))
-            self.selection_page(artifact, first, column, last, end_column, collect=collect)
-            owners = tuple(sorted(result))
+            try:
+                self.selection_page(artifact, first, column, last, end_column, collect=collect)
+                owners = tuple(sorted(result))
+            except BaseException as exc:
+                with self.reverse_lock:
+                    self.reverse_builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
             with self.reverse_lock:
                 self.reverse_cache[key] = owners
                 self.reverse_cache.move_to_end(key)
                 while len(self.reverse_cache) > 4:
                     self.reverse_cache.popitem(last=False)
+                self.reverse_builds.pop(key, None)
+                future.set_result(owners)
         return dict(items=list(owners[start:start+size]), total=len(owners), start=start)
 
     def _reverse_owners(self, key):
