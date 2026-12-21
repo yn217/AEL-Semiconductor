@@ -51,7 +51,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     }
   }
   const label={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
-  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], needsPage=true
+  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], rowButtons=[], needsPage=true
   function cancelSources(){sourceController?.abort();sourceController=null}
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
@@ -94,16 +94,24 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
         prev.disabled=start===0;next.disabled=start+result.items.length>=result.total
         prev.onclick=()=>sourcePage(Math.max(0,start-100));next.onclick=()=>sourcePage(start+result.items.length)
         sources.append(prev,node('span',result.total?start+1+'–'+(start+result.items.length)+' / '+result.total:'0'),next)
-      }catch(error){if(!active.signal.aborted)sources.replaceChildren(heading,node('p',error.message))}
+      }catch(error){
+        if(!active.signal.aborted){
+          const retry=node('button','仕様範囲を再取得');retry.onclick=()=>sourcePage(start)
+          sources.replaceChildren(heading,node('p',error.message),retry)
+        }
+      }
     }
     sourcePage(0)
-    renderRows()
+    // Keep the focused row mounted while inspecting it with the keyboard.
+    for(const [i,button] of rowButtons.entries())button.setAttribute('aria-pressed',String(i===selected))
   }
   function renderRows(){
     tbody.replaceChildren()
+    rowButtons=[]
     for(const [index,item] of items.entries()){
       const tr=node('tr',''), name=node('td',''), select=node('button',item.trace.id)
       select.setAttribute('aria-pressed',String(index===selected))
+      rowButtons.push(select)
       select.onclick=()=>inspect(item,index);name.append(select)
       const loc=node('td',''), go=node('button',item.anchor?.valid?'L'+item.anchor.snapshot.span.startLine:'未解決')
       go.disabled=!item.anchor?.valid;go.onclick=()=>jump(item.anchor,{id:item.owner});loc.append(go)
@@ -130,7 +138,12 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       if(signal.aborted)return
       offset=start;total=result.total;items=result.items;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
-    }catch(error){if(!signal.aborted)detail.textContent=error.message}
+    }catch(error){
+      if(!signal.aborted){
+        const retry=node('button','関連付けを再取得');retry.onclick=()=>page(start)
+        detail.replaceChildren(node('p',error.message),retry)
+      }
+    }
     finally{if(controller?.signal===signal)controller=null}
   }
   filter.onchange=()=>page(0)

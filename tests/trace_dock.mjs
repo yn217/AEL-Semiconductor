@@ -20,6 +20,7 @@ test('dock requests global state pages and discards obsolete responses',async()=
   const item={anchor:{valid:true,snapshot:{span:{startLine:4}}},owner:'REQ-1',
     ref:{role:'guard'},trace:{id:'TR-1',reviewState:'stale',rationale:'changed'}}
   const render=setupTraceDock({loadPage:(...args)=>new Promise(resolve=>pending.push({args,resolve})),
+    loadSources:async()=>({items:[],total:0}),
     jump:(a,r)=>{jumped=[a,r]},review:id=>{reviewed=id}})
   render({id:'REQ-1'})
   assert.equal(pending.length,0)
@@ -33,10 +34,31 @@ test('dock requests global state pages and discards obsolete responses',async()=
   const row=get('tbody').children[0]
   row.children[1].children[0].onclick()
   assert.equal(jumped[1].id,'REQ-1')
-  row.children[0].children[0].onclick()
-  get('[data-trace-detail]').children[3].onclick()
+  const selected=row.children[0].children[0]
+  selected.onclick()
+  assert.equal(get('tbody').children[0],row)
+  assert.equal(selected.attributes['aria-pressed'],'true')
+  get('[data-trace-detail]').children.find(child=>child.textContent==='関連付けをレビュー').onclick()
   assert.equal(reviewed,'TR-1')
   const next=get('[data-trace-next]').onclick()
   assert.equal(pending[2].args[1],100)
   pending[2].resolve({items:[],total:101});await next
+})
+
+test('failed relationship page can be retried without changing selection',async()=>{
+  const dock=new Element()
+  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  const get=key=>dock.querySelector(key)
+  get('[data-trace-body]').hidden=true
+  const calls=[]
+  const render=setupTraceDock({loadPage:async(id,start)=>{
+    calls.push([id,start])
+    if(calls.length===1)throw Error('offline')
+    return {items:[],total:0}
+  }})
+  render({id:'REQ-2'});get('[data-trace-toggle]').onclick()
+  await Promise.resolve()
+  const retry=get('[data-trace-detail]').children.find(child=>child.textContent==='関連付けを再取得')
+  assert.ok(retry);await retry.onclick()
+  assert.deepEqual(calls,[['REQ-2',0],['REQ-2',0]])
 })
