@@ -17633,7 +17633,13 @@
               "enum": [
                 "id",
                 "title",
-                "method"
+                "method",
+                "viewpoints",
+                "profiles",
+                "preconditions",
+                "stimulus",
+                "expected",
+                "lifecycle"
               ]
             }
           },

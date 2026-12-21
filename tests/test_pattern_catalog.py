@@ -8,6 +8,24 @@ from browse import BrowseIndex
 
 
 class PatternCatalogTest(unittest.TestCase):
+    def test_summary_columns_sort_across_pages(self):
+        rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])]
+        for i in range(65):
+            value = f'{64-i:03}'
+            rows.append(dict(id=f'VP-{i:03}', kind='VerificationPattern', title=str(i),
+                method='simulation', lifecycle=value, profiles=[value], viewpoints=[value],
+                requirements=['REQ-1'], preconditions=[dict(text=value)],
+                stimulus=[dict(action=value)], expected=[dict(expected=value)]))
+        index = BrowseIndex(rows)
+        for field in ('viewpoints', 'profiles', 'preconditions', 'stimulus', 'expected', 'lifecycle'):
+            with self.subTest(field=field):
+                first = index.pattern_catalog('REQ-1', sort=field)
+                last = index.pattern_catalog('REQ-1', sort=field, start=first['next'])
+                self.assertEqual(first['items'][0]['id'], 'VP-064')
+                self.assertEqual(last['items'][-1]['id'], 'VP-000')
+                self.assertEqual(index.pattern_catalog('REQ-1', sort=field,
+                    descending=True)['items'][0]['id'], 'VP-000')
+
     def test_filter_sort_and_page_entire_scope(self):
         rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[])]
         for i in range(123):

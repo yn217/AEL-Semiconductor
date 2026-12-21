@@ -21,11 +21,12 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],['viewpoints','観点',120],
     ['profiles','Profile',120],['preconditions','前提（先頭2件）',180],['stimulus','刺激（先頭2件）',180],
     ['expected','期待結果',250],['verification','実装・実行証跡',220],['lifecycle','状態',100]]
+  const widths=new Map()
   function headers(){
     head.replaceChildren()
     for(const [key,label,width] of columns){
-      const th=document.createElement('th');th.style.width=width+'px';th.scope='col'
-      const title=document.createElement(['id','title','method'].includes(key)?'button':'span')
+      const th=document.createElement('th');th.style.width=(widths.get(key)||width)+'px';th.scope='col'
+      const title=document.createElement(key!=='verification'?'button':'span')
       title.textContent=label+(sort===key?(desc?' ↓':' ↑'):'')
       if(title.tagName==='BUTTON'){
         title.type='button';title.onclick=()=>{desc=sort===key?!desc:false;sort=key;headers();reset()}
@@ -34,12 +35,13 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
       const handle=document.createElement('span');handle.className='catalog-resize';handle.tabIndex=0
       handle.setAttribute('role','separator');handle.setAttribute('aria-label',label+' 列幅')
       handle.setAttribute('aria-orientation','vertical')
+      const setWidth=width=>{const value=Math.max(70,width);widths.set(key,value);th.style.width=value+'px'}
       handle.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-        e.preventDefault();th.style.width=Math.max(70,th.getBoundingClientRect().width+(e.key==='ArrowRight'?16:-16))+'px'
+        e.preventDefault();setWidth(th.getBoundingClientRect().width+(e.key==='ArrowRight'?16:-16))
       }}
       handle.onpointerdown=e=>{e.preventDefault();handle.setPointerCapture(e.pointerId)
         const x=e.clientX,w=th.getBoundingClientRect().width
-        handle.onpointermove=ev=>{th.style.width=Math.max(70,w+ev.clientX-x)+'px'}
+        handle.onpointermove=ev=>{setWidth(w+ev.clientX-x)}
         handle.onlostpointercapture=()=>{handle.onpointermove=null}
       }
       th.append(title,handle);head.append(th)

@@ -1053,7 +1053,9 @@ class BrowseIndex:
         """Page lightweight pattern summaries across the entire requirement scope."""
         if rid not in self.records or self.records[rid]['kind'] != 'Requirement':
             raise KeyError(rid)
-        if (not isinstance(query, str) or len(query) > 128 or sort not in ('id', 'title', 'method')
+        sortable = ('id', 'title', 'method', 'viewpoints', 'profiles', 'preconditions',
+                    'stimulus', 'expected', 'lifecycle')
+        if (not isinstance(query, str) or len(query) > 128 or sort not in sortable
                 or type(descending) is not bool or type(start) is not int or not 0 <= start <= 10**9):
             raise ValueError('Invalid pattern catalog query')
         query = query.casefold().strip()
@@ -1067,7 +1069,14 @@ class BrowseIndex:
                    if (profile is None or profile in self.patterns[pid].get('profiles', []))
                    and (not query or any(query in str(self.patterns[pid].get(field, '')).casefold()
                         for field in ('id', 'title', 'method', 'viewpoints')))]
-            ids.sort(key=lambda pid: (str(self.patterns[pid].get(sort, '')).casefold(), pid), reverse=descending)
+            def sort_value(pid):
+                value = self.patterns[pid].get(sort, '')
+                if sort in ('preconditions', 'stimulus', 'expected'):
+                    field = {'preconditions': 'text', 'stimulus': 'action', 'expected': 'expected'}[sort]
+                    value = [entry.get(field, '') for entry in value[:2]]
+                parts = value if isinstance(value, list) else [value]
+                return tuple(str(part).casefold() for part in parts), pid
+            ids.sort(key=sort_value, reverse=descending)
             with self.pattern_catalog_lock:
                 if key in self.pattern_catalog_cache:
                     ids = self.pattern_catalog_cache[key]
