@@ -18,6 +18,8 @@ from module_index_cache import ModuleIndexCache
 
 VIEWPOINTS = frozenset("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
 SIDECAR_LIMIT = 4 * 1024**2
+_CANONICAL_ENCODER = json.JSONEncoder(sort_keys=True, separators=(",", ":"),
+                                      ensure_ascii=False, allow_nan=False)
 
 
 def approved_na(model, obligation):
@@ -33,8 +35,9 @@ def digest(value):
 
 
 def canonical_bytes(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                      allow_nan=False).encode()
+    # The encoder keeps configuration only. Each encode call has its own
+    # traversal state, so concurrent readers can share it.
+    return _CANONICAL_ENCODER.encode(value).encode("utf-8")
 
 
 class CanonicalCache:
