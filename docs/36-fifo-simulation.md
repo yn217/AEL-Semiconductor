@@ -92,3 +92,12 @@ WSL Ubuntu で Verilator 5.052 を一時ビルドし、現行の `prepare_sva` �
 メモリ保持の値はセル別の網羅率を示さない。
 この限定実行では EvidenceRun の取り込みは行っていない。
 取り込みまで確認する場合は上記の runner の `--coverage` を使用する。
+
+### EvidenceRun 取り込みまでの再実行
+
+WSL Ubuntu、Python 3.10.16、Verilator 5.052 で現行 runner の
+`--coverage --make-arg=-j4 --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++`
+を実行した。32 checkpoint が成功し、取り込みは `current`、
+`commandDigestVerified=true` だった。14 種の前提条件にすべて到達した。
+coverage JSON の SHA-256 は `79398f3a125dec7d71c2722bf72a409bc6fd5cdb0f1ab2557df193131faf1f81`。
+生成プロジェクトは一時領域に置いた。コマンドダイジェストの一致は実行者の認証を意味しない。
