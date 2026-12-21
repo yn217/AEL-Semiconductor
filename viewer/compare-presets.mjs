@@ -13,6 +13,13 @@ export const comparePresets = Object.freeze({
   'pattern-evidence': {leftPattern:true,rightKind:'evidence'}
 })
 
+// Choose a recorded checkpoint for inspection without changing review state.
+export function initialComparisonCheckpoint(pattern, selectedPattern, selectedCheckpoint){
+  if(!pattern || selectedCheckpoint || (selectedPattern && selectedPattern!==pattern.id))return null
+  const checkpoint=pattern.expected?.[0]?.id
+  return checkpoint?{pattern:pattern.id,checkpoint}:null
+}
+
 export function comparisonPreset(leftPattern,rightKind,manualLeft=false,leftKind=null){
   if(manualLeft)return Object.keys(comparePresets).find(key=>{
     const preset=comparePresets[key]

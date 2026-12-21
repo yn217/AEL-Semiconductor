@@ -34,7 +34,7 @@ import {setupRelationMap} from './relation-map.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
 import {reconcileSourceRows,anchorPreviewWindow} from './source-window.mjs'
-import {comparePresets,comparisonPreset} from './compare-presets.mjs'
+import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
@@ -3422,8 +3422,9 @@ function render(jump){
     const first=remotePatterns.has(r.id)?ps[0]:ps[compareOffset]
     const displayed=chosenPattern?(remotePatterns.has(r.id)||
       ps.slice(compareOffset,compareOffset+patternPageSize).includes(chosenPattern)?chosenPattern:null):first
-    if(displayed?.expected[0]){
-      selectedPattern=displayed.id;selectedCheckpoint=displayed.expected[0].id
+    const initial=initialComparisonCheckpoint(displayed,selectedPattern,selectedCheckpoint)
+    if(initial){
+      selectedPattern=initial.pattern;selectedCheckpoint=initial.checkpoint
     }
   }
   if(patternOwner!==r.id)patternOffset=0
