@@ -651,7 +651,8 @@ try{
   if(find('#source').textContent==='原文')find('#source').click()
   const initiallyStacked=workspace.classList.contains('stacked')
   const orientation=find(narrow?'#mobile-orientation':'#split-orientation')
-  if(narrow)mobileSplit.click()
+  const openedSplit=narrow&&mobileSplit.getAttribute('aria-pressed')!=='true'
+  if(openedSplit)mobileSplit.click()
   if(initiallyStacked)orientation.click()
   try{
     const specPane=find('#spec'), rtlPane=find('#rtl')
@@ -681,7 +682,7 @@ try{
     orientation.click()
   }finally{
     if(workspace.classList.contains('stacked')!==initiallyStacked)orientation.click()
-    if(narrow)mobileSplit.click()
+    if(openedSplit)mobileSplit.click()
   }
   const dockToggle=find('[data-trace-toggle]')
   if(dockToggle.getAttribute('aria-expanded')!=='true'){

@@ -93,7 +93,8 @@ try{
   }
   if(params.has('keyboardSearchProbe')){
     const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
-    if(narrow)document.querySelector('#mobile-split').click()
+    const split=document.querySelector('#mobile-split'), opened=narrow&&split.getAttribute('aria-pressed')!=='true'
+    if(opened)split.click()
     const kind=document.querySelector('#right-kind')
     if(kind.value!=='rtl'){kind.value='rtl';kind.dispatchEvent(new Event('change'))}
     const pane=document.querySelector('#rtl')
@@ -105,15 +106,16 @@ try{
     const dialog=document.querySelector('#source-search[open]')
     if(!event.defaultPrevented||!dialog)throw Error('Keyboard source search unavailable')
     await wait(()=>dialog.querySelector('[role=status]')?.textContent.includes('sync_fifo.sv'),'Focused RTL search selected')
-    const input=dialog.querySelector('input[type=search]');input.value='rd_accept'
+    const input=dialog.querySelector('form > label input[type=search]');input.value='rd_accept'
+    input.dispatchEvent(new Event('input',{bubbles:true}))
     dialog.querySelector('form').requestSubmit()
     await wait(()=>dialog.querySelector('[data-results] button'),'Keyboard search results displayed')
     dialog.querySelector('[data-close]').click()
-    if(narrow)document.querySelector('#mobile-split').click()
+    if(opened)split.click()
   }
   if(params.has('leftCodeSelectionProbe')){
     const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
-    if(narrow)document.querySelector('#mobile-split').click()
+    if(narrow&&document.querySelector('#mobile-split').getAttribute('aria-pressed')!=='true')document.querySelector('#mobile-split').click()
     const add=[...document.querySelectorAll('#spec-tabs button')].find(b=>b.textContent.includes('ファイル'))
     if(!add)throw Error('Left file picker unavailable')
     add.click()
@@ -143,7 +145,8 @@ try{
     await wait(()=>document.querySelector('#status')?.textContent.includes('REQ-FIFO-003-A'),'Trace requirement selected')
     const pane=document.querySelector('#rtl'),originalFetch=window.fetch
     const narrow=getComputedStyle(document.querySelector('#pane-switch')).display!=='none'
-    if(narrow)document.querySelector('#mobile-split').click()
+    const split=document.querySelector('#mobile-split'), opened=narrow&&split.getAttribute('aria-pressed')!=='true'
+    if(opened)split.click()
     const kind=document.querySelector('#right-kind')
     if(kind.value!=='rtl'){kind.value='rtl';kind.dispatchEvent(new Event('change'))}
     const candidate=document.querySelector('#candidate-preview')
@@ -152,12 +155,13 @@ try{
     const originalStyle=pane.getAttribute('style')
     pane.style.cssText+=';height:160px;max-height:160px;overflow:auto;'
     await wait(()=>pane.querySelector('[data-source-line]')&&pane.clientHeight>0,'RTL pane visible')
-    let held=false,aborted=false,replaced=false
+    let held=false,aborted=false,replaced=false,release
     window.fetch=(input,options={})=>{
       if(!String(input).includes('/impact-edges/'))return originalFetch(input,options)
       if(!held){
         held=true
         return new Promise((resolve,reject)=>{
+          release=()=>originalFetch(input,options).then(resolve,reject)
           const stop=()=>{aborted=true;reject(new DOMException('Aborted','AbortError'))}
           if(options.signal?.aborted)stop();else options.signal?.addEventListener('abort',stop,{once:true})
         })
@@ -169,12 +173,17 @@ try{
       if(max<40)throw Error('RTL scroll range unavailable')
       pane.scrollTop=max;pane.dispatchEvent(new Event('scroll'))
       await wait(()=>held,'Previous trace request held')
-      pane.scrollTop=0;pane.dispatchEvent(new Event('scroll'))
-      await wait(()=>aborted&&replaced,'Scrolled viewport supersedes trace request')
+      // The initial viewport may already be cached. Move to a third window
+      // so this probe observes a fresh request after cancellation.
+      pane.scrollTop=Math.floor(max/2);pane.dispatchEvent(new Event('scroll'))
+      await new Promise(resolve=>setTimeout(resolve,200))
+      if(aborted)throw Error('Scrolling aborted an in-flight trace request')
+      release()
+      await wait(()=>replaced,'Scrolled viewport refreshes after trace request')
     }finally{
       window.fetch=originalFetch
       if(originalStyle===null)pane.removeAttribute('style');else pane.setAttribute('style',originalStyle)
-      if(narrow)document.querySelector('#mobile-split').click()
+      if(opened)split.click()
     }
   }
   if(params.has('diagramProbe')){
