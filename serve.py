@@ -3463,9 +3463,10 @@ class Handler(BaseHTTPRequestHandler):
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "question-targets", "relocate-anchor"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "question-targets", "relocate-anchor", "anchor-catalog"}):
                 return self.error(409,"Reload the snapshot")
-            index = model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "question-targets"} else model.browse
+            index = (model.browse or model.trace_dock_index) if action == "anchor-catalog" else (
+                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "question-targets"} else model.browse)
             if action == "relocate-anchor" and key:
                 if request_url.query:
                     return self.error(400, "Unexpected relocation parameters")

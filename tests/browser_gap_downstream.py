@@ -45,6 +45,12 @@ def main():
                         expect(detail).to_contain_text('RTL・検証の対応状況')
                         expect(detail).to_contain_text('REQ-FIFO-003-A')
                         expect(detail).to_contain_text('実行結果は未評価')
+                        detail.locator('form select').first.select_option('reject')
+                        detail.get_by_placeholder('アンカー ID・行番号').fill('ANC-SPEC-003-A')
+                        detail.get_by_role('button', name='仕様原文を検索').click()
+                        detail.locator('button[type="button"]').filter(has_text='ANC-SPEC-003-A').click()
+                        expect(detail.get_by_label('反証となる仕様原文アンカー ID')).to_have_value('ANC-SPEC-003-A')
+                        expect(detail.locator('pre')).to_contain_text('full')
                     finally:
                         browser.close()
             finally:

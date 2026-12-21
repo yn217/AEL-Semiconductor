@@ -432,17 +432,65 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const counterRef=document.createElement('input')
       counterRef.placeholder='ANC-…'
       const counterLabel=label('反証となる仕様原文アンカー ID',counterRef)
+      const counterPicker=node('section','')
+      const sourceFile=document.createElement('select'), sourceQuery=document.createElement('input')
+      sourceQuery.placeholder='アンカー ID・行番号'
+      for(const file of snapshot.records.filter(r=>r.kind==='Artifact'&&r.artifactKind==='spec'&&r.hash)){
+        const option=node('option',file.path||file.id);option.value=file.id;sourceFile.append(option)
+      }
+      const findCounter=node('button','仕様原文を検索'), counterResults=node('div','')
+      findCounter.type='button'
+      counterPicker.append(label('仕様ファイル',sourceFile),label('範囲検索',sourceQuery),findCounter,counterResults)
+      let counterTicket=0
+      async function findCounterEvidence(start=0){
+        const ticket=++counterTicket, artifact=sourceFile.value
+        counterResults.textContent='原文範囲を取得中…'
+        try{
+          const query=new URLSearchParams({q:sourceQuery.value.trim(),start})
+          const response=await request('/api/browse/'+snapshot.snapshotId+'/anchor-catalog/'+artifact+'?'+query,{signal})
+          if(!response.ok)throw Error('原文範囲を取得できません。')
+          const page=await response.json()
+          if(signal.aborted||ticket!==counterTicket)return
+          counterResults.replaceChildren()
+          if(!page.items.length)counterResults.append(node('small','このページに該当範囲はありません。'))
+          for(const item of page.items){
+            const choose=node('button',item.label);choose.type='button'
+            choose.onclick=async()=>{
+              counterRef.value=item.id
+              const file=snapshot.records.find(r=>r.id===item.artifact), s=item.snapshot.span
+              const preview=node('pre','原文を取得中…')
+              counterResults.replaceChildren(preview)
+              try{
+                const path=[s.startLine,s.startColumn,s.endLine,s.endColumn].join('/')
+                const response=await request('/api/range/'+item.artifact+'/'+file.hash+'/'+path,{signal})
+                if(!response.ok)throw Error('原文を取得できません。')
+                const result=await response.json()
+                if(!signal.aborted&&preview.isConnected)preview.textContent=result.text
+              }catch(error){if(!signal.aborted)preview.textContent=error.message}
+              const open=action('仕様原文へ移動',()=>jump(item.artifact,s))
+              open.type='button';counterResults.append(open)
+            }
+            counterResults.append(choose)
+          }
+          if(page.next!==null){
+            const next=node('button','次の範囲');next.type='button'
+            next.onclick=()=>findCounterEvidence(page.next);counterResults.append(next)
+          }
+        }catch(error){if(!signal.aborted&&ticket===counterTicket)counterResults.textContent=error.message}
+      }
+      findCounter.onclick=()=>findCounterEvidence()
       const refLabel=label('関連根拠',ref)
       const showRisk=()=>{
         riskNotice.hidden=decision.value!=='accept_risk'
         draftLabel.hidden=decision.value!=='draft_ready'
         draftRef.required=!draftLabel.hidden
         counterLabel.hidden=decision.value!=='reject'
+        counterPicker.hidden=decision.value!=='reject'
         counterRef.required=!counterLabel.hidden
         refLabel.hidden=decision.value==='reject'||decision.value==='draft_ready'
       }
       decision.onchange=showRisk;showRisk()
-      form.append(label('担当者名',actor),label('判断',decision),refLabel,counterLabel,label('理由',reason),
+      form.append(label('担当者名',actor),label('判断',decision),refLabel,counterLabel,counterPicker,label('理由',reason),
         riskNotice,draftLabel,choices,label('取得できた範囲に限定した判断であることを確認',limited),label('内容を確認して記録する',consent),submit)
       let pending=null
       form.onsubmit=async event=>{
