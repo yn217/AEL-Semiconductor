@@ -70,14 +70,15 @@ function queueRemoteEdges(){
       if(!source||source.archiveFile)return null
       const element=$(id)
       const {rows}=edgeWindowRows.get(source,element)
-      return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect())
+      return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect(),192,true)
     }
     const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
     if(!rtl||!spec){clearViewport();return}
     const {first,last}=rtl
     const specPane=$('spec')
     const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last,
-      pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth].join('/')
+      pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth,
+      JSON.stringify(rtl.clips||[]),JSON.stringify(spec.clips||[])].join('/')
     if(key===remoteEdgeKey)return
     remoteEdgeRequest?.abort()
     const controller=remoteEdgeRequest=new AbortController()

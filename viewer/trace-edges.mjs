@@ -503,7 +503,7 @@ export function visibleSpanRow(rows,span,bounds,measure=row=>row.getBoundingClie
 
 // The server accepts at most 192 lines per endpoint window. Avoid materializing
 // every visible row or reading geometry for the rest of a large source file.
-export function visibleLineWindow(rows,first,last,bounds,limit=192){
+export function visibleLineWindow(rows,first,last,bounds,limit=192,trackWrapped=false){
   if(!rows.length||limit<1)return null
   let start=null,end=null
   for(const row of visibleSpanElements(rows,{startLine:first,endLine:last},bounds)){
@@ -512,7 +512,9 @@ export function visibleLineWindow(rows,first,last,bounds,limit=192){
     if(line-start>=limit)break
     end=line
   }
-  return start===null?null:{first:start,last:end}
+  if(start===null)return null
+  const clips=trackWrapped?visibleSourceLines(rows,bounds,undefined,true)?.clips:null
+  return clips?{first:start,last:end,clips}:{first:start,last:end}
 }
 
 // Source columns count Unicode code points. DOM Range offsets count UTF-16

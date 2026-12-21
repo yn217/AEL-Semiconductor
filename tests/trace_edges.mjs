@@ -239,6 +239,7 @@ assert.ok(reads<50)
   const after=visibleSourceLines(wrapped,viewport,undefined,true)
   assert.deepEqual(before,{first:1,last:1,clips:[[1,0,120]]})
   assert.deepEqual(after,{first:1,last:1,clips:[[1,40,80]]})
+  assert.deepEqual(visibleLineWindow(wrapped,1,1,viewport,192,true),after)
   assert.notDeepEqual(before,after,'Wrapped anchors must invalidate trace resolution on scroll')
   wrapped[0].matches=()=>false
   assert.deepEqual(visibleSourceLines(wrapped,viewport,undefined,true),{first:1,last:1})

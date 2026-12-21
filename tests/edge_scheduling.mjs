@@ -5,7 +5,7 @@ import vm from 'node:vm'
 import {createSourceRowCache,createTracePageCache,createRowGeometry} from '../viewer/trace-edges.mjs'
 const app=readFileSync(new URL('../viewer/app.js',import.meta.url),'utf8')
 const source=app.slice(app.indexOf('let remoteEdgeContext='),app.indexOf('const candidateState='))
-let timerId=0
+let timerId=0,clip=0
 const timers=new Map(), requests=[], emissions=[]
 const view=(art)=>({art,first:1,rows:['row']})
 const mounted=new Map([['rtl',view('RTL')],['spec',view('SPEC')]])
@@ -15,7 +15,7 @@ const context=vm.createContext({
   CustomEvent:class {constructor(type,{detail}){this.type=type;this.detail=detail}},
   document:{addEventListener(){}},window:{addEventListener(){},dispatchEvent(event){emissions.push(event.detail)}},
   $:()=>({querySelectorAll:()=>[],getBoundingClientRect:()=>({})}),
-  visibleLineWindow:(_,first)=>({first,last:first}),
+  visibleLineWindow:(_,first)=>({first,last:first,clips:[[first,clip,100-clip]]}),
   setTimeout:fn=>{const id=++timerId;timers.set(id,fn);return id},
   clearTimeout:id=>timers.delete(id),
   fetch:(url,{signal})=>new Promise(resolve=>requests.push({url,signal,resolve})),
@@ -46,4 +46,13 @@ assert.equal(requests[1].signal.aborted,true)
 requests[1].resolve({ok:true,json:async()=>({groups:[],overflow:false,obsolete:true})})
 await second
 assert.ok(!emissions.some(event=>event.edges?.obsolete))
+const third=runTimer()
+requests.at(-1).resolve({ok:true,json:async()=>({groups:[],overflow:false})})
+await third
+const before=emissions.length, requestCount=requests.length
+clip=40
+call('queueRemoteEdges()')
+await runTimer()
+assert.ok(emissions.length>before,'Wrapped text must resolve again within the same source line')
+assert.equal(requests.length,requestCount,'Reuse the cached server page for the new clip')
 console.log('Trace scheduling checks passed')
