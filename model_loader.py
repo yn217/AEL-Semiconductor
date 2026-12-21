@@ -1704,3 +1704,57 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+SOC_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "schemas/soc-consistency-candidate.schema.json"
+
+
+@lru_cache(maxsize=1)
+def soc_candidate_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(SOC_CANDIDATE_SCHEMA))
+
+
+def load_soc_candidates(records):
+    """Check docs/54 9.1 candidate records. Returns (accepted, problems); unresolved items stay unknown."""
+    validator = soc_candidate_validator()
+    accepted, problems, seen = [], [], {}
+    for index, record in enumerate(records):
+        rid = record.get("id") if isinstance(record, dict) else None
+        error = next(validator.iter_errors(record), None) if isinstance(record, dict) else None
+        if not isinstance(record, dict):
+            problems.append(dict(index=index, id=None, code="not_object"))
+        elif error:
+            problems.append(dict(index=index, id=rid, code="schema", message=error.message[:240]))
+        elif rid in seen:
+            problems.append(dict(index=index, id=rid, code="duplicate_id"))
+        else:
+            seen[rid] = record
+            accepted.append(record)
+    for record in accepted:
+        rid, kind = record["id"], record["kind"]
+
+        def bad(code, ref=None):
+            problems.append(dict(id=rid, code=code, **({"ref": ref} if ref else {})))
+        if kind == "IntegrationContract":
+            for ref in record["ipBindings"]:
+                target = seen.get(ref)
+                if target is None:
+                    bad("unresolved_ip_binding", ref)
+                elif target["kind"] != "IpBinding":
+                    bad("ref_kind_mismatch", ref)
+                else:
+                    if target["snapshotId"] != record["snapshotId"] or target["profileId"] != record["profileId"]:
+                        bad("snapshot_or_profile_mismatch", ref)
+                    if target["profileRef"] != record["profileRef"]:
+                        bad("contract_profile_mismatch", ref)
+        elif kind == "Finding":
+            if not record["sourceAnchors"] and record.get("missingEvidence") is not True:
+                bad("missing_anchor_not_declared")
+            if record["sourceAnchors"] and record.get("missingEvidence"):
+                bad("missing_evidence_contradiction")
+            if rid in record["dependencyRefs"]:
+                bad("self_dependency", rid)
+        elif kind == "IpBinding" and record["instanceRef"] not in record["instanceScope"]:
+            bad("instance_outside_scope", record["instanceRef"])
+    return accepted, problems
