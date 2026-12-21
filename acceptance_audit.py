@@ -25,6 +25,17 @@ def load_map():
     if set(entries) != required:
         raise ValueError(f"Acceptance IDs differ: {sorted(set(entries) ^ required)}")
     for case, entry in entries.items():
+        if "focusedUnit" in entry:
+            focus = entry["focusedUnit"]
+            module = focus.get("module")
+            selectors = focus.get("selectors")
+            if ("focusedTest" in entry or module not in entry["tests"]
+                    or not module.startswith("test_") or not module.endswith(".py")
+                    or not isinstance(selectors, list) or not selectors
+                    or len(set(selectors)) != len(selectors)
+                    or not all(isinstance(s, str) and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*\.test_[A-Za-z_0-9]+", s)
+                               for s in selectors)):
+                raise ValueError(f"{case}: invalid focused unit selection")
         if "focusedTest" in entry:
             if (entry["focusedTest"] != FOCUSED_COMPARE_SCRIPT or case not in FOCUSED_COMPARE_CASES
                     or not (ROOT / "tests" / FOCUSED_COMPARE_SCRIPT).is_file()):
@@ -108,9 +119,13 @@ def main():
     for case, entry in selected.items():
         result = dict(entry, acceptance="unverified", executions=[])
         if args.run:
-            names = [entry["focusedTest"]] if entry.get("focusedTest") else entry["tests"]
+            focus = entry.get("focusedUnit")
+            names = ([focus["module"]] if focus else [entry["focusedTest"]]
+                     if entry.get("focusedTest") else entry["tests"])
             for name in names:
                 argv = command(name)
+                if focus:
+                    argv.extend(focus["selectors"])
                 if entry.get("focusedTest"):
                     argv.extend(["--case", case])
                 started = datetime.now(timezone.utc).isoformat()
@@ -120,9 +135,9 @@ def main():
                 execution = {"test": name, "command": portable_command(argv), "commandForm": "repository-relative",
                              "startedAt": started,
                              "endedAt": datetime.now(timezone.utc).isoformat(), "exitCode": proc.returncode}
-                if entry.get("focusedTest"):
+                if entry.get("focusedTest") or focus:
                     execution["scope"] = "focused"
-                    result["notRun"] = entry["tests"]
+                    result["notRun"] = [test for test in entry["tests"] if not focus or test != name]
                 if structured:
                     marker = "SAEL_UNITTEST_RESULT="
                     lines = proc.stdout.splitlines()

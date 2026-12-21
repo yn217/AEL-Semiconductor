@@ -1,5 +1,6 @@
 """Run one test module and emit machine-readable execution counts."""
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -11,7 +12,13 @@ def main():
         raise ValueError('Expected a test module filename')
     root = Path(__file__).resolve().parent
     sys.path.insert(0, str(root / 'tests'))
-    suite = unittest.defaultTestLoader.discover(str(root / 'tests'), pattern=name)
+    selectors = sys.argv[2:]
+    if selectors:
+        if not all(re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*\.test_[A-Za-z_0-9]+', s) for s in selectors):
+            raise ValueError('Expected Class.test_method selectors')
+        suite = unittest.defaultTestLoader.loadTestsFromNames([name[:-3] + '.' + s for s in selectors])
+    else:
+        suite = unittest.defaultTestLoader.discover(str(root / 'tests'), pattern=name)
     result = unittest.TextTestRunner(stream=sys.stderr, verbosity=1).run(suite)
     counts = dict(run=result.testsRun, skipped=len(result.skipped), failures=len(result.failures),
                   errors=len(result.errors), expectedFailures=len(result.expectedFailures),

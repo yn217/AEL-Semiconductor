@@ -70,6 +70,10 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-009": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": ["ReviewTests.test_inverted_write_condition_requires_new_review"]
+    },
     "tests": [
       "test_sv_adapter.py",
       "test_reviews.py"
@@ -217,6 +221,10 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-027": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": ["ReviewTests.test_changed_spec_source_invalidates_trace_approval"]
+    },
     "tests": [
       "test_reviews.py",
       "test_resolver.py",
