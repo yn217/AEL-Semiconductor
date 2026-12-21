@@ -20,6 +20,35 @@ try{
   group.click()
   const review=await wait(()=>[...document.querySelectorAll(dialog+' [data-gaplist] button')]
     .find(b=>b.textContent==='手動レビュー'),'Gap review available')
+  review.parentElement.querySelector('button').click()
+  const cells=await wait(()=>[...document.querySelectorAll(dialog+' .timing-grid button')].length&&
+    [...document.querySelectorAll(dialog+' .timing-grid button')],'Timeline cells')
+  let edit
+  for(const cell of cells){
+    cell.click()
+    edit=[...document.querySelectorAll(dialog+' [data-detail] button')].find(b=>b.textContent.includes('修正案を編集'))
+    if(edit)break
+  }
+  if(!edit)throw Error('Draft editor unavailable')
+  edit.click()
+  const editor=await wait(()=>find(dialog+' [data-detail] form textarea')?.closest('form'),'Draft editor')
+  const fields=editor.querySelectorAll('textarea')
+  fields[0].value+='（画面出力試験）';fields[0].dispatchEvent(new Event('input',{bubbles:true}))
+  fields[1].value='隔離したレビュー出力試験';fields[1].dispatchEvent(new Event('input',{bubbles:true}))
+  editor.querySelector('[type=submit]').click()
+  await wait(()=>editor.textContent.includes('を保存しました'),'Draft saved in UI')
+  const exportButton=[...editor.querySelectorAll('button')].find(b=>b.textContent.includes('レビュー用に出力'))
+  if(!exportButton||exportButton.disabled)throw Error('Export button unavailable')
+  let blob,filename
+  const createUrl=URL.createObjectURL.bind(URL), clickLink=HTMLAnchorElement.prototype.click
+  URL.createObjectURL=value=>{blob=value;return createUrl(value)}
+  HTMLAnchorElement.prototype.click=function(){filename=this.download}
+  try{
+    exportButton.click()
+    await wait(()=>editor.textContent.includes('レビュー用差分を出力しました'),'Review exported in UI')
+    const packet=JSON.parse(await blob.text())
+    if(!filename?.endsWith('-review.json')||!packet.unifiedDiff.includes('画面出力試験'))throw Error('Invalid review download')
+  }finally{URL.createObjectURL=createUrl;HTMLAnchorElement.prototype.click=clickLink}
   review.click()
   const form=await wait(()=>find(dialog+' [data-detail] form'),'Manual review form')
   form.querySelector('input[required]').value='isolated reviewer'
