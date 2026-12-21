@@ -1023,3 +1023,7 @@ Core の合成計測は `python -B tests/benchmark_requirement_sources.py --anch
 API は分類済み単位を一時ファイルに逐次保存し、位置と状態別のオフセットを保持する。ページ取得時に必要な単位だけを復元する。一時ファイルはスナップショットのキャッシュと参照の寿命に従って解放する。重複 ID の出現数と長い複数行単位は引き続きメモリを使用する。
 
 Windows / Python の合成2万単位では、tracemalloc のピークは従来約36.2 MB、ページ保存約2.2 MB。構築時間は計測下で約5.19秒と7.72秒。HTTPと実ファイル読み込みは含まない。再現は python -B tests/benchmark_source_inventory.py --sections 10000。
+
+### 関連線の画面範囲再利用
+
+直近32範囲の関連解決結果を再利用し、関連データや表示行が変わると破棄する。Windows / Node 24 の合成5万リンク、16範囲の往復1,600回では、解決呼出しが1,600回から16回に減った。CPU計測のp95は約106.2 msから18.7 ms。DOM、HTTP、描画は計測外。再現は node tests/trace_resolution_revisit_scale.mjs 50000。
