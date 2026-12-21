@@ -17,6 +17,26 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_packed_heavy_ranges_preserve_routing_and_digest(self):
+        from dataclasses import replace
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)
+                     for i in range(10000))
+        keys = frozenset((ref.artifact_id, ref.range_id) for i, ref in enumerate(refs) if i % 3 == 0)
+        packed = task_router.PackedHeavyRanges(iter(keys))
+        self.assertEqual(packed, keys)
+        self.assertEqual(len(packed), len(keys))
+        self.assertNotIn(("ART-RTL", "RTL-1-00000001"), packed)
+        task = TaskRequest("TASK-ONE", "propose_rtl_links", "PROJECT-ONE", "snapshot", "default",
+                           refs, heavy_ranges=keys)
+        compact = replace(task, heavy_ranges=packed)
+        self.assertEqual(compact.digest, task.digest)
+        providers = [ProviderSpec(name, name, frozenset({task.kind}), 1000000,
+                                  frozenset({"internal"}), is_local=True) for name in ("ASTRA", "OTHER")]
+        router = TaskRouter(large_context_threshold=1)
+        self.assertEqual(router.plan(compact, providers), router.plan(task, providers))
+        with self.assertRaises(AttributeError):
+            packed._count = 0
+
     def test_sparse_lexical_windows_match_identifier_oracle(self):
         import random
         import re

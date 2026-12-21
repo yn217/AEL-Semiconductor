@@ -10,10 +10,31 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
+from task_router import PackedHeavyRanges
 from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_heavy_ranges_restore_compact_and_legacy(self):
+        for refs, packed in (
+            (tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)
+                   for i in range(8)), True),
+            (self.refs, False),
+        ):
+            keys = frozenset((refs[i].artifact_id, refs[i].range_id) for i in (1, 3, 5))
+            task = replace(self.task, slices=refs, heavy_ranges=PackedHeavyRanges(keys) if packed else keys)
+            plan = TaskRouter(envelope_reserve=0).plan(task, [
+                ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 1000,
+                             frozenset({"internal"}), is_local=True)])
+            wire = serve._serialize_task_plan(task, plan)
+            restored, restored_plan = serve._deserialize_task_plan(wire)
+            self.assertEqual(restored, task)
+            self.assertEqual(restored_plan, plan)
+            self.assertEqual(isinstance(restored.heavy_ranges, PackedHeavyRanges), packed)
+            wire["task"]["heavyIndices"].append(1)
+            with self.assertRaises(ValueError):
+                serve._deserialize_task_plan(wire)
+
     def test_large_checkpoint_reuses_range_index(self):
         class CountedTuple(tuple):
             scans = 0

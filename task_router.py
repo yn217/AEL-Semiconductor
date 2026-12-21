@@ -7,6 +7,8 @@ from hashlib import sha256
 import json
 import re
 from collections import OrderedDict
+from collections.abc import Set
+from types import MappingProxyType
 from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
 from operator import attrgetter
@@ -494,6 +496,66 @@ class _DenseRangeIds:
 _range_id = attrgetter("range_id")
 
 
+class PackedHeavyRanges(Set):
+    """Immutable routing membership for generated eight-digit range IDs.
+
+    One bit per range avoids retaining a tuple and two strings per selected
+    window. IDs remain the public identity used by digests and checkpoints.
+    """
+    __slots__ = ("_groups", "_count")
+
+    def __init__(self, keys):
+        groups, count = {}, 0
+        for artifact, range_id in keys:
+            prefix, separator, suffix = range_id.rpartition("-")
+            if not separator or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+                raise ValueError("invalid generated routing range")
+            index = int(suffix)
+            if index >= MAX_RTL_PLAN_RANGES:
+                raise ValueError("generated routing range exceeds plan limit")
+            group = groups.setdefault(artifact, (prefix, bytearray()))
+            if group[0] != prefix:
+                raise ValueError("inconsistent generated routing prefix")
+            bits = group[1]
+            byte, bit = divmod(index, 8)
+            if byte >= len(bits):
+                bits.extend(bytes(byte + 1 - len(bits)))
+            mask = 1 << bit
+            if not bits[byte] & mask:
+                bits[byte] |= mask
+                count += 1
+        object.__setattr__(self, "_groups", MappingProxyType(
+            {key: (prefix, bytes(bits)) for key, (prefix, bits) in groups.items()}))
+        object.__setattr__(self, "_count", count)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("routing ranges are immutable")
+
+    def __len__(self):
+        return self._count
+
+    def __contains__(self, key):
+        if not isinstance(key, tuple) or len(key) != 2 or not all(isinstance(part, str) for part in key):
+            return False
+        group = self._groups.get(key[0])
+        if group is None:
+            return False
+        prefix, separator, suffix = key[1].rpartition("-")
+        if prefix != group[0] or not separator or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+            return False
+        byte, bit = divmod(int(suffix), 8)
+        return byte < len(group[1]) and bool(group[1][byte] & (1 << bit))
+
+    def __iter__(self):
+        for artifact, (prefix, bits) in self._groups.items():
+            for byte, value in enumerate(bits):
+                while value:
+                    mask = value & -value
+                    index = byte * 8 + mask.bit_length() - 1
+                    yield artifact, f"{prefix}-{index:08d}"
+                    value ^= mask
+
+
 class _SortedRangeIds:
     __slots__ = ("slices", "start", "end")
 
@@ -576,7 +638,7 @@ class TaskRequest:
     sensitivity: str = "internal"
     external_allowed: bool = False
     preamble: bytes = b""
-    heavy_ranges: frozenset | None = None
+    heavy_ranges: frozenset | PackedHeavyRanges | None = None
     heavy_artifacts: frozenset = frozenset()
 
     def __post_init__(self):
@@ -599,7 +661,7 @@ class TaskRequest:
             # allocating a second hash set containing every source slice.
             self.__dict__["_sorted_slice_index"] = ranges_by_artifact
         if self.heavy_ranges is not None:
-            if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, frozenset):
+            if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, (frozenset, PackedHeavyRanges)):
                 raise ValueError("invalid RTL routing scope")
             if any(not isinstance(key, tuple) or len(key) != 2
                    or key[1] not in ranges_by_artifact.get(key[0], ()) for key in self.heavy_ranges):
@@ -1978,7 +2040,6 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     known_spans = approved_rtl_spans(model, seen_requirements, artifact_ids, cancel_event)
     ordered = prioritize_rtl_slices(model, combined.slices, requirement_context, cancel_event,
                                     priority_hints, known_spans)
-    heavy_ranges = set() if routing_spans else None
     routing_indexes = {}
     for selected_id, spans in routing_spans.items():
         spans = sorted([*spans, *known_spans.get(selected_id, ())])
@@ -1991,18 +2052,20 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     # Unknown files remain with Astra. Represent that policy once per file
     # instead of allocating a (file, range) tuple for every source window.
     heavy_artifacts = (frozenset(key for key in artifact_ids if not routing_indexes.get(key, ((), ()))[0])
-                       if heavy_ranges is not None else frozenset())
-    for position, ref in enumerate(ordered if heavy_ranges is not None else ()):
-        if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
-            raise source_index.IndexCancelled("RTL routing canceled")
-        starts, ends = routing_indexes.get(ref.artifact_id, ((), ()))
-        index = bisect_left(starts, ref.end_byte) - 1
-        # Unknown context stays with Astra. Other windows can be delegated
-        # for an independent first pass without dropping any source bytes.
-        if ref.artifact_id in heavy_artifacts:
-            continue
-        if not starts or index >= 0 and ends[index] > ref.start_byte:
-            heavy_ranges.add((ref.artifact_id, ref.range_id))
+                       if routing_spans else frozenset())
+    def selected_heavy_ranges():
+        for position, ref in enumerate(ordered):
+            if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("RTL routing canceled")
+            if ref.artifact_id in heavy_artifacts:
+                continue
+            starts, ends = routing_indexes.get(ref.artifact_id, ((), ()))
+            index = bisect_left(starts, ref.end_byte) - 1
+            # Unknown context stays with Astra. Other windows can be delegated
+            # for an independent first pass without dropping any source bytes.
+            if not starts or index >= 0 and ends[index] > ref.start_byte:
+                yield ref.artifact_id, ref.range_id
+    heavy_ranges = PackedHeavyRanges(selected_heavy_ranges()) if routing_spans else None
     combined = replace(combined, slices=ordered)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
@@ -2014,7 +2077,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     request = TaskRequest(task_id, "propose_rtl_links", model.config["projectId"],
                          model.snapshot_id, model.profile, combined.slices,
                          sensitivity, external_allowed, preamble,
-                         frozenset(heavy_ranges) if heavy_ranges is not None else None,
+                         heavy_ranges,
                          heavy_artifacts)
     return request, combined
 

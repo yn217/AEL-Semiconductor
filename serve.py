@@ -520,10 +520,21 @@ def _deserialize_task_plan(value):
     slices = tuple(decode_slice(item) for item in task_value["slices"])
     heavy = task_value.get("heavyIndices")
     if heavy is not None:
-        if (not isinstance(heavy, list) or any(type(i) is not int or not 0 <= i < len(slices) for i in heavy)
-                or len(set(heavy)) != len(heavy)):
+        if not isinstance(heavy, list):
             raise ValueError("invalid checkpoint routing indices")
-        heavy = frozenset((slices[i].artifact_id, slices[i].range_id) for i in heavy)
+        seen = bytearray(len(slices))
+        for i in heavy:
+            if type(i) is not int or not 0 <= i < len(slices) or seen[i]:
+                raise ValueError("invalid checkpoint routing indices")
+            seen[i] = 1
+        del seen
+        def routing_keys():
+            return ((slices[i].artifact_id, slices[i].range_id) for i in heavy)
+        try:
+            heavy = task_router.PackedHeavyRanges(routing_keys())
+        except ValueError:
+            # Older checkpoints can contain arbitrary, non-generated range IDs.
+            heavy = frozenset(routing_keys())
     artifacts = task_value.get("heavyArtifacts", [])
     if (not isinstance(artifacts, list) or any(not isinstance(a, str) for a in artifacts)
             or len(set(artifacts)) != len(artifacts) or artifacts and version < 3):
