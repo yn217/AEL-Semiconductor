@@ -85,6 +85,8 @@ def parse(argv):
     serve.add_argument("--no-open", action="store_true", help="do not open the workbench in a browser")
     serve.add_argument("--provider-config", type=Path, help="JSON provider declarations; credentials come from environment variables")
     serve.add_argument("--allow-external-send", action="store_true", help="allow eligible tasks to send bounded context to remote providers")
+    serve.add_argument("--project-to-open", type=Path, action="append", default=[],
+                       help="register an additional project root for the project picker; repeat as needed")
     return parser.parse_args(argv)
 
 
@@ -252,7 +254,8 @@ def execute(args):
         if not 1 <= args.port <= 65535:
             raise ValueError("invalid port")
         serve.run(project, args.port, args.profile, provider_config=args.provider_config,
-                  external_send_enabled=args.allow_external_send, open_browser=not args.no_open)
+                  external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
+                  project_roots=args.project_to_open)
         return {}, 0
     dry = args.command == "index" and args.dry_run
     m = loader.load(project, args.profile, getattr(args, "strict", False), dry_run=dry,

@@ -391,6 +391,16 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 
 ## 同期FIFOの比較ビューを試す（DEMO）
 
+複数プロジェクトを切り替える場合は、起動時に開くことを許可するルートを登録する。
+
+```powershell
+python sael.py --project C:\work\project-a serve --no-open --project-to-open C:\work\project-b
+```
+
+「ファイル」→「プロジェクト」から登録済みルートを選択できる。各プロジェクトは別の
+loopback ポートとセッションで動作する。追加プロジェクトでは外部モデル送信を無効にする。
+切替先のサーバーは親プロセスの終了時に停止する。追加登録は起動時に繰り返し指定できる。
+
 リポジトリのルートで `python serve.py` を実行し、Chrome または Edge で [ローカルの比較ビュー](http://127.0.0.1:8765/) を開く。Python 3.10 以上を使用し、初回は `python -m pip install -r requirements.txt` で依存を導入する。停止は端末で Ctrl+C。
 
 1. 左の「Full受付禁止」（REQ-FIFO-003-A）を選び、「候補を表示・追従」を押す。中央で `wr_accept` の代入式、右で検証パターンの刺激と期待値を確認する。

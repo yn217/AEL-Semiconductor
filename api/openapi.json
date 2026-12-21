@@ -21,6 +21,58 @@
     }
   ],
   "paths": {
+    "/api/v1/projects": {
+      "post": {
+        "operationId": "selectRegisteredProject",
+        "summary": "List or open explicitly registered local projects",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {"const": "yes"}
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {"type": "object", "required": ["action"], "properties": {"action": {"const": "list"}}, "additionalProperties": false},
+                  {"type": "object", "required": ["action", "projectId"], "properties": {"action": {"const": "open"}, "projectId": {"type": "string", "pattern": "^[0-9]+$"}}, "additionalProperties": false}
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Registered projects or the loopback URL of an isolated workbench",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data"],
+                  "properties": {
+                    "data": {
+                      "oneOf": [
+                        {"type": "object", "required": ["projects"], "properties": {"projects": {"type": "array", "items": {"type": "object", "required": ["id", "path", "available"], "properties": {"id": {"type": "string"}, "path": {"type": "string"}, "available": {"type": "boolean"}}}}}},
+                        {"type": "object", "required": ["url"], "properties": {"url": {"type": "string", "format": "uri"}}}
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {"description": "Invalid session"},
+          "403": {"description": "Local origin or confirmation required"},
+          "422": {"description": "Unknown or unavailable project"},
+          "503": {"description": "Project selection unavailable"}
+        }
+      }
+    },
     "/api/v1/interaction-draft":{"get":{"operationId":"getInteractionDraft","summary":"Read local interaction draft","parameters":[{"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"404":{"description":"Preview unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"409":{"description":"Snapshot unavailable","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}},"post":{"operationId":"saveInteractionDraft","summary":"Save local interaction draft","requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","required":["snapshotId","baseDigest","revision","table","reason"],"properties":{"snapshotId":{"type":"string"},"baseDigest":{"type":"string"},"revision":{"type":"integer","minimum":0},"table":{"type":"object"},"reason":{"type":"string","minLength":1,"maxLength":2000},"rebase":{"type":"boolean"}},"additionalProperties":false}}}},"responses":{"200":{"description":"Local unapproved interaction candidate","content":{"application/json":{"schema":{"type":"object","required":["revision","baseDigest","snapshotId","status","table"],"properties":{"revision":{"type":"integer","minimum":0},"baseDigest":{"type":"string"},"snapshotId":{"type":"string"},"status":{"const":"draft"},"table":{"type":"object"},"stale":{"type":"boolean"}}}}}},"409":{"description":"Revision conflict","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}},"422":{"description":"Invalid candidate","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Error"}}}}}}},
       "/api/v1/decision-draft": {
         "get": {

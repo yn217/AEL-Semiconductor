@@ -4709,7 +4709,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/projects", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -4730,6 +4730,17 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/projects":
+                sessions = getattr(self.server, "project_sessions", None)
+                if sessions is None:
+                    return self.error(503, "Project selection is unavailable")
+                if body.get("action") == "list" and set(body) == {"action"}:
+                    result = dict(projects=sessions.catalog())
+                elif body.get("action") == "open" and set(body) == {"action", "projectId"}:
+                    result = dict(url=sessions.open(body.get("projectId")))
+                else:
+                    return self.error(422, "Unknown project action")
+                return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/partition-target-assessment":
                 import partition_frontier
                 from plan_assessments import Conflict
@@ -5159,7 +5170,7 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
 
 
 def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
-        external_send_enabled=False,provider_config=None,open_browser=False):
+        external_send_enabled=False,provider_config=None,open_browser=False,project_roots=()):
     if provider_config is not None:
         import providers
         configured_specs, configured_adapters = providers.load_provider_config(provider_config)
@@ -5171,12 +5182,32 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.task_adapters = dict(task_adapters or {})
         server.external_send_enabled = bool(external_send_enabled)
         server.state = State(server)
+        from project_sessions import ProjectSessions
+        def create_project_server(root, sessions):
+            child = WorkbenchHTTPServer(("127.0.0.1", 0), Handler)
+            try:
+                child.project, child.profile = root, None
+                child.task_providers, child.task_adapters = (), {}
+                child.external_send_enabled = False
+                child.project_sessions = sessions
+                child.state = State(child)
+                return child
+            except BaseException:
+                child.server_close()
+                raise
+        sessions = ProjectSessions(server.project, project_roots, create_project_server,
+                                   source_index.cache_dir(server.project) / "project-recents.json")
+        sessions.register_initial(server)
+        server.project_sessions = sessions
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"{url}  {server.project}  profile={profile or 'default'}  index={server.state.index_state}", flush=True)
         server.state.poll()
         if open_browser:
             threading.Thread(target=open_workbench_browser, args=(url,), daemon=True).start()
-        server.serve_forever()
+        try:
+            server.serve_forever()
+        finally:
+            sessions.close(server)
 
 
 if __name__ == "__main__":

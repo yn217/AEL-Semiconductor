@@ -21,6 +21,12 @@ CLIはprojectを検証し、loopbackにbindしてセッションを作成。既�
 ## 3. ローカルファイル・プロジェクト
 ブラウザはOS任意パスを直接読む前提にしない。ユーザーがCLIで指定したproject rootと明示許可dependencyのみをCoreが読み取る。既存仕様、RTL、検証ファイルは既定read-only。関連付け・レビューの保存は承認済み対象のsidecarに限定。
 Project Open画面では起動時指定project、最近のproject（ローカルCoreの設定）、索引状態、profileを表示。別projectを開く機能ではCore側でrootを検証し、許可範囲を越える操作は明示確認する。ブラウザのフォルダ選択API、File System Access APIへの依存を必須にしない。
+
+実装では起動時の `--project-to-open` で許可したルートを一覧に表示する。
+`POST /api/v1/projects` はセッションと同一originを検証し、登録IDのみを受理する。
+切替先は独立したloopbackサーバーを使用し、外部送信を無効にする。
+最近使用した登録済みプロジェクトはCoreのローカルキャッシュに保存し、一覧の先頭に表示する。
+履歴に記録されていても起動時に登録していないルートは開かない。
 ローカルファイルへの変更を検知し、索引更新中は旧snapshotと明示する。再読込時に原文やリンクを無断上書きしない。
 
 ## 4. ブラウザ画面

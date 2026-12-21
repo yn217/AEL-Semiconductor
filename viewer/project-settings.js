@@ -11,7 +11,11 @@ export function setupProjectSettings(snapshot){
     <fieldset><legend>表示設定</legend><button data-theme>テーマを切り替える</button>
     <label>仕様ペイン幅 <input data-width type="range" min="0" max="100"></label></fieldset>
     <button data-import>仕様書を追加</button>
-    <p>別のプロジェクトやプロファイルは起動時に指定できます。詳しくは README の起動手順を参照してください。</p>`
+    <fieldset><legend>登録済みプロジェクト</legend>
+      <select data-projects aria-label="開くプロジェクト"></select>
+      <button data-open-project disabled>選択したプロジェクトを開く</button>
+      <p data-project-status role="status"></p>
+    </fieldset><p>追加のプロジェクトは起動時に --project-to-open で登録できます。</p>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s)
   find('[data-project]').textContent=(snapshot.projectTitle||snapshot.projectId)+' · '+snapshot.projectId
@@ -30,10 +34,40 @@ export function setupProjectSettings(snapshot){
     dialog.close()
     openSpecImport(snapshot)
   }
+  async function projectRequest(body){
+    const response=await fetch('/api/v1/projects',{method:'POST',headers:{
+      'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'
+    },body:JSON.stringify(body)})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.message||'プロジェクトを開けません。')
+    return data.data
+  }
+  const projects=find('[data-projects]'), open=find('[data-open-project]'), projectStatus=find('[data-project-status]')
+  projects.onchange=()=>open.disabled=!projects.value
+  open.onclick=async()=>{
+    if(!projects.value)return
+    open.disabled=true;projectStatus.textContent='プロジェクトを準備中…'
+    try{
+      const {url}=await projectRequest({action:'open',projectId:projects.value})
+      const target=new URL(url)
+      if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||target.pathname!=='/'||target.search||target.hash)
+        throw Error('接続先を確認できません。')
+      location.assign(target.href)
+    }catch(error){projectStatus.textContent=error.message;open.disabled=false}
+  }
   document.getElementById('project-open').onclick=async()=>{
     width.value=splitter.value
     find('[data-status]').textContent='確認中…'
     dialog.showModal()
+    projects.replaceChildren(new Option('選択してください',''));open.disabled=true
+    projectStatus.textContent='登録を確認中…'
+    projectRequest({action:'list'}).then(data=>{
+      for(const item of data.projects){
+        const option=new Option(item.path+(item.available?'':' · 利用不可'),item.id)
+        option.disabled=!item.available;projects.add(option)
+      }
+      projectStatus.textContent=''
+    }).catch(error=>{projectStatus.textContent=error.message})
     try{
       const response=await fetch('/api/status')
       if(!response.ok)throw Error('status')
