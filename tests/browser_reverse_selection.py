@@ -57,10 +57,20 @@ def main():
                     }""")
                     page.get_by_role("button", name="選択範囲の関連").click()
                     dialog = page.get_by_role("dialog", name="選択範囲の関連")
-                    with page.expect_response(lambda r: "/reverse-selection?" in r.url) as response:
+                    attempts = []
+                    def delay_index(route):
+                        attempts.append(route.request.url)
+                        if len(attempts) <= 2:
+                            route.fulfill(status=(202 if len(attempts) == 1 else 429),
+                                          content_type="application/json", body='{"state":"building"}')
+                        else:
+                            route.continue_()
+                    page.route("**/reverse-selection?*", delay_index)
+                    with page.expect_response(lambda r: "/reverse-selection?" in r.url and r.status == 200) as response:
                         dialog.get_by_text("選択範囲全体の関連要求").click()
                     assert response.value.status == 200
                     dialog.locator("details small").first.wait_for()
+                    assert len(attempts) == 3, attempts
                 finally:
                     browser.close()
         finally:

@@ -790,6 +790,24 @@ function failedWindow(){
   $('notice').textContent='関連情報を取得できません。最新版を読み込んでください。'
   $('fresh').hidden=false
 }
+async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
+  const deadline=performance.now()+120000
+  while(true){
+    const response=await fetch(browse+action+'?'+query,{signal})
+    if(response.status!==202&&response.status!==429){
+      if(!response.ok)throw Error('関連範囲を取得できません。')
+      return response.json()
+    }
+    if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。再試行してください。')
+    onWait(response.status)
+    await new Promise((resolve,reject)=>{
+      const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},350)
+      if(signal.aborted)abort()
+      else signal.addEventListener('abort',abort,{once:true})
+    })
+  }
+}
 async function showHitPage(){
   hitController?.abort()
   const controller=new AbortController()
@@ -800,22 +818,7 @@ async function showHitPage(){
       column:String(hitRange?.column||1),last:String(hitRange?hitLine:hitLine+1),
       endColumn:String(hitRange?.endColumn||1),start:String(hitOwnerOffset),size:String(hitOwnerPageSize)})
     try{
-      const deadline=performance.now()+120000
-      let result
-      while(true){
-        const response=await fetch(browse+'reverse-selection?'+query,{signal:controller.signal})
-        if(response.status!==202&&response.status!==429){
-          if(!response.ok)throw Error('snapshot')
-          result=await response.json();break
-        }
-        if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。')
-        await new Promise((resolve,reject)=>{
-          const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
-          const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},350)
-          if(controller.signal.aborted)abort()
-          else controller.signal.addEventListener('abort',abort,{once:true})
-        })
-      }
+      const result=await fetchSelectionResult('reverse-selection',query,controller.signal)
       if(ticket!==hitRequest||controller.signal.aborted)return
       if(hitController===controller)hitController=null
       if(result.total===1&&hitOwnerOffset===0){
@@ -4791,22 +4794,9 @@ if(snapshot.session){
       if(snapshot.windowed){
         const query=new URLSearchParams({artifact:range.art,first:range.first,column:range.column,
           last:range.last,endColumn:range.endColumn,start,size:20})
-        const deadline=performance.now()+120000
-        while(true){
-          const response=await fetch(browse+'selection-page?'+query,{signal:controller.signal})
-          if(response.status!==202&&response.status!==429){
-            if(!response.ok)throw Error('関連範囲を取得できません。')
-            page=await response.json();break
-          }
-          if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。再試行してください。')
-          body.textContent=response.status===429?'他の範囲索引を準備中です…':'範囲索引を準備中…'
-          await new Promise((resolve,reject)=>{
-            const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
-            const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},350)
-            if(controller.signal.aborted)abort()
-            else controller.signal.addEventListener('abort',abort,{once:true})
-          })
-        }
+        page=await fetchSelectionResult('selection-page',query,controller.signal,status=>{
+          body.textContent=status===429?'他の範囲索引を準備中です…':'範囲索引を準備中です…'
+        })
       }else{
         const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
         const begin=[range.first,range.column], end=[range.last,range.endColumn]
@@ -4847,9 +4837,7 @@ if(snapshot.session){
           if(snapshot.windowed){
             const query=new URLSearchParams({artifact:range.art,first:range.first,column:range.column,
               last:range.last,endColumn:range.endColumn,start:offset,size:20})
-            const response=await fetch(browse+'reverse-selection?'+query,{signal:controller.signal})
-            if(!response.ok)throw Error('関連要求を取得できません。')
-            result=await response.json()
+            result=await fetchSelectionResult('reverse-selection',query,controller.signal)
           }else{
             localIds??=localOwners()
             result={items:localIds.slice(offset,offset+20),total:localIds.length}
