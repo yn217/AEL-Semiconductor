@@ -111,3 +111,14 @@ class DefinitionTests(unittest.TestCase):
                     release.set()
                     self.assertEqual(first.result(), second.result())
                     self.assertEqual(calls, [1])
+
+    def test_navigation_excludes_nested_scopes_without_hiding_outer_references(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.sv"
+            path.write_text("module m(input logic clk);\n"
+                            "logic value;\n"
+                            "function logic f(); return clk; endfunction\n"
+                            "assign value = clk;\nendmodule\n", encoding="utf8")
+            source = open_source(path)
+            self.assertIsNone(definition_at(source, 3, 28))
+            self.assertEqual(definition_at(source, 4, 17)["name"], "clk")

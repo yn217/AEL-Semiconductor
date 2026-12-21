@@ -1101,37 +1101,58 @@ def _navigation_module_impl(source, start, end):
     # of repeated identifiers. Token text is read only for the clicked range.
     reference_starts = bytearray((end - start + 7) // 8)
     module_starts = bytearray((end - start + 7) // 8)
+    excluded_ranges = []
     def mark(bits, offset):
         if 0 <= offset < end - start:
             bits[offset >> 3] |= 1 << (offset & 7)
     for offset, name in declarations.items():
         definitions[name].append(offset)
 
-    def visit(node):
-        kind = getattr(getattr(node, "kind", None), "name", "")
-        if kind == "HierarchyInstantiation":
-            token = node.type
-            name = token.valueText
-            if token.kind.name == "Identifier" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
-                mark(module_starts, token.location.offset)
-        if kind == "Declarator":
-            token = node.name
-            if token.location.offset not in declarations:
-                blocked.add(token.valueText)
-        elif kind == "IdentifierName":
-            parent = getattr(getattr(node, "parent", None), "kind", None)
-            if getattr(parent, "name", "") in {"ScopedName", "MemberAccessExpression"}:
-                return
-            scope = node.parent
-            while scope is not None and scope != module:
-                if getattr(getattr(scope, "kind", None), "name", "") in {
-                    "FunctionDeclaration", "TaskDeclaration", "GenerateBlock", "ClassDeclaration"}:
-                    return
-                scope = getattr(scope, "parent", None)
-            token = node.getFirstToken()
-            mark(reference_starts, token.location.offset)
+    def visit_instantiation(node):
+        token = node.type
+        name = token.valueText
+        if token.kind.name == "Identifier" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
+            mark(module_starts, token.location.offset)
 
-    module.visit(visit)
+    def visit_declarator(node):
+        token = node.name
+        if token.location.offset not in declarations:
+            blocked.add(token.valueText)
+
+    def visit_identifier(node):
+        parent = getattr(getattr(node, "parent", None), "kind", None)
+        if getattr(parent, "name", "") in {"ScopedName", "MemberAccessExpression"}:
+            return
+        token = node.getFirstToken()
+        mark(reference_starts, token.location.offset)
+
+    def visit_excluded_scope(node):
+        span = node.sourceRange
+        excluded_ranges.append((span.start.offset, span.end.offset))
+
+    # Filter kinds in slang's native traversal. Calling Python for every
+    # expression and statement dominates the cold index time on large RTL.
+    module.visit(lookup_table={
+        syntax.SyntaxKind.HierarchyInstantiation: visit_instantiation,
+        syntax.SyntaxKind.Declarator: visit_declarator,
+        syntax.SyntaxKind.IdentifierName: visit_identifier,
+        syntax.SyntaxKind.FunctionDeclaration: visit_excluded_scope,
+        syntax.SyntaxKind.TaskDeclaration: visit_excluded_scope,
+        syntax.SyntaxKind.GenerateBlock: visit_excluded_scope,
+        syntax.SyntaxKind.ClassDeclaration: visit_excluded_scope,
+    })
+    # Clear excluded scopes in bulk after traversal. This avoids walking the
+    # Python parent chain for every identifier in a large module.
+    for lo, hi in excluded_ranges:
+        if not 0 <= lo < hi <= end - start:
+            return None
+        first, last = lo >> 3, (hi - 1) >> 3
+        if first == last:
+            reference_starts[first] &= ~(((1 << (hi - lo)) - 1) << (lo & 7))
+        else:
+            reference_starts[first] &= (1 << (lo & 7)) - 1
+            reference_starts[first + 1:last] = bytes(last - first - 1)
+            reference_starts[last] &= ~((1 << (((hi - 1) & 7) + 1)) - 1)
     return definitions, blocked, reference_starts, module_starts
 
 
