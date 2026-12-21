@@ -76,6 +76,20 @@ class MultiFileRanges(unittest.TestCase):
             end = get("trace-dock/" + REQ, start=total, state="all")
             self.assertEqual((end["items"], end["total"]), ([], total))
 
+            def walk(direction):                                                           # what "next range" / F8 calls
+                visited, query = [], {}
+                while len(visited) <= total:
+                    step = get("impact-step/" + REQ, direction=direction, **query)
+                    if step is None:
+                        return visited
+                    visited.append(step["anchor"]["id"])
+                    query = {"anchor": step["anchor"]["id"]}
+                return visited
+
+            forward = walk(1)
+            self.assertEqual((len(forward), set(forward)), (total, self.expected))        # past the first page, each once
+            self.assertEqual(walk(-1), forward[::-1])
+
 
 if __name__ == "__main__":
     unittest.main()
