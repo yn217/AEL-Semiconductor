@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from interaction_cases import validate_interaction, interaction_diagnostics
+from interaction_cases import validate_interaction, interaction_diagnostics, sequence_diagnostics
 
 
 class InteractionTest(unittest.TestCase):
@@ -144,6 +144,19 @@ class InteractionTest(unittest.TestCase):
         self.assertIn(dict(code='unresolved_basis', expectationIds=['B']), findings)
         self.assertIn(dict(code='conflicting_literals', expectationIds=['A', 'B']), findings)
         self.assertEqual(len(findings), 4)
+
+    def test_sequence_continuity_checks_only_adjacent_same_domain_integer_samples(self):
+        steps = [dict(id='S0', domainRef='CLK', edge=0), dict(id='S1', domainRef='CLK', edge=1),
+                 dict(id='S3', domainRef='CLK', edge=3), dict(id='T1', domainRef='OTHER', edge=1)]
+        def observation(key, step, phase, value):
+            return dict(id=key, stepRef=step, phase=phase, observable='occupancy', value=value)
+        rows = [observation('A', 'S0', 'post', '7'), observation('B', 'S1', 'pre', '8'),
+                observation('C', 'S3', 'pre', '1'), observation('D', 'T1', 'pre', '2'),
+                observation('E', 'S1', 'pre', 'unknown')]
+        self.assertEqual(sequence_diagnostics(steps, rows),
+                         [dict(code='discontinuous_literals', expectationIds=['A', 'B'])])
+        rows[1]['value'] = '07'
+        self.assertEqual(sequence_diagnostics(steps, rows), [])
 
     def test_duplicate_expectation_ids_are_rejected(self):
         self.case['expectations'].append(dict(self.case['expectations'][0]))

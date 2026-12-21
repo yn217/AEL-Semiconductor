@@ -117,7 +117,8 @@ export function interactionFindingView(findings,expectations,inspect){
   const box=document.createElement('details'), summary=document.createElement('summary')
   summary.textContent='表示範囲の診断候補 · '+findings.length+' 件';box.append(summary)
   const names={missing_value:'期待値未記載',missing_basis:'仕様根拠未記載',
-    unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合'}
+    unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合',
+    discontinuous_literals:'連続edgeのpostと次のpreが不一致です。入力変化や非同期動作を確認してください。'}
   const byId=new Map(expectations.map(e=>[e.id,e]))
   for(const finding of findings){
     const row=document.createElement('p');row.textContent=names[finding.code]||finding.code
@@ -773,7 +774,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
           }
         }
       }
-      const findings=interactionFindingView(data.diagnostics,c.expectations,inspect)
+      const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)
       if(findings)out.append(findings)
       const waveBox=node('details',''),waveControls=node('nav',''),waveScroll=node('div','')
       waveBox.className='timing-waves';waveBox.open=true

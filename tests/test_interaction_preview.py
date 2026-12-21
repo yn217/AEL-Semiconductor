@@ -18,6 +18,23 @@ class InteractionPreviewTest(unittest.TestCase):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})
 
+    def test_continuity_diagnostic_spans_timeline_pages(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        case['expectations'] += [
+            dict(id='POST-X', stepRef='S0', phase='post', observable='probe', value='1', sourceAnchorRefs=[]),
+            dict(id='PRE-X', stepRef='S1', phase='pre', observable='probe', value='2', sourceAnchorRefs=[])]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            for start, other in ((0, 'PRE-X'), (1, 'POST-X')):
+                page = interaction_page(model, case_id=case['id'], start=start, size=1)
+                self.assertIn(dict(code='discontinuous_literals', expectationIds=['POST-X', 'PRE-X']),
+                              page['diagnostics'])
+                self.assertIn(other, [e['id'] for e in page['diagnosticObservations']])
+
     def test_preview_reuses_version_and_reloads_replaced_file(self):
         raw = (self.model.root / 'analysis/interaction-preview.json').read_bytes()
         with TemporaryDirectory() as folder:

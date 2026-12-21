@@ -6,7 +6,7 @@ import json
 from hashlib import sha256
 from model_loader import safe_path
 from preview_file import read_preview
-from interaction_cases import validate_interaction, interaction_diagnostics
+from interaction_cases import validate_interaction, interaction_diagnostics, sequence_diagnostics
 from combination_preview import related_links
 
 _gap_cache_lock = Lock()
@@ -47,7 +47,14 @@ def _case_index(case):
     for i, relation in enumerate(case.get('resourceRelations', [])):
         for label in {relation['leftLabel'], relation['rightLabel']}:
             resources[label].append(i)
-    return steps, positions, occurrences, observations, actions, relations, resources
+    sequence = sequence_diagnostics(steps, case['expectations'])
+    sequence_by_id = defaultdict(list)
+    for i, finding in enumerate(sequence):
+        for key in finding['expectationIds']:
+            sequence_by_id[key].append(i)
+    expectation_positions = {e['id']: i for i, e in enumerate(case['expectations'])}
+    return (steps, positions, occurrences, observations, actions, relations, resources,
+            sequence, sequence_by_id, expectation_positions)
 
 
 @lru_cache(maxsize=4)
@@ -134,13 +141,15 @@ def case_gaps(model, case):
         record = model.records.get(key)
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = True
-    return sorted({f['code'] for f in interaction_diagnostics(case['expectations'], anchors)})
+    findings = interaction_diagnostics(case['expectations'], anchors)
+    findings.extend(sequence_diagnostics(case['steps'], case['expectations']))
+    return sorted({f['code'] for f in findings})
 
 
 GAP_GROUPS = {
     'no_expectation': 'undefined', 'missing_value': 'undefined',
     'missing_basis': 'basis_unconfirmed', 'unresolved_basis': 'basis_unconfirmed',
-    'conflicting_literals': 'conflict',
+    'conflicting_literals': 'conflict', 'discontinuous_literals': 'conflict',
 }
 # Only kinds that the GapRecord contract (docs/36 section 2) really defines are named;
 # an unconfirmed basis has no contract kind and stays None instead of being guessed.
@@ -169,6 +178,7 @@ def gap_candidates(model, group=None):
                 if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
                     anchors[key] = True
             findings = interaction_diagnostics(expectations, anchors)
+            findings.extend(sequence_diagnostics(case['steps'], expectations))
         for finding in findings:
             kind = GAP_GROUPS[finding['code']]
             if group and kind != group:
@@ -246,12 +256,19 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     if case_id not in cases:
         raise KeyError('Unknown interaction case')
     case = cases[case_id]
-    steps, step_positions, by_occurrence, observation_index, action_index, relation_index, resource_index = indexes[case_id]
+    (steps, step_positions, by_occurrence, observation_index, action_index, relation_index,
+     resource_index, sequence, sequence_by_id, expectation_positions) = indexes[case_id]
     window = steps[start:start+size]
     step_ids = {step['id'] for step in window}
     observation_ids = sorted(i for step in window for i in observation_index.get(step['id'], ()))
     action_ids = sorted(i for step in window for i in action_index.get(step['id'], ()))
     observations = [case['expectations'][i] for i in observation_ids]
+    sequence_ids = sorted({i for e in observations for i in sequence_by_id.get(e['id'], ())})
+    continuity = [sequence[i] for i in sequence_ids]
+    visible_ids = {e['id'] for e in observations}
+    related_observations = [case['expectations'][expectation_positions[key]]
+                            for key in sorted({key for f in continuity for key in f['expectationIds']}
+                                              - visible_ids)]
     occurrences = [case['occurrences'][i] for i in action_ids]
     relation_ids = {i for step in step_ids for i in relation_index.get(step, ())}
     relations = [case['relations'][i] for i in sorted(relation_ids)]
@@ -265,13 +282,14 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources)
-    refs = {a for e in observations for a in e['sourceAnchorRefs']}
+    refs = {a for e in observations + related_observations for a in e['sourceAnchorRefs']}
     anchors = {}
     for key in refs:
         record = model.records.get(key)
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
     return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
-                diagnostics=interaction_diagnostics(observations, anchors),
+                diagnosticObservations=related_observations,
+                diagnostics=interaction_diagnostics(observations, anchors) + continuity,
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
                 behaviorVerified=False)

@@ -125,3 +125,29 @@ def interaction_diagnostics(expectations, resolved_anchors):
         if len({value for _, value in entries}) > 1:
             findings.append(dict(code='conflicting_literals', expectationIds=[key for key, _ in entries]))
     return findings
+
+
+def sequence_diagnostics(steps, expectations):
+    """Find explicit integer discontinuities across adjacent same-domain edges.
+
+    This is a review candidate. Inputs or asynchronous signals may change
+    between edges, so the comparison does not establish a behavioral failure.
+    """
+    by_step = {step['id']: (step['domainRef'], step['edge']) for step in steps}
+    samples = {}
+    for item in expectations:
+        value = item.get('value')
+        if (item.get('phase') not in ('pre', 'post') or not isinstance(value, str)
+                or not re.fullmatch(r'[+-]?[0-9]{1,64}', value.strip())):
+            continue
+        domain, edge = by_step[item['stepRef']]
+        key = domain, edge, item['observable']
+        samples.setdefault(key, {}).setdefault(item['phase'], []).append((item['id'], int(value)))
+    findings = []
+    for (domain, edge, observable), phases in samples.items():
+        post = phases.get('post', [])
+        pre = samples.get((domain, edge + 1, observable), {}).get('pre', [])
+        if post and pre and len({value for _, value in post + pre}) > 1:
+            findings.append(dict(code='discontinuous_literals',
+                                 expectationIds=sorted({key for key, _ in post + pre})))
+    return findings

@@ -12,6 +12,8 @@
 時系列の「時間関係・資源関係」から occurrence の phase、edge、登録済みの transaction/resource ラベルを確認できる。別ページの端点への移動も可能。
 表示範囲の診断候補は、期待値未記載、根拠未記載・未解決、同一観測点の整数リテラル競合を区別する。自由記述の意味や仕様全体の欠落は自動判定しない。
 
+同一domainの連続edgeで、同じ観測対象の明示的な整数postと次のpreが異なる場合は連続性の確認候補を表示する。入力変化や非同期動作の可能性があるため、動作失敗とは判定しない。別ページの期待値と根拠も確認できる。
+
 対象試験は `python -B -m unittest discover -s tests -p test_interaction_preview.py`。内蔵ブラウザの操作確認は `tests/inapp_workbench_server.py` のプローブを使用する。
 
 ## 1. 目的と適用範囲
