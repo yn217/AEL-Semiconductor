@@ -65,3 +65,20 @@ runner は `commandArtifactId` も保存する。再読込時に参照先とダ�
 変更に伴い draft のアンカー位置と登録ハッシュを更新した。過去の実行記録は更新しない。
 実 RTL の再実行には Verilator が必要。アンカー確認には
 `python -m unittest discover -s tests -p test_fifo_scoreboard_links.py` を使用する。
+
+### Verilator 4.028 による限定再実行
+
+Windows 10 の WSL Ubuntu で Verilator 4.028、g++、make を使用し、
+更新後の実 RTL とスコアボードをコンパイルした。12ケースの `CASE_PASS` を確認した。
+SVA はこの実行に含めていない。Verilator 5 の SVA・coverage 受入は別途必要。
+一時コピーで Full 連続 write を3回から2回へ減らすと、
+`VP-FIFO-003-02` が `scenario stimulus not reached` で終了することも確認した。
+この限定実行は EvidenceRun を登録しない。
+
+```sh
+obj=$(mktemp -d)
+verilator --cc --exe --public-flat-rw --Mdir "$obj" --top-module sync_fifo \
+  "$PWD/examples/sync_fifo/rtl/sync_fifo.sv" "$PWD/examples/sync_fifo/verif/fifo_verilator.cpp"
+make -C "$obj" -f Vsync_fifo.mk
+"$obj/Vsync_fifo"
+```
