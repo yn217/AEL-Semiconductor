@@ -168,6 +168,28 @@ class Impact(unittest.TestCase):
             out = elaboration.impact(old, edited)
             self.assertEqual((out['scope'], out['affectedPaths'], out['unaffectedPaths']), ('instances', ['top.m'], ['top', 'top.a']))
 
+    def test_an_unrelated_owner_file_changing_in_the_same_edit_does_not_hide_an_untraceable_include(self):
+        base = deepcopy(DATA)
+        base['sources'].append(dict(id='F4', path='pkg.sv', text='package p; endpackage'))
+        base['includeEdges'] = {'F4': ['I1']}                                                # I1 only reaches the package file
+        old = stored(base); old['includeEdges'] = base['includeEdges']
+        new = deepcopy(base)
+        new['includes'][0]['text'] = '`define X 2'
+        new['sources'][1]['text'] = 'module leaf; wire w; endmodule'                         # leaf.sv (an owner) changes too
+        result = elaboration.impact(old, new)
+        self.assertEqual((result['scope'], result['affectedPaths']), ('all', [row['path'] for row in ITEMS]))
+
+    def test_a_changed_include_needs_both_the_stored_and_the_current_graph(self):
+        base = deepcopy(DATA); base['includeEdges'] = {'F3': ['I1']}
+        new = deepcopy(base); new['includes'][0]['text'] = '`define X 2'
+        no_stored = stored(base)                                                              # stored result predates includeEdges
+        self.assertEqual(elaboration.impact(no_stored, new)['scope'], 'all')
+        with_stored = stored(base); with_stored['includeEdges'] = base['includeEdges']
+        del new['includeEdges']
+        self.assertEqual(elaboration.impact(with_stored, new)['scope'], 'all')
+        new['includeEdges'] = base['includeEdges']
+        self.assertEqual(elaboration.impact(with_stored, new)['scope'], 'instances')
+
 
 if __name__ == '__main__':
     unittest.main()

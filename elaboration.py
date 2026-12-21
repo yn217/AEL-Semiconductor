@@ -289,17 +289,23 @@ def impact(stored, data):
     edge_maps = [m for m in (stored.get("includeEdges"), data.get("includeEdges")) if isinstance(m, dict)]
     def includers(file):
         return {a for m in edge_maps for a, bs in m.items() if isinstance(bs, list) and file in bs}
-    traced, frontier = set(files), list(files)
-    while frontier:
-        for parent in includers(frontier.pop()):
-            if parent not in traced:
-                traced.add(parent); frontier.append(parent)
+    def closure(file):
+        seen, frontier = {file}, [file]
+        while frontier:
+            for parent in includers(frontier.pop()):
+                if parent not in seen:
+                    seen.add(parent); frontier.append(parent)
+        return seen
     # A changed file must itself define an instance or be reached by an include chain that ends in one; otherwise it
-    # cannot be narrowed (e.g. a package-only file, or an include whose includers define no instance).
-    if "includes" in changed and not edge_maps:
+    # cannot be narrowed (e.g. a package-only file, or an include whose includers define no instance). Judged per file.
+    if "includes" in changed and not (isinstance(stored.get("includeEdges"), dict) and isinstance(data.get("includeEdges"), dict)):
         return dict(everything, changedFiles=files)
-    if any(file not in owners and not (includers(file) and traced & owners) for file in files):
-        return dict(everything, changedFiles=files)
+    traced = set()
+    for file in files:
+        reached = closure(file)
+        if not reached & owners:
+            return dict(everything, changedFiles=files)
+        traced |= reached
     direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in traced}
     affected = [row["path"] for row in items
                 if any(row["path"] == root or row["path"].startswith(root + ".") for root in direct)]
