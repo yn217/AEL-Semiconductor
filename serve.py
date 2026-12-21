@@ -4778,7 +4778,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/projects", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/projects", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -4995,6 +4995,20 @@ class Handler(BaseHTTPRequestHandler):
                             expected_digest=body["baseDigest"], expected_revision=body["revision"],
                             table=body["table"], reason=body["reason"], rebase=body.get("rebase", False))
                     except decision_drafts.DecisionDraftConflict as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(result))
+            if self.path == "/api/v1/gap-draft-bundle":
+                import gap_drafts
+                if set(body) != {"snapshotId", "profileId", "entries"}:
+                    raise ValueError("Invalid review bundle")
+                with self.state.lock:
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot or profile changed")
+                    try:
+                        result = gap_drafts.export_bundle(model, body["entries"])
+                    except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-drafts":

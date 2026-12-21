@@ -65,7 +65,7 @@ class ProbeHandler(serve.Handler):
                 self.server.simulated_restart = True
                 self.send(b'{"simulated":true}')
             return
-        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts", "/api/v1/gap-review"):
+        if self.server.review_sandbox and self.path in ("/api/v1/reviews", "/api/v1/gap-drafts", "/api/v1/gap-review", "/api/v1/gap-draft-bundle"):
             return super().do_POST()
         if self.server.evidence_sandbox and self.path == "/api/v1/source-pin":
             return super().do_POST()

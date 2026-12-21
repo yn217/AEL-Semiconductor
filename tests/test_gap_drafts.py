@@ -89,6 +89,28 @@ class GapDraftTest(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertCountEqual(pool.map(update, ['b'*32, 'c'*32]), [2, 'conflict'])
 
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[])
+    def test_bundle_rejects_overlap_duplicates_and_stale_revisions(self, _gaps):
+        self.ctx['anchors']['A'].update(artifact='FILE', span=dict(startLine=1, startColumn=1, endLine=2, endColumn=1))
+        self.ctx['anchors']['B'] = dict(self.ctx['anchors']['A'], span=dict(startLine=2, startColumn=1, endLine=3, endColumn=1))
+        self.ctx['anchors']['C'] = dict(self.ctx['anchors']['A'])
+        entries = []
+        for anchor, token in [('A', 'a'), ('B', 'b'), ('C', 'c')]:
+            draft = gap_drafts.save(self.model, dict(self.body, anchorId=anchor, requestId=token*32))
+            entries.append(dict(caseId='C', expectationId='E', draftId=draft['draftId'], revision=1))
+        with patch('gap_workbench.downstream', return_value=dict(requirements=[], obligations=[], patterns=[],
+                rtl=dict(status='unknown', targets=[], targetCount=0), verification=dict(status='unknown', targets=[], targetCount=0))):
+            bundle = gap_drafts.export_bundle(self.model, entries[:2])
+            self.assertEqual(len(bundle['packets']), 2)
+            with self.assertRaises(gap_drafts.DraftConflict):
+                gap_drafts.export_bundle(self.model, [entries[0], entries[2]])
+            with self.assertRaises(gap_drafts.DraftConflict):
+                gap_drafts.export_bundle(self.model, [dict(entries[0], revision=2)])
+        with self.assertRaises(ValueError):
+            gap_drafts.export_bundle(self.model, [entries[0], entries[0]])
+        with self.assertRaises(ValueError):
+            gap_drafts.export_bundle(self.model, [])
+
     def test_rebase_requires_explicit_confirmation_and_keeps_history(self):
         first = gap_drafts.save(self.model, self.body)
         self.ctx.update(snapshotId='S2', previewDigest='D2')

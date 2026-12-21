@@ -144,6 +144,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
     <button data-export-cancel hidden>出力を中止</button>
     <label><input type="checkbox" data-draft-view> 保存候補を表示</label><p role="status"></p>
+    <details><summary>修正案の一括レビュー</summary><section data-bundle-items></section>
+      <button data-bundle-export disabled>レビュー束を出力</button><p data-bundle-status role="status"></p></details>
     <details><summary>構造化候補の検証レポート</summary>
       <label>CLI レポートを開く（端末内） <input type="file" accept=".json,application/json" data-report-file></label>
       <section data-report aria-label="候補検証レポート"></section></details>
@@ -246,6 +248,30 @@ export function setupInteractionPreview(button,{request,snapshot}){
   }
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   function action(text,fn){const b=node('button',text);b.onclick=fn;return b}
+  const bundle=new Map()
+  let bundleBusy=false
+  function renderBundle(){
+    const area=el('bundle-items');area.replaceChildren()
+    for(const entry of bundle.values()){
+      const row=node('p',entry.draftId+' · r'+entry.revision+' · '+entry.caseId+' / '+entry.expectationId+' ')
+      row.append(action('除外',()=>{bundle.delete(entry.draftId);renderBundle()}));area.append(row)
+    }
+    el('bundle-export').disabled=bundleBusy||!bundle.size
+  }
+  el('bundle-export').onclick=async()=>{
+    if(bundleBusy||!bundle.size)return
+    bundleBusy=true;renderBundle();const message=el('bundle-status');message.textContent='出力中…'
+    try{
+      const res=await request('/api/v1/gap-draft-bundle',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshotId:snapshot.snapshotId,
+        profileId:snapshot.profileId,entries:[...bundle.values()]})})
+      if(!res.ok)throw Error(res.status===409?'版の変更または原文範囲の重複があります。':'レビュー束を出力できません。')
+      const packet=await res.json(),url=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)+'\n'],{type:'application/json'}))
+      const link=document.createElement('a');link.href=url;link.download='gap-review-bundle.json';link.click()
+      setTimeout(()=>URL.revokeObjectURL(url),1000);message.textContent='レビュー束を出力しました。原文は未変更です。'
+    }catch(error){message.textContent=error.message}
+    finally{bundleBusy=false;renderBundle()}
+  }
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
   async function get(params,signal){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
@@ -685,10 +711,20 @@ export function setupInteractionPreview(button,{request,snapshot}){
         finally{updateExport()}
       })
       exportButton.type='button'
+      const bundleButton=action('一括レビューに追加',()=>{
+        const d=drafts.find(item=>item.draftId===selection.value)
+        if(!d||bundleButton.disabled||bundleBusy)return
+        const message=el('bundle-status')
+        if(!bundle.has(d.draftId)&&bundle.size>=20){message.textContent='一括レビューは20件までです。';return}
+        bundle.set(d.draftId,{caseId,expectationId,draftId:d.draftId,revision:d.revision})
+        renderBundle();message.textContent='修正案を一括レビューに追加しました。'
+      })
+      bundleButton.type='button'
       function updateExport(){
         const d=drafts.find(item=>item.draftId===selection.value)
         exportButton.disabled=!d||d.snapshotId!==ctx.snapshotId||d.profileId!==ctx.profileId||
           d.previewDigest!==ctx.previewDigest||replacement.value!==d.replacement||reason.value.trim()!==d.reason
+        bundleButton.disabled=exportButton.disabled
       }
       replacement.addEventListener('input',updateExport);reason.addEventListener('input',updateExport)
       const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
@@ -736,7 +772,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       }
       updateExport()
       form.append(label('修正案',selection),more,historyButton,historyPanel,node('p','原文 · '+anchorId),original,
-        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,exportButton,status)
+        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,exportButton,bundleButton,status)
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }

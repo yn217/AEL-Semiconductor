@@ -118,6 +118,32 @@ def export_review(model, case_id, expectation_id, draft_id, revision):
                 draft=draft, unifiedDiff=diff, impact=impact)
 
 
+def export_bundle(model, entries):
+    """Validate a bounded review group against one snapshot without publishing it."""
+    fields = {'caseId', 'expectationId', 'draftId', 'revision'}
+    if not isinstance(entries, list) or not 1 <= len(entries) <= 20:
+        raise ValueError('Expected 1–20 drafts')
+    seen, packets, spans = set(), [], {}
+    for entry in entries:
+        if (not isinstance(entry, dict) or set(entry) != fields or
+                any(not isinstance(entry[k], str) or not re.fullmatch(r'[A-Z][A-Z0-9_-]{0,127}', entry[k])
+                    for k in ('caseId', 'expectationId', 'draftId')) or entry['draftId'] in seen):
+            raise ValueError('Invalid or duplicate draft')
+        seen.add(entry['draftId'])
+        packet = export_review(model, entry['caseId'], entry['expectationId'], entry['draftId'], entry['revision'])
+        anchor = packet['draft']['anchor']
+        span = anchor['span']
+        start = (span['startLine'], span['startColumn'])
+        end = (span['endLine'], span['endColumn'])
+        ranges = spans.setdefault(anchor['artifact'], [])
+        if any(start < b and a < end for a, b in ranges):
+            raise DraftConflict('Draft source ranges overlap')
+        ranges.append((start, end))
+        packets.append(packet)
+    return dict(format='sael-gap-review-bundle-v1', status='draft', snapshotId=model.snapshot_id,
+                profileId=model.profile, packets=packets)
+
+
 def review_reference(model, gap, reference):
     """Resolve an immutable local draft revision for a gap action."""
     match = re.fullmatch(r'(GDR-[A-F0-9]{32}):([1-9][0-9]{0,14})', reference)

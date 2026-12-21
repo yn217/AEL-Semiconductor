@@ -49,6 +49,14 @@ try{
     const packet=JSON.parse(await blob.text())
     if(!filename?.endsWith('-review.json')||!packet.unifiedDiff.includes('画面出力試験')||
       packet.impact?.basis!=='shared-source-anchor'||packet.impact.executed!=='not_assessed')throw Error('Invalid review download')
+    const add=[...editor.querySelectorAll('button')].find(b=>b.textContent==='一括レビューに追加')
+    if(!add||add.disabled)throw Error('Bundle add unavailable')
+    add.click()
+    const bundle=find(dialog+' [data-bundle-export]');bundle.click()
+    await wait(()=>find(dialog+' [data-bundle-status]')?.textContent.includes('レビュー束を出力しました'),'Bundle exported in UI')
+    const group=JSON.parse(await blob.text())
+    if(filename!=='gap-review-bundle.json'||group.format!=='sael-gap-review-bundle-v1'||group.packets.length!==1||
+      !group.packets[0].unifiedDiff.includes('画面出力試験'))throw Error('Invalid bundle download')
   }finally{URL.createObjectURL=createUrl;HTMLAnchorElement.prototype.click=clickLink}
   review.click()
   const form=await wait(()=>find(dialog+' [data-detail] form'),'Manual review form')
