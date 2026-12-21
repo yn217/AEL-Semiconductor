@@ -6,7 +6,7 @@ import os
 import re
 import stat
 import threading
-from collections import defaultdict, OrderedDict
+from collections import Counter, defaultdict, OrderedDict
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 from fnmatch import fnmatch
@@ -973,10 +973,20 @@ class Model:
                 self.anchor_spans[rid] = result["span"]
                 self.resolved.add(rid)
                 return
-            status = resolve(self.sources[art], r, search=False)["status"]
-            if status != "resolved" or art in self.stale:
+            source = self.sources[art]
+            # A small RTL artifact can be searched for an exact, unique hash
+            # after a source change. Keep the artifact's stale diagnostic;
+            # unresolved or ambiguous anchors never authorize a jump/review.
+            relocate = (art in self.stale and self.records[art].get("artifactKind") == "rtl"
+                        and source.stamp[2] <= 1024 * 1024
+                        and self.range_anchor_counts.get(art, 0) <= 256)
+            result = resolve(source, r, search=relocate)
+            if result["status"] != "resolved" or (art in self.stale and not relocate):
+                if result["status"] == "ambiguous":
+                    self.ambiguous_anchors.add(rid)
+                status = result["status"]
                 raise ValueError("Unresolved anchor: " + status)
-            self.anchor_spans[rid] = span
+            self.anchor_spans[rid] = result["span"]
             self.resolved.add(rid)
         except ValueError as exc:
             self.report("ANC-001", rid, str(exc), partial=True, span=span, artifactId=art)
@@ -1297,6 +1307,10 @@ class Model:
                 self.stale.add(aid)
         for aid in self.stale:
             self.report("ANC-001", aid, "Source hash changed", partial=True)
+        # Bound per-anchor relocation scans. Large artifacts use explicit
+        # baseline-assisted relocation until a batched search is available.
+        self.range_anchor_counts = Counter(r["artifact"] for r in self.by_kind["Anchor"]
+                                           if r["anchorKind"] == "range")
         self.resolve_range_batches(cancel_event)
         self.resolve_sv_batches(cancel_event)
         parents = {}

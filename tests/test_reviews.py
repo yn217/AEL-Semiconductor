@@ -141,8 +141,11 @@ class ReviewTests(unittest.TestCase):
 
     def test_stale_anchor_blocks_approval(self):
         self.write(self.body)
-        with (self.project / "rtl/sync_fifo.sv").open("ab") as stream:
-            stream.write(b"\n// drift")
+        rtl = self.project / "rtl/sync_fifo.sv"
+        original = rtl.read_bytes()
+        changed = original.replace(b"else if (wr_accept)", b"else if (!wr_accept)")
+        self.assertNotEqual(original, changed)
+        rtl.write_bytes(changed)
         self.reload()
         self.assertEqual(self.state["reviewState"], "stale")
         self.assertFalse(self.state["canApprove"])
@@ -188,6 +191,43 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(state["previousReviewId"], review_id)
         self.assertEqual(self.model.records[review_id]["decision"], "approved")
         self.assertNotIn(target["id"], self.model.valid_traces)
+
+    def test_comment_shift_preserves_approved_trace(self):
+        target = self.model.records["TR-RTL-003-A"]
+        state = reviews.describe(self.model, target)
+        body = dict(self.request, targetId=target["id"], targetDigest=state["targetDigest"],
+                    decision="approved", reason="Reviewed write admission condition")
+        review_id = self.write(body)
+        self.reload()
+        target = self.model.records[target["id"]]
+        anchors = [ref["anchorId"] for ref in target["anchors"]]
+        before = {key: self.model.anchor_spans[key]["startLine"] for key in anchors}
+        rtl = self.project / "rtl/sync_fifo.sv"
+        rtl.write_bytes(b"// relocation comment\n" * 10 + rtl.read_bytes())
+        self.reload()
+        state = reviews.describe(self.model, self.model.records[target["id"]])
+        self.assertEqual(state["reviewState"], "approved")
+        self.assertEqual(state["previousReviewId"], review_id)
+        self.assertIn(target["id"], self.model.valid_traces)
+        for key in anchors:
+            self.assertIn(key, self.model.resolved)
+            self.assertEqual(self.model.anchor_spans[key]["startLine"], before[key] + 10)
+
+    def test_duplicate_relocated_range_cannot_keep_approval(self):
+        target = self.model.records["TR-RTL-003-A"]
+        state = reviews.describe(self.model, target)
+        self.write(dict(self.request, targetId=target["id"], targetDigest=state["targetDigest"],
+                        decision="approved", reason="Reviewed write admission condition"))
+        self.reload()
+        rtl = self.project / "rtl/sync_fifo.sv"
+        data = rtl.read_bytes()
+        line = next(line for line in data.splitlines(keepends=True) if b"assign wr_accept" in line)
+        rtl.write_bytes(data.replace(line, line + line))
+        self.reload()
+        state = reviews.describe(self.model, self.model.records[target["id"]])
+        self.assertEqual(state["reviewState"], "stale")
+        self.assertFalse(state["canApprove"])
+        self.assertIn("ANC-RTL-WR-ACCEPT", self.model.ambiguous_anchors)
 
     def test_requirement_review_digest_includes_source_anchor(self):
         req = self.model.records["REQ-FIFO-003-A"]

@@ -62,9 +62,17 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-008": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": [
+        "ReviewTests.test_comment_shift_preserves_approved_trace",
+        "ReviewTests.test_duplicate_relocated_range_cannot_keep_approval"
+      ]
+    },
     "tests": [
       "test_resolver.py",
-      "test_sv_adapter.py"
+      "test_sv_adapter.py",
+      "test_reviews.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
