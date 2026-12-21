@@ -1,5 +1,5 @@
 // Store only the same identifiers and coordinates already present in the URL.
-const keys=new Set(['project','profile','req','rev','follow','preview','pin','swapped','pane','raw',
+const keys=new Set(['project','profile','req','rev','follow','preview','pin','swapped','pane','raw','layout',
   'leftPattern','sva','right','pattern','checkpoint','gap','file','sl','sc','el','ec','anchor','format'])
 
 export function resumeQuery(value,project,profile,revision){
@@ -13,7 +13,8 @@ export function resumeQuery(value,project,profile,revision){
       !/^[A-Za-z][A-Za-z0-9_-]{0,159}$/.test(value))return null
     if(['sl','sc','el','ec'].includes(key)&&!/^[1-9][0-9]{0,7}$/.test(value))return null
     if(['follow','preview','swapped','raw','leftPattern','sva'].includes(key)&&value!=='1')return null
-    if(key==='right'&&!['rtl','spec','pattern','sva','test','evidence'].includes(value))return null
+    if(key==='right'&&!['rtl','spec','pattern','sva','test','evidence','log'].includes(value))return null
+    if(key==='layout'&&value!=='stacked')return null
     if(key==='pane'&&!['spec','right'].includes(value))return null
     if(key==='format'&&value!=='source')return null
   }

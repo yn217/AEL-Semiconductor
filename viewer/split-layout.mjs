@@ -130,13 +130,15 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     }
     window.dispatchEvent(new Event('sael:split-orientation'))
   }
-  orientationButton?.addEventListener('click',()=>{
-    stacked=!stacked
-    try{localStorage.setItem(key+':orientation',stacked?'stacked':'side')}catch{}
+  function setOrientation(value,save=false){
+    if(stacked===value)return
+    stacked=value
+    if(save)try{localStorage.setItem(key+':orientation',stacked?'stacked':'side')}catch{}
     restoreRatio()
     applyOrientation();render()
     window.dispatchEvent(new Event('sael:split-settled'))
-  })
+  }
+  orientationButton?.addEventListener('click',()=>setOrientation(!stacked,true))
   function measure(){
     const style=getComputedStyle(workspace)
     if(stacked){
@@ -219,6 +221,8 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   applyOrientation()
   render()
   return {
+    isStacked(){return stacked},
+    setOrientation,
     setThreePane(enabled){
       if(enabled&&!beforePreset){
         beforePreset={stacked,preferred}

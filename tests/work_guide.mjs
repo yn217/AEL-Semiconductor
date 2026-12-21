@@ -12,6 +12,9 @@ check(guideAction('pattern',true,'VP',null)[0]==='checkpoint','checkpoint requir
 check(guideAction('pattern',true,'VP','CP-01')[0]==='evidence','evidence after checkpoint')
 check(guideAction('evidence',true,'VP','CP-01')[0]==='pattern','return from evidence')
 check(resumeQuery(query.replace('right=pattern','right=evidence'),'P','default','abc'),'evidence resume')
+check(resumeQuery(query.replace('right=pattern','right=log')+'&layout=stacked','P','default','abc'),
+  'log and stacked comparison resume')
+check(!resumeQuery(query+'&layout=unknown','P','default','abc'),'invalid layout rejected')
 const pane={art:'ART-RTL',hash:'a'.repeat(64),line:123,offset:-7,x:2,y:50}
 check(resumePanes({rtl:pane}).rtl.line===123,'source position accepted')
 check(!resumePanes({rtl:{...pane,hash:'bad'}}).rtl,'wrong hash rejected')

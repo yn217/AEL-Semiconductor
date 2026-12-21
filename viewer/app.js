@@ -1287,7 +1287,7 @@ function cancelEvidencePatternPage(){
   evidencePatternRequest?.abort()
   evidencePatternRequest=null
 }
-let swapped=false, maxPane=null, restoring=false, restoreView=null, pos=-1, lastJump, urlTimer, linkOffset=0, linksImpact=null, linkRequest=null
+let swapped=false, stackedView=false, maxPane=null, restoring=false, restoreView=null, pos=-1, lastJump, urlTimer, linkOffset=0, linksImpact=null, linkRequest=null
 if(linkState.get('rev')===snapshot.snapshotId){
   swapped=linkState.has('swapped')
   if(['spec','right'].includes(linkState.get('pane')))maxPane=linkState.get('pane')
@@ -1360,6 +1360,7 @@ function bookmark(push=false, key=null){
   if(candidatePreview)url.set('preview','1')
   if(pinned)url.set('pin',pinned.id)
   if(swapped)url.set('swapped','1')
+  if(stackedView)url.set('layout','stacked')
   if(maxPane)url.set('pane',maxPane)
   if(raw)url.set('raw','1')
   if(!formattedMarkdown)url.set('format','source')
@@ -1388,12 +1389,12 @@ function recordView(jump){
   if(!restoring){
     const prev=visits[pos]
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
-       prev.pinned!==pinned||prev.swapped!==swapped||prev.assertions!==assertions||prev.rightKind!==rightKind||
+       prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.assertions!==assertions||prev.rightKind!==rightKind||
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
       storeScroll()
       const key=historySession+'-'+(++historySerial)
-      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,matrixGap,jump,tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
+      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,matrixGap,jump,tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
       if(visits.length>128){visits.shift();pos--}
       bookmark(pos>0,key)
     }
@@ -1421,7 +1422,9 @@ async function restore(index){
   artifactTabs.invalidate()
   specTabs.activate(view.specTabId)
   specTabs.invalidate()
-  ;({current,raw,follow,candidatePreview=false,pinned,swapped,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,matrixGap}=view)
+  ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,matrixGap}=view)
+  if(threePane)setThreePane(false,false)
+  splitLayout.setOrientation(stackedView)
   candidateOwner=null
   restoring=true
   restoreView=view
@@ -4335,6 +4338,14 @@ $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();r
 const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),
   'sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default'),
   $('split-orientation'))
+if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
+  splitLayout.setOrientation(linkState.get('layout')==='stacked')
+}
+stackedView=splitLayout.isStacked()
+$('split-orientation').addEventListener('click',()=>{
+  stackedView=splitLayout.isStacked()
+  if(current&&!restoring)recordView(lastJump)
+})
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'),
   'sael:compare-ratio:'+snapshot.projectId+':'+snapshot.profileId)
 const threeButton=$('three-pane')
