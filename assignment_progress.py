@@ -1,5 +1,9 @@
 """Compact progress for densely numbered assignments within a fixed plan."""
 
+import base64
+import binascii
+import zlib
+
 
 class AssignmentProgress:
     def __init__(self, size, completed=()):
@@ -37,4 +41,28 @@ class AssignmentProgress:
         result = AssignmentProgress(self.size)
         result._bits = self._bits.copy()
         result._count = self._count
+        return result
+
+    def checkpoint(self):
+        return {"encoding": "bitmap-zlib-v1", "bits": base64.b64encode(
+            zlib.compress(self._bits)).decode("ascii")}
+
+    @classmethod
+    def restore(cls, size, value):
+        if isinstance(value, list):  # checkpoints written before bitmap support
+            return cls(size, value)
+        if not isinstance(value, dict) or value.get("encoding") != "bitmap-zlib-v1":
+            raise ValueError("invalid assignment checkpoint")
+        result = cls(size)
+        try:
+            encoded = base64.b64decode(value["bits"], validate=True)
+            decoder = zlib.decompressobj()
+            bits = decoder.decompress(encoded, len(result._bits) + 1)
+            if (len(bits) != len(result._bits) or not decoder.eof or decoder.unused_data
+                    or (size % 8 and bits[-1] >> (size % 8))):
+                raise ValueError("invalid assignment bitmap")
+        except (binascii.Error, zlib.error, TypeError, KeyError) as exc:
+            raise ValueError("invalid assignment bitmap") from exc
+        result._bits[:] = bits
+        result._count = sum(byte.bit_count() for byte in bits)
         return result

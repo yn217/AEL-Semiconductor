@@ -1291,11 +1291,14 @@ class State:
         data, range_indices = _pack_checkpoint_data(job.get("data"), job["_task"])
         if "_unprocessedRefs" in job:
             range_indices = _checkpoint_ref_indices(job["_unprocessedRefs"], job["_task"])
+        progress = job["_finishedAssignments"]
+        if not isinstance(progress, AssignmentProgress):
+            progress = AssignmentProgress(len(job["_plan"].assignments), progress)
         checkpoint = {"identity": {key: job[key] for key in ("taskId", "snapshotId", "profileId")},
             "state": job["state"], "completedUnits": job["completedUnits"],
             "totalUnits": job["totalUnits"], "message": job["message"],
             "data": data, "unprocessedSliceIndices": range_indices, "diagnostics": job.get("diagnostics", []),
-            "finishedAssignments": sorted(job["_finishedAssignments"]),
+            "finishedAssignments": progress.checkpoint(),
             "staleRequested": bool(job.get("_staleRequested"))}
         encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"))
         if len(encoded.encode("utf8")) > MAX_CHECKPOINT_BYTES:
@@ -1383,7 +1386,7 @@ class State:
                 "totalUnits": saved["totalUnits"], "message": "再起動前のcheckpointから再開できます"
                     if state == "canceled" else saved["message"], "data": data,
                 "diagnostics": saved.get("diagnostics", []), "_task": task, "_plan": plan, "_model": model,
-                "_finishedAssignments": AssignmentProgress(len(plan.assignments), saved["finishedAssignments"]), "_cancelRequested": False,
+                "_finishedAssignments": AssignmentProgress.restore(len(plan.assignments), saved["finishedAssignments"]), "_cancelRequested": False,
                 "_staleRequested": saved.get("staleRequested", False)}
             if indices is not None:
                 job["_unprocessedRefs"] = tuple(task.slices[i] for i in indices)

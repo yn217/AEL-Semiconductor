@@ -18,3 +18,20 @@ class AssignmentProgressTests(unittest.TestCase):
         for index in (-1, 8, True, "1"):
             with self.assertRaises(ValueError):
                 AssignmentProgress(8, [index])
+
+    def test_checkpoint_roundtrip_and_legacy(self):
+        progress = AssignmentProgress(100_003, range(0, 100_003, 3))
+        saved = progress.checkpoint()
+        self.assertLess(len(saved["bits"]), 100_000)
+        restored = AssignmentProgress.restore(progress.size, saved)
+        self.assertEqual(list(restored), list(progress))
+        self.assertEqual(list(AssignmentProgress.restore(9, [0, 8])), [0, 8])
+
+    def test_invalid_checkpoint(self):
+        saved = AssignmentProgress(9, [8]).checkpoint()
+        with self.assertRaises(ValueError):
+            AssignmentProgress.restore(8, saved)
+        with self.assertRaises(ValueError):
+            AssignmentProgress.restore(9, {**saved, "bits": "!"})
+        with self.assertRaises(ValueError):
+            AssignmentProgress.restore(8, AssignmentProgress(9, [8]).checkpoint())
