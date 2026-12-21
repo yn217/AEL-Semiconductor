@@ -1391,6 +1391,7 @@ function bookmark(push=false, key=null){
   if(pinned)url.set('pin',pinned.id)
   if(swapped)url.set('swapped','1')
   if(stackedView)url.set('layout','stacked')
+  if(threePane)url.set('three','1')
   if(maxPane)url.set('pane',maxPane)
   if(raw)url.set('raw','1')
   if(!formattedMarkdown)url.set('format','source')
@@ -1419,12 +1420,14 @@ function recordView(jump){
   if(!restoring){
     const prev=visits[pos]
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
-       prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.assertions!==assertions||prev.rightKind!==rightKind||
+       prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
       storeScroll()
       const key=historySession+'-'+(++historySerial)
-      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,matrixGap,jump,tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
+      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
+        priorCompare,priorRightKind,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,matrixGap,jump,
+        tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
       if(visits.length>128){visits.shift();pos--}
       bookmark(pos>0,key)
     }
@@ -1454,6 +1457,11 @@ async function restore(index){
   specTabs.invalidate()
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,matrixGap}=view)
   if(threePane)setThreePane(false,false)
+  const bounds=$('workspace').getBoundingClientRect()
+  if(view.threePane&&rightKind==='rtl'&&threePaneAvailable(bounds.width,bounds.height)){
+    setThreePane(true,false);priorCompare=view.priorCompare;priorRightKind=view.priorRightKind
+  }
+  stackedView=view.stackedView||false
   splitLayout.setOrientation(stackedView)
   candidateOwner=null
   restoring=true
@@ -4406,6 +4414,7 @@ function setThreePane(enabled,redraw=true,restoreKind=false){
   $('workspace').classList.toggle('three-pane',enabled)
   threeButton.setAttribute('aria-pressed',String(enabled))
   splitLayout.setThreePane(enabled)
+  stackedView=splitLayout.isStacked()
   preserveSpecScroll=true;preserveRightScroll=true
   if(redraw)render()
 }
@@ -4426,6 +4435,10 @@ window.addEventListener('resize',updateThreePaneAvailability)
 const threePaneObserver=new ResizeObserver(updateThreePaneAvailability)
 threePaneObserver.observe($('workspace'))
 updateThreePaneAvailability()
+if(linkState.get('rev')===snapshot.snapshotId&&linkState.get('three')==='1'&&rightKind==='rtl'){
+  const bounds=$('workspace').getBoundingClientRect()
+  if(threePaneAvailable(bounds.width,bounds.height))setThreePane(true,false)
+}
 if(!current){
   if(snapshot.session){
     const {setupFirstRequirement}=await import('./manual-requirement.mjs')

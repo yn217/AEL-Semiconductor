@@ -35,6 +35,14 @@ def main():
             sections = [page.locator(selector).bounding_box() for selector in
                         ("#workspace > section:first-child", "#workspace > section:nth-of-type(2)")]
             assert abs(sections[0]["y"] - sections[1]["y"]) < 3, sections
+            page.wait_for_function("() => new URLSearchParams(location.hash.slice(1)).get('three')==='1'")
+            shared = browser.new_page(viewport={"width": 1920, "height": 1080})
+            try:
+                shared.goto(page.url)
+                shared.locator('#workspace.three-pane').wait_for()
+                assert shared.locator('#jump').input_value() == 'REQ-FIFO-003-A'
+            finally:
+                shared.close()
             output = os.environ.get("SAEL_UI_EVIDENCE")
             if output:
                 folder = Path(output)
@@ -43,6 +51,9 @@ def main():
                 page.locator("details").filter(has=page.locator("#theme")).last.evaluate("e => e.open=true")
                 page.locator("#theme").click()
                 page.screenshot(path=str(folder / "three-pane-1920-light.png"))
+            button.click()
+            page.go_back()
+            page.locator('#workspace.three-pane').wait_for()
             page.set_viewport_size({"width": 1000, "height": 800})
             page.wait_for_function("() => document.querySelector('#three-pane').disabled")
             assert button.get_attribute("aria-pressed") == "false"
