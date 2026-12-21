@@ -55,6 +55,16 @@ class FifoCaptureTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest mismatch"):
                 verify(copy)
 
+    def test_updated_capture_integrity(self):
+        archive = ROOT / "evidence/core/fifo-verilator-20261221"
+        report = verify(archive)
+        run = json.loads((archive / "fifo_evidence.json").read_bytes())
+        coverage = json.loads((archive / "fifo_sva_coverage.json").read_bytes())
+        self.assertEqual(report["provenance"], "real")
+        self.assertEqual(len(run["results"]), 32)
+        self.assertFalse(coverage["unreached"])
+        self.assertTrue(all(count > 0 for count in coverage["counts"].values()))
+
 
 if __name__ == "__main__":
     unittest.main()

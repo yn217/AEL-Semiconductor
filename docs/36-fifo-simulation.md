@@ -108,8 +108,16 @@ coverage JSON の SHA-256 は `79398f3a125dec7d71c2722bf72a409bc6fd5cdb0f1ab2557
 現行fixtureとの照合では `ART-FIFO-SCOREBOARD` のハッシュが異なる。
 保存済み結果を現行スコアボードの実行結果として扱わない。
 
+2026-12-21 に Verilator 5.052 で更新後のスコアボードと SVA を再実行した。
+32 checkpoint が成功し、14 種の SVA 前提条件に到達した。
+新しい証跡は [fifo-verilator-20261221](../evidence/core/fifo-verilator-20261221/capture.json) に保存した。
+取り込み時の状態は `current`、コマンドダイジェスト照合は成功。
+現行fixtureとの原文ハッシュ照合も一致した。生成したSVA互換コピーを含む隔離プロジェクトでの実行であり、
+独立レビューや全状態の網羅を示す証跡ではない。
+
 ```sh
 python tools/capture_fifo_run.py evidence/core/fifo-verilator-current --compare-project examples/sync_fifo
+python tools/capture_fifo_run.py evidence/core/fifo-verilator-20261221 --compare-project examples/sync_fifo
 python tests/run_fifo_sim.py .sael-cache/fifo-coverage-rerun --coverage
 ```
 
