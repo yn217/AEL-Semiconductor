@@ -9,6 +9,24 @@ from interaction_cases import validate_interaction, interaction_diagnostics
 from combination_preview import related_links
 
 
+def _case_index(case):
+    steps = sorted(case['steps'], key=lambda step: step['edge'])
+    positions = {step['id']: i for i, step in enumerate(steps)}
+    occurrences = {o['id']: o for o in case['occurrences']}
+    observations, actions, relations, resources = (defaultdict(list) for _ in range(4))
+    for i, e in enumerate(case['expectations']):
+        observations[e['stepRef']].append(i)
+    for i, o in enumerate(case['occurrences']):
+        actions[o['stepRef']].append(i)
+    for i, relation in enumerate(case['relations']):
+        for step in {occurrences[relation[k]]['stepRef'] for k in ('from', 'to')}:
+            relations[step].append(i)
+    for i, relation in enumerate(case.get('resourceRelations', [])):
+        for label in {relation['leftLabel'], relation['rightLabel']}:
+            resources[label].append(i)
+    return steps, positions, occurrences, observations, actions, relations, resources
+
+
 @lru_cache(maxsize=4)
 def _compile(raw):
     data = json.loads(raw)
@@ -32,7 +50,8 @@ def _compile(raw):
                 left, right = sorted((left, right))
             pairs[(relation['kind'], left, right)].add(case['id'])
         cases[case['id']] = case
-    return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}
+    indexes = {key: _case_index(case) for key, case in cases.items()}
+    return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}, indexes
 
 
 def relation_pairs(case, kind=None, left=None, right=None):
@@ -59,13 +78,14 @@ def relation_pairs(case, kind=None, left=None, right=None):
     return sorted(result, key=lambda p: p['id'])
 
 
-def load_interaction(model):
+def load_interaction(model, indexed=False):
     path = safe_path(model.root, 'analysis/interaction-preview.json')
     raw, digest = read_preview(path)
-    data, cases, pairs = _compile(raw)
+    data, cases, pairs, indexes = _compile(raw)
     if data['profileId'] != model.profile:
         raise ValueError('Interaction preview profile differs')
-    return data, cases, pairs, digest
+    result = data, cases, pairs, digest
+    return (*result, indexes) if indexed else result
 
 
 def interaction_observation(model, case_id, expectation_id):
@@ -147,14 +167,14 @@ def gap_candidates(model, group=None):
 def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, gaps_only=False,
                      draft_revision=None):
     if draft_revision is None:
-        data, cases, pairs, preview_digest = load_interaction(model)
+        data, cases, pairs, preview_digest, indexes = load_interaction(model, indexed=True)
     else:
         import interaction_drafts
         candidate = interaction_drafts.load(model)
         if candidate['revision'] != draft_revision or candidate.get('stale'):
             raise interaction_drafts.InteractionDraftConflict('Current draft unavailable')
         raw = interaction_drafts._encode(candidate['table']).encode()
-        data, cases, pairs = _compile(raw)
+        data, cases, pairs, indexes = _compile(raw)
         preview_digest = sha256(raw).hexdigest()
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
@@ -196,22 +216,22 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     if case_id not in cases:
         raise KeyError('Unknown interaction case')
     case = cases[case_id]
-    steps = sorted(case['steps'], key=lambda step: step['edge'])
+    steps, step_positions, by_occurrence, observation_index, action_index, relation_index, resource_index = indexes[case_id]
     window = steps[start:start+size]
     step_ids = {step['id'] for step in window}
-    observations = [e for e in case['expectations'] if e['stepRef'] in step_ids]
-    occurrences = [o for o in case['occurrences'] if o['stepRef'] in step_ids]
-    by_occurrence = {o['id']: o for o in case['occurrences']}
-    step_positions = {step['id']: i for i, step in enumerate(steps)}
-    relations = [r for r in case['relations'] if any(
-        by_occurrence[r[k]]['stepRef'] in step_ids for k in ('from', 'to'))]
+    observation_ids = sorted(i for step in window for i in observation_index.get(step['id'], ()))
+    action_ids = sorted(i for step in window for i in action_index.get(step['id'], ()))
+    observations = [case['expectations'][i] for i in observation_ids]
+    occurrences = [case['occurrences'][i] for i in action_ids]
+    relation_ids = {i for step in step_ids for i in relation_index.get(step, ())}
+    relations = [case['relations'][i] for i in sorted(relation_ids)]
     endpoints = {r[k] for r in relations for k in ('from', 'to', 'fromEnd', 'toEnd') if k in r}
     related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
                                      edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
                            for key in endpoints}
     labels = {o.get('resourceLabel') for o in occurrences if o.get('resourceLabel') is not None}
-    resources = [r for r in case.get('resourceRelations', [])
-                 if r['leftLabel'] in labels or r['rightLabel'] in labels]
+    resource_ids = {i for label in labels for i in resource_index.get(label, ())}
+    resources = [case['resourceRelations'][i] for i in sorted(resource_ids)]
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources)

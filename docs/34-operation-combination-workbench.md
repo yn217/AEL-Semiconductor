@@ -173,5 +173,12 @@ Step: edge（0以上の整数）,domainRef,pre[],sample[],post[]。各値はobse
 ### 12.4 受入追加
 OPC-D01 同edge A/BとB/Aは同一参照、beforeは別。OPC-D02 同一動作2transactionの対角を保持。OPC-D03 異domain same_edgeを拒否。OPC-D04 offset逆転を拒否。OPC-D05 Full同時と次edge再writeを区別。OPC-D06 3動作手動登録を表示、未探索高次範囲を明示。OPC-D07 VALID提示とacceptを区別。OPC-D08 期待未定義を0に変換しない。
 
+### 時系列プレビューの索引
+
+プレビューの版ごとに edge 順の step と観測・動作・時間関係・資源関係の索引を構築する。
+表示時は指定された step の項目を取得し、ページ外にある関係の端点も保持する。
+索引は候補ファイルの変更時に再構築し、元ファイルは変更しない。
+検査には `python -m unittest discover -s tests -p test_interaction_preview.py` を使用する。
+
 ## v0.26 追加型の統一候補
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。

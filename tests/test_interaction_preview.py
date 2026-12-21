@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from interaction_preview import interaction_page, gap_candidates
+from interaction_preview import interaction_page, gap_candidates, load_interaction
 
 
 class InteractionPreviewTest(unittest.TestCase):
@@ -71,6 +71,21 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(first['case']['relatedOccurrences'][relation['to']]['edge'], 1)
         self.assertEqual(first['case']['relatedOccurrences'][relation['to']]['stepIndex'], 1)
         self.assertEqual(last['case']['relations'][0], relation)
+
+    def test_timeline_window_uses_compiled_indexes(self):
+        data, cases, pairs, digest, indexes = load_interaction(self.model, indexed=True)
+        key = 'OPC-FIFO-02'
+        expected = interaction_page(self.model, case_id=key, size=1)
+        class IndexedOnly(list):
+            def __iter__(self):
+                raise AssertionError('Full case scan during window lookup')
+        case = dict(cases[key])
+        for field in ('expectations', 'occurrences', 'relations', 'resourceRelations'):
+            case[field] = IndexedOnly(case.get(field, []))
+        selected = dict(cases, **{key: case})
+        with patch('interaction_preview.load_interaction', return_value=(data, selected, pairs, digest, indexes)):
+            actual = interaction_page(self.model, case_id=key, size=1)
+        self.assertEqual(actual, expected)
 
     def test_invalid_profile_and_window(self):
         self.model.profile = 'other'
