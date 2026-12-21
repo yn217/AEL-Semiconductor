@@ -6855,6 +6855,18 @@
                         }
                       }
                     },
+                    "unavailableAnchors": {
+                      "type": "array",
+                      "maxItems": 40,
+                      "items": {
+                        "type": "object",
+                        "required": ["anchorId", "reason"],
+                        "properties": {
+                          "anchorId": {"type": "string"},
+                          "reason": {"enum": ["unresolved", "source_unavailable", "range_unavailable"]}
+                        }
+                      }
+                    },
                     "verificationPatterns": {
                       "type": "array",
                       "maxItems": 20,

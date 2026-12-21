@@ -11,7 +11,18 @@ def selected_targets(model, requirement, refs):
     """Resolve direct traces and explicitly selected children of selected patterns."""
     if len(set(refs)) != len(refs):
         raise ValueError('Duplicate trace reference')
-    anchors, patterns = set(requirement.get('sourceAnchors', [])), []
+    anchors, patterns = set(), []
+    references = 0
+    def add_anchor(anchor_id):
+        nonlocal references
+        references += 1
+        if references > 4096:
+            raise ValueError('Too many anchor references')
+        anchors.add(anchor_id)
+        if len(anchors) > 40:
+            raise ValueError('Too many source anchors')
+    for anchor_id in requirement.get('sourceAnchors', ()):
+        add_anchor(anchor_id)
     traces = []
     for ref in refs:
         trace = model.records.get(ref)
@@ -31,7 +42,8 @@ def selected_targets(model, requirement, refs):
         support = trace['from']['id'] in pattern_ids and trace['relation'] in ('realized_by', 'observed_by')
         if not direct and not support:
             raise ValueError('Trace is outside the selected requirement')
-        anchors.update(a['anchorId'] for a in trace['anchors'])
+        for ref in trace['anchors']:
+            add_anchor(ref['anchorId'])
     return anchors, patterns
 
 
@@ -52,18 +64,24 @@ def question_bundle(model, request):
     anchors, patterns = selected_targets(model, req, request['targetRefs'])
     if len(json.dumps(patterns, ensure_ascii=False).encode('utf8')) > 65536:
         raise ValueError('Selected verification patterns exceed the export limit')
-    citations = []
+    citations, unavailable = [], []
     for anchor_id in sorted(anchors):
         if anchor_id not in model.resolved:
+            unavailable.append(dict(anchorId=anchor_id, reason='unresolved'))
             continue
-        if len(citations) >= 40:
-            raise ValueError('Too many source anchors')
-        anchor = model.records[anchor_id]
-        span = model.anchor_spans[anchor_id]
-        source = model.sources[anchor['artifact']]
-        quote = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
+        anchor = model.records.get(anchor_id)
+        span = model.anchor_spans.get(anchor_id)
+        source = model.sources.get(anchor['artifact']) if anchor else None
+        if not span or source is None:
+            unavailable.append(dict(anchorId=anchor_id, reason='source_unavailable'))
+            continue
+        try:
+            quote = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
+        except ValueError:
+            unavailable.append(dict(anchorId=anchor_id, reason='range_unavailable'))
+            continue
         citations.append(dict(anchorId=anchor_id, artifactId=anchor['artifact'], span=span, quote=quote))
-    return dict(request, citations=citations, verificationPatterns=patterns,
+    return dict(request, citations=citations, unavailableAnchors=unavailable, verificationPatterns=patterns,
                 provenance='local source anchors; review before sharing')
 
 

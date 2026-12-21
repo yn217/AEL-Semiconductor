@@ -194,10 +194,20 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       try{
         const response=await fetch('/api/v1/ai-question-preview',{method:'POST',headers:{'Content-Type':'application/json',
           'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify(data)})
-        if(!response.ok)throw Error('対象または版を検査できませんでした。')
+        if(!response.ok){
+          const problem=await response.json().catch(()=>({}))
+          const reasons={'Too many source anchors':'原文アンカーが40件を超えています。関連付けを減らしてください。',
+            'Too many anchor references':'アンカー参照数が上限を超えています。関連付けを減らしてください。',
+            'Selected verification patterns exceed the export limit':'検証パタンが64 KiBを超えています。選択を減らしてください。'}
+          throw Error(reasons[problem.message]||'対象または版を検査できませんでした。')
+        }
         const bundle=await response.json()
         if(!content.isConnected||scope!==currentKey())return
         const preview=node('details','');preview.open=true
+        if(bundle.unavailableAnchors?.length){
+          const warning=node('p','取得できない原文アンカー '+bundle.unavailableAnchors.length+' 件。質問 JSON の unavailableAnchors を確認してください。')
+          warning.setAttribute('role','status');content.append(warning)
+        }
         preview.append(node('summary','保存する質問と原文'),node('pre',JSON.stringify(bundle,null,2)),
           button('確認して JSON に保存',()=>saveBundle(bundle)))
         content.append(preview)

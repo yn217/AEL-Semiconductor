@@ -52,6 +52,22 @@ class AnswerPreviewTests(unittest.TestCase):
         answer = dict(self.answer, requirementId=trace['from']['id'], targetRefs=[trace['id']], findings=[])
         self.assertEqual(preview_answer(self.model, answer)['status'], 'candidate_review')
 
+    def test_question_reports_unresolved_anchors_and_bounds_references(self):
+        model = copy.copy(self.model)
+        model.resolved = self.model.resolved - {self.anchor}
+        request = {key: self.answer[key] for key in ('snapshotId', 'profileId', 'requirementId', 'targetRefs')}
+        request['question'] = 'Check missing evidence'
+        bundle = question_bundle(model, request)
+        self.assertIn(dict(anchorId=self.anchor, reason='unresolved'), bundle['unavailableAnchors'])
+        self.assertNotIn(self.anchor, [item['anchorId'] for item in bundle['citations']])
+        from ai_answer_preview import selected_targets
+        oversized = dict(id=self.req, sourceAnchors=[f'ANC-{i}' for i in range(41)])
+        with self.assertRaisesRegex(ValueError, 'Too many source anchors'):
+            selected_targets(model, oversized, [])
+        repeated = dict(id=self.req, sourceAnchors=['ANC-ONE'] * 4097)
+        with self.assertRaisesRegex(ValueError, 'Too many anchor references'):
+            selected_targets(model, repeated, [])
+
     def test_support_trace_requires_its_selected_pattern(self):
         parent = self.model.records['TR-VP-001-01-001']
         child = self.model.records['TR-CP-001-01-CP-02']
