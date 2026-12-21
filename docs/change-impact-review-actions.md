@@ -16,3 +16,8 @@
 比較先に記録がない場合は関連証跡なしと表示する。再検証は自動実行しない。
 対象試験は `python -m unittest discover -s tests -p test_deterministic_impact.py` と
 `python tests/viewer_impact.py` を使用する。
+
+影響一覧はプロジェクト・profile・旧新版 snapshot の組で共有する。
+計算中の同一要求は同じ結果を待ち、完成済み一覧を最大2組保持する。
+同時グラフ計算は2件までとし、失敗した計算は再試行できる。
+並行動作の試験は `python -m unittest discover -s tests -p test_impact_report_concurrency.py`。

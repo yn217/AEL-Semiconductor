@@ -687,6 +687,8 @@ class State:
         self.view_lock = threading.Lock()
         self.impact_report_lock = threading.Lock()
         self.impact_reports = OrderedDict()
+        self.impact_builds = {}
+        self.impact_build_slots = threading.BoundedSemaphore(2)
         self.global_catalog_lock = threading.Lock()
         self.versions = ()
         self.busy = False
@@ -829,26 +831,34 @@ class State:
     def impact_report(self, baseline, current):
         """Share one deterministic graph comparison across page requests."""
         import change_impact
-        key = (baseline.snapshot_id, current.snapshot_id)
+        key = (baseline.root, baseline.profile, baseline.snapshot_id, current.root,
+               current.profile, current.snapshot_id)
         with self.impact_report_lock:
             future = self.impact_reports.get(key)
+            if future is not None:
+                self.impact_reports.move_to_end(key)
+                return future.result()
+            future = self.impact_builds.get(key)
             owner = future is None
             if owner:
-                future = self.impact_reports[key] = Future()
-            self.impact_reports.move_to_end(key)
-            while len(self.impact_reports) > 2:
-                self.impact_reports.popitem(last=False)
+                future = self.impact_builds[key] = Future()
         if not owner:
             return future.result()
         try:
-            rows = change_impact.compare(baseline, current)
+            with self.impact_build_slots:
+                rows = change_impact.compare(baseline, current)
         except BaseException as exc:
             with self.impact_report_lock:
-                if self.impact_reports.get(key) is future:
-                    self.impact_reports.pop(key)
-            future.set_exception(exc)
+                self.impact_builds.pop(key, None)
+                future.set_exception(exc)
             raise
-        future.set_result(rows)
+        with self.impact_report_lock:
+            self.impact_builds.pop(key, None)
+            future.set_result(rows)
+            self.impact_reports[key] = future
+            self.impact_reports.move_to_end(key)
+            while len(self.impact_reports) > 2:
+                self.impact_reports.popitem(last=False)
         return rows
 
     def signature(self, model, *, cancel_event=None):
