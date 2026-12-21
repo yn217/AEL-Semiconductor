@@ -620,6 +620,7 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-preview table{table-layout:fixed}
 .decision-preview th{position:sticky;padding-right:12px}
 .decision-preview td{overflow-wrap:anywhere}
+.decision-preview td.decision-case-id{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .decision-preview td button{max-width:100%;white-space:normal;text-align:left}
 .decision-preview td[aria-selected=true]{background:var(--selection,#dbeafe);color:#17395b}
 .decision-resize{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize;touch-action:none;border-right:2px solid var(--line)}

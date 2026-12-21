@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport} from '../viewer/decision-preview.mjs'
+import {displayCaseId} from '../viewer/decision-preview.mjs'
+assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
+assert.equal(displayCaseId('CASE-12'), 'CASE-12')
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')

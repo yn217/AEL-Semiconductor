@@ -6,6 +6,12 @@ const CSV_ROW_LIMIT=200n
 const CSV_PAGE_SIZE=100n
 const CSV_GAP_PAGES=10
 
+// Generated case IDs retain their full identity in selection and exports.
+export function displayCaseId(id){
+  const match=/^([A-Z][A-Z0-9_-]*-)([A-F0-9]{24,})$/.exec(id)
+  return match?match[1]+match[2].slice(0,8)+'…'+match[2].slice(-4):id
+}
+
 // Keep the table reachable in one Tab stop even for large pages. Arrow keys
 // move within the table, and pointer focus updates the next Tab entry point.
 function rovingFocus(container,selector){
@@ -741,7 +747,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const tr=document.createElement('tr')
       tr.dataset.caseId=row.id
       const id=document.createElement('td'),state=document.createElement('td')
-      id.textContent=row.id;id.title=row.id
+      id.textContent=displayCaseId(row.id);id.title=row.id
+      id.setAttribute('aria-label',row.id)
+      id.className='decision-case-id'
       const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
       state.textContent=(row.applicability==='excluded'?'承認済み対象外 · ':'')+
         states.map(s=>stateLabels[s]||s).join(' / ')

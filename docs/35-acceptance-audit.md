@@ -1,5 +1,21 @@
 # 35 受入証跡の確認
 
+## 1920×1080 内蔵ブラウザ画面記録
+
+同期FIFOのDEMO fixtureを内蔵ブラウザで操作し、指定viewportで取得した画面を掲載する。
+RTL照合はREQ-FIFO-002の未承認候補表示、複数範囲はREQ-FIFO-003の子要求経由候補を使用した。
+RTL/SVAは左にRTL原文を手動で開き、右にSVA候補を表示した。決定表は未承認候補評価を使用した。
+
+|画面|ライト|ダーク|
+|---|---|---|
+|仕様・RTL|[画像](../evidence/browser/accept-1920-spec-rtl-light.jpg)|[画像](../evidence/browser/accept-1920-spec-rtl-dark.jpg)|
+|仕様・検証パタン|[画像](../evidence/browser/accept-1920-spec-pattern-light.jpg)|[画像](../evidence/browser/accept-1920-spec-pattern-dark.jpg)|
+|RTL・SVA|[画像](../evidence/browser/accept-1920-rtl-sva-light.jpg)|[画像](../evidence/browser/accept-1920-rtl-sva-dark.jpg)|
+|複数範囲|[画像](../evidence/browser/accept-1920-multi-link-light.jpg)|[画像](../evidence/browser/accept-1920-multi-link-dark.jpg)|
+|決定表候補|[画像](../evidence/browser/accept-1920-decision-light.jpg)|[画像](../evidence/browser/accept-1920-decision-dark.jpg)|
+
+画面記録は候補の承認、実行PASS、独立した受入レビューを証明しない。欠落・stale・FAILの画面と操作録画の受入確認は別途必要。
+
 大規模な検証パタンの前提・刺激・期待結果は、各20件ずつ表示します。
 RTL併記とパタン詳細の双方でページ移動でき、選択した期待結果に対応するページを開きます。
 実行証跡画面のパタン・チェックポイント選択も20件ずつ表示します。
