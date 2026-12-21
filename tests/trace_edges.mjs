@@ -224,6 +224,14 @@ const directThree=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
 }))},{id:'REQ',sourceAnchors:['S0']},id=>manyDb.get(id),{artifact:'RTL',directOnly:true})
 assert.equal(directThree.groups.length,3)
 assert.equal(directThree.overflow,true)
+{
+  const childOwner={id:'CHILD',parent:'REQ',sourceAnchors:['S0']}
+  const children=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
+    anchor:a,refs:[{t:{id:'T'+i,reviewState:'approved'},node:childOwner}]
+  }))},{id:'REQ',sourceAnchors:['S0']},id=>id==='CHILD'?childOwner:manyDb.get(id),{artifact:'RTL'})
+  assert.equal(children.groups.length,3)
+  assert.equal(children.overflow,true)
+}
 assert.ok(directLimited.overflow)
 const childImpact={targets:[{anchor:destinations[1],refs:[
   {t:{id:'TC',reviewState:'approved'},node:{id:'CHILD'}},

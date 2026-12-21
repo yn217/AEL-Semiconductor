@@ -294,7 +294,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!sources.length)continue
       const key=owner.id+'|'+t.id
       if(!groups.has(key)){
-        if(directOnly&&groups.size>=3)return {groups:[...groups.values()],overflow:true}
+        // The overlay has three rails for both direct and selected child links.
+        // Stop resolving additional groups once no rail can display them.
+        if(groups.size>=3)return {groups:[...groups.values()],overflow:true}
         if(sourceCount>=8||destCount>=8)return {groups:[...groups.values()],overflow:true}
         const visible=sources.slice(0,8-sourceCount)
         groups.set(key,{owner:owner.id,trace:t.id,state:t.reviewState,sources:visible,destinations:[]})
