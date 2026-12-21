@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/ras-contract-candidate.schema.json",
+  "title": "SAEL docs/46 section 9.1 RAS data type candidate (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/protection"},
+    {"$ref": "#/$defs/faultInjection"},
+    {"$ref": "#/$defs/errorClass"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "name": {"type": "string", "minLength": 1},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+    "unknown": {"const": "unknown"},
+    "count": {"oneOf": [{"type": "integer", "minimum": 0}, {"$ref": "#/$defs/unknown"}]},
+    "rule": {
+      "oneOf": [
+        {"type": "object", "properties": {"state": {"const": "defined"}, "text": {"$ref": "#/$defs/name"}}, "required": ["state", "text"], "additionalProperties": false},
+        {"type": "object", "properties": {"state": {"enum": ["unknown", "notApplicable", "undetermined"]}}, "required": ["state"], "additionalProperties": false}
+      ]
+    },
+    "protection": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/name"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/name"}, "minItems": 1},
+        "sourceAnchorRefs": {"$ref": "#/$defs/idList"},
+        "approval": {"enum": ["draft", "proposed", "approved", "rejected"]},
+        "kind": {"const": "Protection"},
+        "protectedRefs": {"$ref": "#/$defs/idList"},
+        "codeKind": {"$ref": "#/$defs/name"},
+        "dataBits": {"type": "integer", "minimum": 1},
+        "checkBits": {"type": "integer", "minimum": 0},
+        "guaranteedDetection": {"$ref": "#/$defs/count"},
+        "guaranteedCorrection": {"$ref": "#/$defs/count"},
+        "layoutRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]}
+      },
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "approval", "protectedRefs", "codeKind", "dataBits", "checkBits", "guaranteedDetection", "guaranteedCorrection", "layoutRef"],
+      "additionalProperties": false
+    },
+    "faultInjection": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/name"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/name"}, "minItems": 1},
+        "sourceAnchorRefs": {"$ref": "#/$defs/idList"},
+        "approval": {"enum": ["draft", "proposed", "approved", "rejected"]},
+        "kind": {"const": "FaultInjection"},
+        "targetRef": {"$ref": "#/$defs/id"},
+        "bitPositions": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "uniqueItems": true},
+        "eventRef": {"$ref": "#/$defs/id"},
+        "injectionKind": {"$ref": "#/$defs/name"},
+        "seed": {"oneOf": [{"type": "integer", "minimum": 0}, {"$ref": "#/$defs/unknown"}]}
+      },
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "approval", "targetRef", "bitPositions", "eventRef", "injectionKind", "seed"],
+      "additionalProperties": false
+    },
+    "errorClass": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/name"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/name"}, "minItems": 1},
+        "sourceAnchorRefs": {"$ref": "#/$defs/idList"},
+        "approval": {"enum": ["draft", "proposed", "approved", "rejected"]},
+        "kind": {"const": "ErrorClass"},
+        "syndromeClass": {"$ref": "#/$defs/name"},
+        "classification": {"$ref": "#/$defs/name"},
+        "correctionRule": {"$ref": "#/$defs/rule"},
+        "poisonPolicy": {"$ref": "#/$defs/rule"},
+        "notificationRule": {"$ref": "#/$defs/rule"},
+        "recoveryRule": {"$ref": "#/$defs/rule"}
+      },
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "approval", "syndromeClass", "classification", "correctionRule", "poisonPolicy", "notificationRule", "recoveryRule"],
+      "additionalProperties": false
+    }
+  }
+}
