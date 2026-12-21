@@ -68,6 +68,20 @@ def source_oracle(source, starts, size=192):
             for start in starts}
 
 
+def reverse_oracle(project, anchors):
+    """Resolve sampled anchors from raw generated trace records, outside timing."""
+    owners = {anchor: set() for anchor in anchors}
+    for path in (Path(project) / '.sael' / 'traces').glob('*.json'):
+        with path.open(encoding='utf8') as stream:
+            data = json.load(stream)
+        for trace in data.get('records', [data]):
+            for ref in trace.get('anchors', []):
+                key = ref['anchorId']
+                if key in owners:
+                    owners[key].add(trace['from']['id'])
+    return {key: sorted(values) for key, values in owners.items()}
+
+
 def run(project, samples=30, seed=42, *, allow_bundles=False):
     if samples < 1:
         raise ValueError("samples must be positive")
@@ -89,6 +103,7 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
         starts = [source_rng.randint(1, max(1, source.lines - 191)) for _ in range(samples)]
         expected = source_oracle(source, starts)
         source_trials = []
+        reverse_trials = []
         index, browse_ms = timed(lambda: BrowseIndex(display_records(warm, compact_reviews=True)))
         operations = {name: [] for name in ("window", "impact", "ranges", "reverse", "source")}
         for first in starts:
@@ -103,12 +118,18 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
             line = anchor["snapshot"]["span"]["startLine"]
             _, ms = timed(lambda: index.impact_ranges(rid, "ART-SCALE-RTL", line, line, columns=4096))
             operations["ranges"].append(ms)
-            _, ms = timed(lambda: index.reverse_many([anchor["id"]]))
+            reverse, ms = timed(lambda: index.reverse_many([anchor["id"]]))
             operations["reverse"].append(ms)
+            reverse_trials.append((anchor['id'], reverse, ms))
             actual, ms = timed(lambda: source.read(first, 192))
             operations["source"].append(ms)
             matches = actual == expected[first]
             source_trials.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
+        owners = reverse_oracle(project, {key for key, _, _ in reverse_trials})
+        checked_reverse = []
+        for key, result, ms in reverse_trials:
+            matches = result['total'] == len(owners[key]) and result['items'] == owners[key][:100]
+            checked_reverse.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
         return {"environment": {"python": platform.python_version(), "os": platform.platform(),
                                 "machine": platform.machine(), "logicalCpus": os.cpu_count()},
                 "snapshotId": warm.snapshot_id, "seed": seed, "requirements": len(ids),
@@ -116,6 +137,7 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
                 "coldSourceCacheMs": cold_ms, "incrementalMs": warm_ms, "browseIndexMs": browse_ms,
                 "operations": {name: summarize(values) for name, values in operations.items()},
                 "sourceAssessment": summarize_trials(source_trials, required_count=samples),
+                "reverseAssessment": summarize_trials(checked_reverse, required_count=samples),
                 "sourceOracleCacheEffect": "Sequential oracle read precedes timing; OS cache may be warm",
                 "scope": "Core only; browser rendering and HTTP latency excluded"}
 

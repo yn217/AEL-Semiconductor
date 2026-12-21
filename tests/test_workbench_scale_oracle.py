@@ -1,14 +1,26 @@
 import sys
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import open_source
-from workbench_scale import source_oracle
+from workbench_scale import source_oracle, reverse_oracle
 
 
 class SourceOracleTests(unittest.TestCase):
+    def test_reverse_oracle_reads_individual_and_bundle_records(self):
+        with TemporaryDirectory() as folder:
+            traces = Path(folder) / '.sael' / 'traces'
+            traces.mkdir(parents=True)
+            def trace(owner, anchor):
+                return {'from': {'id': owner}, 'anchors': [{'anchorId': anchor}]}
+            (traces / 'one.json').write_text(json.dumps(trace('REQ-B', 'A')), encoding='utf8')
+            (traces / 'bundle.json').write_text(json.dumps({'records': [trace('REQ-A', 'A'),
+                trace('REQ-A', 'A'), trace('REQ-C', 'B')]}), encoding='utf8')
+            self.assertEqual(reverse_oracle(folder, ['A', 'missing']), {'A': ['REQ-A', 'REQ-B'], 'missing': []})
+
     def test_unicode_crlf_overlaps_and_final_line(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'source.sv'
