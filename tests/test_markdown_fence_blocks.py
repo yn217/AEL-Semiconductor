@@ -13,6 +13,22 @@ import source_index
 
 
 class FenceBlockTests(unittest.TestCase):
+    def test_warm_block_context_does_not_wait_for_cold_scan_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'spec.md'
+            path.write_bytes(b'```sv\n' + b'body\n' * 700 + b'```\n')
+            source = source_index.open_source(path)
+            with ThreadPoolExecutor(2) as pool:
+                source._fence_scan_lock.acquire()
+                try:
+                    cold = pool.submit(source.markdown_blocks, 600)
+                    warm = pool.submit(source.markdown_blocks, 2)
+                    self.assertEqual(warm.result(timeout=3), dict(fence=['`', 3], comment=False))
+                    self.assertFalse(cold.done())
+                finally:
+                    source._fence_scan_lock.release()
+                self.assertEqual(cold.result(timeout=3), dict(fence=['`', 3], comment=False))
+
     def test_math_context_across_checkpoints_and_literal_markers(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'math.md'

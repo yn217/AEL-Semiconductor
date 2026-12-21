@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor, wait
 from array import array
 from bisect import bisect_left, bisect_right, insort
@@ -742,7 +743,12 @@ class Source:
         """Fence and HTML-comment state before a line, with bounded checkpoints."""
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid Markdown line")
-        with self._fence_scan_lock:
+        with self._cache_lock:
+            checkpoint, _ = self._markdown_block_states.checkpoint(first)
+        # Only cold scans need serialization to share newly built checkpoints.
+        # A nearby checkpoint can be read independently while another scan runs.
+        scan_lock = self._fence_scan_lock if first - checkpoint >= STRIDE else nullcontext()
+        with scan_lock:
             with self._cache_lock:
                 line, (fence, comment, math) = self._markdown_block_states.checkpoint(first)
             with self.path.open("rb") as stream:
