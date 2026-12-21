@@ -53,6 +53,18 @@ export function invalidationNote(previous,data){
     text:'構成が変更されたため、前回の解析結果は無効です'+(names.length?'（変更: '+names.join('、')+'）':'（変更箇所を特定できません。パーサの版が変わった可能性があります）')+'。以下は新しい構成での結果です。'}
 }
 
+// What a source change can have invalidated, from the server's comparison with the previous snapshot (REM-032).
+// 'instances' is a lower bound: packages, macros and shared units are not traced, and the note says so.
+export function impactNote(impact){
+  if(!impact||typeof impact!=='object'||impact.scope==='none'||!['all','instances'].includes(impact.scope))return null
+  const total=Number.isInteger(impact.affectedPathsTotal)?impact.affectedPathsTotal:(Array.isArray(impact.affectedPaths)?impact.affectedPaths.length:0)
+  const files=Array.isArray(impact.changedFiles)?impact.changedFiles.length:0
+  if(impact.scope==='all')return {paths:Array.isArray(impact.affectedPaths)?impact.affectedPaths.slice(0,100):[],
+    text:'変更を局所化できないため、前回の版のすべてのインスタンス（'+total+' 件）が影響を受けうるものとして扱います。'}
+  return {paths:Array.isArray(impact.affectedPaths)?impact.affectedPaths.slice(0,100):[],
+    text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'}
+}
+
 export function setupHierarchy(panel,snapshotId,session,openSource){
   function element(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node}
   const headers={'X-SAEL-Session':session||''}
@@ -139,6 +151,13 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         if(note)container.append(element('p',note.text))
         if(typeof data.configDigest==='string')sessionStorage.setItem(key,JSON.stringify({snapshotId,digest:data.configDigest,parts:data.configParts||null}))
       }catch(error){console.debug('elaboration notice unavailable',error)}
+      const impactInfo=impactNote(data.impact)
+      if(impactInfo){
+        const list=element('details'), title=element('summary','前の版からの影響範囲')
+        list.append(title,element('p',impactInfo.text))
+        for(const path of impactInfo.paths)list.append(element('div',path))
+        container.append(list)
+      }
       if(notes.partial)container.append(element('p',notes.partialText))
       if(notes.unresolved.length){
         const list=element('details'), title=element('summary','未解決の参照 '+notes.unresolved.length+' 件')
