@@ -1738,7 +1738,7 @@ async function prepareSyntaxForWindow(rows,initial,signal){
 }
 const mounted=new Map()
 const sourceLocations=setupSourceLocations({spec:$('spec'),rtl:$('rtl')},id=>mounted.get(id),
-  (id,view,anchor)=>load(id,view.art,view.inputActive,anchor.snapshot.span.startLine))
+  (id,view,anchor)=>load(id,view.art,view.inputActive,anchor.snapshot.span.startLine,false,null,view.archiveFile))
 const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
   jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
 $('rtl').addEventListener('sv-fold-changed',()=>{
@@ -4738,6 +4738,7 @@ $('swap').onclick=()=>{swapped=!swapped;render()}
 const narrowViewport=matchMedia('(max-width: 900px)')
 function setMobilePane(pane){
   $('workspace').dataset.mobilePane=pane
+  sourceLocations.schedule()
   for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
     button.setAttribute('aria-pressed',String($('workspace').dataset.mobileSplit!=='true'&&button.dataset.pane===pane))
 }

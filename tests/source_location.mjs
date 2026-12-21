@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {sourceLocation} from '../viewer/source-location.mjs'
+import {sourceLocation,setupSourceLocations} from '../viewer/source-location.mjs'
 
 const rect=(top,bottom)=>({top,bottom})
 let row={classList:{contains:()=>false},getClientRects:()=>[1],getBoundingClientRect:()=>rect(30,50)}
@@ -19,4 +19,23 @@ assert.equal(sourceLocation(pane,view,anchor(10)),'above')
 assert.equal(sourceLocation(pane,view,anchor(50)),'below')
 assert.equal(sourceLocation(pane,view,anchor(25)),null,'a rendered document may omit source lines')
 assert.equal(sourceLocation(pane,view,{...anchor(25),artifact:'OTHER'}),null)
+// Folding and switching compact panes must refresh the jump even without a scroll.
+{
+  const events=()=>({listeners:new Map(),addEventListener(name,fn){this.listeners.set(name,fn)},
+    removeEventListener(name){this.listeners.delete(name)}})
+  const win=events(), paneEvents=events(), frames=[], buttons=[]
+  const button={remove(){}}
+  const sourcePane={...paneEvents,...pane,before(b){buttons.push(b)}}
+  globalThis.window=win
+  globalThis.document={createElement:()=>button}
+  globalThis.requestAnimationFrame=fn=>{frames.push(fn);return frames.length}
+  globalThis.cancelAnimationFrame=()=>{}
+  const locations=setupSourceLocations({rtl:sourcePane},()=>view,()=>{})
+  locations.set('rtl',anchor(10));frames.shift()()
+  assert.equal(button.hidden,false)
+  sourcePane.listeners.get('sv-fold-changed')();assert.equal(frames.length,1);frames.shift()()
+  win.listeners.get('sael:split-measure')();assert.equal(frames.length,1);frames.shift()()
+  locations.dispose()
+  assert.equal(sourcePane.listeners.size,0);assert.equal(win.listeners.size,0)
+}
 console.log('Source location: PASS')

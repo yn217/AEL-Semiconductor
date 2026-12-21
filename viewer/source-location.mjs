@@ -28,11 +28,15 @@ export function setupSourceLocations(panes,getView,reveal){
     const button=document.createElement('button')
     button.type='button';button.className='source-location-jump';button.hidden=true
     button.onclick=()=>{const anchor=selected.get(id),view=getView(id);if(anchor&&view?.art===anchor.artifact)reveal(id,view,anchor)}
-    pane.before(button);pane.addEventListener('scroll',schedule,{passive:true});buttons.set(id,button)
+    pane.before(button);pane.addEventListener('scroll',schedule,{passive:true})
+    pane.addEventListener('sv-fold-changed',schedule);buttons.set(id,button)
   }
   window.addEventListener('resize',schedule)
+  window.addEventListener('sael:split-measure',schedule)
   return {set(id,anchor){if(anchor)selected.set(id,anchor);else selected.delete(id);schedule()},schedule,
     dispose(){if(frame)cancelAnimationFrame(frame);window.removeEventListener('resize',schedule)
-      for(const [id,button] of buttons){panes[id].removeEventListener('scroll',schedule);button.remove()}
+      window.removeEventListener('sael:split-measure',schedule)
+      for(const [id,button] of buttons){panes[id].removeEventListener('scroll',schedule)
+        panes[id].removeEventListener('sv-fold-changed',schedule);button.remove()}
       buttons.clear();selected.clear()}}
 }
