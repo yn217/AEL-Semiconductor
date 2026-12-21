@@ -1,8 +1,8 @@
 # v0.96 性能評価・高速化統合契約（候補）
 
-Core の `tests/workbench_scale.py` は従来の時間分布に加え、正確性の確認状態を `assessment` に出力する。各操作の `assessment` は独立 oracle 未接続のため `unverified` となる。原文読み取りには別経路の逐次読み取り oracle を接続し、`sourceAssessment` に照合結果を出力する。oracle は計測前にOSキャッシュを温める可能性がある。`performance_summary.summarize_trials` は確認済み試行のみを分位値の対象とし、欠測・失敗・timeout・中断・未確認があれば合格を返さない。環境と fixture の比較可能性は呼出側で確認する。ブラウザの描画時間は Core 計測に含まれない。
+Core の `tests/workbench_scale.py` は従来の時間分布に加え、正確性の確認状態を出力する。`operations` 内の `assessment` は未確認の時間集計であり、照合結果は操作別の `*Assessment` に出力する。原文読み取りには別経路の逐次読み取り oracle を接続する。oracle は計測前にOSキャッシュを温める可能性がある。`performance_summary.summarize_trials` は確認済み試行のみを分位値の対象とし、欠測・失敗・timeout・中断・未確認があれば合格を返さない。環境と fixture の比較可能性は呼出側で確認する。ブラウザの描画時間は Core 計測に含まれない。
 
-逆引きは生成プロジェクトの生の trace レコードから要求 ID 集合を構築し、計測結果の件数と先頭ページを照合する。結果は `reverseAssessment` に出力する。範囲照合は生の trace と anchor の半開区間から期待範囲を構築し、`rangeAssessment` に出力する。個別 JSON と bundle を読み取り、表示索引の処理は oracle に使用しない。window・impact の独立照合は残作業とする。
+逆引きは生成プロジェクトの生の trace レコードから要求 ID 集合を構築し、計測結果の件数と先頭ページを照合する。結果は `reverseAssessment` に出力する。範囲照合は生の trace と anchor の半開区間から期待範囲を構築し、`rangeAssessment` に出力する。window は選択要求の読み込みと trace ID 集合、impact は全件数と先頭ページの anchor・trace 対応を照合し、`windowAssessment` と `impactAssessment` に出力する。個別 JSON と bundle を読み取り、表示索引の処理は oracle に使用しない。これらの照合は生成fixtureの直接関連を対象とする。
 
 Workbench の「描画計測」は選択の完了、15秒のタイムアウト、途中の選択変更・候補表示による中断を分けて記録する。RTLの完了には、要求の取得後に表示領域内の強調範囲が描画されたことを要する。2フレーム後のDOMと表示範囲を確認する。成功分の分位値だけでは B02 の合格を判定できない。
 03/48/96、rendering-performance-contract、rendering-advanced-optimization-contract、v0.90〜95を補完。48はDUT性能でありAEL製品性能と混同しない。既存P0目標を維持。追加数値は未承認候補、実測なし。

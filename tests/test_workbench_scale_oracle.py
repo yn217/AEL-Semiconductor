@@ -6,10 +6,20 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import open_source
-from workbench_scale import source_oracle, reverse_oracle, range_oracle
+from workbench_scale import source_oracle, reverse_oracle, range_oracle, link_oracle
 
 
 class SourceOracleTests(unittest.TestCase):
+    def test_link_oracle_keeps_trace_identity_for_shared_anchor(self):
+        with TemporaryDirectory() as folder:
+            traces = Path(folder) / '.sael' / 'traces'
+            traces.mkdir(parents=True)
+            rows = [{'id': tid, 'from': {'id': rid}, 'anchors': [{'anchorId': 'A'}]}
+                    for tid, rid in [('T1', 'R'), ('T2', 'R'), ('T3', 'OTHER')]]
+            (traces / 'bundle.json').write_text(json.dumps({'records': rows}), encoding='utf8')
+            self.assertEqual(link_oracle(folder, ['R', 'NONE']),
+                             {'R': {'T1': {'A'}, 'T2': {'A'}}, 'NONE': {}})
+
     def test_range_oracle_uses_artifact_and_half_open_spans(self):
         with TemporaryDirectory() as folder:
             root = Path(folder) / '.sael'

@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import model_loader
 import source_index
 from performance_summary import summarize_trials
-from browse import BrowseIndex
+from browse import BrowseIndex, IMPACT_PAGE
 from serve import display_records
 
 
@@ -86,6 +86,16 @@ def reverse_oracle(project, anchors):
     return {key: sorted(values) for key, values in owners.items()}
 
 
+def link_oracle(project, requirements):
+    """Build direct trace/anchor relationships from the generated sidecars."""
+    expected = {rid: {} for rid in requirements}
+    for trace in raw_records(project, 'traces'):
+        rid = trace['from']['id']
+        if rid in expected:
+            expected[rid][trace['id']] = {ref['anchorId'] for ref in trace['anchors']}
+    return expected
+
+
 def range_projection(rows):
     return sorted((row['id'], row['artifact'], tuple(row['snapshot']['span'][key]
         for key in ('startLine', 'startColumn', 'endLine', 'endColumn'))) for row in rows)
@@ -137,14 +147,22 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
         source_trials = []
         reverse_trials = []
         range_trials = []
+        link_trials = []
         index, browse_ms = timed(lambda: BrowseIndex(display_records(warm, compact_reviews=True)))
         operations = {name: [] for name in ("window", "impact", "ranges", "reverse", "source")}
         for first in starts:
             rid = rng.choice(ids)
             page, ms = timed(lambda: index.window(rid))
             operations["window"].append(ms)
+            window_ids = {r['id'] for r in page['records']
+                          if r['kind'] == 'Trace' and r['from']['id'] == rid}
+            window_loaded = rid in page['loaded']
             impact, ms = timed(lambda: index.impact_page(rid))
             operations["impact"].append(ms)
+            target_refs = {t['anchor']['id']: {ref['t']['id'] for ref in t['refs']}
+                           for t in impact['targets'] if t['anchor']}
+            link_trials.append((rid, window_ids, window_loaded, operations['window'][-1],
+                                target_refs, impact['targetCount'], ms))
             if not impact["active"]:
                 raise ValueError("Generated requirement has no linked range")
             anchor = impact["active"][0]
@@ -160,6 +178,21 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
             matches = actual == expected[first]
             source_trials.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
         owners = reverse_oracle(project, {key for key, _, _ in reverse_trials})
+        expected_links = link_oracle(project, {rid for rid, *_ in link_trials})
+        checked_window, checked_impact = [], []
+        for rid, window_ids, loaded, window_ms, targets, total, impact_ms in link_trials:
+            traces = expected_links[rid]
+            expected_targets = {}
+            for trace_id, anchor_ids in traces.items():
+                for anchor_id in anchor_ids:
+                    expected_targets.setdefault(anchor_id, set()).add(trace_id)
+            window_ok = loaded and window_ids == set(traces)
+            # impact_page is bounded. Check every returned association and the
+            # full denominator; small pages also prove complete membership.
+            impact_ok = (total == len(expected_targets) and len(targets) == min(total, IMPACT_PAGE) and
+                         all(expected_targets.get(key) == refs for key, refs in targets.items()))
+            checked_window.append(dict(state='success' if window_ok else 'failed', elapsedMs=window_ms, correctness=window_ok))
+            checked_impact.append(dict(state='success' if impact_ok else 'failed', elapsedMs=impact_ms, correctness=impact_ok))
         checked_reverse = []
         for key, result, ms in reverse_trials:
             matches = result['total'] == len(owners[key]) and result['items'] == owners[key][:100]
@@ -178,6 +211,8 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
                 "sourceAssessment": summarize_trials(source_trials, required_count=samples),
                 "reverseAssessment": summarize_trials(checked_reverse, required_count=samples),
                 "rangeAssessment": summarize_trials(checked_ranges, required_count=samples),
+                "windowAssessment": summarize_trials(checked_window, required_count=samples),
+                "impactAssessment": summarize_trials(checked_impact, required_count=samples),
                 "sourceOracleCacheEffect": "Sequential oracle read precedes timing; OS cache may be warm",
                 "scope": "Core only; browser rendering and HTTP latency excluded"}
 
