@@ -2394,6 +2394,39 @@
         }
       }
     },
+    "/api/v1/decision-case-review": {
+      "post": {
+        "operationId": "submitDecisionCaseReview",
+        "summary": "Submit a decision case review (local, not approval)",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
+        "responses": {
+          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "409": {"description": "Snapshot, profile or revision conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/decision-rule-review": {
+      "post": {
+        "operationId": "submitDecisionRuleReview",
+        "summary": "Submit a decision rule review (local, not approval)",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
+        "responses": {
+          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "409": {"description": "Snapshot, profile or revision conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/gap-draft-bundle": {
+      "post": {
+        "operationId": "exportGapDraftBundle",
+        "summary": "Export a gap draft review bundle",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
+        "responses": {
+          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "409": {"description": "Snapshot, profile or revision conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/gap-review": {
       "get": {
         "operationId": "getGapReview",
