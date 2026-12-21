@@ -710,7 +710,7 @@ class Source:
                     future = self._preview_builds[key] = Future()
         if owner:
             try:
-                page = self._preview(first, size)
+                page = self._preview_reusing(first, size)
                 rows, truncated = tuple(page['rows']), tuple(page['truncated'])
                 weight = (sys.getsizeof(rows) + sys.getsizeof(truncated)
                           + sum(map(sys.getsizeof, rows)) + sum(map(sys.getsizeof, truncated)))
@@ -738,6 +738,29 @@ class Source:
         with self.path.open('rb') as stream:
             self.check(stream)
         return dict(rows=list(rows), truncated=list(truncated))
+
+    def _preview_reusing(self, first, size):
+        """Reuse the largest cached overlap while keeping every read version-bound."""
+        end = min(self.lines + 1, first + size)
+        best = None
+        with self._cache_lock:
+            for (start, _), (rows, truncated, _) in self._preview_pages.items():
+                lo, hi = max(first, start), min(end, start + len(rows))
+                if hi > lo and (best is None or hi - lo > best[1] - best[0]):
+                    best = lo, hi, start, rows, truncated
+        if best is None:
+            return self._preview(first, size)
+        lo, hi, start, rows, truncated = best
+        # Cached text may outlive a file replacement, including a fully covered request.
+        with self.path.open('rb') as stream:
+            self.check(stream)
+        prefix = self._preview(first, lo - first) if lo > first else dict(rows=[], truncated=[])
+        suffix = self._preview(hi, end - hi) if hi < end else dict(rows=[], truncated=[])
+        with self.path.open('rb') as stream:
+            self.check(stream)
+        return dict(rows=prefix['rows'] + list(rows[lo - start:hi - start]) + suffix['rows'],
+                    truncated=prefix['truncated'] + [line for line in truncated if lo <= line < hi]
+                    + suffix['truncated'])
 
     def _preview(self, first, size):
         """Read bounded line prefixes, consuming long lines in chunks."""

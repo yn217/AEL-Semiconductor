@@ -11,6 +11,25 @@ from source_index import Changed, Source, PREVIEW_CACHE_BYTES, PREVIEW_CACHE_PAG
 
 
 class SourcePreviewCacheTest(unittest.TestCase):
+    def test_overlapping_windows_read_only_missing_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.txt'
+            rows = ['甲', 'x' * 9000, '三', '四', '五', '六', '七']
+            path.write_text('\n'.join(rows) + '\n', encoding='utf8')
+            source = Source(path, version(path.stat()))
+            source.preview(3, 3)
+            with patch.object(source, '_preview', wraps=source._preview) as read:
+                page = source.preview(2, 5)
+                self.assertEqual([call.args for call in read.call_args_list], [(2, 1), (6, 1)])
+            self.assertEqual(page['rows'], ['x' * 4096, '三', '四', '五', '六'])
+            self.assertEqual(page['truncated'], [2])
+            with patch.object(source, '_preview', wraps=source._preview) as read:
+                self.assertEqual(source.preview(3, 2)['rows'], ['三', '四'])
+                read.assert_not_called()
+            path.write_text('changed', encoding='utf8')
+            with self.assertRaises(Changed):
+                source.preview(4, 1)
+
     def test_shared_window_is_copied_and_revalidated(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.txt'
