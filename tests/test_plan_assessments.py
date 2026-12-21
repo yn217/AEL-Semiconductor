@@ -69,3 +69,20 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(visible, {self.key: "candidate", (*pair, "BND"): "candidate"})
         self.assertEqual(counts["candidate"], 2)
         self.assertEqual(len(ledger.current(self.model)), 2)
+
+    def test_projection_cache_refreshes_after_commits(self):
+        from unittest.mock import patch
+        pair = self.key[:2]
+        cache = ledger.ProjectionCache(self.model, {pair})
+        counts, visible = cache.page({pair})
+        self.assertEqual(counts["not_assessed"], 17)
+        ledger.submit(self.model, self.body)
+        counts, visible = cache.page({pair})
+        self.assertEqual((counts["candidate"], visible[self.key]), (1, "candidate"))
+        with patch.object(ledger, "projection", side_effect=AssertionError("unexpected full scan")):
+            self.assertEqual(cache.page(set())[0]["candidate"], 1)
+        review = {k: v for k, v in self.body.items() if k != "sourceAnchorRefs"}
+        review.update(action="review", decision="approved", actor="reviewer", revision=1)
+        ledger.submit(self.model, review)
+        counts, visible = cache.page({pair})
+        self.assertEqual((counts["NA"], counts["candidate"], visible[self.key]), (1, 0, "NA"))

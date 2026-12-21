@@ -82,6 +82,7 @@ class View:
         self.inventory_slots = threading.BoundedSemaphore(2)
         self.plan_lock = threading.Lock()
         self.plan_projection = None
+        self.assessment_projection = None
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.execute("CREATE VIRTUAL TABLE hits USING fts5(id,kind UNINDEXED,title,body, tokenize='trigram')")
         with self.db:
@@ -377,11 +378,12 @@ class View:
             with self.plan_lock:
                 if self.plan_projection is None:
                     self.plan_projection = verification_plan.build(m)
+                    self.assessment_projection = plan_assessments.ProjectionCache(m, self.plan_projection["keys"])
                 plan = self.plan_projection
             page(plan["rows"])
             rows = verification_plan.page(plan, offset, limit)
             visible_pairs = {(row["requirementId"], row["acceptanceId"]) for row in rows}
-            counts, assessments = plan_assessments.projection(m, plan["keys"], visible_pairs)
+            counts, assessments = self.assessment_projection.page(visible_pairs)
             for row in rows:
                 for cell in row["cells"]:
                     cell["assessmentState"] = assessments.get(

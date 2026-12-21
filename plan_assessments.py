@@ -48,7 +48,7 @@ def load(model, requirement, acceptance, viewpoint):
                 sourceAnchorRefs=anchors, snapshotId=model.snapshot_id)
 
 
-def iter_current(model):
+def iter_current(model, pairs=None):
     """Stream latest local entries for this snapshot from one read transaction."""
     path = _path(model.root)
     if not path.exists():
@@ -57,15 +57,19 @@ def iter_current(model):
         db.execute("BEGIN")
         if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='assessment'").fetchone():
             return
-        rows = db.execute("""
+        query = """
             SELECT requirement,acceptance,viewpoint,payload FROM (
               SELECT requirement,acceptance,viewpoint,payload,
                 ROW_NUMBER() OVER (PARTITION BY requirement,acceptance,viewpoint ORDER BY revision DESC) AS n
-              FROM assessment WHERE profile=? AND snapshot=?
+              FROM assessment WHERE profile=? AND snapshot=? {filter}
             ) WHERE n=1
-        """, (model.profile, model.snapshot_id))
-        for r, a, v, payload in rows:
-            yield (r, a, v), json.loads(payload)
+        """
+        filters = [(None, None)] if pairs is None else sorted(pairs)
+        for pair in filters:
+            clause = "" if pairs is None else "AND requirement=? AND acceptance=?"
+            args = (model.profile, model.snapshot_id) + (() if pairs is None else tuple(pair))
+            for r, a, v, payload in db.execute(query.format(filter=clause), args):
+                yield (r, a, v), json.loads(payload)
 
 
 def current(model):
@@ -87,6 +91,45 @@ def projection(model, keys, visible_pairs):
         if key[:2] in visible_pairs:
             visible[key] = status
     return counts, visible
+
+
+def _stamp(model):
+    path = _path(model.root)
+    stamps = []
+    for suffix in ("", "-wal"):
+        try:
+            stat = path.with_name(path.name + suffix).stat()
+            stamps.append((stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+        except FileNotFoundError:
+            stamps.append(None)
+    return tuple(stamps)
+
+
+class ProjectionCache:
+    """Cache counts for one immutable model; page values remain database reads."""
+    def __init__(self, model, keys):
+        from threading import Lock
+        self.model, self.keys = model, keys
+        self.lock = Lock()
+        self.stamp = self.counts = None
+
+    def page(self, visible_pairs):
+        with self.lock:
+            before = _stamp(self.model)
+            if self.counts is not None and before == self.stamp:
+                counts = dict(self.counts)
+                visible = {key: state(value) for key, value in iter_current(self.model, visible_pairs)
+                           if key[:2] in self.keys and key[2] in VIEWPOINT_ORDER}
+            else:
+                counts, visible = projection(self.model, self.keys, visible_pairs)
+            after = _stamp(self.model)
+            if before == after:
+                self.stamp, self.counts = after, dict(counts)
+                return counts, visible
+            # A concurrent commit crossed the read. Retry without cached counts.
+            self.counts = None
+            counts, visible = projection(self.model, self.keys, visible_pairs)
+            return counts, visible
 
 
 def state(assessment):
