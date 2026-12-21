@@ -795,89 +795,56 @@ async function showHitPage(){
   const controller=new AbortController()
   hitController=controller
   const ticket=++hitRequest
-  let batch
-  if(snapshot.windowed&&hitRange){
+  if(snapshot.windowed){
+    const query=new URLSearchParams({artifact:hitArtifact,first:String(hitLine),
+      column:String(hitRange?.column||1),last:String(hitRange?hitLine:hitLine+1),
+      endColumn:String(hitRange?.endColumn||1),start:String(hitOwnerOffset),size:String(hitOwnerPageSize)})
     try{
-      if(hitAnchorPage?.start!==hitAnchorOffset){
-        const query=new URLSearchParams({artifact:hitArtifact,first:String(hitLine),last:String(hitLine),
-          column:String(hitRange.column),endColumn:String(hitRange.endColumn),
-          start:String(hitAnchorOffset),size:String(hitAnchorPageSize)})
-        const deadline=performance.now()+120000
-        while(true){
-          const response=await fetch(browse+'selection-page?'+query,{signal:controller.signal})
-          if(response.status!==202&&response.status!==429){
-            if(!response.ok)throw Error('snapshot')
-            const page=await response.json()
-            hitAnchorPage={items:page.items.map(a=>a.id),total:page.total,start:hitAnchorOffset}
-            break
-          }
-          if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。')
-          await new Promise((resolve,reject)=>{
-            const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
-            const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},350)
-            if(controller.signal.aborted)abort()
-            else controller.signal.addEventListener('abort',abort,{once:true})
-          })
+      const deadline=performance.now()+120000
+      let result
+      while(true){
+        const response=await fetch(browse+'reverse-selection?'+query,{signal:controller.signal})
+        if(response.status!==202&&response.status!==429){
+          if(!response.ok)throw Error('snapshot')
+          result=await response.json();break
         }
+        if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。')
+        await new Promise((resolve,reject)=>{
+          const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+          const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},350)
+          if(controller.signal.aborted)abort()
+          else controller.signal.addEventListener('abort',abort,{once:true})
+        })
       }
       if(ticket!==hitRequest||controller.signal.aborted)return
-      hitAnchorTotal=hitAnchorPage.total;batch=hitAnchorPage.items
-    }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow();return}
-  }else if(snapshot.windowed){
-    if(snapshot.lazyAnchors){
-      try{
-        if(hitAnchorPage?.start!==hitAnchorOffset){
-          const query=new URLSearchParams({artifact:hitArtifact,line:String(hitLine),start:String(hitAnchorOffset)})
-          const response=await fetch(browse+'anchor-page?'+query,{signal:controller.signal})
-          if(!response.ok)throw Error('snapshot')
-          const page=await response.json()
-          if(ticket!==hitRequest||controller.signal.aborted)return
-          hitAnchorPage={...page,start:hitAnchorOffset}
-        }
-        if(ticket!==hitRequest)return
-        hitAnchorTotal=hitAnchorPage.total
-        batch=hitAnchorPage.items
-      }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow();return}
-    }else{
-      const page=hitAnchorPage?.start===hitAnchorOffset?hitAnchorPage:
-        anchorsPageAt(spans.get(hitArtifact),hitLine,hitAnchorOffset,hitAnchorPageSize)
-      hitAnchorPage=Object.assign(page,{start:hitAnchorOffset})
-      hitAnchorTotal=page.total
-      batch=page.items.map(anchor=>anchor.id)
-    }
-  }else batch=hitAnchors.slice(hitAnchorOffset,hitAnchorOffset+hitAnchorPageSize)
-  let owners,total
-  try{
-    if(!batch.length){owners=[];total=0}
-    else if(snapshot.windowed){
-      const query=new URLSearchParams({ids:batch.join(','),start:String(hitOwnerOffset),size:String(hitOwnerPageSize)})
-      const response=await fetch(browse+'reverse-batch?'+query,{signal:controller.signal})
-      if(!response.ok)throw Error('snapshot')
-      const result=await response.json()
-      owners=result.items
-      total=result.total
-    }else{
-      hitLocalOwners??=reverse(hitAnchors)
-      total=hitLocalOwners.length
-      owners=hitLocalOwners.slice(hitOwnerOffset,hitOwnerOffset+hitOwnerPageSize).map(owner=>owner.id)
-    }
-  }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow();return}
-  if(ticket!==hitRequest)return
+      if(hitController===controller)hitController=null
+      if(result.total===1&&hitOwnerOffset===0){
+        const target=db.get(result.items[0])||known.get(result.items[0])
+        if(target)return chooseLinkedRequirement(target)
+      }
+      const buttons=result.items.map(id=>db.get(id)||known.get(id)).filter(Boolean)
+        .map(item=>button(item.id,short(item))).join('')
+      const nav=result.total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
+        '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,result.total)+' / '+result.total+
+        '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=result.total?'disabled':'')+'>次の要求</button>':''
+      $('status').innerHTML=(result.total?'関連要求 '+result.total+' 件':'関連要求なし')+buttons+nav
+    }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow()}
+    return
+  }
+  hitLocalOwners??=reverse(hitAnchors)
+  const total=hitLocalOwners.length
+  const owners=hitLocalOwners.slice(hitOwnerOffset,hitOwnerOffset+hitOwnerPageSize).map(owner=>owner.id)
   if(hitController===controller)hitController=null
-  if(total===1&&hitAnchorTotal<=hitAnchorPageSize&&hitOwnerOffset===0){
+  if(total===1&&hitOwnerOffset===0){
     const target=db.get(owners[0])||known.get(owners[0])
     if(target)return chooseLinkedRequirement(target)
   }
   const buttons=owners.map(id=>db.get(id)||known.get(id)).filter(Boolean)
     .map(item=>button(item.id,short(item))).join('')
-  const anchorStart=hitAnchorOffset+1, anchorEnd=Math.min(hitAnchorOffset+hitAnchorPageSize,hitAnchorTotal)
-  const anchorNav=hitAnchorTotal>hitAnchorPageSize?'<button data-hit-anchor-step="-1" '+(hitAnchorOffset===0?'disabled':'')+
-    '>前の範囲</button><small>アンカー '+anchorStart+'–'+anchorEnd+' / '+hitAnchorTotal+'</small><button data-hit-anchor-step="1" '+
-    (anchorEnd>=hitAnchorTotal?'disabled':'')+'>次の範囲</button>':''
   const ownerNav=total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
     '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,total)+' / '+total+
     '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=total?'disabled':'')+'>次の要求</button>':''
-  $('status').innerHTML=(total?'関連要求 '+total+' 件':'関連要求なし')+buttons+anchorNav+ownerNav
+  $('status').innerHTML=(total?'関連要求 '+total+' 件':'関連要求なし')+buttons+ownerNav
 }
 
 // An explicit source-to-requirement jump opens the comparison on narrow

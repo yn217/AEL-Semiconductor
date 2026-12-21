@@ -451,7 +451,7 @@ class BrowseIndex:
             raise
         return "building"
 
-    def selection_page(self, artifact, first, column, last, end_column, start=0, size=20):
+    def selection_page(self, artifact, first, column, last, end_column, start=0, size=20, *, collect=None):
         """Page anchors overlapping a half-open Unicode source selection."""
         begin, end = (first, column), (last, end_column)
         if (min(first, column, last, end_column) < 1 or begin >= end
@@ -480,6 +480,10 @@ class BrowseIndex:
                     middle = (left + right) // 2
                     stack.extend(((node * 2 + 1, middle, right), (node * 2, left, middle)))
             matches.sort()
+            if collect is not None:
+                for _, _, key in matches:
+                    collect(key)
+                return
             return dict(total=len(matches), start=start, items=[
                 dict(id=key, start=a, end=b, match=(
                     "exact" if (a, b) == (begin, end) else "contains" if a <= begin and b >= end
@@ -544,6 +548,19 @@ class BrowseIndex:
         stop = bisect_left(starts, end)
         from bisect import bisect_right
         total = stop - bisect_right(ends, begin)
+        if collect is not None:
+            def collect_node(node, left, right):
+                if left >= stop or maximum[node] <= begin:
+                    return
+                if minimum[node] > begin:
+                    for _, _, key in spans[left:min(right, stop)]:
+                        collect(key)
+                    return
+                middle = (left + right) // 2
+                collect_node(node * 2, left, middle)
+                collect_node(node * 2 + 1, middle, right)
+            collect_node(1, 0, base)
+            return
         items, skip = [], start
         def visit(node, left, right):
             nonlocal skip
@@ -1861,6 +1878,33 @@ class BrowseIndex:
         for owner in expandable:
             result.update(self.by_pattern.get(owner, ()))
         return sorted(result)
+
+    def reverse_selection(self, artifact, first, column, last, end_column, start=0, size=20):
+        """Page distinct owners across the entire source selection."""
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+            raise ValueError("Invalid reverse page")
+        key = ("selection", artifact, first, column, last, end_column)
+        with self.reverse_lock:
+            owners = self.reverse_cache.get(key)
+            if owners is not None:
+                self.reverse_cache.move_to_end(key)
+        if owners is None:
+            result, expanded = set(), set()
+            def collect(anchor):
+                direct, expandable = self.by_anchor.get(anchor, ((), ()))
+                result.update(direct)
+                for owner in expandable:
+                    if owner not in expanded:
+                        expanded.add(owner)
+                        result.update(self.by_pattern.get(owner, ()))
+            self.selection_page(artifact, first, column, last, end_column, collect=collect)
+            owners = tuple(sorted(result))
+            with self.reverse_lock:
+                self.reverse_cache[key] = owners
+                self.reverse_cache.move_to_end(key)
+                while len(self.reverse_cache) > 4:
+                    self.reverse_cache.popitem(last=False)
+        return dict(items=list(owners[start:start+size]), total=len(owners), start=start)
 
     def _reverse_owners(self, key):
         """Build a canonical anchor union once per snapshot, even for concurrent readers."""

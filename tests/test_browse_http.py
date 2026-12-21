@@ -747,6 +747,34 @@ class BrowseHTTPTest(unittest.TestCase):
             read(dict(query, snapshot="0" * 64))
         self.assertEqual(error.exception.code, 409)
 
+    def test_reverse_selection_deduplicates_across_anchor_pages(self):
+        index = self.model.browse
+        coords = (1, 1, 200, 1)
+        anchors = index.selection_page("ART-RTL", *coords, size=64)
+        ids = [row["id"] for row in anchors["items"]]
+        for start in range(64, anchors["total"], 64):
+            ids.extend(row["id"] for row in index.selection_page("ART-RTL", *coords, start, 64)["items"])
+        expected = sorted({owner for anchor in ids for owner in index.reverse(anchor)})
+        self.assertTrue(expected)
+        query = urlencode(dict(artifact="ART-RTL", first=1, column=1, last=200, endColumn=1, size=1))
+        base = "/api/browse/" + self.revision + "/reverse-selection?" + query
+        deadline = time.monotonic() + 10
+        while True:
+            with urlopen(self.base_url + base, timeout=5) as response:
+                result = json.loads(response.read())
+                if response.status == 200:
+                    break
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.02)
+        self.assertEqual(result["total"], len(expected))
+        actual = result["items"][:]
+        for start in range(1, len(expected)):
+            actual.extend(self.get(base + "&start=" + str(start))["items"])
+        self.assertEqual(actual, expected)
+        self.assertEqual(self.get(base.replace("size=1", "size=100"))["items"], expected[:100])
+        with patch.object(index, "_sparse_selection_window", return_value=None):
+            self.assertEqual(index.reverse_selection("ART-RTL", 1, 1, 201, 1)["items"], expected[:20])
+
     def test_selection_page_http(self):
         base = "/api/browse/" + self.revision + "/selection-page?"
         params = dict(artifact="ART-RTL", first=26, column=3, last=26, endColumn=46)

@@ -3459,7 +3459,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid trace edge window")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
@@ -3651,7 +3651,7 @@ class Handler(BaseHTTPRequestHandler):
                 if key not in index.anchors:
                     return self.error(404, "Unknown anchor")
                 return self.send(encode(index.anchors[key]))
-            if action == "selection-page" and key is None:
+            if action in {"selection-page", "reverse-selection"} and key is None:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=7)
                 params = dict(pairs)
                 required = {"artifact", "first", "column", "last", "endColumn"}
@@ -3663,12 +3663,14 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     coords = tuple(int(params[k]) for k in ("first", "column", "last", "endColumn"))
                     start, size = int(params.get("start", 0)), int(params.get("size", 20))
-                    if (min(coords) < 1 or coords[:2] >= coords[2:] or start > 10**9 or not 1 <= size <= 64):
+                    limit = 100 if action == "reverse-selection" else 64
+                    if (min(coords) < 1 or coords[:2] >= coords[2:] or start > 10**9 or not 1 <= size <= limit):
                         raise ValueError("Invalid selection")
                     state = index.warm_selection(params["artifact"], coords)
                     if state != "ready":
                         return self.send(encode(dict(state=state)), status=202 if state == "building" else 429)
-                    page = index.selection_page(params["artifact"], *coords, start, size)
+                    method = index.reverse_selection if action == "reverse-selection" else index.selection_page
+                    page = method(params["artifact"], *coords, start, size)
                     return self.send(encode(page))
                 except SelectionBuildError as exc:
                     return self.error(503, str(exc))
