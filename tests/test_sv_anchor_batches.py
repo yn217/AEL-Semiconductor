@@ -20,6 +20,7 @@ def _bare_model():
     model = Model.__new__(Model)
     model._sv_unit_builds = {}
     model._sv_unit_lock = threading.Lock()
+    model._sv_anchor_lock = threading.Lock()
     return model
 
 class SvAnchorBatchTest(unittest.TestCase):

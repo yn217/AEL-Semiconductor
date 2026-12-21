@@ -384,6 +384,7 @@ class Model:
         self.sv_unit_lookup = {}
         self.sv_review_unit_lookup = {}
         self.sv_anchor_indexes = OrderedDict()
+        self._sv_anchor_lock = threading.Lock()
         self._digest_cache = CanonicalCache()
         self.valid_traces = set()
         self.reviews = {}
@@ -824,6 +825,20 @@ class Model:
                            for line, column, end, kind in entries[lo:min(hi, lo + 100)]],
                     overflow=hi - lo > 100)
 
+    def _get_sv_anchor_index(self, key):
+        with self._sv_anchor_lock:
+            index = self.sv_anchor_indexes.get(key)
+            if index is not None:
+                self.sv_anchor_indexes.move_to_end(key)
+            return index
+
+    def _remember_sv_anchor_index(self, key, index):
+        with self._sv_anchor_lock:
+            self.sv_anchor_indexes[key] = index
+            self.sv_anchor_indexes.move_to_end(key)
+            while len(self.sv_anchor_indexes) > 4:
+                self.sv_anchor_indexes.popitem(last=False)
+
     def sv_anchor_index(self, art, anchor, cancel_event=None, candidate_indexes=None, candidate_batches=None):
         from sv_adapter import (MAX_BYTES, SELECTIVE_INDEX_BYTES, candidate_named_units,
                                 named_design_units, parse_module)
@@ -843,9 +858,9 @@ class Model:
                     return self.sv_index(art, cancel_event)
                 cache_name = '@matches:' + symbol
                 match_key = (art, cache_name)
-                if match_key in self.sv_anchor_indexes:
-                    self.sv_anchor_indexes.move_to_end(match_key)
-                    return self.sv_anchor_indexes[match_key]
+                cached = self._get_sv_anchor_index(match_key)
+                if cached is not None:
+                    return cached
                 named = getattr(self, '_sv_named_units', None)
                 if named is None:
                     named = self._sv_named_units = {}
@@ -869,7 +884,7 @@ class Model:
                 if len(ranges) != 1 and not candidate_ranges:
                     raise ValueError("SystemVerilog module is ambiguous: " + module)
                 key = (art, cache_name)
-                index = self.sv_anchor_indexes.get(key)
+                index = self._get_sv_anchor_index(key)
                 # Unqualified symbols can select the same compilation units.
                 # Their AST contents are identical for identical unit ranges.
                 shared_key = (art, tuple(ranges)) if candidate_ranges and candidate_indexes is not None else None
@@ -891,11 +906,7 @@ class Model:
                     candidate_indexes.move_to_end(shared_key)
                     while len(candidate_indexes) > 4:
                         candidate_indexes.popitem(last=False)
-                self.sv_anchor_indexes[key] = index
-                if key in self.sv_anchor_indexes:
-                    self.sv_anchor_indexes.move_to_end(key)
-                while len(self.sv_anchor_indexes) > 4:
-                    self.sv_anchor_indexes.popitem(last=False)
+                self._remember_sv_anchor_index(key, index)
                 return index
         return self.sv_index(art, cancel_event)
 
@@ -1474,11 +1485,13 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
                 model.sv_unit_ranges[art] = units
-        for (art, name), index in getattr(previous, "sv_anchor_indexes", {}).items():
+        with previous._sv_anchor_lock:
+            previous_anchors = list(previous.sv_anchor_indexes.items())
+        for (art, name), index in previous_anchors:
             if (art in model.sources and art in previous.sources
                     and model.sources[art].hash == previous.sources[art].hash
                     and model.sources[art].stamp == previous.sources[art].stamp):
-                model.sv_anchor_indexes[(art, name)] = index
+                model._remember_sv_anchor_index((art, name), index)
     manifest = {p.relative_to(model.root).as_posix(): h for p,h in model.manifest.items()}
     # Even rejected sources participate in snapshot identity. Their bytes are
     # unavailable to navigation, but changes must invalidate prior diagnostics.

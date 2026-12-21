@@ -15,11 +15,29 @@ from model_loader import Model
 def isolated_model():
     model = Model.__new__(Model)
     model._sv_unit_lock = Lock()
+    model._sv_anchor_lock = Lock()
     model._sv_unit_builds = {}
     return model
 
 
 class UnitStreamTest(unittest.TestCase):
+    def test_anchor_cache_concurrent_eviction(self):
+        from concurrent.futures import ThreadPoolExecutor
+        model = isolated_model()
+        model.sv_anchor_indexes = OrderedDict()
+
+        def exercise(worker):
+            for i in range(500):
+                key = ('ART', (i + worker) % 12)
+                model._remember_sv_anchor_index(key, key)
+                cached = model._get_sv_anchor_index(key)
+                if cached is not None:
+                    self.assertEqual(cached, key)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(exercise, range(8)))
+        self.assertLessEqual(len(model.sv_anchor_indexes), 4)
+
     def test_large_symbol_batch_keeps_selective_candidates(self):
         from sv_adapter import candidate_named_units, candidate_named_units_batch, named_design_units
         with tempfile.TemporaryDirectory() as tmp:
