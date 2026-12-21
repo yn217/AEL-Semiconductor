@@ -1,5 +1,5 @@
 import {request as fetch} from './connection.mjs'
-import {aiDockPlacement} from './ai-dock-placement.mjs'
+import {aiDockPlacement,aiDockAvailableWidth} from './ai-dock-placement.mjs'
 // Displays source-validated review candidates from the task runner. Results
 // stay in this page session and never change an approval or execution record.
 export function setupAiReviewDock(toggle,workspace,{snapshot}){
@@ -22,8 +22,10 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   }catch{}
   function save(){try{localStorage.setItem(storageKey,JSON.stringify({placement:preferredPlacement,size,rightSize}))}catch{}}
   function availableWidth(){
-    return workspace.getBoundingClientRect().width+
-      (panel.parentElement===area&&!panel.hidden&&!maximized?panel.getBoundingClientRect().width:0)
+    const inFlowRight=panel.parentElement===area&&!panel.hidden&&panel.dataset.placement==='right'&&
+      !panel.classList.contains('maximized')
+    return aiDockAvailableWidth(workspace.getBoundingClientRect().width,
+      inFlowRight?panel.getBoundingClientRect().width:0,inFlowRight)
   }
   function minimumWorkspace(){return workspace.classList.contains('three-pane')?1040:776}
   function canPlaceRight(){return availableWidth()>=minimumWorkspace()+240}

@@ -21,6 +21,12 @@ def main():
             assert panel['x'] >= workspace['x'] + workspace['width'] - 2, (workspace, panel)
             draft = dock.locator('textarea')
             draft.fill('確認事項')
+            dock.get_by_role('button', name='最大化', exact=True).click()
+            page.wait_for_function("() => document.querySelector('#ai-review-dock').classList.contains('maximized')")
+            assert draft.input_value() == '確認事項'
+            dock.get_by_role('button', name='元に戻す', exact=True).click()
+            assert not dock.evaluate("el => el.classList.contains('maximized')")
+            assert draft.input_value() == '確認事項'
             page.set_viewport_size({'width': 950, 'height': 800})
             page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'bottom'")
             assert right.is_disabled()
