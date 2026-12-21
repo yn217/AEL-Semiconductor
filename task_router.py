@@ -1701,7 +1701,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     if minimum_ranges > MAX_RTL_PLAN_RANGES:
         raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
     with ExitStack() as stack:
-        readers = {}
+        readers, anchor_context = {}, {}
         requirement_context, seen_requirements = [], set()
         context_size = 0
         def encoded_size(value):
@@ -1732,6 +1732,13 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             for anchor_id in requirement.get("sourceAnchors", []):
                 if cancel_event is not None and cancel_event.is_set():
                     raise source_index.IndexCancelled("RTL planning canceled")
+                if anchor_id in anchor_context:
+                    entry, entry_size = anchor_context[anchor_id]
+                    context_size += entry_size
+                    if context_size > 256 * 1024:
+                        raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
+                    item["sourceAnchors"].append(entry)
+                    continue
                 anchor = model.records.get(anchor_id)
                 if not anchor or anchor.get("kind") != "Anchor":
                     continue
@@ -1753,7 +1760,9 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                                              if anchor_artifact in model.sources else None,
                                              "span": span, "excerpt": excerpt,
                                              "excerptTruncated": truncated}
-                context_size += encoded_size(entry) + 1
+                entry_size = encoded_size(entry) + 1
+                anchor_context[anchor_id] = entry, entry_size
+                context_size += entry_size
                 if context_size > 256 * 1024:
                     raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
                 item["sourceAnchors"].append(entry)

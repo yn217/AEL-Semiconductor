@@ -489,11 +489,15 @@ class RouterTests(unittest.TestCase):
                 anchor = f"ANC-{i}"
                 model.records[anchor] = {"kind": "Anchor", "artifact": "ART-SPEC"}
                 model.anchor_spans[anchor] = dict(startLine=i, startColumn=1, endLine=i, endColumn=4)
+            model.records["REQ-FIFO-2"] = dict(model.records["REQ-FIFO-1"], id="REQ-FIFO-2")
             with patch("task_router._span_excerpt", wraps=_span_excerpt) as excerpts:
-                request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1"],
+                request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1", "REQ-FIFO-2"],
                                                     max_slice_bytes=32)
             self.assertEqual(excerpts.call_count, 2)
             self.assertIs(excerpts.call_args_list[0].args[0], excerpts.call_args_list[1].args[0])
+            requirements = json.loads(request.preamble)["requirements"]
+            self.assertEqual(len(requirements), 2)
+            self.assertEqual(requirements[0]["sourceAnchors"], requirements[1]["sourceAnchors"])
             self.assertIn(b"fir", request.preamble)
             self.assertIn(b"sec", request.preamble)
             self.assertEqual(request.project_id, "DEMO-FIFO")
