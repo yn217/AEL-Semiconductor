@@ -25,6 +25,10 @@ def load_map():
     if set(entries) != required:
         raise ValueError(f"Acceptance IDs differ: {sorted(set(entries) ^ required)}")
     for case, entry in entries.items():
+        if "recordedBrowser" in entry:
+            path = (ROOT / entry["recordedBrowser"]).resolve()
+            if not path.is_relative_to(ROOT / "evidence/browser") or not path.is_file():
+                raise ValueError(f"{case}: invalid browser evidence")
         if "focusedUnit" in entry:
             focus = entry["focusedUnit"]
             module = focus.get("module")
@@ -116,8 +120,15 @@ def main():
         report["environment"] = {"platform": platform.platform(), "python": platform.python_version()}
     if args.run and not entries[args.run]["tests"]:
         parser.error("No automated checks are mapped for this acceptance ID")
+    if args.run and entries[args.run].get("recordedBrowser"):
+        parser.error("Run the embedded-browser probe and record its report for this case")
     for case, entry in selected.items():
         result = dict(entry, acceptance="unverified", executions=[])
+        if entry.get("recordedBrowser") and "sourceFingerprint" in report:
+            recorded = json.loads((ROOT / entry["recordedBrowser"]).read_text("utf8"))
+            result["browserEvidenceCurrent"] = (recorded.get("passed") is True
+                and recorded.get("sourceUnchanged") is True
+                and recorded.get("sourceFingerprint") == report["sourceFingerprint"])
         if args.run:
             focus = entry.get("focusedUnit")
             names = ([focus["module"]] if focus else [entry["focusedTest"]]

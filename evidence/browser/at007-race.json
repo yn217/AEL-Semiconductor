@@ -1,0 +1,33 @@
+{
+  "checks": [
+    {
+      "check": "Requirement list loaded",
+      "passed": true
+    },
+    {
+      "check": "Final requirement painted after 100 selections",
+      "passed": true
+    },
+    {
+      "check": "Later source response arrived first",
+      "passed": true
+    },
+    {
+      "check": "Delayed response delivered",
+      "passed": true
+    },
+    {
+      "check": "Delayed response discarded without repaint",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "viewport": [
+    782,
+    797
+  ],
+  "sourceFingerprint": "74caf48d6d43a53cb39862634d54d04ab56a33cd4f65be259035bcf74e68780c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-21T17:11:47.350883+00:00"
+}
