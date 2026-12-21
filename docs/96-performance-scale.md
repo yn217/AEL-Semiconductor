@@ -45,3 +45,11 @@ BenchmarkProfile {id,fixtureDigest,hardware,os,browser,buildDigest,cacheMode,ope
 
 ## v0.40 追加描画高速化
 [詳細仕様](rendering-advanced-optimization-contract.md)。候補仕様・未実測。
+
+### 全体検索の限定測定
+
+`python tests/benchmark_global_source_search.py --files 16 --kib 512 --samples 5`
+で一時 RTL ファイルを生成し、索引作成を含む準備時間と全体検索時間を分けて測定する。
+異なる検索語と同じ検索語の再検索を分離する。OS キャッシュは消去しない。
+[Windows 10 の測定結果](../evidence/core/global-source-search-scale.json)は
+8 MiB の合成データによる限定測定。MVP の 100 万行・30回の受入測定は別途必要。
