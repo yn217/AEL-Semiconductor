@@ -6,7 +6,7 @@ import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
 import {setWritable,statusMode} from './connection.mjs'
-import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,
+import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
@@ -1179,14 +1179,17 @@ function firstCandidateCheck(pattern,checkpoint){
 function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
   if(deferredPatterns.has(pattern.id)){
     const fields=deferredPatterns.get(pattern.id), result=[]
-    for(const field of observedSummaries(fields,checkpoint)){
-      if(field.kind!=='observed')continue
+    const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
+    for(const field of verificationSummaries(fields,checkpoint,includeStimulus)){
       for(const kind of kinds)if(field.approvedFirst[kind])result.push(field.approvedFirst[kind])
-      for(const item of loadedFieldAnchors(pattern.id,field.field)){
+      for(const item of loadedFieldAnchors(pattern.id,field.field,field.kind)){
         if(item.approved&&kinds.includes(db.get(item.anchor.artifact)?.artifactKind))result.push(item.anchor)
       }
     }
-    if(checkpoint)ensureRemoteField(pattern.id,'observed',checkpoint,0)
+    if(checkpoint){
+      ensureRemoteField(pattern.id,'observed',checkpoint,0)
+      if(includeStimulus&&fields.has('stimulus/'+checkpoint))ensureRemoteField(pattern.id,'stimulus',checkpoint,0)
+    }
     return [...new Map(result.map(a=>[a.id,a])).values()].sort(compareSourceAnchors)
   }
   const key='approved\0'+graphRevision+'\0'+pattern.id+'\0'+(checkpoint||'')+'\0'+kinds.join(',')
@@ -2584,8 +2587,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
 const fieldOffsets=new Map(), noTraces=[]
 function fieldKey(pattern,kind,field){return JSON.stringify([pattern,kind,field])}
 function remoteFieldKey(pattern,kind,field,start){return JSON.stringify([pattern,kind,field,start])}
-function loadedFieldAnchors(pattern,field){
-  const pages=fieldLoaded.get(fieldKey(pattern,'observed',field))
+function loadedFieldAnchors(pattern,field,kind='observed'){
+  const pages=fieldLoaded.get(fieldKey(pattern,kind,field))
   return pages?[...pages.values()].flatMap(page=>page.items):[]
 }
 const fieldErrors=new Map()
@@ -3361,7 +3364,7 @@ function render(jump){
   const remoteVerification=remotePattern&&!chosenPattern?verificationRanges.get(r.id):null
   if(remotePattern&&!chosenPattern&&rightKind==='sva'&&!remoteVerification)requestVerificationRanges(r.id)
   const remoteTests=remotePattern&&!chosenPattern?verificationRanges.get('tests:'+r.id):null
-  if(remotePattern&&!chosenPattern&&leftRtlFollow&&rightKind==='test'&&follow&&!remoteTests)
+  if(remotePattern&&!chosenPattern&&rightKind==='test'&&follow&&!remoteTests)
     requestVerificationRanges(r.id,'tests')
   const cs=rightKind==='sva'&&follow?(chosenPattern?approvedChecks(chosenPattern,selectedCheckpoint):
     remotePattern?(remoteVerification?.followActive||[]):visiblePatterns.flatMap(p=>approvedChecks(p))):[]
@@ -3548,12 +3551,12 @@ function render(jump){
   }else if(rightKind==='test'){
     artifactTabs.invalidate()
     $('verification').hidden=true
-    const linked=follow?(chosenPattern&&(leftPattern||leftRtlFollow)?
-      approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):leftRtlFollow?
+    const linked=follow?(chosenPattern?
+      approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):
       remotePattern?(remoteTests?.followActive||[]):
-      visiblePatterns.flatMap(p=>approvedChecks(p,null,['test','uvm'])).sort(compareSourceAnchors):[]):[]
+      visiblePatterns.flatMap(p=>approvedChecks(p,null,['test','uvm'])).sort(compareSourceAnchors)):[]
     const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||linked[0]?.artifact||
-      (leftRtlFollow&&follow?null:mounted.get('rtl')?.art||defaultFile('test')||defaultFile('uvm'))
+      (follow?null:defaultFile('test')||defaultFile('uvm'))
     const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:linked
     load('rtl',file,ranges,jumpRTL?line(jump):undefined)
   }else if(rightKind==='evidence'){

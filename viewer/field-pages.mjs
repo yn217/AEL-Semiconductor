@@ -53,6 +53,21 @@ export function observedSummaries(fields,checkpoint){
   return value?[value]:[]
 }
 
+// Test implementations may be linked as stimulus (realized_by), while
+// assertions are normally linked as observations (observed_by).
+export function verificationSummaries(fields,checkpoint,includeStimulus=false){
+  if(!fields)return []
+  if(checkpoint){
+    const observed=fields.get('observed/'+checkpoint)
+    const stimulus=includeStimulus&&fields.get('stimulus/'+checkpoint)
+    return [observed,stimulus].filter(Boolean)
+  }
+  return (function*(){
+    for(const field of fields.values())
+      if(field.kind==='observed'||includeStimulus&&field.kind==='stimulus')yield field
+  })()
+}
+
 // Project a growing list once per revision. A projector returns zero or more
 // display entries for each source item; only the requested page is rendered.
 const projectedLists=new WeakMap()

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {fieldPage,tracesForField,checkpointEntries,observedSummaries,
+import {fieldPage,tracesForField,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from '../viewer/field-pages.mjs'
 
 const links=Array.from({length:47},(_,i)=>i)
@@ -60,4 +60,11 @@ assert.deepEqual(checkpointEntries(fields,'CP-99999'),[['CP-99999',[99999]]])
 assert.deepEqual(checkpointEntries(fields,'missing'),[])
 assert.deepEqual(observedSummaries(summaries,'CP-99999'),[{field:'CP-99999'}])
 assert.deepEqual(observedSummaries(summaries,'missing'),[])
+const observed={kind:'observed',field:'CP-1'}, stimulus={kind:'stimulus',field:'CP-1'}
+const mixed=new Map([['observed/CP-1',observed],['stimulus/CP-1',stimulus]])
+assert.deepEqual([...verificationSummaries(mixed,null)], [observed])
+assert.deepEqual([...verificationSummaries(mixed,null,true)], [observed,stimulus])
+mixed.values=()=>{throw Error('Unrelated fields enumerated')}
+assert.deepEqual([...verificationSummaries(mixed,'CP-1',true)], [observed,stimulus])
+assert.deepEqual([...verificationSummaries(mixed,'missing',true)], [])
 console.log('Verification field pages OK')
