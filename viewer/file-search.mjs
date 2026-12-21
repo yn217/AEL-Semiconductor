@@ -44,6 +44,10 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
   const previous=cache?.positions&&query.startsWith(cache.query)?cache.positions:null
   const positions=cache?[]:null
   const checkpoints=cache?new Map([[0,0]]):null
+  // Spread the fixed checkpoint budget over the entire catalog, including
+  // catalogs larger than 256 * 10000 matches. A match count cannot exceed
+  // the catalog length, so this also bounds the number of checkpoints.
+  const checkpointStride=Math.max(10000,Math.ceil(catalog.length/255))
   let total=0
   for(let i=0;i<(previous?previous.length:catalog.length);i++){
     if(i&&i%4096===0){
@@ -54,7 +58,7 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
     if(catalog[index].text.includes(query)){
       // Sparse checkpoints keep paging bounded even when the match list
       // exceeds the in-memory position limit.
-      if(checkpoints&&total%10000===0&&checkpoints.size<256)checkpoints.set(total,index)
+      if(checkpoints&&total%checkpointStride===0&&checkpoints.size<256)checkpoints.set(total,index)
       if(total>=offset&&ids.length<100)ids.push(catalog[index].id)
       total++
       if(positions&&total<=200000)positions.push(index)

@@ -65,4 +65,17 @@ largeReads=0
 assert.deepEqual(await searchFiles(large,'match',()=>true,async()=>{},largeCache,210001),
   {ids:[],total:210001})
 assert.equal(largeReads,0)
+
+// The final page of a catalog larger than the old checkpoint coverage must
+// resume near the end, even if all entries match.
+let denseReads=0
+const dense=Array(2700000).fill({id:'FILE',get text(){denseReads++;return 'match'}})
+const denseCache={}
+await searchFiles(dense,'match',()=>true,async()=>{},denseCache)
+assert.ok(denseCache.checkpoints.size<=256)
+denseReads=0
+const tail=await searchFiles(dense,'match',()=>true,async()=>{},denseCache,2699950)
+assert.equal(tail.total,2700000)
+assert.equal(tail.ids.length,50)
+assert.ok(denseReads<11000,denseReads)
 console.log('100,000-file search and cancellation: PASS')
