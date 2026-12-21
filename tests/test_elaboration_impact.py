@@ -190,6 +190,22 @@ class Impact(unittest.TestCase):
         new['includeEdges'] = base['includeEdges']
         self.assertEqual(elaboration.impact(with_stored, new)['scope'], 'instances')
 
+    def test_the_parent_of_a_directly_changed_instance_is_listed_for_a_port_connection_recheck(self):
+        def changed(*indexes):
+            new = deepcopy(DATA)
+            for index in indexes:
+                new['sources'][index]['text'] += ' // edit'
+            return elaboration.impact(stored(DATA), new)
+        leaf = changed(1)                                                                    # leaf.sv: top.a, top.m.l, top.ab
+        self.assertEqual(leaf['affectedPaths'], ['top.a', 'top.m.l', 'top.ab'])
+        self.assertEqual(leaf['connectionPaths'], ['top', 'top.m'])                          # their parents make the connections
+        self.assertEqual(changed(2)['connectionPaths'], ['top'])                             # mid.sv: top.m's parent is top
+        self.assertEqual(changed(0)['connectionPaths'], [])                                  # the top has no parent
+        both = changed(1, 2)                                                                 # top.m is itself affected now
+        self.assertEqual(both['connectionPaths'], ['top'])
+        self.assertTrue(set(both['connectionPaths']).isdisjoint(both['affectedPaths']))
+        self.assertIn('top', both['unaffectedPaths'])                                        # its own text did not change
+
 
 if __name__ == '__main__':
     unittest.main()

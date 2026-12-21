@@ -3422,7 +3422,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
                     impact["baselineSnapshotId"] = previous.snapshot_id
-                    for key in ("affectedPaths", "unaffectedPaths"):
+                    for key in ("affectedPaths", "unaffectedPaths", "connectionPaths"):
+                        if key not in impact:
+                            continue
                         impact[key + "Total"] = len(impact[key])
                         impact[key] = impact[key][:IMPACT_PATH_LIMIT]
                 except (ValueError, KeyError, TypeError, OSError) as exc:
