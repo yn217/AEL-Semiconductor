@@ -171,7 +171,16 @@
     "gap": "検索・行列・比較の全遷移と profile 復元の独立確認"
   },
   "AT-020": {
+    "focusedUnit": {
+      "module": "test_security_boundary.py",
+      "selectors": [
+        "SecurityBoundaryTest.test_rejects_foreign_and_parent_paths",
+        "SecurityBoundaryTest.test_rejects_link_escape",
+        "SecurityBoundaryTest.test_markdown_payloads_are_inert"
+      ]
+    },
     "tests": [
+      "test_security_boundary.py",
       "test_source_preview.py",
       "test_init.py"
     ],
