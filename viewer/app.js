@@ -1753,7 +1753,7 @@ bindLazyButton($('interaction-preview-open'),async()=>{
 const inventoryButton=document.createElement('button')
 const planButton=document.createElement('button')
 planButton.textContent='検証計画'
-$('decision-preview-open').before(planButton)
+$('verification-commands').append(planButton)
 bindLazyButton(planButton,async()=>{
   const {setupVerificationPlan}=await import('./verification-plan.mjs')
   setupVerificationPlan(planButton,{request:fetch,snapshot,openRequirement:async id=>{
