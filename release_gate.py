@@ -135,9 +135,24 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
                 continue
             if not item.get("command") or not item.get("environment"):
                 block("REPRODUCTION_MISSING", ref)
-            if gate_id == "independent_review" and not (
-                    item.get("reviewerType") == "human" and item.get("reviewRef")):
-                block("HUMAN_REVIEW_MISSING", ref)
+            if gate_id == "independent_review":
+                review_ref = item.get("reviewRef")
+                review = evidence_map.get(review_ref) if isinstance(review_ref, str) else None
+                if (item.get("reviewerType") != "human" or not review
+                        or review.get("provenance") != "human_approval"
+                        or review.get("reviewerType") != "human" or not review.get("reviewerId")
+                        or review.get("result") != "approved" or review.get("gateId") != gate_id
+                        or review.get("scopeDigest") != scope_digest(scope)
+                        or review.get("reviewedEvidenceId") != ref
+                        or review.get("reviewedEvidenceSha256") != item.get("sha256")
+                        or any(review.get(k) != scope.get(k) for k in identity)):
+                    block("HUMAN_REVIEW_MISSING", ref)
+                else:
+                    try:
+                        if artifact_digest(root, review["artifact"]) != review["sha256"]:
+                            block("ARTIFACT_DIGEST_MISMATCH", review_ref)
+                    except (OSError, ValueError, TypeError, KeyError):
+                        block("ARTIFACT_UNAVAILABLE", review_ref)
             try:
                 if artifact_digest(root, item["artifact"]) != item["sha256"]:
                     block("ARTIFACT_DIGEST_MISMATCH", ref)

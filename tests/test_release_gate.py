@@ -34,6 +34,13 @@ class ReleaseGateTest(unittest.TestCase):
             requirementId="PRD-001", acceptanceId="AT-001", devTaskId="DEV-005")
         self.evidence.append(dict(self.evidence[0], id="scope-approval", provenance="human_approval",
                                   result="approved", scopeDigest=scope_digest(self.scope)))
+        review = next(e for e in self.evidence if e["id"] == "independent_review")
+        self.evidence.append(dict(review, id="review-1", provenance="human_approval", result="approved",
+                                  reviewerId="reviewer", scopeDigest=scope_digest(self.scope),
+                                  reviewedEvidenceId=review["id"], reviewedEvidenceSha256=review["sha256"]))
+
+    def refresh_review_scope(self):
+        next(e for e in self.evidence if e["id"] == "review-1")["scopeDigest"] = scope_digest(self.scope)
 
     def run_gate(self):
         return evaluate(self.scope, self.gates, self.evidence, self.root, self.requirement_gates)
@@ -61,7 +68,8 @@ class ReleaseGateTest(unittest.TestCase):
 
     def test_na_requires_current_human_approval_and_file(self):
         self.scope["requiredGateIds"].append("optional")
-        self.evidence[-1]["scopeDigest"] = scope_digest(self.scope)
+        next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
+        self.refresh_review_scope()
         self.gates.append(dict(id="optional", status="NA", reason="outside scope", approvalRef="waiver"))
         self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         approval = copy.deepcopy(self.evidence[0])
@@ -73,6 +81,7 @@ class ReleaseGateTest(unittest.TestCase):
         next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
         self.assertIn("NA_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         approval["scopeDigest"] = scope_digest(self.scope)
+        self.refresh_review_scope()
         self.assertEqual(self.run_gate()["decision"], "ready_for_review")
         approval["artifact"] = "../outside.txt"
         self.assertEqual(self.run_gate()["decision"], "not_ready")
@@ -95,14 +104,26 @@ class ReleaseGateTest(unittest.TestCase):
         self.scope["requirementIds"].clear()
         self.assertIn("SCOPE_APPROVAL_MISSING_OR_STALE", {b["code"] for b in self.run_gate()["blockers"]})
 
+    def test_independent_review_must_resolve_and_bind_to_evidence(self):
+        review = next(e for e in self.evidence if e["id"] == "review-1")
+        for field, value in (("reviewedEvidenceId", "other"), ("reviewedEvidenceSha256", "b" * 64),
+                             ("scopeDigest", "b" * 64), ("reviewerId", "")):
+            with self.subTest(field=field):
+                original = review[field]
+                review[field] = value
+                self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
+                review[field] = original
+        self.evidence.remove(review)
+        self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
+
     def test_m2_cannot_omit_mandatory_scope_even_with_approval(self):
         self.scope.update(stage="M2", policyDigest=m2_policy_digest())
-        self.evidence[-1]["scopeDigest"] = scope_digest(self.scope)
+        next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
         blockers = self.run_gate()["blockers"]
         self.assertTrue(any(b == {"code": "M2_SCOPE_ITEM_OMITTED", "target": "PRD-002"} for b in blockers))
         self.scope.update(requirementIds=sorted(M2_REQUIREMENTS), devTaskIds=sorted(M2_DEV_TASKS),
                           acceptanceIds=sorted(M2_ACCEPTANCE))
-        self.evidence[-1]["scopeDigest"] = scope_digest(self.scope)
+        next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
         self.assertNotIn("M2_SCOPE_ITEM_OMITTED", {b["code"] for b in self.run_gate()["blockers"]})
         self.scope["policyDigest"] = "b" * 64
         self.assertIn("M2_POLICY_MISMATCH", {b["code"] for b in self.run_gate()["blockers"]})

@@ -17,7 +17,10 @@ offline_recovery、independent_review です。対象範囲の追加ゲートも
 gateId、scope と一致する四つの識別子、provenance=execution、result=pass、
 command、environment、artifact、sha256 を指定します。artifact は入力ファイルの
 ディレクトリからの相対パスです。独立レビューには reviewerType=human と
-reviewRef が必要です。追加ゲートを NA にする場合は reason と approvalRef を指定し、
+reviewRef が必要です。reviewRef は別の人の承認記録を参照し、その記録に
+reviewerId、gateId=independent_review、scopeDigest、reviewedEvidenceId、
+reviewedEvidenceSha256 を指定します。承認記録の版、対象証跡、ファイルハッシュを
+照合します。追加ゲートを NA にする場合は reason と approvalRef を指定し、
 対応する証跡に provenance=human_approval、reviewerType=human、
 result=approved と現行版の識別子・ファイルハッシュを記録します。
 
