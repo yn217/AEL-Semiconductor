@@ -143,6 +143,25 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(any(d["ruleId"] == "REV-001" and d["entityId"] == TARGET
                             for d in self.model.diagnostics))
 
+    def test_inverted_write_condition_requires_new_review(self):
+        target = self.model.records["TR-RTL-003-A"]
+        state = reviews.describe(self.model, target)
+        body = dict(self.request, targetId=target["id"], targetDigest=state["targetDigest"],
+                    decision="approved", reason="Reviewed write admission condition")
+        self.write(body)
+        self.reload()
+        self.assertEqual(reviews.describe(self.model, self.model.records[target["id"]])["reviewState"], "approved")
+        rtl = self.project / "rtl/sync_fifo.sv"
+        before = rtl.read_bytes()
+        after = before.replace(b"wr_en && !full", b"wr_en && full")
+        self.assertNotEqual(before, after)
+        rtl.write_bytes(after)
+        self.reload()
+        state = reviews.describe(self.model, self.model.records[target["id"]])
+        self.assertEqual(state["reviewState"], "stale")
+        self.assertFalse(state["canApprove"])
+        self.assertNotIn(target["id"], self.model.valid_traces)
+
     def test_requirement_review_digest_includes_source_anchor(self):
         req = self.model.records["REQ-FIFO-003-A"]
         anchor_id = req["sourceAnchors"][0]

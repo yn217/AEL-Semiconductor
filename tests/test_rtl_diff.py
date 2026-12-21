@@ -69,6 +69,19 @@ class RtlDiffTest(unittest.TestCase):
             self.assertEqual(change["kind"], "replace")
             self.assertNotEqual(change["old"][0]["fingerprint"], change["new"][0]["fingerprint"])
 
+    def test_write_condition_inversion_is_syntax_candidate(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            before, after = root / "before.sv", root / "after.sv"
+            source = "module fifo(input logic wr_en, full, output logic wr_accept);\nassign wr_accept = wr_en && !full;\nendmodule\n"
+            before.write_text(source, encoding="utf8")
+            after.write_text(source.replace("!full", "full"), encoding="utf8")
+            indexes = [rtl_diff.sv_adapter.parse(source_index.open_source(p)) for p in (before, after)]
+            self.assertTrue(all(i.parseLevel == "L1" for i in indexes))
+            changes = rtl_diff.compare_nodes(*indexes)
+            self.assertTrue(any(c["kind"] == "replace" and c["nodeKind"] == "ContinuousAssign"
+                                and c["symbol"].endswith("wr_accept") for c in changes), changes)
+
     def test_incomplete_syntax_is_rejected(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
