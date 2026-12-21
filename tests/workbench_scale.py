@@ -68,18 +68,50 @@ def source_oracle(source, starts, size=192):
             for start in starts}
 
 
+def raw_records(project, kind):
+    for path in (Path(project) / '.sael' / kind).glob('*.json'):
+        with path.open(encoding='utf8') as stream:
+            data = json.load(stream)
+        yield from data.get('records', [data])
+
+
 def reverse_oracle(project, anchors):
     """Resolve sampled anchors from raw generated trace records, outside timing."""
     owners = {anchor: set() for anchor in anchors}
-    for path in (Path(project) / '.sael' / 'traces').glob('*.json'):
-        with path.open(encoding='utf8') as stream:
-            data = json.load(stream)
-        for trace in data.get('records', [data]):
-            for ref in trace.get('anchors', []):
-                key = ref['anchorId']
-                if key in owners:
-                    owners[key].add(trace['from']['id'])
+    for trace in raw_records(project, 'traces'):
+        for ref in trace.get('anchors', []):
+            key = ref['anchorId']
+            if key in owners:
+                owners[key].add(trace['from']['id'])
     return {key: sorted(values) for key, values in owners.items()}
+
+
+def range_projection(rows):
+    return sorted((row['id'], row['artifact'], tuple(row['snapshot']['span'][key]
+        for key in ('startLine', 'startColumn', 'endLine', 'endColumn'))) for row in rows)
+
+
+def range_oracle(project, queries):
+    """Project raw trace anchors onto sampled requirement/line queries."""
+    requirements = {rid for rid, _ in queries}
+    links = {rid: set() for rid in requirements}
+    for trace in raw_records(project, 'traces'):
+        rid = trace['from']['id']
+        if rid in links and trace['to']['id'] == 'ART-SCALE-RTL':
+            links[rid].update(ref['anchorId'] for ref in trace['anchors'])
+    wanted = set().union(*links.values()) if links else set()
+    anchors = {a['id']: a for a in raw_records(project, 'anchors') if a['id'] in wanted}
+    result = {}
+    for rid, line in queries:
+        rows = []
+        for key in links[rid]:
+            anchor = anchors[key]
+            span = anchor['snapshot']['span']
+            if anchor['artifact'] == 'ART-SCALE-RTL' and span['startLine'] <= line <= span['endLine']:
+                if (line, 4097) > (span['startLine'], span['startColumn']) and (line, 1) < (span['endLine'], span['endColumn']):
+                    rows.append(anchor)
+        result[rid, line] = range_projection(rows)
+    return result
 
 
 def run(project, samples=30, seed=42, *, allow_bundles=False):
@@ -104,6 +136,7 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
         expected = source_oracle(source, starts)
         source_trials = []
         reverse_trials = []
+        range_trials = []
         index, browse_ms = timed(lambda: BrowseIndex(display_records(warm, compact_reviews=True)))
         operations = {name: [] for name in ("window", "impact", "ranges", "reverse", "source")}
         for first in starts:
@@ -116,8 +149,9 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
                 raise ValueError("Generated requirement has no linked range")
             anchor = impact["active"][0]
             line = anchor["snapshot"]["span"]["startLine"]
-            _, ms = timed(lambda: index.impact_ranges(rid, "ART-SCALE-RTL", line, line, columns=4096))
+            ranges, ms = timed(lambda: index.impact_ranges(rid, "ART-SCALE-RTL", line, line, columns=4096))
             operations["ranges"].append(ms)
+            range_trials.append((rid, line, ranges, ms))
             reverse, ms = timed(lambda: index.reverse_many([anchor["id"]]))
             operations["reverse"].append(ms)
             reverse_trials.append((anchor['id'], reverse, ms))
@@ -130,6 +164,11 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
         for key, result, ms in reverse_trials:
             matches = result['total'] == len(owners[key]) and result['items'] == owners[key][:100]
             checked_reverse.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
+        expected_ranges = range_oracle(project, {(rid, line) for rid, line, _, _ in range_trials})
+        checked_ranges = []
+        for rid, line, result, ms in range_trials:
+            matches = range_projection(result) == expected_ranges[rid, line]
+            checked_ranges.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
         return {"environment": {"python": platform.python_version(), "os": platform.platform(),
                                 "machine": platform.machine(), "logicalCpus": os.cpu_count()},
                 "snapshotId": warm.snapshot_id, "seed": seed, "requirements": len(ids),
@@ -138,6 +177,7 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
                 "operations": {name: summarize(values) for name, values in operations.items()},
                 "sourceAssessment": summarize_trials(source_trials, required_count=samples),
                 "reverseAssessment": summarize_trials(checked_reverse, required_count=samples),
+                "rangeAssessment": summarize_trials(checked_ranges, required_count=samples),
                 "sourceOracleCacheEffect": "Sequential oracle read precedes timing; OS cache may be warm",
                 "scope": "Core only; browser rendering and HTTP latency excluded"}
 

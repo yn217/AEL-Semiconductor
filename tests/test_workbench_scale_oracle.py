@@ -6,10 +6,25 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import open_source
-from workbench_scale import source_oracle, reverse_oracle
+from workbench_scale import source_oracle, reverse_oracle, range_oracle
 
 
 class SourceOracleTests(unittest.TestCase):
+    def test_range_oracle_uses_artifact_and_half_open_spans(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder) / '.sael'
+            (root / 'traces').mkdir(parents=True)
+            (root / 'anchors').mkdir()
+            trace = {'from': {'id': 'REQ'}, 'to': {'id': 'ART-SCALE-RTL'},
+                     'anchors': [{'anchorId': 'A'}]}
+            anchor = {'id': 'A', 'artifact': 'ART-SCALE-RTL', 'snapshot': {'span':
+                      dict(startLine=2, startColumn=3, endLine=3, endColumn=1)}}
+            (root / 'traces' / 't.json').write_text(json.dumps(trace), encoding='utf8')
+            (root / 'anchors' / 'a.json').write_text(json.dumps(anchor), encoding='utf8')
+            result = range_oracle(folder, {('REQ', 2), ('REQ', 3)})
+            self.assertEqual(result['REQ', 2], [('A', 'ART-SCALE-RTL', (2, 3, 3, 1))])
+            self.assertEqual(result['REQ', 3], [])
+
     def test_reverse_oracle_reads_individual_and_bundle_records(self):
         with TemporaryDirectory() as folder:
             traces = Path(folder) / '.sael' / 'traces'
