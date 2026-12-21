@@ -3,6 +3,7 @@
 Read-only suggestions. A matching declaration line does not approve its scope.
 """
 import argparse
+import difflib
 import hashlib
 import json
 from pathlib import Path
@@ -38,7 +39,17 @@ def declaration(root, source):
     return dict(source=source, text=lines[line - 1]) if 1 <= line <= len(lines) else None
 
 
-def compare(root):
+def file_change(path, old, new, include_diffs):
+    result = dict(path=path, baselineBlob=git_blob(old), currentBlob=git_blob(new))
+    if include_diffs:
+        old_lines = old.replace(b"\r\n", b"\n").decode("utf8").splitlines(keepends=True)
+        new_lines = new.replace(b"\r\n", b"\n").decode("utf8").splitlines(keepends=True)
+        result["diff"] = "".join(difflib.unified_diff(old_lines, new_lines,
+            fromfile="baseline/" + path, tofile="current/" + path))
+    return result
+
+
+def compare(root, include_diffs=False):
     root = Path(root).resolve()
     matrix = read_json(root / MATRIX)
     commit = matrix["baselineCommit"]
@@ -46,14 +57,25 @@ def compare(root):
         raise ValueError("Invalid baseline commit")
     current = definitions(root)
     allowed = set(SOURCES.values())
+    pinned = allowed | {"AGENTS.md", "docs/specification-cross-review-round1.md",
+                        "docs/unified-implementation-task-contract.md", "docs/implementation-readiness-gate.md"}
+    if set(matrix["sourceBlobs"]) != pinned:
+        raise ValueError("Unexpected pinned source set")
     baseline = {}
-    diagnostics = []
-    for path in sorted(allowed):
+    diagnostics, changed_files = [], []
+    for path in sorted(pinned):
         proc = subprocess.run(["git", "show", f"{commit}:{path}"], cwd=root, capture_output=True)
         if proc.returncode or git_blob(proc.stdout) != matrix["sourceBlobs"].get(path):
             diagnostics.append(dict(path=path, reason="baseline_blob_unavailable_or_mismatch"))
             continue
         baseline[path] = proc.stdout.decode("utf8").splitlines()
+        try:
+            raw = (root / path).read_bytes()
+        except FileNotFoundError:
+            diagnostics.append(dict(path=path, reason="current_file_missing"))
+            continue
+        if git_blob(raw) != matrix["sourceBlobs"][path]:
+            changed_files.append(file_change(path, proc.stdout, raw, include_diffs))
     rows = []
     for group in ("requirements", "acceptance", "devTasks"):
         for row in matrix[group]:
@@ -69,15 +91,16 @@ def compare(root):
             state = classify(old, new)
             if state != "unchanged":
                 rows.append(dict(id=uid, state=state, baseline=old, current=new))
-    return dict(baselineCommit=commit, diagnostics=diagnostics, changes=rows,
+    return dict(baselineCommit=commit, diagnostics=diagnostics, changedFiles=changed_files, changes=rows,
                 note="Suggestions only. Review scope, evidence and dependencies before updating pins.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--diff", action="store_true", help="include unified diffs for changed pinned files")
     args = parser.parse_args()
-    print(json.dumps(compare(args.root), ensure_ascii=True, indent=2))
+    print(json.dumps(compare(args.root, args.diff), ensure_ascii=True, indent=2))
 
 
 if __name__ == "__main__":

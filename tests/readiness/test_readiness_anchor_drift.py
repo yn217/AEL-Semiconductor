@@ -3,7 +3,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.readiness_anchor_drift import classify, git_blob
+from tools.readiness_anchor_drift import classify, file_change, git_blob
 
 
 class AnchorDriftTests(unittest.TestCase):
@@ -19,3 +19,9 @@ class AnchorDriftTests(unittest.TestCase):
 
     def test_git_text_hash(self):
         self.assertEqual(git_blob(b"one\r\ntwo\r\n"), git_blob(b"one\ntwo\n"))
+
+    def test_diff_ignores_checkout_line_endings(self):
+        result = file_change("a.md", b"one\ntwo\n", b"one\r\nthree\r\n", True)
+        self.assertIn("-two\n+three\n", result["diff"])
+        self.assertNotIn("-one", result["diff"])
+        self.assertEqual(file_change("a.md", b"one\n", b"one\r\n", True)["diff"], "")
