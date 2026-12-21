@@ -2983,11 +2983,6 @@ function renderComparePatterns(r,allPatterns){
   const offset=remote?.offset??compareOffset
   const page=remote?allPatterns:allPatterns.slice(offset,offset+patternPageSize)
   const selected=page.find(p=>p.id===selectedPattern)||page[0]
-  // Show the first recorded checkpoint when opening the three-pane comparison.
-  // This selects a checkpoint for inspection without changing any link status.
-  if(threePane&&selected&&!selectedCheckpoint&&(!selectedPattern||selectedPattern===selected.id)&&selected.expected[0]){
-    selectedPattern=selected.id;selectedCheckpoint=selected.expected[0].id
-  }
   const svaOffset=compareSvaOffsets.get(selected?.id+'/'+selectedCheckpoint)||0
   const svaPageKey=remoteFieldKey(selected?.id,'observed',selectedCheckpoint,svaOffset)
   const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
@@ -3422,6 +3417,15 @@ function render(jump){
   if(!ps.some(p=>p.id===selectedPattern)){selectedPattern=null;selectedCheckpoint=null}
   const chosenPattern=ps.find(p=>p.id===selectedPattern)
   if(chosenPattern&&!chosenPattern.expected.some(cp=>cp.id===selectedCheckpoint))selectedCheckpoint=null
+  // Resolve the initial comparison selection before recording history and updating the dock.
+  if(threePane&&comparePatterns&&rightKind==='rtl'&&!selectedCheckpoint){
+    const first=remotePatterns.has(r.id)?ps[0]:ps[compareOffset]
+    const displayed=chosenPattern?(remotePatterns.has(r.id)||
+      ps.slice(compareOffset,compareOffset+patternPageSize).includes(chosenPattern)?chosenPattern:null):first
+    if(displayed?.expected[0]){
+      selectedPattern=displayed.id;selectedCheckpoint=displayed.expected[0].id
+    }
+  }
   if(patternOwner!==r.id)patternOffset=0
   patternOwner=r.id
   const remotePattern=remotePatterns.get(r.id)
