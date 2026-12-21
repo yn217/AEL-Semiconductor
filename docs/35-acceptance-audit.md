@@ -13,6 +13,7 @@ RTL/SVAは左にRTL原文を手動で開き、右にSVA候補を表示した。�
 |RTL・SVA|[画像](../evidence/browser/accept-1920-rtl-sva-light.jpg)|[画像](../evidence/browser/accept-1920-rtl-sva-dark.jpg)|
 |複数範囲|[画像](../evidence/browser/accept-1920-multi-link-light.jpg)|[画像](../evidence/browser/accept-1920-multi-link-dark.jpg)|
 |決定表候補|[画像](../evidence/browser/accept-1920-decision-light.jpg)|[画像](../evidence/browser/accept-1920-decision-dark.jpg)|
+|ナビ折畳み|[画像](../evidence/browser/accept-1920-nav-collapsed-light.jpg)|[画像](../evidence/browser/accept-1920-nav-collapsed-dark.jpg)|
 
 画面記録は候補の承認、実行PASS、独立した受入レビューを証明しない。
 
