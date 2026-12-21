@@ -1,0 +1,36 @@
+{
+  "count": 100000,
+  "order": "shuffle",
+  "visibility": "visible",
+  "runs": [
+    {
+      "elapsedMs": 1134.5,
+      "frames": 38,
+      "ticks": 284,
+      "reads": 100000,
+      "ready": 1
+    },
+    {
+      "elapsedMs": 862.8000000715256,
+      "frames": 48,
+      "ticks": 209,
+      "reads": 100000,
+      "ready": 1
+    },
+    {
+      "elapsedMs": 866.7000000476837,
+      "frames": 48,
+      "ticks": 209,
+      "reads": 100000,
+      "ready": 1
+    }
+  ],
+  "browser": "159.0.4402.55",
+  "measuredAtUtc": "2026-12-21T04:18:15.715660+00:00",
+  "p50Ms": 866.7000000476837,
+  "p95Ms": 1134.5,
+  "maxMs": 1134.5,
+  "scope": "Synthetic in-browser index build; excludes HTTP and source rendering",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "shuffleSeed": 42
+}

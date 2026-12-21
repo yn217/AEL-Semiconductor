@@ -85,3 +85,16 @@ scale-context-run1.json と scale-context-run2.json は構文前後状態の版�
 - 欠陥を発見・修正: 全体の `input{writing-mode:vertical-lr;height:100%}`（分割ハンドル用）がダイアログの checkbox に及び、高さ 1440px でレイアウトが崩れ、本体が空白に見えた。`.decision-preview` / `.interaction-preview` の input/select をフォームコントロールへ戻した（修正後 13x13px、決定表ダイアログも同様に確認）。
 - `interaction-preview-dark-2560x1440.jpg`（ダーク）、`interaction-preview-light-2560x1440-gaps-checked.jpg`（ライト、Space で「仕様不足のみ」ON）。
 - 未確認: CSV/JSON のダウンロード実行（ボタンまでの Tab 移動のみ）。
+
+## 関連範囲索引の規模別計測
+
+[原文順](trace-index-source-scale.json)と[順不同](trace-index-shuffle-scale.json)は
+Edge で10万範囲を3回ずつ構築した探索的計測です。原文順の p50 は約306ms、
+順不同は約867ms でした。構築中のタイマーと描画フレーム、取得結果の一致も確認します。
+HTTP、原文描画、実プロジェクトの計測は含みません。3回の p95 は参考値で、
+P0 の30回計測の代替にはなりません。
+
+```sh
+python -B tests/browser_trace_index_scale.py --samples 3 --order source
+python -B tests/browser_trace_index_scale.py --samples 3 --order shuffle
+```
