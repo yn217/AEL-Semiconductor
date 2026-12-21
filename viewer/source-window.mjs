@@ -180,6 +180,11 @@ export function rtlPreviewMode(impact,{follow,enabled,explicit,kind}){
   return {hasCandidate,anchor,candidateShown:!!anchor&&anchor===candidate}
 }
 
+// Following a requirement must never present an unrelated file as its RTL.
+export function rtlComparisonFile({jump,explicit,anchor,follow,mounted,fallback}){
+  return jump||explicit?.artifact||anchor?.artifact||(follow?null:mounted||fallback)||null
+}
+
 export function verificationPreviewMode(approved,candidate,{follow,enabled,explicit}){
   const anchor=!explicit?((follow?approved:null)||(!approved&&enabled?candidate:null)):null
   return {anchor,candidateShown:!!anchor&&!approved,hasCandidate:!approved&&!!candidate}

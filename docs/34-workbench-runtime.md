@@ -1009,3 +1009,7 @@ Core の合成計測は `python -B tests/benchmark_requirement_sources.py --anch
 ### 検証パタン候補の容量別分割
 
 検証義務は最大50件を基準にまとめ、UTF-8 JSON が設定上限を超える場合は義務単位で再分割する。要求・既存パタンの根拠は各分割に保持する。1義務の文脈も上限を超える場合は計画エラーとする。分割位置は snapshot と容量上限に固定し、同一版のページ再開で再利用する。検査は `python -B -m unittest discover -s tests -p test_pattern_obligation_coverage.py` と `test_pattern_job_resume.py` を使用する。
+
+### 承認 RTL がない場合の追従
+
+追従中に解決済みの承認 RTL がない場合、右ペインに理由を表示する。候補は明示操作で表示でき、独立したファイル選択も可能。Follow OFF では現在のファイルを維持する。

@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import {linkedColumnPage} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'
+import {rtlComparisonFile} from '../viewer/source-window.mjs'
+
+assert.equal(rtlComparisonFile({follow:true,mounted:'OLD',fallback:'DEFAULT'}),null)
+assert.equal(rtlComparisonFile({follow:true,anchor:{artifact:'APPROVED'},mounted:'OLD'}),'APPROVED')
+assert.equal(rtlComparisonFile({follow:true,explicit:{artifact:'CANDIDATE'}}),'CANDIDATE')
+assert.equal(rtlComparisonFile({follow:false,mounted:'OLD',fallback:'DEFAULT'}),'OLD')
+assert.equal(rtlComparisonFile({follow:true,jump:'JUMP',explicit:{artifact:'OTHER'}}),'JUMP')
 
 {
   const span={startLine:2,startColumn:3,endLine:2,endColumn:5}
