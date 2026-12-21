@@ -13,7 +13,7 @@ from interval_index import IntervalIndex
 
 import source_completeness
 
-PARSER_VERSION = "md-inventory-2"
+PARSER_VERSION = "md-inventory-3"
 FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 HEADING = re.compile(r"^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$")
 LIST_ITEM = re.compile(r"^\s{0,6}(?:[-*+]|\d{1,9}[.)])\s+\S")
