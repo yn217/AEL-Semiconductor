@@ -26,6 +26,7 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
+            bootstrap += b"\nif(new URLSearchParams(location.search).has('sourceActionProbe')) import('/__source_action_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('routingProbe')) import('/__routing_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('cellProbe')) import('/__cell_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('narrowTraceProbe')) import('/__narrow_trace_probe.mjs');\n"
@@ -35,6 +36,8 @@ class ProbeHandler(serve.Handler):
             bootstrap += b"\nif(new URLSearchParams(location.search).has('longLineProbe')) import('/__long_line_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('tableReportProbe')) import('/__table_report_probe.mjs');\n"
             return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('routingProbe')) {} else if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('missingObservationProbe')) import('/__missing_observation_probe.mjs?run='+Date.now()); else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else if(!probeParams.has('tableReportProbe')&&!probeParams.has('manualKeyboard')&&!probeParams.has('cellProbe')&&!probeParams.has('narrowTraceProbe')) import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+        if path == "/__source_action_probe.mjs":
+            return self.send((ROOT / "tests/inapp_source_action_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__table_report_probe.mjs":
             return self.send((ROOT / "tests/inapp_table_report_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__long_line_probe.mjs":
