@@ -549,6 +549,9 @@ class Source:
             line, column, start = self._checkpoints[index - 1]
         with self._cache_lock:
             cached = self._column_offsets.byte_predecessor(offset)
+        if cached and cached[2] == offset:
+            self.check_cached_path()
+            return cached[0], cached[1]
         if cached and cached[2] > start:
             line, column, start = cached
         with self.path.open("rb") as stream:

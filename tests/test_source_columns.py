@@ -11,6 +11,18 @@ from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_reverse_coordinate_reuses_exact_sparse_checkpoint(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "wide.sv"
+            path.write_bytes(("信" * 30000 + "\r\n次").encode("utf8"))
+            source = Source(path, version(path.stat()))
+            offset = source.byte_offset(1, 30001)
+            with patch.object(Path, "open", side_effect=AssertionError("unexpected open")):
+                self.assertEqual(source.coordinate_at_byte(offset), (1, 30001))
+            path.write_bytes(b"changed")
+            with self.assertRaises(Changed):
+                source.coordinate_at_byte(offset)
+
     def test_cached_offsets_avoid_open_and_reject_changed_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"
