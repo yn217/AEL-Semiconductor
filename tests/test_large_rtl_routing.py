@@ -663,6 +663,50 @@ class LargeRtlRoutingTest(unittest.TestCase):
         with self.assertRaises(task_router.source_index.IndexCancelled):
             task_router.prioritize_rtl_slices(model, refs, [], canceled)
 
+    def test_large_priority_view_does_not_retain_generated_slices(self):
+        from collections.abc import Sequence
+        from weakref import WeakSet
+
+        class TrackedSlice(ContextSlice):
+            pass
+
+        class GeneratedSlices(Sequence):
+            def __init__(self):
+                self.live = WeakSet()
+
+            def __len__(self):
+                return 5000
+
+            def __getitem__(self, index):
+                if not 0 <= index < len(self):
+                    raise IndexError(index)
+                item = TrackedSlice("ART-RTL", f"RANGE-{index:08d}", index * 10,
+                                    (index + 1) * 10, "a" * 64)
+                self.live.add(item)
+                return item
+
+        refs = GeneratedSlices()
+        self.assertIs(task_router.prioritize_rtl_slices(SimpleNamespace(), refs, []), refs)
+        ordered = task_router.prioritize_rtl_slices(SimpleNamespace(), refs, [],
+                                                   known_spans={"ART-RTL": [(49990, 50000)]})
+        self.assertEqual(len(refs.live), 0)
+        self.assertEqual(len(ordered), 5000)
+        self.assertEqual(ordered[0].range_id, "RANGE-00004999")
+        self.assertEqual(ordered[-1].range_id, "RANGE-00004998")
+        self.assertEqual([r.range_id for r in ordered[:3]],
+                         ["RANGE-00004999", "RANGE-00000000", "RANGE-00000001"])
+
+    def test_concatenated_slice_views_preserve_boundaries(self):
+        view = task_router._ConcatenatedSlices([(), (1, 2), (), (3,), ()])
+        self.assertEqual(tuple(view), (1, 2, 3))
+        self.assertEqual(view[-1], 3)
+        self.assertEqual(view[1:], (2, 3))
+        self.assertEqual(view[::-1], (3, 2, 1))
+        with self.assertRaises(IndexError):
+            _ = view[3]
+        with self.assertRaises(IndexError):
+            _ = view[-4]
+
     def test_live_routes_exclude_missing_adapters(self):
         caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
         astra = ProviderSpec("ASTRA", "astra", caps, 850000, sensitivity)

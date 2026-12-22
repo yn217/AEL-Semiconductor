@@ -7,7 +7,9 @@ from hashlib import sha256
 import json
 import re
 from collections import OrderedDict
-from collections.abc import Set
+from collections.abc import Set, Sequence
+from array import array
+from operator import index as integer_index
 from types import MappingProxyType
 from itertools import chain, islice
 from contextlib import ExitStack
@@ -658,7 +660,7 @@ class TaskRequest:
     project_id: str
     snapshot_id: str
     profile_id: str
-    slices: tuple[ContextSlice, ...]
+    slices: Sequence[ContextSlice]
     sensitivity: str = "internal"
     external_allowed: bool = False
     preamble: bytes = b""
@@ -957,7 +959,7 @@ class ProviderAdapter(Protocol):
 
 @dataclass(frozen=True)
 class ContextSliceSet:
-    slices: tuple[ContextSlice, ...]
+    slices: Sequence[ContextSlice]
     source_bytes: int
     covered_bytes: int
     complete: bool
@@ -1719,11 +1721,64 @@ def approved_rtl_spans(model, requirement_ids, artifact_ids, cancel_event=None):
     return spans
 
 
+class _ConcatenatedSlices(Sequence):
+    """Join file partitions without copying their range objects."""
+    __slots__ = ("_parts", "_ends")
+
+    def __init__(self, parts):
+        self._parts = tuple(parts)
+        ends, total = [], 0
+        for part in self._parts:
+            total += len(part)
+            ends.append(total)
+        self._ends = tuple(ends)
+
+    def __len__(self):
+        return self._ends[-1] if self._ends else 0
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        index = integer_index(index)
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        part = bisect_right(self._ends, index)
+        return self._parts[part][index - (self._ends[part - 1] if part else 0)]
+
+    def __iter__(self):
+        return chain.from_iterable(self._parts)
+
+
+class _OrderedSliceView(Sequence):
+    """Stable priority order over source slices, retaining only integer positions."""
+    __slots__ = ("_slices", "_positions")
+
+    def __init__(self, slices, positions):
+        self._slices, self._positions = slices, positions
+
+    def __len__(self):
+        return len(self._positions)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self._slices[self._positions[i]] for i in range(*index.indices(len(self))))
+        return self._slices[self._positions[integer_index(index)]]
+
+    def __iter__(self):
+        return (self._slices[position] for position in self._positions)
+
+
 def prioritize_rtl_slices(model, slices, requirements, cancel_event=None, hints=None, known_spans=None):
     """Order likely relevant windows first using existing symbols, retaining all windows."""
     words = rtl_search_words(requirements)
+    if len(slices) >= 4096 and not words and not known_spans:
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL planning canceled")
+        return slices
     spans = {}
-    for artifact in dict.fromkeys(ref.artifact_id for ref in slices):
+    def prepare_artifact(artifact):
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
         matches = []
@@ -1757,21 +1812,33 @@ def prioritize_rtl_slices(model, slices, requirements, cancel_event=None, hints=
             else:
                 merged.append((start, end))
         known[artifact] = ([a for a, _ in merged], merged)
-    linked, preferred, remainder = [], [], []
+    # Large plans keep positions instead of retaining every ContextSlice
+    # produced by a lazy source. A million positions occupy about 4 MiB.
+    compact = len(slices) >= 4096
+    linked, preferred, remainder = (array('I') for _ in range(3)) if compact else ([], [], [])
     for position, ref in enumerate(slices):
         if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
+        if ref.artifact_id not in spans:
+            prepare_artifact(ref.artifact_id)
         starts, ranges = spans[ref.artifact_id]
         index = bisect_left(starts, ref.end_byte) - 1
         linked_starts, linked_ranges = known.get(ref.artifact_id, ((), ()))
         linked_index = bisect_left(linked_starts, ref.end_byte) - 1
+        value = position if compact else ref
         if linked_index >= 0 and linked_ranges[linked_index][1] > ref.start_byte:
-            linked.append(ref)
+            linked.append(value)
         elif index >= 0 and ranges[index][1] > ref.start_byte:
-            preferred.append(ref)
+            preferred.append(value)
         else:
-            remainder.append(ref)
-    # Avoid allocating concatenated lists for up to a million references.
+            remainder.append(value)
+    if compact:
+        if sum(bool(bucket) for bucket in (linked, preferred, remainder)) <= 1:
+            return slices
+        # Extend in place to avoid a second full-size positions array.
+        linked.extend(preferred)
+        linked.extend(remainder)
+        return _OrderedSliceView(slices, linked)
     return tuple(chain(linked, preferred, remainder))
 
 
@@ -2074,7 +2141,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     if len(contexts) == 1:
         combined = contexts[0]
     else:
-        combined = ContextSliceSet(tuple(chain.from_iterable(context.slices for context in contexts)),
+        combined = ContextSliceSet(_ConcatenatedSlices(context.slices for context in contexts),
             sum(context.source_bytes for context in contexts),
             sum(context.covered_bytes for context in contexts),
             all(context.complete for context in contexts), "multi_artifact_module_hybrid")
