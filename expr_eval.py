@@ -154,6 +154,8 @@ def evaluate(tree, bindings=None):
         return dict(status=stop.status, diagnostics=diagnostics + [dict(code=stop.code, message=stop.message)])
     if value is None:
         return dict(status='unknown', diagnostics=diagnostics)
+    if not _known(value):
+        return dict(status='unknown', diagnostics=diagnostics + [dict(code='FOUR_STATE', operator='result')])
     return dict(status='value', value=value, diagnostics=diagnostics)
 
 
