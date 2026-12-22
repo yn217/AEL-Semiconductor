@@ -49,6 +49,11 @@ try{
     throw Error('Mapped geometry reused · '+JSON.stringify({first,second,scans,
       rect:row.getBoundingClientRect().toJSON(),bounds,text:segment.getBoundingClientRect().toJSON()}))
   checks.push({check:'Mapped geometry reused',passed:true})
+  row.classList.add('selected')
+  segment.classList.add('highlight')
+  const selected=sourceRangePoint(row,span,bounds,'right')
+  if(scans!==1||Math.abs(selected.x-first.x)>1)throw Error('Selection rebuilt source coordinates')
+  checks.push({check:'Selection styling preserves source index',passed:true})
   segment.textContent='日😀xyz'
   sourceRangePoint(row,span,bounds,'right')
   if(scans!==2)throw Error('Mapped geometry invalidated')

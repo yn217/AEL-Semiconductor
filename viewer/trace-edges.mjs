@@ -651,11 +651,24 @@ export function invalidateSourceRange(row){
   return rowTextIndexes.delete(row)
 }
 
+// Selection and highlight classes do not alter source coordinates. Only
+// structural classes used by the text index require rebuilding it.
+function affectsRowTextIndex(change,row){
+  if(change.type!=='attributes')return true
+  if(change.attributeName==='data-source-start')return true
+  if(change.attributeName!=='class')return false
+  const old=new Set((change.oldValue||'').split(/\s+/))
+  const relevant=change.target===row?['row','raw']:['num']
+  return relevant.some(name=>old.has(name)!==change.target.classList.contains(name))
+}
+
 function cachedRowTextIndex(row){
   const entry=rowTextIndexes.get(row)
   // takeRecords also catches edits made earlier in the current task, before
   // the observer callback runs. No full-line textContent copy is needed.
-  if(entry?.observer.takeRecords().length){invalidateSourceRange(row);return null}
+  if(entry?.observer.takeRecords().some(change=>affectsRowTextIndex(change,row))){
+    invalidateSourceRange(row);return null
+  }
   return entry
 }
 
@@ -675,9 +688,11 @@ function rowTextIndex(row){
       column+=length
     }
   }
-  const observer=new MutationObserver(()=>invalidateSourceRange(row))
+  const observer=new MutationObserver(changes=>{
+    if(changes.some(change=>affectsRowTextIndex(change,row)))invalidateSourceRange(row)
+  })
   observer.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,
-    attributeFilter:['data-source-start','class']})
+    attributeFilter:['data-source-start','class'],attributeOldValue:true})
   // Syntax-highlighted generated lines can contain thousands of inline nodes.
   // Only seek horizontally for unwrapped LTR code without bidi controls.
   const horizontal=nodes.length>128&&row.classList?.contains('row')&&
