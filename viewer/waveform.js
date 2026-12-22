@@ -83,7 +83,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
               if(chosen.size>=32){check.checked=false;return}
               chosen.set(signal.id,signal)
             }else chosen.delete(signal.id)
-            loadWave()
+            loadWave(true)
           }
           label.append(check,node('span',signal.name+' ['+signal.width+']'));box.append(label)
         }
@@ -101,10 +101,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }catch(error){if(!controller.signal.aborted&&ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
     finally{if(activeRequests.get(kind)===controller)activeRequests.delete(kind)}
   }
-  function loadWave(){
+  function loadWave(preserveCursor=false){
+    const restore=preserveCursor?(cursor??pendingCursor):null
     activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
     activeSeek?.abort();activeSeek=null;seekGeneration++
-    wave=null;cursor=null;pendingCursor=null
+    wave=null;cursor=null;pendingCursor=restore
     $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     const chips=$('chosen');chips.replaceChildren()
@@ -114,7 +115,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         chosen.delete(id)
         const check=$('signals').querySelector('[data-signal-id="'+id+'"]')
         if(check)check.checked=false
-        loadWave()
+        loadWave(true)
       }
       chips.append(remove)
     }

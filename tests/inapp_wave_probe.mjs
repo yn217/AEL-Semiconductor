@@ -32,6 +32,15 @@ try{
   inPanel('[data-tick]').value='7'
   inPanel('[data-cursor-form]').requestSubmit()
   check(inPanel('[data-cursor]').textContent.includes('=1'),'Manual tick value')
+  const busChoice=[...panel.querySelectorAll('[data-signals] label')]
+    .find(label=>label.textContent.includes('data_bus')).querySelector('input')
+  busChoice.click()
+  await waitFor(()=>inPanel('[data-cursor]').textContent.includes('data_bus='),'Cursor after adding signal')
+  check(inPanel('[data-tick]').value==='7','Adding signal preserves cursor')
+  const removeBus=[...panel.querySelectorAll('[data-chosen] button')].find(b=>b.textContent.includes('data_bus'))
+  removeBus.click()
+  await waitFor(()=>inPanel('[data-tick]').value==='7','Cursor after removing signal')
+  check(inPanel('[data-tick]').value==='7','Removing signal preserves cursor')
   inPanel('[data-prev-change]').click()
   await waitFor(()=>inPanel('[data-tick]').value==='5','previous change tick')
   check(inPanel('[data-tick]').value==='5','Previous change tick')
