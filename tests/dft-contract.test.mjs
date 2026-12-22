@@ -1,0 +1,32 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {dftTables,selectDftRow} from '../viewer/dft-contract.mjs'
+
+const A=n=>({anchorRef:'ANC-'+n,span:{startLine:1,endLine:2}})
+const view={profile:'p1',snapshot:'s1',
+  modes:{rows:[{id:'M-FUNC',kind:'functional',entryConditions:'test_en==0',clockRefs:['clk'],...A('F')},{id:'M-TEST',kind:'test',...A('T')}],findings:[]},
+  chains:{rows:[{id:'C1',modeRef:'M-TEST',clockDomainRef:'tclk',elementCount:2,phases:['shift','capture'],...A('C1')}],findings:[]},
+  memories:{rows:[{id:'MEM-A',status:'assigned',testRefs:['T-A'],...A('A')},{id:'MEM-B',status:'unassigned',testRefs:[],...A('B')}],findings:[{code:'MEMORY_UNASSIGNED',id:'MEM-B'}]},
+  report:{rows:[{id:'T-A',memoryRef:'MEM-A',result:'fail'}],findings:[]}}
+
+test('tables render Core results and keep unknown/unassigned visible',()=>{
+  const t=dftTables(view)
+  assert.equal(t.modes.rows.length,2)
+  assert.deepEqual(t.memories.rows.map(r=>r.cells[1]),['assigned','unassigned'])
+  assert.equal(t.report.rows[0].cells[2],'fail')
+  assert.equal(t.modes.rows[1].cells[2],'unknown')
+  assert.deepEqual(t.chains.rows[0].cells[4],'shift, capture')
+  assert.ok(t.findings.some(f=>f.code==='MEMORY_UNASSIGNED'))
+})
+test('missing cell shows unknown, not blank',()=>{
+  const e={rows:[],findings:[]}
+  const t=dftTables({modes:{rows:[{id:'M'}],findings:[]},chains:e,memories:e,report:e})
+  assert.ok(t.modes.rows[0].cells.slice(1).every(c=>c==='unknown'))
+})
+test('row selection returns id and source anchor; unknown id returns null',()=>{
+  const t=dftTables(view)
+  assert.deepEqual(selectDftRow(t,'memories','MEM-B'),{id:'MEM-B',anchorRef:'ANC-B',span:{startLine:1,endLine:2}})
+  assert.equal(selectDftRow(t,'memories','NOPE'),null)
+  assert.equal(selectDftRow(t,'nosuch','X'),null)
+  assert.throws(()=>dftTables(null))
+})
