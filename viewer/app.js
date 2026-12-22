@@ -35,7 +35,7 @@ import {syncMarkdownCellTabStops} from './markdown-cell-navigation.mjs'
 import {paneFocusShortcut,focusSourcePane} from './source-window.mjs'
 import {createCommandRegistry} from './command-registry.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
-import {setupAnchorScrollSync,selectedScrollAnchor} from './anchor-scroll-sync.mjs'
+import {setupAnchorScrollSync,createScrollAnchorResolver} from './anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -215,6 +215,10 @@ function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
 }
 setupLinkOverlay()
 const anchorScrollSync=setupAnchorScrollSync($('anchor-scroll-sync'),[$('spec'),$('rtl')])
+const resolveScrollAnchor=createScrollAnchorResolver({onReady:anchors=>{
+  if(!raw||leftPattern||leftRtlFollow||specTabs.current||spec(current)!==anchors)return
+  preserveSpecScroll=true;preserveRTLScroll=true;render()
+}})
 $('index-preview-open').onclick=async()=>{
   try{
     const {openIndexPreview}=await import('./index-preview.mjs')
@@ -3887,7 +3891,7 @@ function render(jump){
   if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
     const ranges=spec(r)
     const artifact=jumpSpec?jump.artifact:selectedSpecFile?.owner===r.id?selectedSpecFile.id:null
-    specLocation=selectedScrollAnchor(ranges,artifact,jumpSpec?jump:null)
+    specLocation=resolveScrollAnchor(ranges,artifact,jumpSpec?jump:null)
   }
   anchorScrollSync.setPair(rightKind==='rtl'&&!artifactTabs.current?specLocation:null,rtlPrimaryAnchor)
   sourceLocations.set('spec',specLocation)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {anchorScrollDelta,setupAnchorScrollSync,selectedScrollAnchor} from '../viewer/anchor-scroll-sync.mjs'
+import {anchorScrollDelta,setupAnchorScrollSync,selectedScrollAnchor,createScrollAnchorResolver} from '../viewer/anchor-scroll-sync.mjs'
 
 assert.equal(anchorScrollDelta(30,50,10,10),20)
 assert.equal(anchorScrollDelta(30,50,10,20),10)
@@ -38,6 +38,19 @@ assert.equal(selectedScrollAnchor(tracked,'FILE-5000'),many[10000])
 assert.equal(selectedScrollAnchor(tracked,'FILE-4500'),many[9000],
   'files beyond the index budget retain first-match semantics')
 assert.equal(selectedScrollAnchor(tracked,'MISSING'),null)
+let ready, yields=0
+const resolve= createScrollAnchorResolver({yieldControl:async()=>{yields++},onReady:()=>ready?.()})
+function nextReady(){return new Promise(done=>{ready=done})}
+let settled=nextReady()
+assert.equal(resolve(many,'FILE-5000'),null,'large lookups do not block painting')
+await settled
+assert.ok(yields>=2)
+settled=nextReady()
+assert.equal(resolve(many,'FILE-5000'),null,'overflow lookup is also cooperative')
+await settled
+assert.equal(resolve(many,'FILE-5000'),many[10000])
+assert.equal(resolve(many,'FILE-100'),many[200])
+assert.equal(resolve(many,'FILE-5000',many[10001]),many[10001])
 sync.setPair(anchor('LEFT'),anchor('RIGHT'))
 button.onclick()
 assert.equal(right.scrollTop,40)

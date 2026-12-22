@@ -1,6 +1,7 @@
 // Align the start rows of the selected, explicitly identified source anchors.
 // The panes may contain different text and line heights, so proportional
 // scroll positions are not a reliable correspondence.
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 export function anchorScrollDelta(sourceTop,targetTop,sourceHeader=0,targetHeader=0){
   return (targetTop-targetHeader)-(sourceTop-sourceHeader)
 }
@@ -24,6 +25,57 @@ export function selectedScrollAnchor(anchors,artifact=null,explicit=null){
     if(anchor.artifact===artifact)return state.first.get(artifact)||anchor
   }
   return null
+}
+
+// Large specification lists must not be scanned during a paint. Resolve their
+// file index in slices and notify the caller when the selected file is ready.
+export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onReady=()=>{}}={}){
+  const entries=new WeakMap()
+  return function resolve(anchors,artifact=null,explicit=null){
+    if(explicit?.valid&&(!artifact||explicit.artifact===artifact))return explicit
+    if(!artifact||anchors.length<1024)return selectedScrollAnchor(anchors,artifact,explicit)
+    let entry=entries.get(anchors)
+    if(!entry){entry={first:new Map(),cursor:0,pending:false,done:false,overflow:false,extra:new Map()};entries.set(anchors,entry)}
+    if(entry.first.has(artifact))return entry.first.get(artifact)
+    if(entry.extra.has(artifact))return entry.extra.get(artifact)
+    if(!entry.pending&&!entry.done){
+      entry.pending=true
+      void (async()=>{
+        while(entry.cursor<anchors.length){
+          await yieldControl()
+          const end=Math.min(entry.cursor+2048,anchors.length)
+          for(;entry.cursor<end;entry.cursor++){
+            const anchor=anchors[entry.cursor]
+            if(anchor?.valid&&anchor.artifact&&!entry.first.has(anchor.artifact)){
+              if(entry.first.size===4096){entry.overflow=true;break}
+              entry.first.set(anchor.artifact,anchor)
+            }
+          }
+          if(entry.overflow||entry.first.has(artifact))break
+        }
+        entry.pending=false;entry.done=entry.overflow||entry.cursor>=anchors.length
+        onReady(anchors)
+      })().catch(()=>{entries.delete(anchors);entry.pending=false})
+    }
+    if(entry.pending||!entry.overflow)return null
+    entry.pending=true
+    void (async()=>{
+      let found=null
+      // An uncached file may have appeared before the index reached its cap.
+      for(let first=0;first<anchors.length;first+=2048){
+        await yieldControl()
+        for(let i=first;i<Math.min(first+2048,anchors.length);i++){
+          const anchor=anchors[i]
+          if(anchor?.valid&&anchor.artifact===artifact){found=anchor;break}
+        }
+        if(found)break
+      }
+      if(entry.extra.size>=16)entry.extra.delete(entry.extra.keys().next().value)
+      entry.extra.set(artifact,found);entry.pending=false
+      onReady(anchors)
+    })().catch(()=>{entry.pending=false})
+    return null
+  }
 }
 
 export function setupAnchorScrollSync(button,panes){
