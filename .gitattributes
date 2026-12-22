@@ -12,3 +12,6 @@ examples/l2_mshr/rtl/*.sv text eol=lf
 examples/l2_mshr/verif/*.sv text eol=lf
 examples/sync_fifo/verif/fifo_verilator.cpp text eol=lf
 tests/rtl/fifo_verilator.cpp text eol=lf
+examples/axi_write_arbiter/specs/*.md text eol=lf
+examples/axi_write_arbiter/rtl/*.sv text eol=lf
+examples/axi_write_arbiter/verif/*.sv text eol=lf
