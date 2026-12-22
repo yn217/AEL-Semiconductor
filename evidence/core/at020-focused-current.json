@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T06:45:44.967922+00:00",
+  "generatedAt": "2026-12-22T08:47:59.809256+00:00",
   "cases": {
     "AT-020": {
       "focusedUnit": {
@@ -30,8 +30,8 @@
             "SecurityBoundaryTest.test_markdown_payloads_are_inert"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-22T06:45:49.733286+00:00",
-          "endedAt": "2026-12-22T06:45:50.805702+00:00",
+          "startedAt": "2026-12-22T08:48:04.437262+00:00",
+          "endedAt": "2026-12-22T08:48:05.477807+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -51,11 +51,11 @@
       ]
     }
   },
-  "sourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
+  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
+  "finalSourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
   "sourceUnchanged": true
 }
