@@ -1,0 +1,14 @@
+{
+  "note": "Independent expectations for SEC-006. Each case has source text that does not decide the behaviour; the perspective must stay an undetermined candidate.",
+  "cases": [
+    {"id": "FX-FIFO-02", "perspectiveId": "FIFO-02", "text": "FIFOがFullのとき、Read要求とWrite要求が同時に来る。", "expected": "undetermined_candidate"},
+    {"id": "FX-DMA-04", "perspectiveId": "DMA-04", "text": "DMAはAWとWを発行する。", "expected": "undetermined_candidate"},
+    {"id": "FX-NOC-04", "perspectiveId": "NOC-04", "text": "creditの返却と消費が同じサイクルに起こり得る。", "expected": "undetermined_candidate"},
+    {"id": "FX-CACHE-03", "perspectiveId": "CACHE-03", "text": "MSHRが満杯のとき同一lineへmissが来る。", "expected": "undetermined_candidate"},
+    {"id": "FX-CSR-04", "perspectiveId": "CSR-04", "text": "status bitはhardwareがsetし、softwareがW1Cでclearする。", "expected": "undetermined_candidate"},
+    {"id": "FX-CDC-06", "perspectiveId": "CDC-06", "text": "送信側と受信側は独立したResetを持つ。", "expected": "undetermined_candidate"},
+    {"id": "FX-PWR-04", "perspectiveId": "PWR-04", "text": "power off時にisolationを有効にする。", "expected": "undetermined_candidate"},
+    {"id": "FX-IRQ-03", "perspectiveId": "IRQ-03", "text": "割り込みはsetとclearを持つ。", "expected": "undetermined_candidate"},
+    {"id": "FX-MEM-04", "perspectiveId": "MEM-04", "text": "refreshは定期的に必要である。", "expected": "undetermined_candidate"}
+  ]
+}
