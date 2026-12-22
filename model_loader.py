@@ -538,6 +538,72 @@ def missing_pattern_expectation(record):
         for cp in expected))
 
 
+STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup"}
+BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
+                "expectedOrigin", "sourceAnchorRefs"}
+
+
+def inspect_pattern_detail(pattern, detail):
+    """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
+    diags, manual, unknown = [], [], []
+
+    def diag(code, ref):
+        diags.append({"code": code, "ref": ref})
+
+    pid = pattern.get("id")
+    expected = {e.get("id"): e for e in pattern.get("expected", []) if isinstance(e, dict)}
+    for e in expected.values():
+        if e.get("expected") in ("TBD", "tbd"):
+            diag("expected-tbd-draft", e.get("id"))
+    steps = detail.get("stepSchedules", [])
+    bindings = detail.get("observationBindings", [])
+    by_step = {s.get("stepRef"): s for s in steps}
+    for s in steps:
+        ref = s.get("stepRef")
+        unknown += [{"ref": ref, "attribute": k} for k in s if k not in STEP_KEYS]
+        rep = s.get("repeat")
+        if isinstance(rep, str):
+            manual.append({"ref": ref, "field": "repeat", "value": rep})
+        elif isinstance(rep, bool) or not isinstance(rep, int) or rep <= 0:
+            diag("repeat-not-positive", ref)
+        for dep in s.get("dependsOn", []):
+            if dep not in by_step:
+                diag("unknown-step", ref)
+            elif by_step[dep].get("domainRef") != s.get("domainRef") and s.get("offset") not in (0, None):
+                diag("cross-domain-offset", ref)
+    state = {}
+
+    def visit(ref):
+        if state.get(ref) == 2:
+            return
+        if state.get(ref) == 1:
+            diag("dependency-cycle", ref)
+            return
+        state[ref] = 1
+        for dep in by_step[ref].get("dependsOn", []):
+            if dep in by_step:
+                visit(dep)
+        state[ref] = 2
+
+    for ref in list(by_step):
+        visit(ref)
+    for b in bindings:
+        ref = b.get("checkpointRef")
+        unknown += [{"ref": ref, "attribute": k} for k in b if k not in BINDING_KEYS]
+        if b.get("patternRef") != pid:
+            diag("pattern-ref-mismatch", ref)
+        if ref not in expected:
+            diag("unknown-checkpoint", ref)
+        if not b.get("phase"):
+            diag("expected-time-missing", ref)
+    if steps and not bindings and not expected:
+        diag("stimulus-only", pid)
+    if bindings and not steps and not pattern.get("stimulus"):
+        diag("observation-only", pid)
+    return {"executable": False, "diagnostics": diags, "manualReview": manual,
+            "unknownAttributes": unknown, "status": "unknown" if unknown or manual else "checked"}
+
+
 def profiles(record):
     if record["kind"] == "Requirement":
         return record["applicability"]["profiles"]

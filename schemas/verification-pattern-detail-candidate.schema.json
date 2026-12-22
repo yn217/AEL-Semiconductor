@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VerificationPattern detail extension candidate (docs/56 9.1, not canonical)",
+  "type": "object",
+  "properties": {
+    "patternRef": {"type": "string", "minLength": 1},
+    "stepSchedules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn"],
+        "properties": {
+          "stepRef": {"type": "string", "minLength": 1},
+          "domainRef": {"type": "string", "minLength": 1},
+          "eventRef": {"type": "string", "minLength": 1},
+          "offset": {"type": ["integer", "string"]},
+          "repeat": {"type": ["integer", "string"]},
+          "dependsOn": {"type": "array", "items": {"type": "string"}},
+          "parallelGroup": {"type": "string"}
+        }
+      }
+    },
+    "observationBindings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
+                     "expectedOrigin", "sourceAnchorRefs"],
+        "properties": {
+          "patternRef": {"type": "string", "minLength": 1},
+          "checkpointRef": {"type": "string", "minLength": 1},
+          "signalRefs": {"type": "array", "items": {"type": "string"}},
+          "phase": {"type": "string"},
+          "checkerAnchorRefs": {"type": "array", "items": {"type": "string"}},
+          "expectedOrigin": {"type": "string"},
+          "sourceAnchorRefs": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}
