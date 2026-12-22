@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict'
 import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/decision-preview.mjs'
-import {displayCaseId} from '../viewer/decision-preview.mjs'
+import {displayCaseId,valueLabel} from '../viewer/decision-preview.mjs'
 assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
 assert.equal(displayCaseId('CASE-12'), 'CASE-12')
+{
+  const lit=(type,value)=>({kind:'literal',value:{type,value}})
+  const labels=[lit('integer','0'),lit('bool',false),lit('bits','x'),lit('bits','z'),lit('text','0'),
+    {kind:'hold'},{kind:'dont_care'},{kind:'undefined',reason:'no statement'},{kind:'unknown'}].map(valueLabel)
+  assert.equal(new Set(labels).size,labels.length)
+  assert.equal(valueLabel(lit('bool',false)),'bool: false')
+}
 
 assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')

@@ -87,7 +87,7 @@ export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onPro
     if(data.next===null)return {scanned:cursor,total,count}
   }
 }
-function valueLabel(value){
+export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
   return value.kind+(value.reason?' · '+value.reason:'')
