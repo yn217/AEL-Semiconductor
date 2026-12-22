@@ -309,3 +309,52 @@ class DecisionTableTest(unittest.TestCase):
         table["rules"][0]["selector"]["missing"] = ["X"]
         with self.assertRaises(ValueError):
             DecisionTablePreview(table)
+
+    def _oracle_rows(self):
+        oracle = json.loads((Path(__file__).parent / "contracts/fifo-decision-oracle.json").read_text(encoding="utf8"))
+        return oracle["rows"]
+
+    def _actual_by_oracle_id(self, table=None):
+        table = table or fifo_table()
+        preview = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]])
+        actual = {}
+        for row in preview.page(0, 100)["rows"]:
+            s = row["selections"]
+            actual[f"FIFO-DT-{s['rst']}-{s['occ']}-{s['wr']}-{s['rd']}"] = {
+                c["outputId"]: int(c["expectationCandidates"][0]["value"]["value"]) for c in row["cells"]}
+        return actual
+
+    def test_contract_oracle_matches_all_24_rows_by_row_key(self):
+        oracle = self._oracle_rows()
+        actual = self._actual_by_oracle_id()
+        self.assertEqual(len(oracle), 24)
+        self.assertEqual(set(actual), {r["id"] for r in oracle})
+        for ref in oracle:
+            self.assertEqual(actual[ref["id"]], ref["expected"], ref["id"])
+        fixture = json.loads((Path(__file__).parent / "fixtures/fifo-decision-reference.json").read_text(encoding="utf8"))
+        self.assertEqual(fixture["rows"], oracle)
+
+    def test_contract_oracle_reset_released_12_rows(self):
+        oracle = self._oracle_rows()
+        released = [r for r in oracle if r["input"]["rst_n"] == 1]
+        reset = [r for r in oracle if r["input"]["rst_n"] == 0]
+        self.assertEqual((len(released), len(reset)), (12, 12))
+        actual = self._actual_by_oracle_id()
+        for ref in released:
+            self.assertEqual(actual[ref["id"]], ref["expected"], ref["id"])
+        for ref in reset:
+            self.assertEqual(actual[ref["id"]], dict(wr_accept=0, rd_accept=0, post_occupancy=0, post_rd_valid=0))
+        both = {r["input"]["pre_occupancy"]: r["expected"] for r in released
+                if r["input"]["wr_en"] == r["input"]["rd_en"] == 1}
+        pick = lambda e: (e["wr_accept"], e["rd_accept"], e["post_occupancy"])
+        self.assertEqual((pick(both[8]), pick(both[0]), pick(both[4])), ((0, 1, 7), (1, 0, 1), (1, 1, 4)))
+
+    def test_oracle_comparison_detects_mutated_rule(self):
+        table = fifo_table()
+        table["rules"][5]["expectations"]["post_occupancy"] = literal(99)
+        values = self._actual_by_oracle_id(table)
+        self.assertEqual(sum(values[r["id"]] != r["expected"] for r in self._oracle_rows()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
