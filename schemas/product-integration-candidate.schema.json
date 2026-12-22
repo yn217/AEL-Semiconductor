@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Product integration cross-review candidate v0.24 (section 8.4)",
+  "type": "object",
+  "required": ["reviewId", "targetDigests", "findingIds", "diffRefs", "verification", "approval"],
+  "additionalProperties": false,
+  "properties": {
+    "reviewId": {"enum": ["REV-01", "REV-02", "REV-03", "REV-04", "REV-05", "REV-06"]},
+    "targetDigests": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "^docs/[^/]+\\.md$"},
+      "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+    },
+    "findingIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "diffRefs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "verification": {
+      "type": "object",
+      "required": ["result"],
+      "additionalProperties": false,
+      "properties": {
+        "result": {"enum": ["pass", "fail", "incomplete", "not_run"]},
+        "command": {"type": "string"},
+        "artifactRefs": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "approval": {
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"enum": ["unapproved", "approved", "rejected"]},
+        "approverKind": {"enum": ["human", "ai", "system"]},
+        "approver": {"type": "string", "minLength": 1},
+        "decidedAt": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}
