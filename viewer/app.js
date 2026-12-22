@@ -2139,7 +2139,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
         if(!data||name.dataset.documentLocation!==key)return
         const unit=data.location?.unit
         const label=unit?(data.format==='pdf'?' p.':' 段落 ')+unit:''
-        name.textContent=file.path+' · '+data.path+label+(data.stale?' · 要更新':'')
+        name.textContent=file.path+' · '+data.path+label+' · 版 '+data.documentHash.slice(0,12)+(data.stale?' · 要更新':'')
         name.title=name.textContent
       }).catch(()=>{})
   }else if(name)delete name.dataset.documentLocation

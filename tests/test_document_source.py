@@ -88,6 +88,53 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(len(source["locations"]), 2)
             self.assertEqual(source["hash"], docs.file_hash(path))
 
+    def test_document_location_api_returns_version_page_and_leaves_original(self):
+        import json
+        from threading import Thread
+        from types import SimpleNamespace
+        from urllib.error import HTTPError
+        from urllib.request import urlopen
+        import serve
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "source.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            writer.add_blank_page(width=100, height=100)
+            with path.open("wb") as stream:
+                writer.write(stream)
+            before = path.read_bytes()
+            _, provenance = docs.extract(path)
+            provenance["path"] = "source.pdf"
+            snapshot = "a" * 64
+            model = SimpleNamespace(snapshot_id=snapshot, sources={"ART-DOC-1": object()},
+                                    records={"ART-DOC-1": {"documentSource": provenance}},
+                                    stale={"ART-DOC-1"})
+            with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+                server.project = root
+                server.task_cache = root / "jobs.db"
+                server.state = serve.State(server)
+                server.state.versions = (model,)
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{server.server_port}/api/document-location/{snapshot}/ART-DOC-1"
+                    second = provenance["locations"][1]["firstLine"]
+                    with urlopen(f"{base}?line={second}", timeout=10) as response:
+                        data = json.load(response)
+                    self.assertEqual(data["location"]["unit"], 2)
+                    self.assertEqual(data["documentHash"], docs.file_hash(path))
+                    self.assertEqual(data["format"], "pdf")
+                    self.assertTrue(data["stale"])
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(f"{base}?line=abc", timeout=10)
+                    self.assertEqual(error.exception.code, 400)
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+            self.assertEqual(path.read_bytes(), before)
+
 
 if __name__ == "__main__":
     unittest.main()
