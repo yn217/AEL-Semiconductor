@@ -364,15 +364,28 @@ const unicodeColumns=new Map()
 let unicodeColumnBytes=0
 const unicodeColumnBudget=2*1024*1024
 export function sourceColumns(text){
-  if(!/[\uD800-\uDBFF]/.test(text))return {length:text.length,offsetAt:n=>Math.max(0,Math.min(text.length,n))}
+  if(!/[\uD800-\uDBFF]/.test(text)){
+    const clamp=n=>Math.max(0,Math.min(text.length,n))
+    return {length:text.length,offsetAt:clamp,columnAt:clamp,
+      slice(start,first,last){
+        const from=Math.max(0,first-start),to=Math.min(text.length,last-start)
+        return from<to?{from,to}:null
+      }}
+  }
   const cached=unicodeColumns.get(text)
   if(cached){unicodeColumns.delete(text);unicodeColumns.set(text,cached);return cached.columns}
   const stride=256, checkpoints=[0]
-  let length=0, offset=0
-  for(const character of text){
-    offset+=character.length
-    if(++length%stride===0)checkpoints.push(offset)
+  // Skip BMP runs in the native regexp engine. Only paired surrogates
+  // consume an extra UTF-16 unit; unpaired surrogates remain single columns.
+  const pairs=/[\uD800-\uDBFF][\uDC00-\uDFFF]/g
+  let pair,extra=0,next=stride
+  while((pair=pairs.exec(text))!==null){
+    const before=pair.index-extra
+    while(next<=before){checkpoints.push(next+extra);next+=stride}
+    extra++
   }
+  const length=text.length-extra
+  while(next<=length){checkpoints.push(next+extra);next+=stride}
   let previousColumn=0, previousOffset=0
   function offsetAt(column){
     column=Math.max(0,Math.min(length,column))
@@ -387,7 +400,22 @@ export function sourceColumns(text){
     previousColumn=column;previousOffset=pos
     return pos
   }
-  const columns={length,offsetAt}
+  function columnAt(utf16Offset){
+    const offset=Math.max(0,Math.min(text.length,utf16Offset))
+    let lo=0,hi=checkpoints.length
+    while(lo+1<hi){const mid=(lo+hi)>>>1;if(checkpoints[mid]<=offset)lo=mid;else hi=mid}
+    let pos=checkpoints[lo],column=lo*stride
+    while(pos<offset){
+      const size=text.codePointAt(pos)>0xffff?2:1
+      if(pos+size>offset)break
+      pos+=size;column++
+    }
+    return column
+  }
+  const columns={length,offsetAt,columnAt,slice(start,first,last){
+    const from=Math.max(0,first-start),to=Math.min(length,last-start)
+    return from<to?{from:offsetAt(from),to:offsetAt(to)}:null
+  }}
   const bytes=2*text.length+8*checkpoints.length+128
   if(text.length>512&&bytes<=unicodeColumnBudget){
     while(unicodeColumns.size&&(unicodeColumnBytes+bytes>unicodeColumnBudget||unicodeColumns.size>=128)){
