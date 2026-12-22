@@ -149,3 +149,9 @@ python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel mse
 ## 比較ペインへのキーボード移動
 
 既定では Ctrl+Alt+1 で仕様、Ctrl+Alt+2 で RTL または検証ペインに移動する。比較バーの「移動キー設定」で各キーを変更または無効化できる。重複する割り当ては保存できない。設定はブラウザに保存される。移動先では選択範囲の行にフォーカスする。
+
+### RTL の階層内検索
+
+同一モジュール内の入れ子スコープ検索では、識別子ごとの二次索引を共有する。索引は最大8件、合計100万投稿まで保持する。
+[20万投稿の測定](../evidence/core/rtl-nested-scope-scale.json)では、全走査の p95 は156.9 ms、ウォーム索引は0.37 ms。初回索引構築は742.7 ms。合成投稿のみを対象とし、RTL解析とHTTPは含まない。
+再現コマンドは python -B tests/benchmark_rtl_nested_scopes.py --rows 200000 --samples 30。

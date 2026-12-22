@@ -4,6 +4,7 @@ This is L1 syntax evidence. It does not establish elaborated connectivity,
 semantic equivalence, approval or verification success.
 """
 from collections import OrderedDict, defaultdict, deque
+from bisect import bisect_left
 from concurrent.futures import Future
 from heapq import merge, nlargest
 from itertools import groupby, islice
@@ -205,6 +206,9 @@ class RtlCandidateIndex:
         for (symbol, mode, module), entries in self.by_module.items():
             module_postings[(mode, module)].append((symbol, entries))
         self._module_postings = {key: tuple(value) for key, value in module_postings.items()}
+        self._scope_indexes = OrderedDict()
+        self._scope_builds = {}
+        self._scope_index_weight = 0
         self._search_cache = OrderedDict()
         self._search_lock = Lock()
         self._search_builds = {}
@@ -371,8 +375,9 @@ class RtlCandidateIndex:
                 levels_by_block[block] = levels
                 total += levels[1].bit_count()
             selected = []
+            ordered_blocks = sorted(levels_by_block)
             for score in range(len(symbols), 0, -1):
-                for block in sorted(levels_by_block):
+                for block in ordered_blocks:
                     levels = levels_by_block[block]
                     if score >= len(levels):
                         continue
@@ -464,6 +469,47 @@ class RtlCandidateIndex:
                     elapsedMs=(perf_counter()-started)*1000, snapshotId=self.snapshot_id,
                     profileId=self.profile_id, evidence='syntax_only')
 
+    def _nested_entries(self, symbol, mode, scope):
+        """Find a nested scope without rescanning every module posting per query."""
+        module = scope.split('.', 1)[0]
+        key = symbol, mode, module
+        with self._search_lock:
+            index = self._scope_indexes.get(key)
+            if index is not None:
+                self._scope_indexes.move_to_end(key)
+            else:
+                future = self._scope_builds.get(key)
+                owner = future is None
+                if owner:
+                    future = self._scope_builds[key] = Future()
+        if index is None:
+            if not owner:
+                index = future.result()
+            else:
+                try:
+                    entries = self.by_module.get(key, ())
+                    index = tuple(sorted(((item['symbol'], position, item) for position, item in entries),
+                                         key=lambda row: (row[0], row[1])))
+                except BaseException as error:
+                    with self._search_lock:
+                        self._scope_builds.pop(key, None)
+                        future.set_exception(error)
+                    raise
+                with self._search_lock:
+                    # Bound retained postings; large one-off queries still work.
+                    if len(index) <= 1_000_000:
+                        self._scope_indexes[key] = index
+                        self._scope_index_weight += len(index)
+                        while len(self._scope_indexes) > 8 or self._scope_index_weight > 1_000_000:
+                            _, evicted = self._scope_indexes.popitem(last=False)
+                            self._scope_index_weight -= len(evicted)
+                    self._scope_builds.pop(key, None)
+                    future.set_result(index)
+        # The slash immediately follows the dot in lexical order.
+        first = bisect_left(index, (scope + '.',))
+        last = bisect_left(index, (scope + '/',))
+        return sorted(((position, item) for _, position, item in index[first:last]), key=lambda row: row[0])
+
     def _select(self, symbols, mode, scope, limit):
         if len(symbols) > 1 and (not scope or '.' not in scope):
             entries = (self.by_module.get((symbol, mode, scope), ()) if scope else
@@ -478,7 +524,7 @@ class RtlCandidateIndex:
             entries = self.by_module.get((symbol, mode, module), ())
             if scope == module:
                 return entries
-            return (entry for entry in entries if entry[1]['symbol'].startswith(scope + '.'))
+            return self._nested_entries(symbol, mode, scope)
 
         def postings(symbol):
             for key, item in entries_for(symbol):

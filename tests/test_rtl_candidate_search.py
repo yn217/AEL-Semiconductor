@@ -353,6 +353,26 @@ class RtlCandidateSearchTest(unittest.TestCase):
                 search(scope='scope' + str(n))
             self.assertLessEqual(len(index._search_cache), 64)
 
+    def test_nested_scope_index_reuses_postings_and_respects_boundaries(self):
+        from collections import OrderedDict
+        from threading import Lock
+        index = RtlCandidateIndex.__new__(RtlCandidateIndex)
+        index._search_lock = Lock()
+        index._scope_indexes = OrderedDict()
+        index._scope_builds = {}
+        index._scope_index_weight = 0
+        rows = [((i, i + 1, "write"), dict(symbol=name)) for i, name in enumerate(
+            ["m.gen.q", "m.gen2.q", "m.gen.inner.q", "m.other.q", "m.gen.q2"])]
+        index.by_module = {("q", "write", "m"): rows}
+        self.assertEqual([r[1]["symbol"] for r in index._nested_entries("q", "write", "m.gen")],
+                         ["m.gen.q", "m.gen.inner.q", "m.gen.q2"])
+        # A second nested query must use the immutable secondary index.
+        index.by_module.clear()
+        self.assertEqual([r[1]["symbol"] for r in index._nested_entries("q", "write", "m.gen.inner")],
+                         ["m.gen.inner.q"])
+        self.assertEqual(index._nested_entries("q", "write", "m.absent"), [])
+        self.assertEqual(index._scope_index_weight, len(rows))
+
     def test_module_scope_uses_its_own_postings(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'modules.sv'
