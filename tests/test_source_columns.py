@@ -11,6 +11,31 @@ from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_range_and_column_windows_share_one_open_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes("甲😀abc\r\n次行\r\n終".encode("utf8"))
+            source = Source(path, version(path.stat()))
+            original_open = Path.open
+            opened = []
+
+            def tracked_open(target, *args, **kwargs):
+                opened.append(target)
+                return original_open(target, *args, **kwargs)
+
+            with patch.object(Path, "open", tracked_open):
+                self.assertEqual(source.range_text(1, 2, 2, 2), "😀abc\n次")
+                self.assertEqual(len(opened), 1)
+                opened.clear()
+                self.assertEqual(source.columns(1, 2, 2), dict(text="😀a", next=4))
+                self.assertEqual(len(opened), 1)
+            path.write_bytes(b"changed")
+            for operation in (lambda: source.range_text(1, 2, 2, 2),
+                              lambda: source.columns(1, 2, 2),
+                              lambda: source.byte_offset(1, 2)):
+                with self.assertRaises(Changed):
+                    operation()
+
     def test_validation_reuses_overflow_reader_and_checks_eviction(self):
         with tempfile.TemporaryDirectory() as folder:
             sources = {}

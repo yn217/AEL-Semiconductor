@@ -509,56 +509,63 @@ class Source:
 
     def byte_offset(self, line, column=1):
         """Translate a 1-based Unicode column to a raw byte offset without loading the file."""
+        with self.path.open("rb") as stream:
+            self.check(stream)
+            result = self._byte_offset(stream, line, column)
+            self.check(stream)
+            return result
+
+    def _byte_offset(self, stream, line, column):
+        """Resolve a coordinate on a caller-owned, version-checked stream."""
         if (not isinstance(line, int) or isinstance(line, bool) or not 1 <= line <= self.lines
                 or not isinstance(column, int) or isinstance(column, bool) or column < 1):
             raise ValueError("Invalid source coordinate")
-        with self.path.open("rb") as stream:
-            self.check(stream)
-            cache = self._byte_offset_cache
-            key = (line, column)
-            with self._cache_lock:
-                if key in cache:
-                    cache.move_to_end(key)
-                    return cache[key]
-            prior = self._prior_column(line, column)
-            if prior:
-                base_column, start = prior
-                stream.seek(start)
-            else:
-                base_column = 1
-                self._seek_line(stream, line)
-                start = stream.tell()
-            remaining, offset, pending = column - base_column, start, b""
-            final = True
-            while remaining:
-                # A Unicode character uses at most four UTF-8 bytes. Avoid
-                # reading and decoding 64 KiB for the usual short anchor.
-                chunk = stream.readline(min(64 * 1024, remaining * 4 + 2))
-                data = pending + chunk
-                final = not chunk or chunk.endswith(b"\n")
-                text, consumed = codecs.utf_8_decode(data, "strict", final)
-                if not final and text.endswith("\r"):
-                    text = text[:-1]
-                    consumed -= 1
-                if final:
-                    text = text.removesuffix("\n").removesuffix("\r")
-                if remaining <= len(text):
-                    offset += len(text[:remaining].encode("utf8"))
-                    break
-                if final:
-                    raise ValueError("Column out of range")
-                remaining -= len(text)
-                offset += consumed
-                pending = data[consumed:]
-            self.check(stream)
-            if prior or not final or offset - start >= 64 * 1024:
-                self._remember_column(self._column_offsets, line, column, offset)
-            with self._cache_lock:
-                cache[key] = offset
+        cache = self._byte_offset_cache
+        key = (line, column)
+        with self._cache_lock:
+            if key in cache:
                 cache.move_to_end(key)
-                while len(cache) > OFFSET_CACHE_LIMIT:
-                    cache.popitem(last=False)
-            return offset
+                return cache[key]
+        prior = self._prior_column(line, column)
+        if prior:
+            base_column, start = prior
+            stream.seek(start)
+        else:
+            base_column = 1
+            self._seek_line(stream, line)
+            start = stream.tell()
+        remaining, offset, pending = column - base_column, start, b""
+        final = True
+        while remaining:
+            # A Unicode character uses at most four UTF-8 bytes. Avoid
+            # reading and decoding 64 KiB for the usual short anchor.
+            chunk = stream.readline(min(64 * 1024, remaining * 4 + 2))
+            data = pending + chunk
+            final = not chunk or chunk.endswith(b"\n")
+            text, consumed = codecs.utf_8_decode(data, "strict", final)
+            if not final and text.endswith("\r"):
+                text = text[:-1]
+                consumed -= 1
+            if final:
+                text = text.removesuffix("\n").removesuffix("\r")
+            if remaining <= len(text):
+                offset += len(text[:remaining].encode("utf8"))
+                break
+            if final:
+                raise ValueError("Column out of range")
+            remaining -= len(text)
+            offset += consumed
+            pending = data[consumed:]
+        # Never publish coordinates derived from a changed file.
+        self.check(stream)
+        if prior or not final or offset - start >= 64 * 1024:
+            self._remember_column(self._column_offsets, line, column, offset)
+        with self._cache_lock:
+            cache[key] = offset
+            cache.move_to_end(key)
+            while len(cache) > OFFSET_CACHE_LIMIT:
+                cache.popitem(last=False)
+        return offset
 
     def _prior_column(self, line, column):
         index = bisect_left(self._checkpoints, (line, column + 1))
@@ -577,12 +584,12 @@ class Source:
         """Read an exclusive Unicode span with a bounded response size."""
         if not 0 <= last - first < PAGE or (first == last and column >= end_column):
             raise ValueError("Invalid source range")
-        start = self.byte_offset(first, column)
-        end = self.byte_offset(last, end_column)
-        if not 0 < end - start <= max_bytes:
-            raise ValueError("Source range exceeds preview limit")
         with self.path.open("rb") as stream:
             self.check(stream)
+            start = self._byte_offset(stream, first, column)
+            end = self._byte_offset(stream, last, end_column)
+            if not 0 < end - start <= max_bytes:
+                raise ValueError("Source range exceeds preview limit")
             stream.seek(start)
             data = stream.read(end - start)
             self.check(stream)
@@ -857,9 +864,9 @@ class Source:
         if (not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 8192):
             raise ValueError("Invalid column window")
         # Reuse the sparse UTF-8 index and its offset cache for distant columns.
-        offset = self.byte_offset(line, column)
         with self.path.open("rb") as raw:
             self.check(raw)
+            offset = self._byte_offset(raw, line, column)
             raw.seek(offset)
             # Four bytes per code point plus CRLF is sufficient to determine
             # whether another column exists, without reading the line tail.

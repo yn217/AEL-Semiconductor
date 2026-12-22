@@ -48,6 +48,7 @@ jobはqueued→reading→parsing→resolving→checking→publishing→completed
 範囲 Worker を作成できない場合や処理中に失敗した場合は、4096 範囲ずつ整列して段階的に統合する。再処理用に入力座標を完了まで保持するため、転送時に座標バッファを複製する。選択変更時は処理を取り消す。`node tests/highlight_jobs.mjs` で境界をまたぐ重複範囲、障害復旧、取消を確認できる。
 
 原文の表示範囲では、紐付け位置とMarkdownの表示状態を並行取得する。スクロール先の原文と付随索引は上限付きで先読みする。大量の範囲が変わる場合は表示中の行のハイライトを比較し、変更行だけを更新する。
+原文範囲の取得では始点・終点・本文を同じファイルハンドルで読み取る。列ページも同じハンドルを使用し、読み取り前後に版を確認する。合成10万行のウォーム条件では、256範囲を30回取得したp95が個別取得580.3ms、共有取得227.1msだった。HTTPとブラウザ描画は含まない。[測定結果](../evidence/core/source-range-open-scale.json)は `python -B tests/source_range_open_scale.py` で再測定できる。
 RTL の着色 Worker が起動または処理に失敗した場合は、字句状態を引き継いで行単位に分割処理する。分割の間に操作を受け付け、選択変更時は処理を取り消す。`node tests/sv_lex_jobs.mjs` で通常経路との一致と取消を確認できる。
 表示専用の範囲取得は `format=span4` で始点・終点の座標のみを転送する。リンクの根拠や移動先の取得には従来の詳細形式を使用する。合成2万範囲の測定では JSON が 3,157,789 byte から 317,816 byte、gzip が 180,073 byte から 96,511 byte になった。実データの圧縮率は内容に依存する。再測定は `python tests/span_wire_scale.py 20000` で行える。
 大量範囲のWorker結果は統合済み座標をFloat64Arrayで転送し、表示時に必要な行だけを二分探索する。Nodeの合成10万範囲測定は処理全体211.82 ms、メイン側heapUsed増分67,192 byteだった。外部バッファとWorkerのメモリはこの値に含まれない。再測定は `node tests/highlight_worker_scale.mjs 100000` で行える。
