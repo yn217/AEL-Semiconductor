@@ -90,6 +90,18 @@ assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},99),{first:31,ind
   assert.equal(visibleSourcePosition({...pane,getClientRects:()=>[]},40),null)
 }
 
+// Hidden folded rows have zero rectangles, so their positions are not ordered
+// with the visible rows. Preserve the visible source line, not the next fold.
+{
+  const row=(line,top,bottom)=>({dataset:{sourceLine:String(line)},matches:()=>true,
+    getBoundingClientRect:()=>({top,bottom})})
+  const rows=[row(1,100,120),row(2,0,0),row(3,120,140),row(4,0,0),row(5,140,160)]
+  const pane={getClientRects:()=>[1],getBoundingClientRect:()=>({top:125}),scrollLeft:7,
+    firstElementChild:{classList:{contains:()=>false}},children:rows,querySelector:()=>rows[1],
+    querySelectorAll:()=>[rows[0],rows[2],rows[4]]}
+  assert.deepEqual(visibleSourcePosition(pane),{line:3,scroll:[7,-5]})
+}
+
 const approved={id:'approved'}, candidate={id:'candidate'}
 assert.equal(preferRtlEndpoint('child','parent','approved',[1,'a'],null),false)
 assert.equal(preferRtlEndpoint('parent','parent','approved',[0,'a'],null),true)

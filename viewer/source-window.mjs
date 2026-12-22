@@ -45,9 +45,14 @@ export function visibleSourcePosition(pane,first=1){
   const bounds=pane.getBoundingClientRect()
   const base=Number(pane.firstElementChild?.classList.contains('paging')||false)
   const header=base?pane.firstElementChild.getBoundingClientRect().height:0
-  const index=firstRowAfter(pane.children.length-base,
-    i=>pane.children[base+i].getBoundingClientRect().bottom,bounds.top+header)
-  const row=index>=0?pane.children[base+index]:null
+  // Folded rows have zero rectangles and break the monotonic ordering needed
+  // by the binary search. Search only mounted, visible source rows in that case.
+  const rows=pane.querySelector?.('.sv-fold-hidden')?
+    pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)'):null
+  const count=rows?rows.length:pane.children.length-base
+  const at=i=>rows?rows[i]:pane.children[base+i]
+  const index=firstRowAfter(count,i=>at(i).getBoundingClientRect().bottom,bounds.top+header)
+  const row=index>=0?at(index):null
   if(!row?.matches('.row,.raw'))return null
   return {line:Number(row.dataset.sourceLine)||first+index,
     scroll:[pane.scrollLeft,row.getBoundingClientRect().top-bounds.top]}
