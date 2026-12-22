@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import {fileCatalog,searchFiles} from '../viewer/file-search.mjs'
 
+// Search accepts width variants while preserving the artifact's original ID.
+const widthCatalog=fileCatalog([{kind:'Artifact',artifactKind:'spec',id:'ART-WIDTH',
+  path:'仕様/ＦＩＦＯ_ｶﾞｲﾄﾞ.md'}])
+assert.deepEqual(await searchFiles(widthCatalog,'fifo_ガイド'),{ids:['ART-WIDTH'],total:1})
+assert.deepEqual(await searchFiles(widthCatalog,'ＦＩＦＯ'),{ids:['ART-WIDTH'],total:1})
+
 const records=Array.from({length:100000},(_,i)=>({
   kind:'Artifact',artifactKind:i%2?'rtl':'spec',id:'ART-'+i,path:'src/日本語/'+i+'.sv'
 }))

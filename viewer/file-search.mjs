@@ -1,4 +1,6 @@
 const kinds=new Set(['spec','rtl','test','uvm','sva','checker','coverage'])
+// Normalize only the search key. Artifact IDs and paths retain their source spelling.
+export const searchKey=value=>value.normalize('NFKC').toLowerCase()
 
 export function isComparableArtifact(record){
   return record.kind==='Artifact'&&(kinds.has(record.artifactKind)||
@@ -7,7 +9,7 @@ export function isComparableArtifact(record){
 
 export function fileCatalog(records,allArtifacts=false){
   return records.filter(r=>allArtifacts?r.kind==='Artifact'&&!!r.hash&&!!r.path:isComparableArtifact(r))
-    .map(r=>({id:r.id,text:(r.path+' '+r.id).toLocaleLowerCase()}))
+    .map(r=>({id:r.id,text:searchKey(r.path+' '+r.id)}))
 }
 
 // Run in the graph worker. Yield periodically so newer searches can cancel
@@ -17,7 +19,7 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
   if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid file page')
   // Even the immediate empty-query path must not invalidate a newer search.
   if(!isCurrent())return null
-  const query=term.toLocaleLowerCase(), ids=[]
+  const query=searchKey(term), ids=[]
   if(!query){
     if(cache){cache.query='';cache.positions=null;cache.checkpoints=null}
     return {ids:catalog.slice(offset,offset+100).map(r=>r.id),total:catalog.length}

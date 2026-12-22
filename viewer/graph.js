@@ -8,7 +8,7 @@ self.onmessage=async()=>{
       import('./requirement-search.mjs'),import('./file-search.mjs'),import('./navigator-search.mjs')
     ])
     const {matrixQuery}=matrix,{buildSpanIndexes}=spansModule,{createRequirementSearcher}=search
-    const {fileCatalog,searchFiles}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
+    const {fileCatalog,searchFiles,searchKey}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
     let response=initial
     let snapshot
     if(response.status===202){
@@ -96,7 +96,7 @@ self.onmessage=async()=>{
     const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true),
       fileTickets=new Map(), fileCaches=new Map()
     const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
-      .map(r=>({id:r.id,text:(r.id+' '+r.title).toLocaleLowerCase()})).concat(files)
+      .map(r=>({id:r.id,text:searchKey(r.id+' '+r.title)})).concat(files)
     let paletteTicket=-1
     const paletteCache={}
     let query

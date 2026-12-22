@@ -40,7 +40,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     const ticket=++fileTicket, term=filter.value
     clearTimeout(fileTimer)
     if(!worker){
-      const matches=rtlCatalog.filter(f=>(f.path||f.id).toLowerCase().includes(term.toLowerCase()))
+      const key=term.normalize('NFKC').toLowerCase()
+      const matches=rtlCatalog.filter(f=>(f.path||f.id).normalize('NFKC').toLowerCase().includes(key))
       showRtlFiles(matches.slice(0,100).map(f=>f.id),matches.length);return
     }
     worker.postMessage({type:'file-search-cancel',side:'rtl-dialog'})
