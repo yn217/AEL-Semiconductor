@@ -35,6 +35,7 @@ import {syncMarkdownCellTabStops} from './markdown-cell-navigation.mjs'
 import {paneFocusShortcut,focusSourcePane} from './source-window.mjs'
 import {createCommandRegistry} from './command-registry.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
+import {setupAnchorScrollSync} from './anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -213,6 +214,7 @@ function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
     candidate.onclick=()=>$('candidate-preview').click();pane.append(candidate)}
 }
 setupLinkOverlay()
+const anchorScrollSync=setupAnchorScrollSync($('anchor-scroll-sync'),[$('spec'),$('rtl')])
 $('index-preview-open').onclick=async()=>{
   try{
     const {openIndexPreview}=await import('./index-preview.mjs')
@@ -3881,6 +3883,8 @@ function render(jump){
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
+  anchorScrollSync.setPair(rightKind==='rtl'&&!leftPattern&&!leftRtlFollow&&!specTabs.current&&!artifactTabs.current
+    ?spec(r)[0]:null,rtlPrimaryAnchor)
   let specLocation=null
   if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
     const first=spec(r)[0]
