@@ -72,6 +72,19 @@ import {sourceColumns} from '../viewer/source-window.mjs'
 }
 import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/span-index.js'
 import {visibleSourcePosition} from '../viewer/source-window.mjs'
+import {setFoldedSourceRows,visibleFoldedSourceRows} from '../viewer/source-window.mjs'
+
+// Folded scrolling reuses the paint-time list until the mounted window changes.
+{
+  const rows=[{},{}],fallback=[{}],pane={firstElementChild:{},childElementCount:4,
+    querySelectorAll:()=>fallback}
+  setFoldedSourceRows(pane,rows)
+  assert.equal(visibleFoldedSourceRows(pane),rows)
+  pane.childElementCount++
+  assert.equal(visibleFoldedSourceRows(pane),fallback)
+  setFoldedSourceRows(pane,null)
+  assert.equal(visibleFoldedSourceRows(pane),fallback)
+}
 import {anchorPreviewWindow} from '../viewer/source-window.mjs'
 
 assert.deepEqual(anchorPreviewWindow({startLine:1,endLine:1}),{first:1,index:0,count:1})

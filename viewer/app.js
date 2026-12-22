@@ -46,6 +46,7 @@ import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
+import {visibleFoldedSourceRows} from './source-window.mjs'
 import {keepSelectionVisible} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
@@ -2539,7 +2540,7 @@ function prefetchSource(view,first){
 // visible row at the same pixel position so scrolling can continue naturally.
 function firstVisibleSourceIndex(pane,base,count,top){
   if(!pane.classList.contains('sv-has-folded'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
-  const rows=[...pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')]
+  const rows=visibleFoldedSourceRows(pane)
   const index=firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)
   return index<0?-1:Number(rows[index].dataset.sourceLine)-Number(pane.children[base].dataset.sourceLine)
 }

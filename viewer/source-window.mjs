@@ -39,6 +39,19 @@ export function firstRowAfter(count,bottomAt,top) {
   return lo<count?lo:-1
 }
 
+const foldedRowLists=new WeakMap()
+// Folding publishes its visible rows once per paint. Scrolling can then
+// binary-search them without walking the source DOM on every frame.
+export function setFoldedSourceRows(pane,rows){
+  if(!rows){foldedRowLists.delete(pane);return}
+  foldedRowLists.set(pane,{rows,first:pane.firstElementChild,count:pane.childElementCount})
+}
+export function visibleFoldedSourceRows(pane){
+  const entry=foldedRowLists.get(pane)
+  if(entry&&entry.first===pane.firstElementChild&&entry.count===pane.childElementCount)return entry.rows
+  return pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')
+}
+
 // Locate the first unobscured source row without scanning the mounted window.
 export function visibleSourcePosition(pane,first=1){
   if(!pane.getClientRects().length)return null
@@ -48,7 +61,7 @@ export function visibleSourcePosition(pane,first=1){
   // Folded rows have zero rectangles and break the monotonic ordering needed
   // by the binary search. Search only mounted, visible source rows in that case.
   const rows=pane.classList?.contains('sv-has-folded')?
-    pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)'):null
+    visibleFoldedSourceRows(pane):null
   const count=rows?rows.length:pane.children.length-base
   const at=i=>rows?rows[i]:pane.children[base+i]
   const index=firstRowAfter(count,i=>at(i).getBoundingClientRect().bottom,bounds.top+header)
