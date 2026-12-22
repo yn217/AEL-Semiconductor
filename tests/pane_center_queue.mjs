@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createPaneCenterQueue,contextScrollDelta,cancelCenterOnUserInput} from '../viewer/source-window.mjs'
+import {createPaneCenterQueue,contextScrollDelta,cancelCenterOnUserInput} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const bounds={top:0,bottom:200}
 assert.equal(contextScrollDelta({top:45,bottom:65},bounds,20,3),-35)

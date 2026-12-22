@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices} from '../viewer/wave-slices.mjs'
+import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices} from '../viewer/features/waveform/wave-slices.mjs'
 
 const descending=declaredRange('top.data[7:4]',4)
 const ascending=declaredRange('top.data[0:3]',4)

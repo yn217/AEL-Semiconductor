@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {judgmentRows,renderJudgmentList} from '../viewer/ai-judgment-list.mjs'
+import {judgmentRows,renderJudgmentList} from '../viewer/features/ai-review/ai-judgment-list.mjs'
 
 class El{constructor(t){this.tag=t;this.children=[];this.textContent='';this.attrs={}}
   append(...c){this.children.push(...c)}setAttribute(k,v){this.attrs[k]=v}}

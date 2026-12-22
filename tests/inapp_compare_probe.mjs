@@ -33,8 +33,8 @@ async function click(selector){
   find(selector).click()
 }
 try{
-  const {sourceSelectionPoint}=await import('/pointer-source-range.mjs')
-  const {markdownLine}=await import('/markdown-line.js')
+  const {sourceSelectionPoint}=await import('/features/spec-rtl/pointer-source-range.mjs')
+  const {markdownLine}=await import('/rendering/markdown-line.js')
   const sample=document.createElement('div')
   sample.className='raw md-rendered';sample.dataset.sourceLine='1'
   sample.innerHTML='<span class="num">1</span>'+markdownLine('**甲😀** 後').html
@@ -242,7 +242,7 @@ try{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   check(rtlPane.scrollTop===independentRtl,'Specification scroll leaves RTL unchanged')
   // Exercise cancellation with real pane geometry and DOM input events.
-  const {createPaneCenterQueue,cancelCenterOnUserInput}=await import('/source-window.mjs')
+  const {createPaneCenterQueue,cancelCenterOnUserInput}=await import('/features/spec-rtl/source-window.mjs')
   let flushCenter
   const testCenter=createPaneCenterQueue(callback=>{flushCenter=callback})
   const detachInput=cancelCenterOnUserInput(specPane,testCenter)

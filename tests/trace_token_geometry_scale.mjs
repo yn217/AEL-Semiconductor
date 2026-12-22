@@ -1,7 +1,7 @@
 // Synthetic DOM geometry calls for overlapping RTL trace endpoints.
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
-import {sourceRangePoint,createTextGeometry,isMonotoneCodeText} from '../viewer/trace-edges.mjs'
+import {sourceRangePoint,createTextGeometry,isMonotoneCodeText} from '../viewer/rendering/trace-edges.mjs'
 
 const count=4096
 const tokens=Array.from({length:count},(_,i)=>({dataset:{sourceStart:String(i)},

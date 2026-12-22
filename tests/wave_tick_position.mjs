@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {waveTickAt} from '../viewer/wave-window.mjs'
+import {waveTickAt} from '../viewer/features/waveform/wave-window.mjs'
 
 const start=9007199254740993n, end=start+1000000000000000000n
 assert.equal(waveTickAt(180,180,1192,start,end),start)

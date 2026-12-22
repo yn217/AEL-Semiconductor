@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {previewSegments,createComparisonPreviewCache} from '../viewer/candidate-compare.mjs'
+import {previewSegments,createComparisonPreviewCache} from '../viewer/features/spec-rtl/candidate-compare.mjs'
 
 const span={startLine:3,startColumn:2,endLine:5,endColumn:3}
 assert.deepEqual(previewSegments('甲😀乙',3,span),['甲','😀乙',''])

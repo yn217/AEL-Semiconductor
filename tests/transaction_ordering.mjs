@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {orderingView,compareReports} from '../viewer/transaction-ordering.mjs'
+import {orderingView,compareReports} from '../viewer/features/waveform/transaction-ordering.mjs'
 const res={snapshot:'s1',profile:'p',timeline:{A:[{seq:1,kind:'accept'}]},outstandingSet:['A#0.1'],
   findings:[{kind:'duplicate-response',id:'A'},{kind:'unknown',id:'B'}]}
 assert.equal(orderingView(null).state,'unknown')

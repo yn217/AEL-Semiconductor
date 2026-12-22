@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildHierarchy,parseSlice,sliceValue,tickToX,checkpointMarkers,buildLanes} from '../viewer/waveform-analysis.mjs'
+import {buildHierarchy,parseSlice,sliceValue,tickToX,checkpointMarkers,buildLanes} from '../viewer/features/waveform/waveform-analysis.mjs'
 
 const h=buildHierarchy([{id:1,name:'top.u.clk'},{id:2,name:'top.u.d'},{id:3,name:'top.rst'},{id:4,name:'solo'}])
 assert.equal([...h.children.keys()].join(),'top')

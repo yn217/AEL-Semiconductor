@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildNavigatorCatalog,navigatorPage} from '../viewer/navigator-search.mjs'
+import {buildNavigatorCatalog,navigatorPage} from '../viewer/services/navigator-search.mjs'
 
 const records=[
   {id:'R-0',kind:'Requirement',title:'FIFO'},

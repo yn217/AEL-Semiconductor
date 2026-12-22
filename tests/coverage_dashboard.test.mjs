@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {cellText} from '../viewer/coverage-dashboard.mjs'
+import {cellText} from '../viewer/features/coverage/coverage-dashboard.mjs'
 
 assert.deepEqual(cellText({state: 'unknown', reason: '分母不明'}), {text: '—', title: '分母不明'})
 assert.equal(cellText({state: 'incomplete', numerator: 1, denominator: 3, percent: 33.33}).text, '1/3 未達')

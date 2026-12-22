@@ -136,7 +136,7 @@ class LogicAcceptance(unittest.TestCase):
 
 
 def viewer_text():
-    paths = list((ROOT / 'viewer').glob('*.js')) + [ROOT / 'viewer' / 'index.html']
+    paths = list((ROOT / 'viewer').rglob('*.js')) + [ROOT / 'viewer' / 'app/index.html']
     return ''.join(p.read_text(encoding='utf-8', errors='replace') for p in paths)
 
 

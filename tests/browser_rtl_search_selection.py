@@ -23,7 +23,7 @@ def main():
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.evaluate("""async () => {
               document.body.innerHTML='<div id="spec"></div><div id="rtl"></div><div id="verification"></div>';
-              const {setupSourceSearch}=await import('/source-search.js');
+              const {setupSourceSearch}=await import('/features/spec-rtl/source-search.js');
               const files=[{id:'S',artifactKind:'spec',path:'spec.md'},
                 {id:'A',artifactKind:'rtl',path:'a.sv',hash:'a'.repeat(64)},
                 {id:'B',artifactKind:'rtl',path:'b.sv',hash:'b'.repeat(64)}];

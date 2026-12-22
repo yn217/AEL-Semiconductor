@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import * as c from '../viewer/code-click.mjs'
+import * as c from '../viewer/features/spec-rtl/code-click.mjs'
 const sp=(a,b,c2,d)=>({startLine:a,startColumn:b,endLine:c2,endColumn:d})
 const A=[{id:'a2',revision:'r2',span:sp(3,1,3,5)},{id:'a1',revision:'r2',span:sp(3,1,5,2)},
   {id:'old',revision:'r1',span:sp(3,1,3,2)},{id:'bad',revision:'r2',span:sp(3,5,3,5)}]

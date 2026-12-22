@@ -19,17 +19,17 @@ class ReleaseBundleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
-            for name in ("README.md", "requirements.txt", "viewer/app.js",
+            for name in ("README.md", "requirements.txt", "viewer/app/app.js",
                          "examples/sync_fifo/.sael/private-review.json"):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("sample", encoding="utf8")
-            subprocess.run(["git", "add", "README.md", "requirements.txt", "viewer/app.js"],
+            subprocess.run(["git", "add", "README.md", "requirements.txt", "viewer/app/app.js"],
                            cwd=root, check=True)
             with patch.object(release_bundle, "ROOT", root), patch.object(
                     release_bundle, "runtime_sources", return_value=[]):
                 names = {p.relative_to(root).as_posix() for p in release_bundle.source_files()}
-            self.assertEqual(names, {"README.md", "requirements.txt", "viewer/app.js"})
+            self.assertEqual(names, {"README.md", "requirements.txt", "viewer/app/app.js"})
 
     def test_rebuild_uses_verified_distribution_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:

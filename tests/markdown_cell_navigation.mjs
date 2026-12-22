@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {cellDestination} from '../viewer/markdown-cell-navigation.mjs'
-import {markdownTableRows} from '../viewer/markdown-line.js'
+import {cellDestination} from '../viewer/components/markdown-cell-navigation.mjs'
+import {markdownTableRows} from '../viewer/rendering/markdown-line.js'
 
 const rows=[3,2,4]
 assert.deepEqual(cellDestination(rows,0,1,'ArrowRight'),{row:0,column:2})

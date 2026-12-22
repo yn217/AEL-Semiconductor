@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {impactNote} from '../viewer/hierarchy.js'
+import {impactNote} from '../viewer/components/hierarchy.js'
 
 assert.equal(impactNote(null),null)                                                    // no baseline snapshot
 assert.equal(impactNote('x'),null)

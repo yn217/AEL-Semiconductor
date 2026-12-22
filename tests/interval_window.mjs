@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createIntervalWindow} from '../viewer/interval-window.mjs'
+import {createIntervalWindow} from '../viewer/rendering/interval-window.mjs'
 
 let seed=17
 function random(n){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n}

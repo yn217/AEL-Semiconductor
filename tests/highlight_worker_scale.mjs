@@ -1,7 +1,7 @@
 // Opt-in: node tests/highlight_worker_scale.mjs [count]
 import {Worker} from 'node:worker_threads'
 import {performance} from 'node:perf_hooks'
-import {visibleHighlights} from '../viewer/span-index.js'
+import {visibleHighlights} from '../viewer/rendering/span-index.js'
 
 const count=Number(process.argv[2]||100000)
 if(!Number.isSafeInteger(count)||count<1||count>5000000)throw Error('Invalid count')
@@ -10,7 +10,7 @@ for(let i=0;i<count;i++) {
   coordinates[i*4]=i+1;coordinates[i*4+1]=3
   coordinates[i*4+2]=i+1;coordinates[i*4+3]=12
 }
-const url=new URL('../viewer/highlight-worker.js',import.meta.url).href
+const url=new URL('../viewer/workers/highlight-worker.js',import.meta.url).href
 const shim=`import {parentPort} from 'node:worker_threads';
 globalThis.self={postMessage:(m,t)=>parentPort.postMessage(m,t)};
 await import(${JSON.stringify(url)});

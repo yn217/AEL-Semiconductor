@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDetachedWindowCache} from '../viewer/source-window.mjs'
+import {createDetachedWindowCache} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const cache=createDetachedWindowCache({maxBytes:800,maxEntries:3})
 const a=[{}], b=[{}], c=[{}]

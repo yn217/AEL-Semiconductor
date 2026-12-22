@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {splitGeometry,pointerRatio,stackedGeometry,stackedPointerRatio,setupSplitLayout,compareInline,compareRatio,setupCompareLayout,threePaneAvailable} from '../viewer/split-layout.mjs'
-import {threePaneLayout} from '../viewer/multi-pane.mjs'
+import {splitGeometry,pointerRatio,stackedGeometry,stackedPointerRatio,setupSplitLayout,compareInline,compareRatio,setupCompareLayout,threePaneAvailable} from '../viewer/components/split-layout.mjs'
+import {threePaneLayout} from '../viewer/components/multi-pane.mjs'
 
 const geometry=splitGeometry(1920,14,14,28,45)
 assert.equal(compareInline(619),false)

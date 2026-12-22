@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {RecordStore} from '../viewer/record-store.mjs'
+import {RecordStore} from '../viewer/state/record-store.mjs'
 const rows=Array.from({length:100000},(_,i)=>({id:'A'+i,kind:'Anchor',artifact:'F'+(i%100)}))
 rows.push({id:'P',kind:'VerificationPattern',requirements:['R']},
   {id:'F1',kind:'Artifact',artifactKind:'rtl'})

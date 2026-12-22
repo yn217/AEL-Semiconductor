@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {reconcileSourceRows} from '../viewer/source-window.mjs'
+import {reconcileSourceRows} from '../viewer/features/spec-rtl/source-window.mjs'
 
 class Row {
   parent=null

@@ -17,7 +17,7 @@ async function wait(test,label){
 try{
   await wait(()=>innerWidth>0&&innerHeight>0,'Browser viewport ready')
   await wait(()=>document.querySelector('#jump option'),'Workbench ready')
-  const {createIntervalWindow}=await import('/interval-window.mjs')
+  const {createIntervalWindow}=await import('/rendering/interval-window.mjs')
   let reads=0
   const index=createIntervalWindow(Array.from({length:100000},(_,ordinal)=>({
     get start(){reads++;return 100000-ordinal},end:100001,ordinal
@@ -31,7 +31,7 @@ try{
   if(reads>=500||visible.join()!=='0,1,2,3,4,5,6,7')throw Error('Dense interval lookup')
   checks.push({check:'Dense interval lookup',passed:true})
   await document.fonts.ready
-  const {sourceRangePoint,invalidateSourceRange}=await import('/trace-edges.mjs')
+  const {sourceRangePoint,invalidateSourceRange}=await import('/rendering/trace-edges.mjs')
   const row=document.createElement('div')
   row.dataset.sourceLine='1'
   row.style.cssText='position:fixed;top:10px;left:10px;display:block;white-space:pre;pointer-events:none;z-index:99999'
@@ -64,7 +64,7 @@ try{
   await wait(()=>document.body.classList.contains('light')!==original,'Alternate theme displayed')
   theme.click()
   await wait(()=>document.body.classList.contains('light')===original,'Original theme restored')
-  const {setupSourceLocations}=await import('/source-location.mjs')
+  const {setupSourceLocations}=await import('/features/spec-rtl/source-location.mjs')
   const host=document.createElement('div'),pane=document.createElement('div')
   host.style.cssText='position:fixed;top:0;left:0;width:100px;z-index:99999'
   pane.style.cssText='height:40px;overflow:auto;display:block;flex:none'

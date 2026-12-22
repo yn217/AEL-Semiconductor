@@ -25,7 +25,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         name = urlsplit(path).path
-        if name in ("/trace-edges.mjs", "/interval-window.mjs"):
+        if name in ("/rendering/trace-edges.mjs", "/rendering/interval-window.mjs"):
             return str(ROOT.parents[2] / "viewer" / name[1:])
         return super().translate_path(path)
 
@@ -60,7 +60,7 @@ def main():
                     page.goto(origin)
                     page.wait_for_function("window.monacoReady === true", timeout=60000)
                     result = page.evaluate("""async () => {
-                      const {textSlice}=await import('/trace-edges.mjs')
+                      const {textSlice}=await import('/rendering/trace-edges.mjs')
                       const check=(ok,label)=>{if(!ok)throw Error(label)}
                       const toColumn=(line,col)=>Array.from(line).slice(0,col-1).join('').length+1
                       const text='信号😀A\\r\\nassign rd = 1;\\r\\n末尾'

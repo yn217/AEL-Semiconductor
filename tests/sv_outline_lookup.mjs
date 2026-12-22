@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {precedingOutlineUnit} from '../viewer/sv-outline.mjs'
+import {precedingOutlineUnit} from '../viewer/rendering/sv-outline.mjs'
 
 const total=1_000_003, size=50
 for(const line of [1,2,100,101,999_999,2_000_005,3_000_000]){

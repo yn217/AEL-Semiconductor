@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
-import {latestSourceScroll} from '../viewer/source-window.mjs'
+import {latestSourceScroll} from '../viewer/features/spec-rtl/source-window.mjs'
 const oldNode={}, pane={scrollLeft:7,scrollTop:120,contains:node=>node===oldNode}
 assert.deepEqual(latestSourceScroll([0,20],pane,oldNode),[7,120])
 assert.deepEqual(latestSourceScroll([0,20],pane,{}),[0,20])
 assert.equal(latestSourceScroll(null,pane,oldNode),null)
-import {linkedColumnPage,linkedSpanFirstColumn,linkedSpanLastLine} from '../viewer/source-window.mjs'
-import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
-import {validSourceJumpSpan} from '../viewer/source-window.mjs'
-import {comparisonSourceFile,preferRtlEndpoint} from '../viewer/source-window.mjs'
-import {createDefaultArtifactLookup,initialRequirement} from '../viewer/source-window.mjs'
+import {linkedColumnPage,linkedSpanFirstColumn,linkedSpanLastLine} from '../viewer/features/spec-rtl/source-window.mjs'
+import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/features/spec-rtl/source-window.mjs'
+import {validSourceJumpSpan} from '../viewer/features/spec-rtl/source-window.mjs'
+import {comparisonSourceFile,preferRtlEndpoint} from '../viewer/features/spec-rtl/source-window.mjs'
+import {createDefaultArtifactLookup,initialRequirement} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const catalog=[{id:'PKG',artifactKind:'rtl',path:'rtl/pkg.sv'},
   {id:'TOP',artifactKind:'rtl',path:'rtl/top.sv'},
@@ -50,7 +50,7 @@ assert.equal(comparisonSourceFile({follow:true,jump:'JUMP',explicit:{artifact:'O
   assert.equal(validSourceJumpSpan({...span,endLine:3,endColumn:1},3),true)
   assert.equal(validSourceJumpSpan(null,2),false)
 }
-import {sourceColumns} from '../viewer/source-window.mjs'
+import {sourceColumns} from '../viewer/features/spec-rtl/source-window.mjs'
 
 // Long Unicode lines reuse their sparse column checkpoints across repaints.
 {
@@ -70,9 +70,9 @@ import {sourceColumns} from '../viewer/source-window.mjs'
   const index={}
   assert.deepEqual([...changedHighlightRows(index,index,1,['abc'],null,()=>{throw Error('unexpected query')})],[])
 }
-import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/span-index.js'
-import {visibleSourcePosition} from '../viewer/source-window.mjs'
-import {setFoldedSourceRows,visibleFoldedSourceRows} from '../viewer/source-window.mjs'
+import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/rendering/span-index.js'
+import {visibleSourcePosition} from '../viewer/features/spec-rtl/source-window.mjs'
+import {setFoldedSourceRows,visibleFoldedSourceRows} from '../viewer/features/spec-rtl/source-window.mjs'
 
 // Folded scrolling reuses the paint-time list until the mounted window changes.
 {
@@ -85,7 +85,7 @@ import {setFoldedSourceRows,visibleFoldedSourceRows} from '../viewer/source-wind
   setFoldedSourceRows(pane,null)
   assert.equal(visibleFoldedSourceRows(pane),fallback)
 }
-import {anchorPreviewWindow} from '../viewer/source-window.mjs'
+import {anchorPreviewWindow} from '../viewer/features/spec-rtl/source-window.mjs'
 
 assert.deepEqual(anchorPreviewWindow({startLine:1,endLine:1}),{first:1,index:0,count:1})
 assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},2),{first:31,index:2,count:3})
@@ -230,14 +230,14 @@ assert.equal(reusableWindowRow(10,['a','b','c'],11,['b','c','d'],0),1)
 assert.equal(reusableWindowRow(10,['a','b','c'],11,['b','c','d'],2),-1)
 assert.equal(reusableWindowRow(10,['a','b','c'],9,['x','a','changed'],2),-1)
 console.log('Source window: PASS')
-import {spanTouchesLine} from '../viewer/source-window.mjs'
+import {spanTouchesLine} from '../viewer/features/spec-rtl/source-window.mjs'
 const multiline={startLine:4,startColumn:8,endLine:7,endColumn:1}
 for(const [line,expected] of [[3,false],[4,true],[5,true],[6,true],[7,false],[8,false]]){
   if(spanTouchesLine(multiline,line)!==expected)throw Error('Incorrect span intersection at '+line)
 }
 if(!spanTouchesLine({...multiline,endColumn:3},7))throw Error('Missing final partial line')
 
-import {withPrimaryRange,includePrimaryPaint} from '../viewer/source-window.mjs'
+import {withPrimaryRange,includePrimaryPaint} from '../viewer/features/spec-rtl/source-window.mjs'
 {
   const a={id:'A',valid:true}, b={id:'B',valid:true}, c={id:'C',valid:false}
   const approved=[a]

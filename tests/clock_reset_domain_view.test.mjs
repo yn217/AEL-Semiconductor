@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { matrixRows, crossingsOfCell, linkTargets, sameCycleScope } from '../viewer/clock-reset-domain.mjs';
+import { matrixRows, crossingsOfCell, linkTargets, sameCycleScope } from '../viewer/features/contracts/clock-reset-domain.mjs';
 
 const m = { cells: [{ source: 'A', dest: 'B', relation: 'asynchronous', crossingIds: ['CX1'], findingCodes: [] }],
   crossings: [{ id: 'CX1', sourceClock: 'A', destClock: 'B', links: { circuit: 'RTL-1', sdc: null, source: 'SRC-1', evidence: '' } }] };

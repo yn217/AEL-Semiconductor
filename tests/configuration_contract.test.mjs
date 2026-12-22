@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {configurationRows} from '../viewer/configuration-contract.mjs'
+import {configurationRows} from '../viewer/features/contracts/configuration-contract.mjs'
 
 const unknown=configurationRows({status:'unknown',reason:'elaboration unavailable: base'})
 assert.deepEqual(unknown[0].cells,['未判定','elaboration unavailable: base'])

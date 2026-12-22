@@ -25,7 +25,7 @@ def benchmark_commit():
         commit = git("rev-parse", "HEAD")
         clean = git("diff", "--quiet", "HEAD", "--")
         files = {p.relative_to(root).as_posix() for p in release_bundle.runtime_sources()}
-        files.update("viewer/" + (name[1:] or "index.html") for name in serve.STATIC)
+        files.update("viewer/" + serve.resolve_static(name) for name in serve.STATIC)
         files.update("tests/" + name for name in (
             "scale_workbench_server.py", "scale_browser_probe.html", "release_browser_probe.mjs"))
         tracked = git("ls-files", "--error-unmatch", "--", *sorted(files))

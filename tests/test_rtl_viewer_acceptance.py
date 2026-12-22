@@ -142,12 +142,12 @@ for _id in ('CODE-D02', 'CODE-D03', 'CODE-D04', 'CODE-D05', 'CODE-D06', 'GUI-69-
 
 
 class BrowserAcceptance(unittest.TestCase):
-    app = (ROOT / 'viewer' / 'app.js').read_text(encoding='utf8')
+    app = (ROOT / 'viewer' / 'app/app.js').read_text(encoding='utf8')
 
     @unittest.expectedFailure
     def test_GUI_69_03_bidirectional_navigation_wired(self):
         self.assertTrue('rtl-viewer.mjs' in self.app or 'code-click.mjs' in self.app,
-                        'viewer/app.js does not import the code viewer models; no bidirectional navigation/history to verify')
+                        'viewer/app/app.js does not import the code viewer models; no bidirectional navigation/history to verify')
 
     @unittest.expectedFailure
     def test_GUI_69_03_fault_history_restore_needs_browser(self):

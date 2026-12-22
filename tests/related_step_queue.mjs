@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createRelatedStepQueue} from '../viewer/related-step-queue.mjs'
+import {createRelatedStepQueue} from '../viewer/state/related-step-queue.mjs'
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 {

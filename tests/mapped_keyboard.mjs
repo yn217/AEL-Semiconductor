@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowFirst,sourceWindowStep,sourceWindowKey,createSelectionLookup} from '../viewer/source-window.mjs'
+import {mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowFirst,sourceWindowStep,sourceWindowKey,createSelectionLookup} from '../viewer/features/spec-rtl/source-window.mjs'
 assert.equal(sourcePageForViewport(256,720),56)
 assert.equal(sourcePageForViewport(256,1080),59)
 assert.equal(sourcePageForViewport(256,2160),107)

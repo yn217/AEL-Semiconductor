@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {setupSvFolding} from '../viewer/sv-folding.mjs'
+import {setupSvFolding} from '../viewer/rendering/sv-folding.mjs'
 
 function element(){
   const classes=new Set()

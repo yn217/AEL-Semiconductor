@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildSpanIndexes,anchorsInSelection,selectionAnchorPage} from '../viewer/span-index.js'
+import {buildSpanIndexes,anchorsInSelection,selectionAnchorPage} from '../viewer/rendering/span-index.js'
 
 let reads=0
 function anchor(id,startLine,startColumn,endLine,endColumn){

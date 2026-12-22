@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {tabKeyTarget, focusIfIdle, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/accessibility.mjs'
+import {tabKeyTarget, focusIfIdle, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
 
 assert.equal(tabKeyTarget('ArrowRight', 2, 3), 0)
 assert.equal(tabKeyTarget('ArrowLeft', 0, 3), 2)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {parseCombinationReport} from '../viewer/interaction-preview.mjs'
+import {parseCombinationReport} from '../viewer/features/operation-combination/interaction-preview.mjs'
 
 const report={snapshotId:'snap',profileId:'default',inputDigest:'a'.repeat(64),
   catalogErrors:{},cases:[],duplicateCandidates:[],

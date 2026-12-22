@@ -30,7 +30,7 @@ def node(script):
     return json.loads(r.stdout)
 
 
-CTRL = 'import {createCoverageController as C} from "./viewer/coverage-dashboard.mjs";'
+CTRL = 'import {createCoverageController as C} from "./viewer/features/coverage/coverage-dashboard.mjs";'
 DEFER = 'const d=()=>{let r;const p=new Promise(x=>r=x);return{p,r}};'
 
 
@@ -113,7 +113,7 @@ await c.setFilters({profileId:"x"});const ok=await c.openMetric("m");console.log
         self.assertEqual((c2["ok"], c2["s"], c2["m"]), (False, "stale", None))
 
     def _needs_browser_page(self, what):
-        pages = [p for p in (ROOT / "viewer").glob("*.html")
+        pages = [p for p in (ROOT / "viewer").rglob("*.html")
                  if "coverage-dashboard" in p.read_text(encoding="utf-8", errors="ignore")]
         self.assertTrue(pages, f"{what}: dashboard page is not wired into the viewer (depends on #465-#467)")
 

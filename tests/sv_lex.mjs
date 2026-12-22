@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {svWindowTokens,svWindowAnalysis,renderSvSlice,packSvAnalysis,unpackSvAnalysis} from '../viewer/sv-lex.mjs'
+import {svWindowTokens,svWindowAnalysis,renderSvSlice,packSvAnalysis,unpackSvAnalysis} from '../viewer/rendering/sv-lex.mjs'
 
 const rows=['module fifo; /* assign','logic */ assign x = "if // text"; // begin',
   'logic [7:0] x = 8\'hff; $display("😀");']

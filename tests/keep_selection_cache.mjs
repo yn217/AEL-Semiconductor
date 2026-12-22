@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {keepSelectionVisible} from '../viewer/keep-selection.mjs'
+import {keepSelectionVisible} from '../viewer/state/keep-selection.mjs'
 
 let observer, frame, queries=0, selected
 globalThis.MutationObserver=class {

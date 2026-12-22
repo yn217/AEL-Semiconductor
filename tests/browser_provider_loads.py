@@ -32,7 +32,7 @@ def main():
             page.route("**/api/v1/tasks/rtl/plan-jobs**", api)
             page.goto(f"http://127.0.0.1:{server.server_port}/test-page")
             page.evaluate("""async () => {
-              const {setupTaskRunner}=await import('/task.js')
+              const {setupTaskRunner}=await import('/features/change-review/task.js')
               setupTaskRunner({projectId:'P',profileId:'default',snapshotId:'snap',session:'test',
                 records:[{id:'RTL',kind:'Artifact',artifactKind:'rtl',path:'a.sv'}]},
                 ()=>({id:'REQ',kind:'Requirement'}),()=>{})

@@ -115,7 +115,7 @@ class FlowD(unittest.TestCase):
 
     def test_d06_base_diagram_unchanged(self):
         r = run_node("""
-import {overlayPath} from './viewer/signal-dataflow.mjs'
+import {overlayPath} from './viewer/features/waveform/signal-dataflow.mjs'
 const d={nodes:[{endpoint:'a'},{endpoint:'b'}],edges:[{id:'E1',from:'a',to:'b'}]}
 const s=JSON.stringify(d)
 overlayPath(d,{edges:[{dependencyRef:'D',fromEndpoint:'a',toEndpoint:'b',kind:'data',certainty:'exact'}]})
@@ -126,7 +126,7 @@ if(JSON.stringify(d)!==s)process.exit(3)
 
     def test_d06_no_invented_wiring(self):
         r = run_node("""
-import {overlayPath} from './viewer/signal-dataflow.mjs'
+import {overlayPath} from './viewer/features/waveform/signal-dataflow.mjs'
 const d={nodes:[{endpoint:'a'},{endpoint:'b'}],edges:[]}
 const o=overlayPath(d,{edges:[{dependencyRef:'D',fromEndpoint:'a',toEndpoint:'b'}]})
 if(o.highlightEdges.length!==0||o.unsupported.length!==1)process.exit(3)

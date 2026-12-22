@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {Worker} from 'node:worker_threads'
-import {buildHighlightIndex,buildPackedHighlight,visibleHighlights,columnHighlights,anchorsAt,highlightLinesInWindow} from '../viewer/span-index.js'
+import {buildHighlightIndex,buildPackedHighlight,visibleHighlights,columnHighlights,anchorsAt,highlightLinesInWindow} from '../viewer/rendering/span-index.js'
 
 const boundary={startLine:2,startColumn:3,endLine:4,endColumn:1}
 const boundaryObjects=buildHighlightIndex('A',[{snapshot:{span:boundary}}])
@@ -16,7 +16,7 @@ assert.equal(buildPackedHighlight('RTL',sorted).packed,sorted)
 const touching=Float64Array.of(2,1,2,4,1,2,1,5,1,5,1,8)
 assert.deepEqual([...buildPackedHighlight('RTL',touching).packed],[1,2,1,8,2,1,2,4])
 
-const workerUrl=new URL('../viewer/highlight-worker.js',import.meta.url).href
+const workerUrl=new URL('../viewer/workers/highlight-worker.js',import.meta.url).href
 const shim=`import {parentPort} from 'node:worker_threads';
 globalThis.self={postMessage:(message,transfer)=>parentPort.postMessage(message,transfer)};
 await import(${JSON.stringify(workerUrl)});

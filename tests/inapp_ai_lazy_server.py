@@ -8,8 +8,8 @@ import serve
 class ProbeHandler(serve.Handler):
     def respond(self):
         path = urlsplit(self.path).path
-        if path == "/bootstrap.js":
-            script = (ROOT / "viewer/bootstrap.js").read_bytes()
+        if path == "/app/bootstrap.js":
+            script = (ROOT / "viewer/app/bootstrap.js").read_bytes()
             return self.send(script + b"\nif(location.search==='?aiLazyProbe=1') import('/__ai_lazy.mjs');\n", mime="text/javascript")
         if path == "/__ai_lazy.mjs":
             return self.send((ROOT / "tests/inapp_ai_lazy_probe.mjs").read_bytes(), mime="text/javascript")

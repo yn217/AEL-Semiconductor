@@ -1,5 +1,5 @@
 // Exercise the real Workbench against a simulated Core instance change.
-import {request} from '/connection.mjs'
+import {request} from '/services/connection.mjs'
 
 const checks=[]
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createLayoutSaver,LAYOUT_SAVE_DEBOUNCE_MS} from '../viewer/workspace-layout.mjs'
+import {createLayoutSaver,LAYOUT_SAVE_DEBOUNCE_MS} from '../viewer/state/workspace-layout.mjs'
 assert.equal(LAYOUT_SAVE_DEBOUNCE_MS,300)
 const store=new Map(), fails=[]
 let broken=false

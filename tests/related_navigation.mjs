@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 
-const source=readFileSync(new URL('../viewer/app.js',import.meta.url),'utf8')
+const source=readFileSync(new URL('../viewer/app/app.js',import.meta.url),'utf8')
 const navigation=source.slice(source.indexOf('async function navigateRelated('),source.indexOf('async function navigateVerification('))
 const anchor=id=>({id,valid:true,artifact:'RTL'})
 function fixture(impact,fetch=()=>{throw Error('unexpected fetch')}){

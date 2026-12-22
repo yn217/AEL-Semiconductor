@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import * as L from '../viewer/workspace-layout.mjs'
+import * as L from '../viewer/state/workspace-layout.mjs'
 const D=L.DIMENSIONS
 assert.equal(L.chromeHeight(),236)
 assert.deepEqual([D.app,D.context,D.compareToolbar,D.paneTabs,D.location,D.trace,D.status],[44,36,36,34,28,32,26])

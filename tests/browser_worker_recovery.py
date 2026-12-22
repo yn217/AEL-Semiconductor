@@ -13,7 +13,7 @@ def check(url, channel):
                   const NativeWorker=window.Worker;
                   window.catalogAttempts=0;
                   window.Worker=function(url,options){
-                    if(url!=='/graph.js')return new NativeWorker(url,options);
+                    if(url!=='/workers/graph.js')return new NativeWorker(url,options);
                     if(++window.catalogAttempts > FAILURES)return new NativeWorker(url,options);
                     const worker=new EventTarget();
                     worker.postMessage=()=>setTimeout(()=>{

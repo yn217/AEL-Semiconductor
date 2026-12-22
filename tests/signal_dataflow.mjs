@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {overlayPath,enterHierarchy,leaveHierarchy,assignPanes,editorConnection} from '../viewer/signal-dataflow.mjs'
+import {overlayPath,enterHierarchy,leaveHierarchy,assignPanes,editorConnection} from '../viewer/features/waveform/signal-dataflow.mjs'
 
 const diagram={nodes:[{endpoint:'a.x'},{endpoint:'b.y'},{endpoint:'c.z'}],
   edges:[{id:'E1',from:'a.x',to:'b.y'}]}

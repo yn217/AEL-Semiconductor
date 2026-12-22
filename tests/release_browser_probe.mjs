@@ -1,6 +1,6 @@
 // Browser-only measurements. The release gate independently checks scope,
 // fixture size, trial count and thresholds. Smoke runs cannot pass that gate.
-import {hasVisibleSourcePaint} from '/source-paint.mjs'
+import {hasVisibleSourcePaint} from '/rendering/source-paint.mjs'
 
 const frame=document.querySelector('iframe'),status=document.querySelector('#status')
 frame.style.width='1920px';frame.style.height='1080px'

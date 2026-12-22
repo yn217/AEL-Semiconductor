@@ -3,7 +3,7 @@
 Each case copies the FIFO fixture to a temporary directory. ``sael.py check`` runs twice as a
 separate process with connections to anything but the loopback address refused, so the
 result cannot depend on an LLM or the network. The matrix is read from what ``sael.py serve``
-publishes: the browser's matrix (viewer/matrix-data.js, used for small snapshots) and the
+publishes: the browser's matrix (viewer/features/trace-graph/matrix-data.js, used for small snapshots) and the
 server's MatrixIndex (used for large ones) are both evaluated on that snapshot.
 """
 import json
@@ -176,7 +176,7 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                     data = Path(self.temp.name) / f"{name}-snapshot.json"
                     data.write_text(json.dumps(snapshot), "utf8")
                     browser = json.loads(subprocess.run(
-                        [node, str(script), str(ROOT / "viewer/matrix-data.js"), str(data)],
+                        [node, str(script), str(ROOT / "viewer/features/trace-graph/matrix-data.js"), str(data)],
                         check=True, capture_output=True, encoding="utf-8", timeout=60).stdout)
                     self.assertEqual(matrix_gaps, self.flagged(browser["items"]))
                     self.assertEqual(server_rows, browser["items"])

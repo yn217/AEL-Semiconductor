@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourcePreviewLoader} from '../viewer/source-window.mjs'
+import {createSourcePreviewLoader} from '../viewer/features/spec-rtl/source-window.mjs'
 
 let calls=0, finish, transport
 const loader=createSourcePreviewLoader((url,signal)=>{

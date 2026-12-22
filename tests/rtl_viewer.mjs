@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange} from '../viewer/rtl-viewer.mjs'
+import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
 
 for(const kind of ['RTL','UVM','SVA'])assert.equal(codeToolbarModel({kind,level:'L1'}).kind,kind)
 let t=codeToolbarModel({kind:'RTL',file:'a.sv',version:'v1',profile:'p',scope:'top',level:'L1',state:'ready'})

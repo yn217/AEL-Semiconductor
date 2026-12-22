@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {shellModel,elementEditability,acceptSelection,renderSpecEditorShell,tabs} from '../viewer/spec-editor.mjs'
+import {shellModel,elementEditability,acceptSelection,renderSpecEditorShell,tabs} from '../viewer/features/spec-rtl/spec-editor.mjs'
 
 assert.deepEqual(tabs.map(t=>t.label),['原文','Markdown','要求構造'])
 let m=shellModel({tab:'markdown',snapshotId:'S1',draftState:'read_only',rightKind:'rtl'})

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {timelineGrid,timelineWaves} from '../viewer/interaction-preview.mjs'
+import {timelineGrid,timelineWaves} from '../viewer/features/operation-combination/interaction-preview.mjs'
 
 const grid=timelineGrid({
   steps:[{id:'S2',edge:9,domainRef:'CLK',stimuli:{rd:'0'}},

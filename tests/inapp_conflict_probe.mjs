@@ -8,7 +8,7 @@ async function wait(test,label){
 }
 const original=window.fetch.bind(window), statuses=[]
 try{
-  await import('/app.js')
+  await import('/app/app.js')
   await wait(()=>find('#jump')?.options.length>1,'Requirements loaded')
   const jump=find('#jump')
   jump.value='REQ-FIFO-003-A';jump.dispatchEvent(new Event('change',{bubbles:true}))

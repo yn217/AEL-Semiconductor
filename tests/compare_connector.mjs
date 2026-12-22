@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {compareConnectorGeometry} from '../viewer/link-overlay.js'
+import {compareConnectorGeometry} from '../viewer/rendering/link-overlay.js'
 const box=(left,top,right,bottom)=>({left,top,right,bottom})
 const panel=box(100,10,400,200),code=box(110,90,390,180)
 assert.deepEqual(compareConnectorGeometry(panel,code,box(120,40,150,60),box(110,100,380,120),300),

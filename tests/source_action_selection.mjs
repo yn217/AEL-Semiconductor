@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceActionSelection} from '../viewer/source-window.mjs'
+import {createSourceActionSelection} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const selections=createSourceActionSelection()
 const review={},manual={},old={range:'old'},live={range:'live'}

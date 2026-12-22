@@ -1,9 +1,9 @@
 // Opt-in CPU benchmark. Browser layout and worker transport are excluded.
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
-import {buildHighlightCooperatively} from '../viewer/highlight-jobs.mjs'
-import {buildPackedHighlight} from '../viewer/span-index.js'
-import {yieldToEventLoop} from '../viewer/cooperative-yield.mjs'
+import {buildHighlightCooperatively} from '../viewer/rendering/highlight-jobs.mjs'
+import {buildPackedHighlight} from '../viewer/rendering/span-index.js'
+import {yieldToEventLoop} from '../viewer/services/cooperative-yield.mjs'
 
 const count=Number(process.argv[2]||100000)
 if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('Invalid span count')

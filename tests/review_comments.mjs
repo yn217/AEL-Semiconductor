@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {normalizeThread,normalizeComment,applyThreadAction,editComment,threadView,renderThreadDrawer,renderCommentMarkdown} from '../viewer/review-comments.mjs'
+import {normalizeThread,normalizeComment,applyThreadAction,editComment,threadView,renderThreadDrawer,renderCommentMarkdown} from '../viewer/features/gap-review/review-comments.mjs'
 const raw={id:'T1',revision:3,baseSnapshotId:'S1',profileId:'P1',targetRefs:['SPEC-1'],anchorRefs:['ANC-1'],status:'open',
   comments:[{id:'C1',actorId:'u',createdAt:'2026-01-01T00:00:00Z',body:'x',revision:1}],historyRefs:[]}
 const t=normalizeThread(raw).value

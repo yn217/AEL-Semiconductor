@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {rtlAvailability} from '../viewer/link-availability.mjs'
+import {rtlAvailability} from '../viewer/features/spec-rtl/link-availability.mjs'
 
 const state=(impact,req={})=>rtlAvailability(impact,req).state
 assert.equal(state({followAnchor:{id:'A'},previewAnchor:{id:'B'}}),'approved')

@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
-import {createSourceRowCache,createTracePageCache,createRowGeometry} from '../viewer/trace-edges.mjs'
-const app=readFileSync(new URL('../viewer/app.js',import.meta.url),'utf8')
+import {createSourceRowCache,createTracePageCache,createRowGeometry} from '../viewer/rendering/trace-edges.mjs'
+const app=readFileSync(new URL('../viewer/app/app.js',import.meta.url),'utf8')
 const source=app.slice(app.indexOf('let remoteEdgeContext='),app.indexOf('const candidateState='))
 let timerId=0,clip=0
 const timers=new Map(), requests=[], emissions=[]

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {createAnchorResolver} from '../viewer/anchor-resolver.mjs'
-import {RecordStore} from '../viewer/record-store.mjs'
+import {createAnchorResolver} from '../viewer/features/spec-rtl/anchor-resolver.mjs'
+import {RecordStore} from '../viewer/state/record-store.mjs'
 
 let version=0, selected=true, ready=0, reads=0
 const pauses=[], ids=Array.from({length:10001},(_,i)=>i)

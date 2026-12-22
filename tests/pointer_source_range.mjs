@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {pointerSourceRange} from '../viewer/pointer-source-range.mjs'
+import {pointerSourceRange} from '../viewer/features/spec-rtl/pointer-source-range.mjs'
 
 const text='a😀b'
 const span={dataset:{sourceStart:'7'},textContent:text,contains:()=>true}

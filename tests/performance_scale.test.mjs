@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {INSTANCE_BYTES,packInstances,unpackInstance,encodeScene,decodeScene,buildPyramid,summarizeBucket,
-  evaluateTarget,createPrefetchQueue} from '../viewer/performance-scale.mjs'
+  evaluateTarget,createPrefetchQueue} from '../viewer/rendering/performance-scale.mjs'
 
 const item=i=>({x:i,y:i*2,w:4,h:8,symbol:i%7,style:3,entity:4_000_000_000+i})
 test('instance is 24 bytes and round-trips',()=>{

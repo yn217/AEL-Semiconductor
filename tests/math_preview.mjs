@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {mathExpressions,renderMath,extractMathBlock} from '../viewer/math-preview.mjs'
-import {markdownFenceRows} from '../viewer/markdown-line.js'
+import {mathExpressions,renderMath,extractMathBlock} from '../viewer/rendering/math-preview.mjs'
+import {markdownFenceRows} from '../viewer/rendering/markdown-line.js'
 
 assert.deepEqual(mathExpressions('条件 $x_i^2$ と $$\\frac{a}{b}$$'),['x_i^2','\\frac{a}{b}'])
 assert.deepEqual(mathExpressions('\\$not math and $unfinished'),[])

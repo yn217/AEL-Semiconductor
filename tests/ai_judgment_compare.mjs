@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {compareJudgments} from '../viewer/ai-judgment-compare.mjs'
+import {compareJudgments} from '../viewer/features/ai-review/ai-judgment-compare.mjs'
 
 const span={startLine:1,startColumn:1,endLine:2,endColumn:1}
 const base={snapshotId:'s',profileId:'p',requirementId:'R1',targetId:'R1',inputDigest:'d1'}

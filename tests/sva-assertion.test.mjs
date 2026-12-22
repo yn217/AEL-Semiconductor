@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {expectedTiming,attemptState,createSelection} from '../viewer/sva-assertion.mjs'
+import {expectedTiming,attemptState,createSelection} from '../viewer/features/waveform/sva-assertion.mjs'
 
 const sp=l=>({startLine:l,endLine:l,startColumn:1,endColumn:2})
 const row=(op,extra={})=>({span:sp(1),components:{implication:op,

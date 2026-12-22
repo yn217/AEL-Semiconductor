@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {summarizeSamples,createInitialPaneReadiness,setupRenderMetrics} from '../viewer/render-metrics.mjs'
+import {summarizeSamples,createInitialPaneReadiness,setupRenderMetrics} from '../viewer/rendering/render-metrics.mjs'
 assert.equal(summarizeSamples([]),null)
 assert.deepEqual(summarizeSamples([4,1,3,2]),{samples:4,p50Ms:2,p95Ms:4,maxMs:4})
 const values=Array.from({length:30},(_,i)=>i+1)

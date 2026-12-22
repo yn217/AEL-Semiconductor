@@ -1,4 +1,4 @@
-import {summarizeSamples} from '/render-metrics.mjs'
+import {summarizeSamples} from '/rendering/render-metrics.mjs'
 
 const frame=document.querySelector('iframe'), status=document.querySelector('#status')
 // Set the Workbench viewport independently of the host panel size.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDecisionEditor,renameDecisionPartition} from '../viewer/decision-editor.mjs'
+import {createDecisionEditor,renameDecisionPartition} from '../viewer/features/decision-table/decision-editor.mjs'
 
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};this.parentElement=null}

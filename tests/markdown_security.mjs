@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {markdownLine, projectReference, diagramReference} from '../viewer/markdown-line.js'
+import {markdownLine, projectReference, diagramReference} from '../viewer/rendering/markdown-line.js'
 
 const files=[{id:'ART-RTL',path:'rtl/fifo.sv',artifactKind:'rtl'},
   {id:'ART-DIAGRAM',path:'specs/fifo.svg',artifactKind:'diagram'}]

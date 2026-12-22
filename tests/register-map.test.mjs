@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {bandColumns,selectField,valueText} from '../viewer/register-map.mjs'
+import {bandColumns,selectField,valueText} from '../viewer/features/contracts/register-map.mjs'
 const view={registers:{R:{band:[{kind:'unspecified',msb:31,lsb:1,width:31,fields:[]},{kind:'field',msb:0,lsb:0,width:1,fields:['A']}],
   fields:[{name:'A',anchorRef:'ANC'}],links:{rtl:{status:'linked',refs:['x']},ral:{status:'unknown',refs:[]},fw:{status:'unknown',refs:[]},spec:{status:'unknown',refs:[]}},
   values:{mirror:{value:1,known:true},actual:{value:null,known:false}}}}}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 
-const app=readFileSync(new URL('../viewer/app.js',import.meta.url),'utf8')
+const app=readFileSync(new URL('../viewer/app/app.js',import.meta.url),'utf8')
 const code=app.slice(app.indexOf('async function showHitPage()'),app.indexOf('// An explicit source-to-requirement'))
 function fixture(pages){
   const calls=[],chosen=[],status={innerHTML:''}

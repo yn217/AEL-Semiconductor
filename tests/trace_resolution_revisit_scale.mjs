@@ -1,7 +1,7 @@
 // CPU-only trace resolution benchmark for repeated viewport visits.
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
-import {createTraceResolutionCache,createTraceSourceIndex,traceEndpointGroups} from '../viewer/trace-edges.mjs'
+import {createTraceResolutionCache,createTraceSourceIndex,traceEndpointGroups} from '../viewer/rendering/trace-edges.mjs'
 
 const count=Number(process.argv[2]||50000)
 if(!Number.isSafeInteger(count)||count<32||count>1000000)throw Error('Expected 32..1000000 targets')

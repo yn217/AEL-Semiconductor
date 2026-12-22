@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {buildPatternEditorModel,rowDetail,fieldJumpRequest} from '../viewer/pattern-editor.mjs'
+import {buildPatternEditorModel,rowDetail,fieldJumpRequest} from '../viewer/features/verification-plan/pattern-editor.mjs'
 
 const pattern=JSON.parse(readFileSync(new URL('../examples/sync_fifo/.sael/patterns/VP-FIFO-003-01.json',import.meta.url),'utf8'))
 

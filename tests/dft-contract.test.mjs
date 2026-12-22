@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dftTables,selectDftRow} from '../viewer/dft-contract.mjs'
+import {dftTables,selectDftRow} from '../viewer/features/contracts/dft-contract.mjs'
 
 const A=n=>({anchorRef:'ANC-'+n,span:{startLine:1,endLine:2}})
 const view={profile:'p1',snapshot:'s1',

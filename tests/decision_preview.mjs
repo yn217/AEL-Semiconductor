@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/decision-preview.mjs'
-import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/features/decision-table/decision-preview.mjs'
+import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/decision-table/decision-preview.mjs'
 const shown={snapshotId:'S1',profileId:'default'}
 assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')
 assert.match(evidenceJumpBlock({snapshotId:'S0',profileId:'default'},shown),/S0.*S1/)
@@ -128,7 +128,7 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
 
 // DT-AT-07: partial evaluation, stop, and stale responses
 {
-  const {createEvaluationRun,describeEvaluation}=await import('../viewer/decision-coverage.mjs')
+  const {createEvaluationRun,describeEvaluation}=await import('../viewer/features/decision-table/decision-coverage.mjs')
   const run=createEvaluationRun()
   const id=run.begin(5000n)
   assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み なし · 未評価 1–5000 · 評価中')

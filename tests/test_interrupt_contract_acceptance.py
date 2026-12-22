@@ -119,7 +119,7 @@ class At03UndefinedNotMixed(unittest.TestCase):
 class At04GuiNavigation(unittest.TestCase):
     @unittest.expectedFailure
     def test_viewer_navigates_between_interrupt_text_and_rtl_pattern(self):
-        text = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (ROOT / "viewer").glob("*")
+        text = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (ROOT / "viewer").rglob("*")
                        if p.suffix in (".js", ".mjs", ".html"))
         self.assertTrue("InterruptSource" in text,
                       "NOT IMPLEMENTED: viewer has no interrupt source/route navigation (docs/45 §5, 45-AT-04)")

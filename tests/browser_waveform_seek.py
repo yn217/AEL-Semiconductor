@@ -47,7 +47,7 @@ def main():
                                             nextOffset=None, runs=[]))
             page.route('**/api/v1/waveform/**', route_wave)
             page.evaluate("""async () => {
-              const {setupWaveform}=await import('/waveform.js');
+              const {setupWaveform}=await import('/features/waveform/waveform.js');
               const button=document.createElement('button');document.body.append(button);
               setupWaveform([{id:'ART-WAVE',path:'run.vcd'}],{snapshotId:'a'.repeat(64)},
                 {requirement:()=>'',searchRtl:()=>{}},button);button.click();

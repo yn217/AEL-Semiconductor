@@ -1,5 +1,5 @@
-// Applies a JSON op list to viewer/multi-pane.mjs and prints every intermediate workspace as JSON.
-import * as m from '../viewer/multi-pane.mjs'
+// Applies a JSON op list to viewer/components/multi-pane.mjs and prints every intermediate workspace as JSON.
+import * as m from '../viewer/components/multi-pane.mjs'
 
 const input = JSON.parse(await new Promise(ok => { let s = ''; process.stdin.on('data', d => s += d); process.stdin.on('end', () => ok(s)) }))
 const key = m.tabKey
@@ -22,7 +22,7 @@ for (const [op, ...a] of input.ops) {
   else if (op === 'issue') ws = m.issueToken(ws, a[0], a[1])
   else if (op === 'accept') res = m.acceptResponse(ws, a[0])
   else if (op === 'retreat') {
-    if (typeof m.retreatToTwo !== 'function') throw new Error('not-implemented: viewer/multi-pane.mjs has no retreatToTwo (docs/70 6.4)')
+    if (typeof m.retreatToTwo !== 'function') throw new Error('not-implemented: viewer/components/multi-pane.mjs has no retreatToTwo (docs/70 6.4)')
     ws = m.retreatToTwo(ws)
   }
   else if (op === 'select') ws = { ...ws, selection: a[0] }

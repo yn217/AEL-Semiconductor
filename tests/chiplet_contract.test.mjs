@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import * as c from '../viewer/chiplet-contract.mjs'
+import * as c from '../viewer/features/contracts/chiplet-contract.mjs'
 const U=c.UNKNOWN
 const link={id:'L1',endpoints:[{dieId:'D1',width:16,payloadFormat:'flit',creditUnit:4},{dieId:'D2',width:16,payloadFormat:'flit',creditUnit:8}],
   lanes:[{id:'l0',width:8,status:'ok'},{id:'l1',width:8,status:'failed'}],trainingState:'RETRAIN'}

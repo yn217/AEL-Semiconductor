@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {streamInteractionExport} from '../viewer/interaction-preview.mjs'
+import {streamInteractionExport} from '../viewer/features/operation-combination/interaction-preview.mjs'
 
 test('stream all filtered pages with bounded writes',async()=>{
   const total=2505,chunks=[],starts=[]

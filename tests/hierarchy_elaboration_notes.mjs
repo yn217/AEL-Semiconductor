@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {elaborationNotes} from '../viewer/hierarchy.js'
+import {elaborationNotes} from '../viewer/components/hierarchy.js'
 
 // A clean build: nothing extra to show.
 let notes=elaborationNotes({status:'elaborated',items:[],unresolved:[],unselected:[],unselectedTotal:0})

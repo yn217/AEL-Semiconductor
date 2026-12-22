@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createArtifactCatalog,searchArtifactPage} from '../viewer/artifact-catalog.mjs'
+import {createArtifactCatalog,searchArtifactPage} from '../viewer/services/artifact-catalog.mjs'
 
 let reads=0
 let records=Array.from({length:100000},(_,i)=>({

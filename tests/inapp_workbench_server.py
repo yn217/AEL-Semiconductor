@@ -24,8 +24,8 @@ class ProbeHandler(serve.Handler):
 
     def respond(self):
         path = urlsplit(self.path).path
-        if path == "/bootstrap.js":
-            bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
+        if path == "/app/bootstrap.js":
+            bootstrap = (ROOT / "viewer/app/bootstrap.js").read_bytes()
             bootstrap += b"\nif(new URLSearchParams(location.search).has('sourceActionProbe')) import('/__source_action_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('routingProbe')) import('/__routing_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('cellProbe')) import('/__cell_probe.mjs');\n"

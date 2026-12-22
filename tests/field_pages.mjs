@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {hasCheckerObservation,observationKinds} from '../viewer/field-pages.mjs'
+import {hasCheckerObservation,observationKinds} from '../viewer/services/field-pages.mjs'
 assert.equal(hasCheckerObservation(['test','uvm']),false)
 assert.equal(hasCheckerObservation(['test','sva']),true)
 assert.equal(hasCheckerObservation(['checker']),true)
@@ -9,7 +9,7 @@ assert.equal(hasCheckerObservation(['checker']),true)
   assert.equal(hasCheckerObservation(observationKinds(['bad','good'],id=>records.get(id))),false)
 }
 import {fieldPage,itemPosition,tracesForField,checkpointEntries,observedSummaries,verificationSummaries,
-  projectedFieldPage,traceAnchorPage,listMembership} from '../viewer/field-pages.mjs'
+  projectedFieldPage,traceAnchorPage,listMembership} from '../viewer/services/field-pages.mjs'
 
 const links=Array.from({length:47},(_,i)=>i)
 const first=fieldPage(links), second=fieldPage(links,20), last=fieldPage(links,40)

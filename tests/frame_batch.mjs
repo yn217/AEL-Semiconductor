@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {appendFrameBatches} from '../viewer/frame-batch.js'
+import {appendFrameBatches} from '../viewer/services/frame-batch.js'
 
 const frames=[], seen=[]
 let active=true

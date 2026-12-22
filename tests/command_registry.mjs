@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createCommandRegistry,DEFAULT_COMMAND_BINDINGS,PERSONAL_BINDINGS_KEY,bindingOf} from '../viewer/command-registry.mjs'
+import {createCommandRegistry,DEFAULT_COMMAND_BINDINGS,PERSONAL_BINDINGS_KEY,bindingOf} from '../viewer/state/command-registry.mjs'
 
 const memory=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,v),m}}
 const calls=[]

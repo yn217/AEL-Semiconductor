@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {comparisonSegments} from '../viewer/inspector.mjs'
+import {comparisonSegments} from '../viewer/components/inspector.mjs'
 
 const contained=comparisonSegments('読出😀', 'REQ: 読出😀 を禁止')
 assert.deepEqual(contained.source,[

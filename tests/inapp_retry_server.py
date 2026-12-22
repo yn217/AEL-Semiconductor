@@ -18,12 +18,12 @@ from task_router import ProviderSpec, TaskRouter, prepare_pattern_task
 
 class RetryHandler(serve.Handler):
     def respond(self):
-        if urlsplit(self.path).path == '/bootstrap.js':
+        if urlsplit(self.path).path == '/app/bootstrap.js':
             model = self.state.versions[0]
             key = f'sael:last-pattern-job:{model.config["projectId"]}:{model.profile}'
             value = json.dumps(dict(jobId='JOB-RETRY-PROBE', snapshotId=model.snapshot_id))
             seed = f'localStorage.setItem({json.dumps(key)}, {json.dumps(value)});\n'.encode()
-            return self.send(seed + (ROOT / 'viewer/bootstrap.js').read_bytes(), mime='text/javascript')
+            return self.send(seed + (ROOT / 'viewer/app/bootstrap.js').read_bytes(), mime='text/javascript')
         return super().respond()
 
 

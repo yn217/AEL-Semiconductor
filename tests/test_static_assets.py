@@ -15,14 +15,14 @@ import serve
 
 class StaticAssetsTest(unittest.TestCase):
     def test_viewer_modules_are_allowed(self):
-        modules = [path.name for path in (ROOT / "viewer").iterdir()
+        modules = [path.relative_to(ROOT / "viewer").as_posix() for path in (ROOT / "viewer").rglob("*")
                    if path.suffix in {".js", ".mjs"}]
         self.assertTrue(modules)
         self.assertEqual([], sorted(name for name in modules if "/" + name not in serve.STATIC))
 
     def test_allowed_files_exist(self):
-        self.assertEqual([], sorted(path for path in serve.STATIC if path != "/"
-                                    and not (ROOT / "viewer" / path.lstrip("/")).is_file()))
+        self.assertEqual([], sorted(path for path in serve.STATIC
+                                    if not (ROOT / "viewer" / serve.resolve_static(path)).is_file()))
 
     def test_cache_refresh_and_etags(self):
         with TemporaryDirectory() as tmp:

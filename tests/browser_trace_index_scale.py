@@ -26,7 +26,7 @@ def main():
             page.locator("#spec .raw, #spec .row").first.wait_for(timeout=30000)
             page.evaluate("() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
             result = page.evaluate("""async ({count,samples,order}) => {
-              const {createTraceSourceIndex}=await import('/trace-edges.mjs')
+              const {createTraceSourceIndex}=await import('/rendering/trace-edges.mjs')
               const ids=Array.from({length:count},(_,i)=>String(i))
               if(order==='reverse')ids.reverse()
               if(order==='shuffle'){

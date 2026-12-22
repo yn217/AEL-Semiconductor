@@ -169,15 +169,15 @@ class AT03(unittest.TestCase):
 class AT04(unittest.TestCase):
     @unittest.expectedFailure
     def test_gui_integration_and_browser_e2e_exist(self):
-        app = (ROOT / "viewer" / "app.js").read_text(encoding="utf-8")
-        self.assertTrue("chiplet-contract" in app, "viewer/app.js does not use the chiplet view (not implemented)")
+        app = (ROOT / "viewer" / "app/app.js").read_text(encoding="utf-8")
+        self.assertTrue("chiplet-contract" in app, "viewer/app/app.js does not use the chiplet view (not implemented)")
         self.assertTrue((ROOT / "tests" / "workbench_chiplet_contract_browser.cjs").exists(),
                         "no real-browser E2E for source<->RTL/pattern navigation (not implemented)")
 
     @unittest.expectedFailure
     def test_view_rows_carry_source_and_rtl_anchors(self):
         out = run_node("""
-import * as c from './viewer/chiplet-contract.mjs'
+import * as c from './viewer/features/contracts/chiplet-contract.mjs'
 const v=c.buildChipletView({snapshot:'s',profile:'p',dies:[{id:'D1'}],links:[{id:'L1',endpoints:[{width:4},{width:4}],
  sourceAnchorRefs:['A1'],rtlAnchorRefs:['R1']}]},{snapshot:'s',profile:'p'})
 console.log(JSON.stringify(v.links[0]))""")
@@ -202,7 +202,7 @@ class AT05(unittest.TestCase):
 
     def test_viewer_evidence_is_not_current_after_pin_change(self):
         out = json.loads(run_node("""
-import * as c from './viewer/chiplet-contract.mjs'
+import * as c from './viewer/features/contracts/chiplet-contract.mjs'
 const logs=[{id:1,snapshot:'s1',profile:'p'}]
 console.log(JSON.stringify([c.currentEvidence(logs,{snapshot:'s1',profile:'p'})[0].current,
  c.currentEvidence(logs,{snapshot:'s2',profile:'p'})[0].current,

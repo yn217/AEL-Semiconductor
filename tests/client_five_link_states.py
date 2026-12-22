@@ -1,4 +1,4 @@
-"""#59 / PRD-008: client-side matrix (viewer/matrix-data.js) over the five-state fixture of test_five_link_states_http."""
+"""#59 / PRD-008: client-side matrix (viewer/features/trace-graph/matrix-data.js) over the five-state fixture of test_five_link_states_http."""
 import json
 import subprocess
 import sys
@@ -29,7 +29,7 @@ class ClientFiveLinkStates(five.FiveLinkStates):
         snapshot = Path(directory.name) / "snapshot.json"
         snapshot.write_bytes(payload)
         script = Path(directory.name) / "run.mjs"
-        script.write_text(SCRIPT % json.dumps((ROOT / "viewer" / "matrix-data.js").as_uri()), "utf8")
+        script.write_text(SCRIPT % json.dumps((ROOT / "viewer" / "features/trace-graph/matrix-data.js").as_uri()), "utf8")
         out = subprocess.run(["node", str(script), str(snapshot)], capture_output=True, text=True, encoding="utf-8")
         if out.returncode:
             raise RuntimeError(out.stderr)

@@ -1,7 +1,7 @@
 import {performance} from 'node:perf_hooks'
-import {markdownLine,createMarkdownRenderCache} from '../viewer/markdown-line.js'
-import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow} from '../viewer/span-index.js'
-import {changedHighlightRows} from '../viewer/source-window.mjs'
+import {markdownLine,createMarkdownRenderCache} from '../viewer/rendering/markdown-line.js'
+import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow} from '../viewer/rendering/span-index.js'
+import {changedHighlightRows} from '../viewer/features/spec-rtl/source-window.mjs'
 import assert from 'node:assert/strict'
 
 // CPU-only repeated source windows. DOM layout and HTTP are excluded.

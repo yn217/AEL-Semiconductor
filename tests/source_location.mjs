@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {sourceLocation,setupSourceLocations} from '../viewer/source-location.mjs'
+import {sourceLocation,setupSourceLocations} from '../viewer/features/spec-rtl/source-location.mjs'
 
 const rect=(top,bottom)=>({top,bottom})
 let row={classList:{contains:()=>false},getClientRects:()=>[1],getBoundingClientRect:()=>rect(30,50)}

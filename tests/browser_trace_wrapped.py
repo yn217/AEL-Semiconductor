@@ -17,7 +17,7 @@ def main():
             page.goto(url)
             result = page.evaluate("""async () => {
               const {visibleSourceLines,sourceRangePoint,createTraceResolutionCache}=
-                await import('/trace-edges.mjs')
+                await import('/rendering/trace-edges.mjs')
               const pane=document.createElement('div'), row=document.createElement('div')
               Object.assign(pane.style,{position:'fixed',left:'20px',top:'30px',width:'160px',
                 height:'70px',overflow:'auto',font:'14px/20px monospace'})
@@ -86,7 +86,7 @@ def check_windowed():
             }""")
             page.wait_for_function('() => window.traceUpdates > 0', timeout=15000)
             before, after = page.evaluate("""async () => {
-              const {visibleSourceLines}=await import('/trace-edges.mjs');
+              const {visibleSourceLines}=await import('/rendering/trace-edges.mjs');
               const pane=document.querySelector('#spec');
               const sample=()=>visibleSourceLines([...pane.querySelectorAll('[data-source-line]')],
                 pane.getBoundingClientRect(),undefined,true);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {invalidationNote,elaborationStorageKey} from '../viewer/hierarchy.js'
+import {invalidationNote,elaborationStorageKey} from '../viewer/components/hierarchy.js'
 
 const parts={tops:'a',defines:'b',parameters:'c',includeDirs:'d',sources:'e',includes:'f'}
 const prev={digest:'D1',parts}

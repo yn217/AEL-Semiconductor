@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createWaveResizeScheduler} from '../viewer/wave-resize.mjs'
+import {createWaveResizeScheduler} from '../viewer/features/waveform/wave-resize.mjs'
 
 let size=[600,1], next=0, draws=0
 const frames=new Map()

@@ -88,7 +88,7 @@ def main():
             expect(page.locator('#rtl .selected').first).to_be_visible()
             # Exercise the bounded long-line control independently of fixture content.
             page.evaluate('''async () => {
-              const {createCandidateCompare}=await import('/candidate-compare.mjs');
+              const {createCandidateCompare}=await import('/features/spec-rtl/candidate-compare.mjs');
               const dialog=document.createElement('dialog'), results=document.createElement('div');
               dialog.id='long-preview-test';dialog.append(results);document.body.append(dialog);dialog.showModal();
               const span={startLine:1,startColumn:5001,endLine:1,endColumn:5003};

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {aiDockPlacement,aiDockAvailableWidth} from '../viewer/ai-dock-placement.mjs'
+import {aiDockPlacement,aiDockAvailableWidth} from '../viewer/features/ai-review/ai-dock-placement.mjs'
 
 assert.equal(aiDockPlacement('right', 1016, 776), 'right')
 assert.equal(aiDockPlacement('right', 1015, 776), 'bottom')

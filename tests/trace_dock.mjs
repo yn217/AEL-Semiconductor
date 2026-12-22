@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {setupTraceDock} from '../viewer/trace-dock.mjs'
+import {setupTraceDock} from '../viewer/features/trace-graph/trace-dock.mjs'
 
 class Element {
   constructor(){this.children=[];this.attributes={};this.hidden=false;this.value='all';this.elements={}}

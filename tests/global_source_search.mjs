@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {nextGlobalSourcePage,nextBatchedGlobalSourcePage} from '../viewer/global-source-search.mjs'
+import {nextGlobalSourcePage,nextBatchedGlobalSourcePage} from '../viewer/features/spec-rtl/global-source-search.mjs'
 
 const files=['a','b','c','d','e'].map(id=>({id}))
 let active=0, peak=0

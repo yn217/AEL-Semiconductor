@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createTraceSourceIndex,traceEndpointGroups} from '../viewer/trace-edges.mjs'
+import {createTraceSourceIndex,traceEndpointGroups} from '../viewer/rendering/trace-edges.mjs'
 
 const ids=Array.from({length:10000},(_,i)=>'S'+i)
 const owner={sourceAnchors:ids}, pauses=[], events=[]

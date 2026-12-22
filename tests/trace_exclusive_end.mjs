@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createTraceSourceIndex,visibleSpanElements} from '../viewer/trace-edges.mjs'
+import {createTraceSourceIndex,visibleSpanElements} from '../viewer/rendering/trace-edges.mjs'
 
 const anchor={id:'A',artifact:'RTL',valid:true,
   snapshot:{span:{startLine:10,startColumn:3,endLine:11,endColumn:1}}}

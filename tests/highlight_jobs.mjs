@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {createHighlightJobs,buildHighlightCooperatively,packHighlightCooperatively} from '../viewer/highlight-jobs.mjs'
-import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/span-index.js'
+import {createHighlightJobs,buildHighlightCooperatively,packHighlightCooperatively} from '../viewer/rendering/highlight-jobs.mjs'
+import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/rendering/span-index.js'
 
 // The transferred representation must paint the same union as the object index.
 const spans=[{startLine:1,startColumn:3,endLine:3,endColumn:2},

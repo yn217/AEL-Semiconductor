@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {highlightLinesInWindow} from '../viewer/span-index.js'
+import {highlightLinesInWindow} from '../viewer/rendering/span-index.js'
 
 // Disjoint spans on one long line, followed by a span crossing lines.
 const spans=[]

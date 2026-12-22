@@ -21,7 +21,7 @@ async function click(selector){
 try{
   await waitFor(()=>find('#jump option'),'initial workbench')
   {
-    const {sourceRangePoint,textSlice,invalidateSourceRange}=await import('/trace-edges.mjs')
+    const {sourceRangePoint,textSlice,invalidateSourceRange}=await import('/rendering/trace-edges.mjs')
     const row=document.createElement('div')
     row.dataset.sourceLine='1'
     row.style.cssText='position:fixed;top:0;left:0;white-space:pre;opacity:0;pointer-events:none'
@@ -110,7 +110,7 @@ try{
     const candidate=doc.querySelector('#candidate-preview')
     if(candidate&&!candidate.hidden)candidate.click()
     const panes=['#spec','#rtl'].map(s=>doc.querySelector(s))
-    const {findVisibleSelection,isVisible}=await import('/keep-selection.mjs')
+    const {findVisibleSelection,isVisible}=await import('/state/keep-selection.mjs')
     await waitFor(()=>panes.every(p=>{
       const row=findVisibleSelection(p)
       return row&&isVisible(p.getBoundingClientRect(),row.getBoundingClientRect())
@@ -130,7 +130,7 @@ try{
     const positions=currentPositions()
     check(positions.every(p=>p.ok),'Selected comparison rows remain visible after viewport resize '+JSON.stringify(positions))
   }finally{layoutFrame.remove()}
-  const {renderSourceMetadataFailure}=await import('/source-window.mjs')
+  const {renderSourceMetadataFailure}=await import('/features/spec-rtl/source-window.mjs')
   const failurePane=document.createElement('div')
   let retries=0
   renderSourceMetadataFailure(failurePane,['<script>source</script>','次の行'],42,()=>retries++)
@@ -138,20 +138,20 @@ try{
     !failurePane.querySelector('script,mark'),'Failed link metadata retains safe unhighlighted source')
   failurePane.querySelector('button').click()
   check(retries===1&&!!failurePane.querySelector('[role=status]'),'Failed link metadata offers retry')
-  const {markdownLine}=await import('/markdown-line.js')
+  const {markdownLine}=await import('/rendering/markdown-line.js')
   const listTemplate=document.createElement('template')
   listTemplate.innerHTML=markdownLine('  - **信号😀** と *条件*',[[6,9]]).html
   check(!!listTemplate.content.querySelector('.md-list-marker')&&
     !!listTemplate.content.querySelector('strong mark')&&!!listTemplate.content.querySelector('em'),
     'Markdown list and emphasis retain source mapping')
-  const {interactionFindingView}=await import('/interaction-preview.mjs')
+  const {interactionFindingView}=await import('/features/operation-combination/interaction-preview.mjs')
   let inspected=null
   const findingView=interactionFindingView([{code:'conflicting_literals',expectationIds:['A','B']}],
     [{id:'A'},{id:'B'}],item=>{inspected=item.id})
   findingView.querySelectorAll('button')[1].click()
   check(inspected==='B'&&findingView.textContent.includes('競合'),'Interaction diagnostics open their evidence')
-  const {prepareSvAnalysis}=await import('/sv-lex-jobs.mjs')
-  const {svWindowAnalysis,renderSvSlice}=await import('/sv-lex.mjs')
+  const {prepareSvAnalysis}=await import('/rendering/sv-lex-jobs.mjs')
+  const {svWindowAnalysis,renderSvSlice}=await import('/rendering/sv-lex.mjs')
   const dense=Array.from({length:32},()=>('assign logic x = 1; ').repeat(100))
   const transferred=await prepareSvAnalysis(dense,{})
   check(ArrayBuffer.isView(transferred.tokens[0]),'RTL worker transfers packed tokens')
@@ -573,7 +573,7 @@ try{
     check(!dialog.open,'SVA source opens after explicit candidate selection')
     check(!!find('#verification [data-linked="1"] mark'),'Source jump highlights the selected assertion')
   }else if(new URLSearchParams(location.search).has('tabPositionProbe')){
-    const {visibleSourcePosition}=await import('/source-window.mjs')
+    const {visibleSourcePosition}=await import('/features/spec-rtl/source-window.mjs')
     await waitFor(()=>find('#rtl [data-source-line]'),'RTL source')
     const pane=find('#rtl')
     pane.scrollTop=120
@@ -982,7 +982,7 @@ try{
   await waitFor(()=>find('#rtl [data-source-line="2"] mark'),'Multiline source jump')
   check(!!find('#rtl [data-source-line="1"] mark')&&!!find('#rtl [data-source-line="3"] mark'),
     'Multiline source jump highlights every intersecting line')
-  const {markdownLine:renderLink,projectReference}=await import('/markdown-line.js')
+  const {markdownLine:renderLink,projectReference}=await import('/rendering/markdown-line.js')
   const catalog=(await (await fetch('/api/snapshot')).json()).records
   const spec=catalog.find(r=>r.kind==='Artifact'&&r.artifactKind==='spec')
   const rtl=catalog.find(r=>r.kind==='Artifact'&&r.artifactKind==='rtl')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {createSvAnalysisPool} from '../viewer/sv-lex-jobs.mjs'
-import {svWindowAnalysis} from '../viewer/sv-lex.mjs'
+import {createSvAnalysisPool} from '../viewer/rendering/sv-lex-jobs.mjs'
+import {svWindowAnalysis} from '../viewer/rendering/sv-lex.mjs'
 
 const rows=Array.from({length:200},()=>('assign logic x = 1; ').repeat(20))
 let created=0,terminated=0,hold=false

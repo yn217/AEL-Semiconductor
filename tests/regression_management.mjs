@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildBatchView,compareRuns,preferredBaseline,reproCommand,verdict,checkpointDetail,targetKey} from '../viewer/regression-management.mjs'
+import {buildBatchView,compareRuns,preferredBaseline,reproCommand,verdict,checkpointDetail,targetKey} from '../viewer/features/verification-plan/regression-management.mjs'
 const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
 const v=buildBatchView({id:'B',attempts:[
  A({attemptId:'a1',runId:'R1',start:'1',checkpoints:[{id:'c',status:'fail'}]}),

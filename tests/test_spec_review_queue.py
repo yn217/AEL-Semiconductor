@@ -31,7 +31,7 @@ class SpecReviewQueueTests(unittest.TestCase):
 
     def test_scope_and_invalid_inventory(self):
         self.assertTrue(queue.in_scope('docs/13-sv-ingestion-contract.md'))
-        self.assertFalse(queue.in_scope('viewer/app.js'))
+        self.assertFalse(queue.in_scope('viewer/app/app.js'))
         with self.assertRaises(ValueError):
             queue.report({'entries': [{'path': '../outside', 'blob': 'bad'}]})
 

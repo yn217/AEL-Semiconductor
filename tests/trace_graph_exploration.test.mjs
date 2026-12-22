@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {exploreTraceGraph,highlightIndirect,tableView} from '../viewer/trace-graph.mjs'
+import {exploreTraceGraph,highlightIndirect,tableView} from '../viewer/features/trace-graph/trace-graph.mjs'
 
 const n=(entityRef,kind,label=entityRef)=>({entityRef,kind,label,quality:'ok'})
 const e=(traceId,from,to,extra={})=>({traceId,from,to,relation:'implemented_by',role:'r',reviewState:'approved',resolutionState:'resolved',direct:true,...extra})
