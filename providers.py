@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 
 from task_router import ProviderSpec
+import security_confidentiality
 
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -250,6 +251,8 @@ class ResponsesAdapter:
     is_local: bool = False
     max_input_bytes: int = 850_000
     reasoning_effort: str | None = None
+    send_policy: object | None = None
+    enforce_send_policy: bool = False
 
     def generate(self, task, assignment):
         key = os.environ.get(self.api_key_env)
@@ -343,6 +346,10 @@ class ResponsesAdapter:
                                               separators=(",", ":")).encode("utf-8")))
         if logical_input_bytes > self.max_input_bytes:
             raise ValueError("serialized provider input exceeds configured maxInputBytes")
+        if self.enforce_send_policy:
+            security_confidentiality.require_send(
+                self.send_policy, self.provider_id,
+                [ref.artifact_id for ref, _ in assignment.contexts], next(iter(SENSITIVITY)))
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
