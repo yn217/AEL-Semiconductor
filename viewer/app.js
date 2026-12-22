@@ -2712,7 +2712,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     const rowClass=(markdown?'raw':'row')+(matched.length?' selected':'')+(mapped?' mapped':'')
     const indent=!markdown&&!plain?codeIndentGuides(text):0
     const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
-      (indent?' style="--code-indent:'+indent+'ch"':'')+
+      (indent?' data-indent="'+indent+'"':'')+
       (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
     let beyond=null
     if(truncated?.has(n)){
@@ -3465,7 +3465,7 @@ function patternWorkspace(list,offset){
   if(!items.length)return '<article>直接リンクなし。子要求を選択してください。</article>'
   const selected=items.find(p=>p.id===selectedPattern)||items[0]
   const nav=total>patternPageSize?'<nav class="pattern-pages"><button data-pattern-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+(offset+1)+'–'+Math.min(offset+patternPageSize,total)+' / '+total+'</small><button data-pattern-page="1" '+(offset+patternPageSize>=total?'disabled':'')+'>次へ</button></nav>':''
-  return '<div class="pattern-workspace" style="--pattern-list-height:'+patternListRatio+'%"><div class="pattern-index">'+nav+
+  return '<div class="pattern-workspace"><div class="pattern-index">'+nav+
     '<table data-grid-label="検証パタン一覧" data-grid-rows="'+items.length+'"><thead><tr><th>パタン ID</th><th>検証観点</th><th>手法</th></tr></thead><tbody>'+
     items.map(p=>'<tr class="'+(p.id===selected.id?'selected':'')+'"><td><button data-id="'+esc(p.id)+'" aria-current="'+(p.id===selected.id?'true':'false')+'">'+esc(p.id)+'</button></td><td>'+esc(p.title)+'</td><td>'+esc(p.method)+'</td></tr>').join('')+
     '</tbody></table></div><div class="pattern-divider" role="separator" tabindex="0" aria-label="検証一覧の高さ" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="70" aria-valuenow="'+patternListRatio+'"></div>'+
@@ -4081,6 +4081,8 @@ function render(jump){
       const oldDetail=$('verification').querySelector('.pattern-detail')
       const detailId=oldDetail?.dataset.patternId, detailScroll=oldDetail?.scrollTop||0
       $('verification').innerHTML=matrixGap?'<article class="matrix-gap"><strong>対応パタンなし</strong><p>'+esc(matrixGap)+'</p></article>':patternWorkspace(ps,patternOffset)
+      const split=$('verification').querySelector('.pattern-workspace')
+      if(split)setPatternRatio(split,patternListRatio)
       for(const grid of $('verification').querySelectorAll('table[data-grid-label]'))applyGrid(grid,{label:grid.dataset.gridLabel,rowCount:Number(grid.dataset.gridRows)})
       const newIndex=$('verification').querySelector('.pattern-index')
       if(newIndex)newIndex.scrollTop=indexScroll

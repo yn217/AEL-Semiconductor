@@ -244,11 +244,32 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .interface-row span:first-child{font-weight:500}.port-diff span:last-child{color:#ff8b83}.port-more{grid-column:1/-1;padding:4px 8px}
 .link-pages{display:flex;align-items:center;gap:8px;flex-basis:100%}
 .code{font:13px/1.85 Consolas,monospace;padding:10px 0;tab-size:4}
-.code .row[style*="--code-indent"]{position:relative}
-.code .row[style*="--code-indent"]::before{content:"";position:absolute;pointer-events:none;
+/* CSP (default-src 'self') blocks style attributes; codeIndentGuides returns 4..80 in steps of 4. */
+.code .row[data-indent="4"]{--code-indent:4ch}
+.code .row[data-indent="8"]{--code-indent:8ch}
+.code .row[data-indent="12"]{--code-indent:12ch}
+.code .row[data-indent="16"]{--code-indent:16ch}
+.code .row[data-indent="20"]{--code-indent:20ch}
+.code .row[data-indent="24"]{--code-indent:24ch}
+.code .row[data-indent="28"]{--code-indent:28ch}
+.code .row[data-indent="32"]{--code-indent:32ch}
+.code .row[data-indent="36"]{--code-indent:36ch}
+.code .row[data-indent="40"]{--code-indent:40ch}
+.code .row[data-indent="44"]{--code-indent:44ch}
+.code .row[data-indent="48"]{--code-indent:48ch}
+.code .row[data-indent="52"]{--code-indent:52ch}
+.code .row[data-indent="56"]{--code-indent:56ch}
+.code .row[data-indent="60"]{--code-indent:60ch}
+.code .row[data-indent="64"]{--code-indent:64ch}
+.code .row[data-indent="68"]{--code-indent:68ch}
+.code .row[data-indent="72"]{--code-indent:72ch}
+.code .row[data-indent="76"]{--code-indent:76ch}
+.code .row[data-indent="80"]{--code-indent:80ch}
+.code .row[data-indent]{position:relative}
+.code .row[data-indent]::before{content:"";position:absolute;pointer-events:none;
   left:44px;top:0;bottom:0;width:var(--code-indent);
   background:repeating-linear-gradient(to right,var(--line) 0 1px,transparent 1px 4ch)}
-#rtl.sv-fold-enabled .row[style*="--code-indent"]::before{left:62px}
+#rtl.sv-fold-enabled .row[data-indent]::before{left:62px}
 .source-preview-status{display:block;padding:4px 10px;color:var(--dim);font:12px system-ui}
 .source-loading-preview{margin:0;padding:4px 10px;white-space:pre;font:13px/1.85 Consolas,monospace;overflow:auto}
 .row{display:block;white-space:pre;min-width:max-content;padding-right:12px}
