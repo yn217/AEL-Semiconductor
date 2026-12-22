@@ -173,3 +173,46 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
+
+
+def _cell(numerator, denominator, reason):
+    """Numerator/denominator cell; an unknown or zero denominator yields no rate."""
+    if not denominator:
+        return dict(numerator=None, denominator=None, percent=None, state="unknown",
+                    reason=reason if denominator is None else "分母が0のため率なし")
+    return dict(numerator=numerator, denominator=denominator, percent=round(100 * numerator / denominator, 2),
+                state="complete" if numerator == denominator else "incomplete", reason=None)
+
+
+def dashboard(model, run_id=None):
+    """Hierarchy table for the Coverage screen; measured coverage stays a separate count."""
+    import hashlib
+    data = report(model, by="requirement", run_id=run_id)
+    unresolved = "適用判断が未決のため分母不明"
+
+    def cells(counts):
+        applicable, na, undecided = counts["applicable"], counts["na"], counts["undecided"]
+        denominator = None if undecided else applicable
+        return dict(
+            obligations=dict(count=applicable + na + undecided, state="count"),
+            plan=_cell(counts["plan"], denominator, unresolved),
+            implementation=_cell(counts["implementation"], denominator, unresolved),
+            evaluated=_cell(counts["evaluated"], denominator, unresolved),
+            passed=_cell(counts["passed"], denominator, unresolved),
+            undecided=dict(count=undecided, state="count"),
+            excluded=dict(count=na, state="count"))
+
+    scope = "\0".join(str(p) for p in (model.snapshot_id, model.profile, run_id))
+    return dict(
+        snapshotId=model.snapshot_id, profileId=model.profile, runId=run_id,
+        scopeDigest=hashlib.sha256(scope.encode()).hexdigest(),
+        runs=sorted(r["runId"] for r in model.by_kind["EvidenceRun"]
+                    if r.get("lifecycle") != "deprecated" and r["profileId"] == model.profile
+                    and getattr(model, "runs", {}).get(r["id"]) == "current" and r["provenance"] != "synthetic"),
+        aggregation="適用義務を分母に計画・実装リンク・実行・PASSを独立集計。profile・runは合算しない。DEMO(synthetic)と旧版の証跡は除外。",
+        freshness=dict(snapshotId=model.snapshot_id, state="current"),
+        ip=dict(id=None, reason="仕様にIP階層の定義がないため未判定"),
+        total=cells(data["summary"]["counts"]),
+        rows=[dict(id=g["id"], **cells(g["counts"])) for g in data["groups"]],
+        measured=dict(count=len(data["measuredFunctionalCoverage"] or []),
+                      state="measured" if data["measuredFunctionalCoverage"] else "not_measured"))
