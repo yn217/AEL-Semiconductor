@@ -1,0 +1,53 @@
+import unittest
+
+from candidate_conflict import Candidate, ConflictHold
+
+
+def cand(i, digest, version="v1", target="T"):
+    return Candidate(i, target, version, digest, "agent-" + i, ("ev-" + i,))
+
+
+class CandidateConflictTests(unittest.TestCase):
+    def setUp(self):
+        self.hold = ConflictHold()
+        self.hold.open_target("T", "v1")
+
+    def test_compatible_control_no_hold(self):
+        self.assertFalse(self.hold.submit(cand("A", "d1"))["hold"])
+        r = self.hold.submit(cand("B", "d1"))
+        self.assertEqual((r["classification"], r["hold"]), ("compatible", False))
+        self.assertFalse(self.hold.report("T")["needsHuman"])
+
+    def test_incompatible_and_stale_are_held_and_distinguished(self):
+        self.hold.submit(cand("A", "d1"))
+        self.assertEqual(self.hold.submit(cand("B", "d2"))["classification"], "incompatible")
+        self.assertEqual(self.hold.submit(cand("C", "d1", "v0"))["classification"], "stale")
+        rep = self.hold.report("T")
+        self.assertEqual(rep["heldForHuman"], ["B", "C"])
+        self.assertTrue(rep["needsHuman"])
+        self.assertEqual(rep["first"], "A")
+
+    def test_late_result_does_not_overwrite_approval_or_first(self):
+        self.hold.submit(cand("A", "d1"))
+        self.hold.approve("T", "A", human=True)
+        self.hold.submit(cand("B", "d2"))
+        rep = self.hold.report("T")
+        self.assertEqual((rep["first"], rep["approved"]), ("A", "A"))
+        with self.assertRaises(ValueError):
+            self.hold.approve("T", "B", human=True)
+
+    def test_abnormal_inputs(self):
+        self.hold.submit(cand("A", "d1"))
+        self.hold.submit(cand("B", "d2"))
+        with self.assertRaises(PermissionError):
+            self.hold.approve("T", "A", human=False)
+        with self.assertRaises(ValueError):
+            self.hold.approve("T", "B", human=True)
+        with self.assertRaises(ValueError):
+            self.hold.submit(cand("A", "d1"))
+        with self.assertRaises(ValueError):
+            self.hold.submit(cand("Z", "d1", target="NOPE"))
+
+
+if __name__ == "__main__":
+    unittest.main()
