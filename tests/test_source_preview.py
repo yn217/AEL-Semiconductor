@@ -16,6 +16,27 @@ from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_wide_directory_cache_retains_recent_indexes(self):
+        from collections import OrderedDict
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch("source_preview._directory_name_limit", 2), \
+                patch("source_preview._directory_disk_limit", 2), \
+                patch("source_preview._directory_cache", OrderedDict()), \
+                patch("source_preview._directory_weight", 0):
+            folders = []
+            for i in range(3):
+                folder = Path(tmp) / str(i)
+                folder.mkdir()
+                for n in range(3):
+                    (folder / str(n)).touch()
+                folders.append(folder)
+            first = _directory_listing(folders[0])
+            second = _directory_listing(folders[1])
+            self.assertIs(_directory_listing(folders[0]), first)
+            _directory_listing(folders[2])
+            self.assertIs(_directory_listing(folders[0]), first)
+            self.assertIsNot(_directory_listing(folders[1]), second)
+
     def test_wide_directory_pages_reuse_ordered_disk_index(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

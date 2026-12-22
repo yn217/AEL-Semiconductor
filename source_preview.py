@@ -20,13 +20,14 @@ EXTENSIONS = {".md", ".markdown"}
 RTL_EXTENSIONS = {".sv", ".svh", ".v", ".vh"}
 
 # Cache directory listings across cursor pages. Directory metadata invalidates
-# entries after additions, removals and renames. Oversized directories use the
-# bounded batch scanner below instead of retaining an unbounded listing.
+# entries after additions, removals and renames. Oversized directories use
+# temporary disk indexes instead of retaining unbounded name lists.
 _directory_cache = OrderedDict()
 _directory_builds = {}
 _directory_lock = Lock()
 _directory_name_limit = 200_000
 _directory_entry_limit = 64
+_directory_disk_limit = 4
 _directory_weight = 0
 
 
@@ -76,7 +77,7 @@ class DiskDirectoryListing:
 
 
 def _listing_weight(listing):
-    return _directory_name_limit if isinstance(listing, DiskDirectoryListing) else len(listing or ())
+    return 0 if isinstance(listing, DiskDirectoryListing) else len(listing or ())
 
 
 def _directory_listing(directory):
@@ -105,6 +106,10 @@ def _directory_listing(directory):
                     _directory_weight -= _listing_weight(old[1])
                 _directory_cache[directory] = (before, listing)
                 _directory_weight += _listing_weight(listing)
+                disk_keys = [path for path, (_, value) in _directory_cache.items()
+                             if isinstance(value, DiskDirectoryListing)]
+                for path in disk_keys[:-_directory_disk_limit]:
+                    del _directory_cache[path]
                 while len(_directory_cache) > _directory_entry_limit or _directory_weight > _directory_name_limit:
                     _, (_, removed) = _directory_cache.popitem(last=False)
                     _directory_weight -= _listing_weight(removed)
