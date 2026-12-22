@@ -114,3 +114,138 @@ def compare_exact(left, right):
         return dict(result="exact", differingFields=[], diagnostics=[])
     diff = [n for n in FIELDS if a["canonical"][n] != b["canonical"][n]]
     return dict(result="not_exact", differingFields=diff, diagnostics=[])
+
+
+# --- docs/82 v0.34 IP-independent oracle (docs/ip-independent-oracle-contract.md) ---
+# Only the synchronous FIFO has numeric rules in the contract (sec. 3). Other IPs
+# (async FIFO, AXI arbiter, L2 MSHR, NoC) are recognised but return "unknown":
+# their event-level rules are TBD, so nothing is invented.
+ORACLE_INPUT_FIELDS = ("fixtureId", "sourceDigest", "profileId", "initialState", "events",
+                       "assumptions", "oracleVersion")
+EVENT_FIELDS = ("domain", "edge", "phase", "inputs", "observedHandshake")
+PHASES = ("pre", "sample", "post")
+KNOWN_FIXTURES = ("sync_fifo", "async_fifo", "axi_write_arbiter", "l2_mshr", "noc")
+SYNC_FIFO_PROFILE = "default"
+SYNC_FIFO_DEPTH = 32
+
+
+def _oracle_result(case_id, checkpoint, status, reason, expected=None, actual=None,
+                   event_ref=None, env=False):
+    return dict(caseId=case_id, checkpointId=checkpoint,
+                requirementRefs=["ip-independent-oracle-contract#3"], expected=expected,
+                actual=actual, status=status, reason=reason, eventRef=event_ref,
+                environmentViolation=env)
+
+
+def validate_oracle_input(oracle_input):
+    """Return diagnostics; empty means structurally valid."""
+    if not isinstance(oracle_input, dict):
+        return ["OracleInput is not an object"]
+    d = ["missing field: " + n for n in ORACLE_INPUT_FIELDS if n not in oracle_input]
+    d += ["unexpected field: " + n for n in sorted(set(oracle_input) - set(ORACLE_INPUT_FIELDS))]
+    if d:
+        return d
+    for n in ("fixtureId", "sourceDigest", "profileId", "oracleVersion"):
+        if not (isinstance(oracle_input[n], str) and oracle_input[n]):
+            d.append("invalid field: " + n)
+    if not isinstance(oracle_input["events"], list):
+        return d + ["invalid field: events"]
+    for i, ev in enumerate(oracle_input["events"]):
+        if not isinstance(ev, dict):
+            d.append("event %d is not an object" % i)
+            continue
+        d += ["event %d missing field: %s" % (i, n) for n in EVENT_FIELDS if n not in ev]
+        if "phase" in ev and ev["phase"] not in PHASES:
+            d.append("event %d invalid phase" % i)
+        for n in ("inputs", "observedHandshake"):
+            if n in ev and not isinstance(ev[n], dict):
+                d.append("event %d invalid field: %s" % (i, n))
+    return d
+
+
+def run_oracle(oracle_input):
+    """Compute expectations from the spec only, then compare with observations.
+
+    Returns {status, results, diagnostics}. status is "pass" only if every
+    checkpoint passed; a partial pass is never promoted. Environment
+    violations are flagged on a separate axis from status.
+    """
+    diag = validate_oracle_input(oracle_input)
+    if diag:
+        return dict(status="unknown", results=[], diagnostics=diag)
+    fixture = oracle_input["fixtureId"]
+    if fixture not in KNOWN_FIXTURES:
+        return dict(status="unknown", results=[], diagnostics=["unknown fixtureId: " + fixture])
+    if fixture != "sync_fifo":
+        r = _oracle_result(fixture, "all", "unknown", "event-level rules are TBD in the contract; not executed")
+        return dict(status="unknown", results=[r], diagnostics=[])
+    return _sync_fifo(oracle_input)
+
+
+def _check(checkpoint, expected, obs, ref):
+    actual = {k: obs[k] for k in expected if k in obs}
+    missing = [k for k in expected if k not in obs]
+    if missing:
+        return _oracle_result("sync_fifo", checkpoint, "unknown", "not observed: " + ",".join(missing),
+                              expected, actual, ref)
+    bad = [k for k in expected if obs[k] != expected[k]]
+    if bad:
+        return _oracle_result("sync_fifo", checkpoint, "fail", "mismatch: " + ",".join(bad),
+                              expected, actual, ref)
+    return _oracle_result("sync_fifo", checkpoint, "pass", "matched", expected, actual, ref)
+
+
+def _sync_fifo(oracle_input):
+    def stop(checkpoint, reason):
+        return dict(status="unknown", results=[_oracle_result("sync_fifo", checkpoint, "unknown", reason)],
+                    diagnostics=[])
+
+    if oracle_input["profileId"] != SYNC_FIFO_PROFILE:
+        return stop("profile", "only the default 32x8 profile is defined; other configurations are TBD")
+    init = oracle_input["initialState"]
+    if init == "reset":
+        queue = []
+    elif isinstance(init, dict) and isinstance(init.get("queue"), list) and len(init["queue"]) <= SYNC_FIFO_DEPTH:
+        queue = list(init["queue"])
+    else:
+        return stop("initialState", "initialState is neither 'reset' nor a legal queue")
+    results = []
+    for i, ev in enumerate(oracle_input["events"]):
+        if ev["phase"] != "sample":
+            continue
+        ref = "event:%d" % i
+        inp, obs = ev["inputs"], ev["observedHandshake"]
+        flags = [inp.get(n, False) for n in ("reset", "write", "read")]
+        if not all(isinstance(f, bool) for f in flags):
+            results.append(_oracle_result("sync_fifo", "inputs", "unknown", "non-boolean control input",
+                                          event_ref=ref, env=True))
+            break
+        rst, wr, rd = flags
+        if rst:
+            queue = []
+            results.append(_check("reset", dict(rd_valid=0, rd_data=0, count=0), obs, ref))
+            continue
+        # both acceptances derive from the pre-edge queue length, independently
+        wr_ok = wr and len(queue) < SYNC_FIFO_DEPTH
+        rd_ok = rd and len(queue) > 0
+        exp = dict(write_accepted=wr_ok, read_accepted=rd_ok)
+        if rd_ok:
+            exp["rd_data"] = queue[0]
+        if wr_ok and "wdata" not in inp:
+            results.append(_oracle_result("sync_fifo", "accept", "unknown",
+                                          "accepted write has no wdata; ledger cannot continue",
+                                          exp, event_ref=ref, env=True))
+            break
+        results.append(_check("accept", exp, obs, ref))
+        # ledger follows the expectation, never the observed (possibly wrong) acceptance
+        if rd_ok:
+            queue.pop(0)
+        if wr_ok:
+            queue.append(inp["wdata"])
+        if "count" in obs:
+            results.append(_check("count", dict(count=len(queue)), obs, ref))
+    if not results:
+        return dict(status="unknown", results=[], diagnostics=["no sample-phase events"])
+    sts = {r["status"] for r in results}
+    overall = "fail" if "fail" in sts else "unknown" if sts != {"pass"} else "pass"
+    return dict(status=overall, results=results, diagnostics=[])

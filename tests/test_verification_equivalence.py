@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from verification_equivalence import normalize_signature, compare_exact
+from verification_equivalence import normalize_signature, compare_exact, run_oracle, validate_oracle_input
 
 
 def base():
@@ -78,6 +78,70 @@ class EquivalenceTest(unittest.TestCase):
         copy = deepcopy(a)
         normalize_signature(a)
         self.assertEqual(a, copy)
+
+
+def oin(events, **kw):
+    d = dict(fixtureId="sync_fifo", sourceDigest="d", profileId="default", initialState="reset",
+             events=events, assumptions=[], oracleVersion="0")
+    d.update(kw)
+    return d
+
+
+def ev(inputs, obs, phase="sample"):
+    return dict(domain="clk", edge="rise", phase=phase, inputs=inputs, observedHandshake=obs)
+
+
+class OracleTest(unittest.TestCase):
+    def test_normal_write_then_read(self):
+        r = run_oracle(oin([ev(dict(write=True, wdata=7), dict(write_accepted=True, read_accepted=False)),
+                            ev(dict(read=True), dict(write_accepted=False, read_accepted=True, rd_data=7))]))
+        self.assertEqual(r["status"], "pass")
+
+    def test_dut_false_accept_fails(self):
+        r = run_oracle(oin([ev(dict(read=True), dict(write_accepted=False, read_accepted=True, rd_data=0))]))
+        self.assertEqual(r["status"], "fail")
+
+    def test_ledger_ignores_observed_acceptance(self):
+        r = run_oracle(oin([ev(dict(write=True, wdata=1), dict(write_accepted=False, read_accepted=False)),
+                            ev(dict(read=True), dict(write_accepted=False, read_accepted=False, rd_data=1))]))
+        self.assertEqual([x["status"] for x in r["results"]], ["fail", "fail"])
+
+    def test_full_rejects_write(self):
+        r = run_oracle(oin([ev(dict(write=True, wdata=1), dict(write_accepted=False, read_accepted=False))],
+                           initialState=dict(queue=list(range(32)))))
+        self.assertEqual(r["status"], "pass")
+
+    def test_simultaneous_full_write_read_uses_pre_state(self):
+        r = run_oracle(oin([ev(dict(write=True, read=True, wdata=1),
+                               dict(write_accepted=False, read_accepted=True, rd_data=0))],
+                           initialState=dict(queue=list(range(32)))))
+        self.assertEqual(r["status"], "pass")
+
+    def test_unobserved_is_unknown_not_pass(self):
+        r = run_oracle(oin([ev(dict(write=True, wdata=1), dict(write_accepted=True))]))
+        self.assertEqual(r["status"], "unknown")
+
+    def test_partial_pass_not_promoted(self):
+        r = run_oracle(oin([ev(dict(reset=True), dict(rd_valid=0, rd_data=0, count=0)),
+                            ev(dict(write=True, wdata=1), dict(write_accepted=False, read_accepted=False))]))
+        self.assertEqual(r["results"][0]["status"], "pass")
+        self.assertEqual(r["status"], "fail")
+
+    def test_other_profile_and_ips_unknown(self):
+        self.assertEqual(run_oracle(oin([], profileId="x"))["status"], "unknown")
+        self.assertEqual(run_oracle(oin([], fixtureId="noc"))["status"], "unknown")
+        self.assertEqual(run_oracle(oin([], fixtureId="zzz"))["status"], "unknown")
+        self.assertEqual(run_oracle(oin([], initialState="weird"))["status"], "unknown")
+
+    def test_invalid_input(self):
+        self.assertTrue(validate_oracle_input(None))
+        self.assertTrue(validate_oracle_input(oin([dict(domain="c")])))
+        self.assertEqual(run_oracle(oin([]))["status"], "unknown")
+
+    def test_non_boolean_input_is_environment_violation(self):
+        r = run_oracle(oin([ev(dict(write="yes"), {})]))
+        self.assertTrue(r["results"][0]["environmentViolation"])
+        self.assertEqual(r["status"], "unknown")
 
 
 if __name__ == "__main__":
