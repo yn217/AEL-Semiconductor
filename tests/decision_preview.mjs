@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport} from '../viewer/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/decision-preview.mjs'
 import {displayCaseId} from '../viewer/decision-preview.mjs'
 assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
 assert.equal(displayCaseId('CASE-12'), 'CASE-12')
@@ -157,4 +157,22 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.deepEqual(seen,[1000n,2000n])
   assert.equal(partial.cells.size,2)
   assert.equal(partial.total,5000n)
+}
+{
+  const ac=new AbortController()
+  const written=[]
+  let err
+  try{
+    await streamDecisionExport(async cursor=>{
+      if(cursor===100n)ac.abort()
+      return {total:'350',axes:['rst'],outputs:[],rows:[],next:String(cursor+100n)}
+    },c=>written.push(c),false,ac.signal)
+  }catch(e){err=e}
+  assert.equal(err.name,'AbortError')
+  assert.equal(err.progress.scanned,100n)
+  assert.equal(err.progress.total,350n)
+  assert.match(err.message,/未評価: 101–350 行（250 行）/)
+  assert.match(interruptionMessage(0n,null,0n),/全範囲/)
+  const ac2=new AbortController();ac2.abort()
+  await assert.rejects(()=>collectDecisionExport(async()=>({}),false,ac2.signal),e=>e.progress.total===null)
 }
