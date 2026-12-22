@@ -2023,7 +2023,7 @@ class BrowseIndex:
             raise KeyError(rid)
 
         def build():
-            anchors = {}
+            anchors, approved = {}, {}
             def order(anchor):
                 span = anchor["snapshot"]["span"]
                 artifact = self.records.get(anchor["artifact"], {})
@@ -2032,8 +2032,6 @@ class BrowseIndex:
                      {"test", "uvm"} if artifact_kind == "tests" else {artifact_kind})
             for pattern in self.pattern_ids(rid):
                 for trace in self.non_implementation_links.get(pattern, ()):
-                    if approved_only and trace["reviewState"] != "approved":
-                        continue
                     relations = {"observed_by", "realized_by"} if artifact_kind in {"test", "uvm", "tests"} else {"observed_by"}
                     if trace["relation"] not in relations or trace["reviewState"] in ("rejected", "stale"):
                         continue
@@ -2044,21 +2042,28 @@ class BrowseIndex:
                             continue
                         if anchor and anchor["valid"]:
                             anchors[anchor["id"]] = anchor
-            representatives = {}
-            for anchor in anchors.values():
-                artifact = anchor["artifact"]
-                prior = representatives.get(artifact)
-                if prior is None:
-                    representatives[artifact] = anchor
-                elif approved_only and order(anchor) < order(prior):
-                    representatives[artifact] = anchor
-            result = dict(targets=[dict(anchor=a) for a in anchors.values()], activeCount=len(anchors),
-                          representatives=list(representatives.values()))
-            if approved_only:
-                result["followActive"] = sorted(result["representatives"], key=order)
-            return result
+                            if trace["reviewState"] == "approved":
+                                approved[anchor["id"]] = anchor
 
-        return self._cached_impact(("verification", rid, artifact_kind, approved_only), build)
+            def summarize(items, follow):
+                representatives = {}
+                for anchor in items.values():
+                    artifact = anchor["artifact"]
+                    prior = representatives.get(artifact)
+                    if prior is None or follow and order(anchor) < order(prior):
+                        representatives[artifact] = anchor
+                result = dict(targets=[dict(anchor=a) for a in items.values()], activeCount=len(items),
+                              representatives=list(representatives.values()), _rangeLock=Lock())
+                if follow:
+                    result["followActive"] = sorted(result["representatives"], key=order)
+                return result
+
+            # Both views share the trace traversal, while their paint indexes
+            # and navigation state remain independent.
+            return {"all": summarize(anchors, False), "approved": summarize(approved, True)}
+
+        pair = self._cached_impact(("verification-pair", rid, artifact_kind), build)
+        return pair["approved" if approved_only else "all"]
 
     def verification_page(self, rid, artifact_kind=None):
         impact = self.verification_impact(rid, artifact_kind)

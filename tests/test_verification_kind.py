@@ -20,8 +20,17 @@ class VerificationKindTest(unittest.TestCase):
                          dict(id=f'TR-{line}', kind='Trace', **{'from': {'id': 'VP-1'}, 'to': {'id': 'ART-SVA'}},
                               relation='observed_by', reviewState=state, anchors=[dict(anchorId=anchor)])])
         index = BrowseIndex(rows)
+        class CountedLinks(list):
+            scans = 0
+            def __iter__(self):
+                self.scans += 1
+                return super().__iter__()
+        links = CountedLinks(index.non_implementation_links['VP-1'])
+        index.non_implementation_links['VP-1'] = links
         with patch.object(index, 'prepare_ranges', side_effect=AssertionError('unexpected paint index')):
             page = index.verification_page('REQ-1', 'sva')
+            index.verification_page('REQ-1', 'sva')
+        self.assertEqual(links.scans, 1)
         self.assertEqual(page['activeCount'], 3)
         self.assertEqual(page['active'][0]['id'], 'ANC-30')
         self.assertEqual(page['followCount'], 2)
