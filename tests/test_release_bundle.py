@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.request
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -93,6 +95,66 @@ class ReleaseBundleTest(unittest.TestCase):
             result = subprocess.run([sys.executable, '-I', '-B', '-c', script, tmp], cwd=tmp,
                                     capture_output=True, text=True, encoding='utf8', timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_fixture_starts_from_new_and_rebuilt_bundles(self):
+        real_run = subprocess.run
+
+        def run_without_pip(command, *args, **kwargs):
+            if "pip" in command:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return real_run(command, *args, **kwargs)
+
+        def start_and_query(bundle):
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            proc = subprocess.Popen(
+                [sys.executable, "-E", "-s", "-B", str(bundle / "sael.py"), "--project",
+                 str(bundle / "examples/sync_fifo"), "serve", "--no-open", "--port", str(port)],
+                cwd=bundle, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
+            try:
+                line = proc.stdout.readline()
+                self.assertTrue(line.startswith("http://127.0.0.1:"), line + (proc.stderr.read() if proc.poll() else ""))
+                url = line.split()[0]
+                with urllib.request.urlopen(url + "api/status", timeout=30) as response:
+                    self.assertEqual(response.status, 200)
+                    status = json.loads(response.read())
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    self.assertEqual(response.status, 200)
+                return status
+            finally:
+                proc.terminate()
+                try:
+                    proc.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            wheelhouse = tmp / "wheels"
+            wheelhouse.mkdir()
+            with ZipFile(wheelhouse / "demo-1.0-py3-none-any.whl", "w") as wheel:
+                wheel.writestr("demo-1.0.dist-info/METADATA", "Name: demo\nVersion: 1.0\n")
+            with patch.object(release_bundle.subprocess, "run", run_without_pip):
+                release_bundle.build(wheelhouse, tmp / "new")
+            release_bundle.verify(tmp / "new")
+            first = start_and_query(tmp / "new")
+
+            existing = tmp / "existing"
+            with patch.object(release_bundle, "ROOT", tmp / "new"), patch.object(
+                    release_bundle.subprocess, "run", run_without_pip):
+                release_bundle.build(tmp / "new" / "wheels", existing)
+            release_bundle.verify(existing)
+            self.assertEqual(json.loads((existing / "manifest.json").read_text(encoding="utf8")).keys(),
+                             json.loads((tmp / "new" / "manifest.json").read_text(encoding="utf8")).keys())
+            self.assertEqual(start_and_query(existing).get("state"), first.get("state"))
+
+            (existing / "serve.py").write_text("# tampered\n", encoding="utf8")
+            bad = subprocess.run([sys.executable, "-E", "-s", "-B", str(existing / "release_bundle.py"),
+                                  "verify", str(existing)], capture_output=True, text=True, encoding="utf8")
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("serve.py", bad.stderr)
 
     def test_wheel_metadata_and_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
