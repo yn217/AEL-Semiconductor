@@ -85,12 +85,10 @@ class EdaDetail(Base):
     CAP = dict(adapterId="a", adapterVersion="1", toolName="sta", supportedToolVersions=["2.0"],
                formatVersions=["1"], artifactKinds=["log"], metrics=["timing"], readOnly=True, limitations=[])
 
-    @unittest.expectedFailure
     def test_d01_supported_version_is_not_unsupported(self):
         mod = adapter("EDA-D01")
         self.assertEqual(mod.classify(self.CAP, toolVersion="2.0", formatVersion="1")["status"], "supported")
 
-    @unittest.expectedFailure
     def test_d01_unsupported_version_is_unsupported(self):
         mod = adapter("EDA-D01")
         self.assertEqual(mod.classify(self.CAP, toolVersion="9.9", formatVersion="1")["status"], "unsupported")
@@ -185,7 +183,6 @@ class EdaDetail(Base):
             for token in ("subprocess", "os.system", "Popen"):
                 self.assertNotIn(token, text, name)
 
-    @unittest.expectedFailure
     def test_d07_unauthorized_execution_is_rejected(self):
         mod = adapter("EDA-D07")
         with self.assertRaises(PermissionError):
@@ -234,7 +231,6 @@ class SystemAcceptance(Base):
             evidence.import_manifest(updated, tpl, False)
         self.assertEqual(self.evidence_files(), before)
 
-    @unittest.expectedFailure
     def test_sys_93_03_failed_interrupted_unsupported_are_explicit(self):
         mod = adapter("SYS-93-03")
         for state in ("failed", "partial", "unsupported"):
