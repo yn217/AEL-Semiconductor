@@ -4391,7 +4391,8 @@ document.onclick=async e=>{
     // Resolve specification and RTL text to source columns. Line numbers and
     // keyboard activation keep line lookup.
     if(e.detail>0&&!e.target.closest('.num,button,a')&&
-        (hit.closest('#rtl')||hit.closest('#spec')&&hit.classList.contains('raw'))){
+        (hit.closest('#rtl')||hit.closest('#spec')&&
+          (hit.classList.contains('raw')||hit.classList.contains('md-rendered')))){
       hitRange=pointerSourceRange(hit,e.clientX,e.clientY)
     }
     if(hitRange){
