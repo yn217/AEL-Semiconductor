@@ -42,6 +42,7 @@ class ReleaseGateTest(unittest.TestCase):
         next(e for e in self.evidence if e["id"] == "must").update(
             requirementId="PRD-001", acceptanceId="AT-001", devTaskId="DEV-005")
         self.performance = dict(identity, browser="fixture browser", viewport=[1920, 1080], frameIntervals=[16.7]*8,
+            hostViewport=[1920, 1080], frameFullyVisible=True, devicePixelRatio=1,
             fixture=dict(requirements=10000, traces=50000, rtlLines=1000000),
             metrics={key: dict(marker=marker, cache=cache,
                 trials=[dict(state="success", elapsedMs=limit - 1, correctness=True) for _ in range(30)])
@@ -146,6 +147,9 @@ class ReleaseGateTest(unittest.TestCase):
             lambda p: p.update(frameIntervals=[1000]*8),
             lambda p: p.update(snapshotId="old"),
             lambda p: p.update(viewport=[1280, 720]),
+            lambda p: p.update(hostViewport=[1280, 720]),
+            lambda p: p.update(frameFullyVisible=False),
+            lambda p: p.update(devicePixelRatio=2),
             lambda p: p["fixture"].update(rtlLines=999),
             lambda p: p["metrics"].pop("B03"),
             lambda p: p["metrics"]["B02"].update(marker="api_response"),

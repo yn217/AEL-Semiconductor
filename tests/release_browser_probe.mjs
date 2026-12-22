@@ -6,11 +6,23 @@ const frame=document.querySelector('iframe'),status=document.querySelector('#sta
 frame.style.width='1920px';frame.style.height='1080px'
 const smoke=new URLSearchParams(location.search).has('smoke')
 const count=smoke?2:30
+if(!smoke)document.body.classList.add('release-measuring')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 let visibilityLost=document.visibilityState!=='visible'
+let viewportLost=false
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')visibilityLost=true})
+function frameFullyVisible(){
+  const r=frame.getBoundingClientRect()
+  return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&
+    r.width===1920&&r.height===1080
+}
+window.addEventListener('resize',()=>{
+  if(!smoke&&(!frameFullyVisible()||devicePixelRatio!==1))viewportLost=true
+})
 function requireVisible(){
   if(visibilityLost||document.visibilityState!=='visible')throw Error('Foreground tab required')
+  if(!smoke&&(viewportLost||!frameFullyVisible()||devicePixelRatio!==1))
+    throw Error('1920×1080 visible viewport and DPR 1 required')
 }
 async function calibrate(win){
   const intervals=[]
@@ -165,6 +177,7 @@ try{
   if(JSON.stringify(meta)!==JSON.stringify(end))throw Error('Benchmark context changed')
 }catch(e){error=String(e.message)}
 const report={...meta,browser:navigator.userAgent,viewport:[frame.clientWidth,frame.clientHeight],
+  hostViewport:[innerWidth,innerHeight],frameFullyVisible:frameFullyVisible(),
   devicePixelRatio:frame.contentWindow.devicePixelRatio,frameIntervals,metrics,smoke,error,
   scope:'Synthetic scale fixture; B03 uses distinct first-open browser sources in a warm app; server and OS caches may be warm.'}
 document.querySelector('#result').textContent=JSON.stringify(report,null,2)

@@ -87,6 +87,8 @@ python -B tests/scale_workbench_server.py .sael-cache/scale-release --port 8794 
 
 表示中の内蔵ブラウザで `/release-benchmark` を開く。B03は稼働中のアプリで
 30個の異なる未表示ファイルを初めて開く。OSとサーバーのキャッシュは温まり得る。
+リリース計測には1920×1080以上の表示領域とDPR 1が必要になる。
+計測中に表示領域を縮小した場合、その実行は無効とする。
 `?smoke=1` は経路確認専用で、リリース判定には使用できない。
 
 ## 11. 残作業

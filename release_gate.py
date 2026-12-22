@@ -99,6 +99,13 @@ def browser_performance_valid(root, item, scope):
                 or not isinstance(report.get("browser"), str) or not report["browser"].strip()
                 or report.get("viewport") != [1920, 1080]):
             return False
+        host = report.get("hostViewport")
+        if (not isinstance(host, list) or len(host) != 2
+                or any(type(n) is not int or n < minimum for n, minimum in zip(host, (1920, 1080)))
+                or report.get("frameFullyVisible") is not True
+                or type(report.get("devicePixelRatio")) not in (int, float)
+                or report["devicePixelRatio"] != 1):
+            return False
         intervals = report.get("frameIntervals")
         if (not isinstance(intervals, list) or len(intervals) != 8
                 or any(type(x) not in (int, float) or not 0 < x <= 1000 for x in intervals)
