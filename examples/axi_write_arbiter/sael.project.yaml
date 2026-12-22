@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "projectId": "EVAL-AXI-WRITE-ARBITER",
+  "title": "SAEL AXI write arbiter M3 evaluation fixture (SVA not yet executed)",
+  "roots": {"specs": ["specs"], "rtl": ["rtl"], "verif": ["verif"], "sidecar": ".sael"},
+  "ignore": [".sael-cache/**"],
+  "defaultProfile": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "topModules": ["axi_write_arbiter"],
+      "orderedSources": [
+        "rtl/axi_write_arbiter.sv",
+        "verif/axi_write_arbiter_sva.sv"
+      ],
+      "includeDirs": [],
+      "defines": {},
+      "parameterOverrides": {"ID_W": "4", "ADDR_W": "32", "DATA_W": "32"},
+      "languageMode": "systemverilog",
+      "toolMode": "generic"
+    }
+  ]
+}
