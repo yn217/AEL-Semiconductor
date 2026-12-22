@@ -928,7 +928,8 @@ class State:
             catalog = getattr(model, "global_source_catalog", None)
             if catalog is None:
                 kinds = {"spec", "rtl", "sva", "checker", "coverage", "test", "uvm"}
-                catalog = tuple(sorted((dict(id=key, path=model.records[key]["path"], hash=src.hash)
+                catalog = tuple(sorted((dict(id=key, path=model.records[key]["path"], hash=src.hash,
+                                         artifactKind=model.records[key]["artifactKind"])
                     for key, src in model.sources.items() if key in model.records
                     and model.records[key].get("artifactKind") in kinds),
                     key=lambda item: (item["path"].casefold(), item["path"], item["id"])))

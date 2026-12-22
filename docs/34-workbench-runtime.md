@@ -1053,3 +1053,5 @@ Windows / Python の合成2万単位では、tracemalloc のピークは従来�
 RTL階層図は閉じている間、Component件数のみを表示する。初回展開で階層モジュールを読み込み、現在の選択のSVGを構築する。選択が変わった場合は古い読み込み結果を破棄する。
 
 原文検索の成果物一覧とID索引はsnapshotのレコード配列ごとに初回構築する。検索結果とRTL候補の比較ではID索引を再利用する。10万成果物の索引再利用と版切替は `node tests/artifact_catalog.mjs` で確認する。
+
+全体検索はブラウザの成果物一覧を構築せず、Coreの検索結果に含む `artifactKind` でRTL関連要求ボタンを表示する。API契約レビューでは既存のid/path/hashを維持し、任意のartifactKindを追加した。旧クライアントの必須項目は変わらない。同版のCoreとViewerを使用する。HTTP応答は `tests/test_search_index_responses.py` で検査する。

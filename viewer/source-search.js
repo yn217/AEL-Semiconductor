@@ -188,7 +188,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     details.addEventListener('toggle',()=>{if(details.open&&!loaded&&!pending)load()})
     return details
   }
-  let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
+  let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalMode=null
   // Keep only navigation metadata in this tab. Results are fetched again
   // against the same snapshot when the user returns to the search.
   const savedSearches=new Map(), restoreButton=dialog.querySelector('[data-restore]')
@@ -214,8 +214,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     if(!saved)return
     term=input.value=saved.term
     history=structuredClone(saved.history)
-    if(!globalFiles&&pane==='rtl'){filter.value=saved.filter;fillRtlFiles()}
-    await (globalFiles?scanGlobal:scan)(structuredClone(saved.start))
+    if(!globalMode&&pane==='rtl'){filter.value=saved.filter;fillRtlFiles()}
+    await (globalMode?scanGlobal:scan)(structuredClone(saved.start))
     if(!dialog.open||controller?.signal.aborted)return
     const target=results.querySelectorAll('button')[saved.focus]
     target?.focus({preventScroll:true})
@@ -254,7 +254,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   function open(target){
     rtlFiles.hidden=true
-    globalFiles=null
+    globalMode=null
     dialog.querySelector('header strong').textContent='原文を検索'
     dialog.setAttribute('aria-label','原文を検索')
     pane=target||'spec'
@@ -274,12 +274,12 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   function openGlobal(){
     rtlFiles.hidden=true
-    controller?.abort();globalFiles=getFiles();file=null;cursor=null;history=[]
+    controller?.abort();globalMode=true;file=null;cursor=null;history=[]
     offerRestore(true)
     dialog.querySelector('header strong').textContent='全体原文検索'
     dialog.setAttribute('aria-label','全体原文検索')
     results.replaceChildren();next.disabled=prev.disabled=true
-    status.textContent=globalFiles.length+' ファイルを検索できます。'
+    status.textContent='全体原文を検索できます。'
     dialog.querySelector('form').hidden=false
     structure.hidden=true
     trace.hidden=true
@@ -309,7 +309,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
       },current.signal,(index,total)=>{status.textContent=`全体を検索中… ${index} / ${total} files`})
       if(current.signal.aborted)return
       cursor=page.next
-      const source=page.file&&getArtifact(page.file.id)
+      const source=page.file
       for(const item of page.items){
         const button=document.createElement('button');button.type='button'
         button.textContent=page.file.path+' · L'+item.line+':'+item.column+'  '+item.preview
@@ -626,16 +626,16 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     controller=null;cursor=null;history=[]
     results.replaceChildren()
     next.disabled=prev.disabled=true
-    status.textContent=globalFiles?'全体検索':file?.path||'検索できる原文がありません。'
+    status.textContent=globalMode?'全体検索':file?.path||'検索できる原文がありません。'
   })
   dialog.querySelector('form').onsubmit=e=>{
     e.preventDefault();term=input.value;cursor=null;history=[]
-    if(term&&globalFiles)scanGlobal()
+    if(term&&globalMode)scanGlobal()
     else if(term&&file)scan()
     else if(term)status.textContent='検索するファイルを選択してください。'
   }
-  next.onclick=()=>{if(cursor){history.push(pageStart);(globalFiles?scanGlobal:scan)(cursor)}}
-  prev.onclick=()=>{if(history.length)(globalFiles?scanGlobal:scan)(history.pop())}
+  next.onclick=()=>{if(cursor){history.push(pageStart);(globalMode?scanGlobal:scan)(cursor)}}
+  prev.onclick=()=>{if(history.length)(globalMode?scanGlobal:scan)(history.pop())}
   document.addEventListener('keydown',e=>{
     if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog:modal')&&
       !e.target.closest('dialog[open]')){

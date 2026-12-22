@@ -68,6 +68,8 @@ class SearchAndIndexResponses(unittest.TestCase):
         self.assertEqual(status, 200, hit)
         self.assertEqual(list(check.iter_errors(hit)), [])
         self.assertTrue(hit["items"] and hit["file"] and hit["next"])
+        self.assertIn(hit["file"]["artifactKind"], {"spec", "rtl", "sva", "checker", "coverage", "test", "uvm"})
+        self.assertEqual(hit["file"]["artifactKind"], self.model.records[hit["file"]["id"]]["artifactKind"])
         status, empty = self.search("zzzznotfound")
         self.assertEqual(list(check.iter_errors(empty)), [])
         self.assertEqual((empty["file"], empty["items"], empty["next"]), (None, [], None))
