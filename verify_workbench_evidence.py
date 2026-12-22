@@ -34,6 +34,16 @@ def verify(directory, expected_fingerprint=None):
         if sha.hexdigest() != digest:
             raise ValueError("Evidence digest mismatch: " + name)
 
+    if "taskCard" in manifest or "independentEvaluation" in manifest:
+        if manifest.get("independentEvaluation") is not False:
+            raise ValueError("Automated capture cannot count as independent evaluation")
+        card = manifest["taskCard"]
+        if Path(card["path"]).is_absolute() or ".." in Path(card["path"]).parts:
+            raise ValueError("Task card path must be repository-relative")
+        card_path = Path(__file__).resolve().parent / card["path"]
+        if not card_path.is_file() or hashlib.sha256(card_path.read_bytes()).hexdigest() != card["sha256"]:
+            raise ValueError("Task card digest mismatch")
+
     expected = {f"{theme}-{screen}.png" for theme in ("dark", "light") for screen in SCREENS}
     events = manifest["events"]
     if len(events) != len(expected) or {event["screen"] for event in events} != expected:
