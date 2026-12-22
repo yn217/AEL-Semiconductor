@@ -72,8 +72,23 @@ def main():
             tab_to(page, "#back")
             page.keyboard.press("Enter")
             requirement(page, "REQ-FIFO-003-A")
+            scroll = "() => [document.scrollingElement.scrollTop, ...['#spec', '#rtl'].map(s => document.querySelector(s).scrollTop)]"
+            tab_to(page, "#trace-dock [data-trace-toggle]")
+            before = page.evaluate(scroll)
+            page.keyboard.press("Enter")
+            assert page.locator("#trace-dock-body").is_visible()
+            visible_focus(page)
+            page.keyboard.press("Enter")
+            assert page.locator("#trace-dock-body").is_hidden()
+            assert page.evaluate("document.activeElement.matches('#trace-dock [data-trace-toggle]')"), "Focus must stay on the dock toggle after closing"
+            visible_focus(page)
+            assert page.evaluate(scroll) == before, "Closing the dock must not move panes"
+            tab_to(page, "#right-kind")
+            visible_focus(page)
+            page.select_option("#right-kind", "pattern")
+            assert page.locator("#right-kind").input_value() == "pattern"
             assert not errors, errors
-            print("AT-023: keyboard-only Spec → RTL → related requirement → back")
+            print("AT-023: keyboard-only Spec → RTL → related requirement → back → dock close → pattern pane")
             browser.close()
         finally:
             server.shutdown()
