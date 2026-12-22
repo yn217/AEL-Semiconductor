@@ -780,3 +780,24 @@ export function syncMappedTabStop(pane,preferredLine){
 export function latestSourceScroll(saved,pane,previousNode){
   return saved&&previousNode&&pane.contains(previousNode)?[pane.scrollLeft,pane.scrollTop]:saved
 }
+// Read ordered source pages with bounded concurrency. A canceled view must
+// never enqueue more requests as earlier pages finish.
+export async function readSourcePages(first,last,size,limit,signal,read){
+  if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||!Number.isSafeInteger(size)||
+     !Number.isSafeInteger(limit)||first<1||size<1||limit<1)throw RangeError('Invalid source page range')
+  const count=Math.max(0,Math.ceil((last-first+1)/size)), pages=new Array(count)
+  let next=0,failed=false
+  async function worker(){
+    while(!failed){
+      signal?.throwIfAborted()
+      const index=next++
+      if(index>=count)return
+      const start=first+index*size
+      try{pages[index]=await read(start,Math.min(last,start+size-1))}
+      catch(error){failed=true;throw error}
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(limit,count)},worker))
+  signal?.throwIfAborted()
+  return pages
+}

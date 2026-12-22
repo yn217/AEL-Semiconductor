@@ -1,4 +1,4 @@
-import {setFoldedSourceRows} from './source-window.mjs'
+import {setFoldedSourceRows,readSourcePages} from './source-window.mjs'
 
 // Fold only design units whose boundaries were resolved by the Core index.
 export function setupSvFolding({button,getView,request,session,jump}){
@@ -119,14 +119,14 @@ export function setupSvFolding({button,getView,request,session,jump}){
     }
     const active=controller=new AbortController()
     async function readWindow(from,to,moduleLine=null){
-      const tasks=[]
-      for(let start=from;start<=to;start+=192){
-        const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(start),last:String(Math.min(to,start+191))})
+      const pages=await readSourcePages(from,to,192,3,active.signal,async(start,end)=>{
+        const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(start),last:String(end)})
         if(moduleLine!==null)query.set('moduleLine',String(moduleLine))
-        tasks.push(request('/api/v1/sv-fold-window?'+query,{signal:active.signal,headers:{'X-SAEL-Session':session()||''}})
-          .then(r=>{if(!r.ok)throw Error('Fold boundaries unavailable');return r.json()}))
-      }
-      return (await Promise.all(tasks)).flatMap(page=>page.items)
+        const response=await request('/api/v1/sv-fold-window?'+query,{signal:active.signal,headers:{'X-SAEL-Session':session()||''}})
+        if(!response.ok)throw Error('Fold boundaries unavailable')
+        return response.json()
+      })
+      return pages.flatMap(page=>page.items)
     }
     ;(async()=>{
       const items=pages.get(pageKey)??await readWindow(first,last)
