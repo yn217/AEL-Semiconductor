@@ -1,12 +1,13 @@
 """Configured OpenAI Responses API adapter for bounded SAEL tasks."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 import json
 import os
 import re
 import threading
 import time
+from typing import Any, Protocol
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -467,3 +468,79 @@ def load_provider_config(path):
                                                       budget=RequestBudget(max_requests))
         seen.add(provider_id)
     return tuple(specs), adapters
+
+
+MODEL_RESULT_STATUSES = ("success", "partial", "refused", "invalid_output", "timeout",
+                         "rate_limited", "transport_error", "canceled", "blocked")
+
+
+def _checked(name, value):
+    import model_loader
+    errors = model_loader.check_adapter_candidate(name, value)
+    if errors:
+        raise ValueError("invalid " + name + ": " + "; ".join(errors))
+
+
+@dataclass(frozen=True)
+class AdapterCapabilities:
+    providerId: str
+    modelId: str
+    structuredOutput: bool
+    locality: str
+    toolPolicy: str
+    cancelSupported: bool
+    modelVersion: str | None = None
+    contextLimit: int | None = None
+
+    @classmethod
+    def from_dict(cls, value):
+        _checked("capabilities", value)
+        return cls(**value)
+
+
+@dataclass(frozen=True)
+class ModelRequest:
+    requestId: str
+    taskId: str
+    role: str
+    templateVersion: str
+    contextManifestRef: str
+    allowedTargetKeys: tuple
+    outputSchemaRef: str
+    maxOutputTokens: int
+    timeoutMs: int
+    policyRef: str
+
+    @classmethod
+    def from_dict(cls, value):
+        _checked("modelRequest", value)
+        return cls(**{**value, "allowedTargetKeys": tuple(value["allowedTargetKeys"])})
+
+
+@dataclass(frozen=True)
+class ModelResult:
+    requestId: str
+    status: str
+    diagnostics: tuple = ()
+    modelVersion: str | None = None
+    rawArtifactRef: str | None = None
+    parsedOutput: Any = None
+    usage: dict | None = None  # None: the provider reported no usage
+    finishReason: str | None = None
+
+    @classmethod
+    def from_dict(cls, value):
+        _checked("modelResult", value)
+        return cls(**{**value, "diagnostics": tuple(value["diagnostics"])})
+
+    def to_dict(self):
+        out = {f.name: getattr(self, f.name) for f in fields(self)
+               if f.name in ("requestId", "status", "usage") or getattr(self, f.name) is not None}
+        out["diagnostics"] = list(self.diagnostics)
+        return out
+
+
+class ProviderAdapter(Protocol):
+    def capabilities(self) -> AdapterCapabilities: ...
+    def run(self, request: ModelRequest) -> ModelResult: ...
+    def cancel(self, request_id: str) -> str: ...
