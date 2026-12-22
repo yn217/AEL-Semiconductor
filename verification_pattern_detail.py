@@ -137,3 +137,73 @@ def inspect_pattern(pattern, obligations=None, schedule=None, evidence=None):
         status = "checked"
     return {"patternId": pattern.get("id"), "status": status, "diagnostics": out,
             "evidence": "unknown" if evidence is None else "supplied"}
+
+
+# --- IP oracle common contract (docs/ip-independent-oracle-contract.md 2-3) ---
+INPUT_FIELDS = ("fixtureId", "sourceDigest", "profileId", "initialState", "events",
+                "assumptions", "oracleVersion")
+EVENT_FIELDS = ("domain", "edge", "phase", "inputs", "observedHandshake")
+PHASES = ("pre", "sample", "post")
+
+
+def validate_oracle_input(oi, expected_profile=None, expected_digest=None):
+    """Diagnostics for an OracleInput; wrong profile/digest is never silently accepted."""
+    out = []
+    for f in INPUT_FIELDS:
+        if oi.get(f) is None:
+            out.append(_d("evidence", "missing-field", f, f"OracleInput.{f} required"))
+    if expected_profile and oi.get("profileId") not in (None, expected_profile):
+        out.append(_d("evidence", "profile-mismatch", "profileId",
+                      f"{oi.get('profileId')} != {expected_profile}"))
+    if expected_digest and oi.get("sourceDigest") not in (None, expected_digest):
+        out.append(_d("evidence", "digest-mismatch", "sourceDigest", "source digest differs"))
+    for i, ev in enumerate(oi.get("events") or []):
+        for f in EVENT_FIELDS:
+            if f not in ev:
+                out.append(_d("evidence", "missing-event-field", f"events[{i}].{f}", "required"))
+        if ev.get("phase") is not None and ev["phase"] not in PHASES:
+            out.append(_d("evidence", "bad-phase", f"events[{i}]", f"phase must be one of {PHASES}"))
+    return out
+
+
+def sync_fifo_expected_accept(queue_len, depth, wr_req, rd_req, reset=False):
+    """Both acceptances from the pre-edge queue length; same-edge read does not free space."""
+    if reset:
+        return {"wr": False, "rd": False}
+    return {"wr": bool(wr_req) and queue_len < depth, "rd": bool(rd_req) and queue_len > 0}
+
+
+def judge_checkpoint(case_id, checkpoint_id, requirement_refs, expected, actual,
+                     event_ref=None, environment_violation=None, observed=True):
+    """OracleResult. Unobserved/undefined expected -> unknown; violation is a separate axis."""
+    if not observed or actual is None:
+        status, reason = "unknown", "not observed"
+    elif expected is None or (isinstance(expected, str) and _TBD.match(expected)):
+        status, reason = "unknown", "expected undefined (TBD)"
+    elif expected == actual:
+        status, reason = "pass", "match"
+    else:
+        status, reason = "fail", "mismatch"
+    return {"caseId": case_id, "checkpointId": checkpoint_id,
+            "requirementRefs": list(requirement_refs), "expected": expected, "actual": actual,
+            "status": status, "reason": reason, "eventRef": event_ref,
+            "environmentViolation": environment_violation or None}
+
+
+def aggregate_results(results, required_ids):
+    """Overall pass only when every required checkpoint passed; partial PASS is not carried over."""
+    by = {r["checkpointId"]: r["status"] for r in results}
+    sts = [by.get(c, "not_run") for c in required_ids]
+    if not sts:
+        return "unknown"
+    if "fail" in sts:
+        return "fail"
+    if all(s == "pass" for s in sts):
+        return "pass"
+    return "unknown" if "unknown" in sts else "not_run"
+
+
+def is_gold_approved(scenario):
+    """The 33 scenarios are review candidates; approval needs a recorded independent reviewer."""
+    a = scenario.get("goldApproval") or {}
+    return bool(a.get("reviewer")) and a.get("reviewer") != scenario.get("author")
