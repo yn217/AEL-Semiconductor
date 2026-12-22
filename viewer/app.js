@@ -23,7 +23,6 @@ import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.m
 import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
-import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
@@ -3534,7 +3533,31 @@ const inspector={update(...context){inspectorContext=context;inspectorView?.upda
 const aiDockToggle=document.createElement('button')
 aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
-const aiDock=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
+aiDockToggle.setAttribute('aria-expanded','false')
+let aiDockView=null, aiDockOwner=null
+const pendingAiReviews=[]
+const ensureAiDock=createLazyFeature(async()=>{
+  const {setupAiReviewDock}=await import('./ai-review-dock.mjs')
+  window.removeEventListener('sael:ai-review',queueAiReview)
+  aiDockView=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
+  if(aiDockOwner)aiDockView.update(aiDockOwner)
+  for(const detail of pendingAiReviews.splice(0))
+    window.dispatchEvent(new CustomEvent('sael:ai-review',{detail}))
+})
+function queueAiReview(event){
+  const detail=event.detail
+  if(!detail||detail.snapshotId!==snapshot.snapshotId||detail.profileId!==snapshot.profileId||!detail.requirementId)return
+  pendingAiReviews.push(detail)
+  if(pendingAiReviews.length>20)pendingAiReviews.shift()
+  ensureAiDock().catch(error=>{
+    $('notice').textContent='AI判断パネルを読み込めませんでした。再試行できます。';console.error(error)
+  })
+}
+window.addEventListener('sael:ai-review',queueAiReview)
+bindLazyButton(aiDockToggle,ensureAiDock,error=>{
+  $('notice').textContent='AI判断パネルを読み込めませんでした。再試行できます。';console.error(error)
+})
+const aiDock={update(id){aiDockOwner=id;aiDockView?.update(id)}}
 function render(jump){
   $('spec-anchor-status').hidden=true
   if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null

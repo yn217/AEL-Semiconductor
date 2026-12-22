@@ -1033,6 +1033,7 @@ try{
     modelId:'probe',verdict:'insufficient',summary:'Browser probe candidate',limitations:[],
     findings:[{sourceKind:'rtl',artifactId:rtl.id,span:{startLine:1,startColumn:1,endLine:1,endColumn:2},
       severity:'low',category:'probe',issue:'test',quote:'test',impact:'test'}]}}))
+  await waitFor(()=>{const panel=find('#ai-review-dock');return panel&&!panel.hidden&&panel.textContent.includes('Browser probe candidate')},'AI review initialization')
   const ai=find('#ai-review-dock')
   check(!ai.hidden&&ai.textContent.includes('Browser probe candidate'),'AI review opens beside comparison')
   const draft=ai.querySelector('textarea');draft.value='question draft';draft.dispatchEvent(new Event('input'))
