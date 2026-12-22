@@ -54,3 +54,9 @@ clock edgeとsample/postの対応は証跡の情報範囲に限定。VCD時刻�
 ### 9.6 実装済みの変化点移動
 登録 VCD の選択信号について、前後の変化点を SQLite の信号別時刻索引から検索する。表示区間や取得上限を越えても検索できる。dump の停止・再開も変化点として扱う。同一 tick 内の順序はこの移動操作では区別しない。
 既存の波形 GET に signals、seekTick、direction（next / previous）を指定する。seekTick は排他的な基準時刻で、先頭の直前には -1、最大 tick の直後には最大値 + 1 を指定できる。応答の tick は十進文字列、該当なしの場合は null。区間取得用の引数との混在は拒否する。
+
+### 信号名の部分一致検索
+
+新規 VCD 索引は SQLite FTS5 trigram が利用可能な場合に信号名の索引を構築する。3文字以上の ASCII 識別子検索では候補を索引から取得し、LIKE で元の一致規則を確認する。短い検索、特殊文字、旧索引、FTS5 非対応環境では LIKE に戻る。索引構築中の SQLite 処理も取消対象とする。
+
+Windows 10 / Python 3.10.9 / SQLite 3.39.4 の合成 20,000 信号、30 回の測定では、索引構築を含む VCD 処理は約166 ms、選択的な検索の p95 は trigram 1.66 ms、LIKE 3.97 ms だった。HTTP とブラウザ描画は計測外。結果一致も確認した。再測定は `python -B tests/wave_signal_search_scale.py --signals 20000 --samples 30` を使用する。

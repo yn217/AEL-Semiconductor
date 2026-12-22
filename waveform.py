@@ -51,6 +51,8 @@ def build(source, destination, cancel=None):
     os.close(fd)
     try:
         with closing(sqlite3.connect(tmp)) as db, source.path.open("rb") as stream:
+            if cancel is not None:
+                db.set_progress_handler(lambda: int(cancel.is_set()), 10000)
             source.check(stream)
             db.executescript("""
                 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
@@ -148,13 +150,30 @@ def build(source, destination, cancel=None):
             db.execute("CREATE INDEX change_epoch_lookup ON changes(code,epoch,t)")
             db.execute("CREATE INDEX epoch_time ON epochs(t,epoch)")
             db.execute("CREATE INDEX signal_name ON signals(name)")
+            # Trigram lookup narrows substring searches while LIKE retains
+            # literal matching rules. Older SQLite builds may lack it.
+            search_index = False
+            try:
+                db.execute("CREATE VIRTUAL TABLE signal_search USING fts5(name, content='signals', "
+                           "content_rowid='id', tokenize='trigram')")
+            except sqlite3.OperationalError as exc:
+                if not any(message in str(exc).lower() for message in ("no such module", "no such tokenizer")):
+                    raise
+            else:
+                db.execute("INSERT INTO signal_search(signal_search) VALUES('rebuild')")
+                search_index = True
             db.executemany("INSERT INTO meta VALUES(?,?)",
-                           [("hash", source.hash), ("scale", scale), ("end", str(time)), ("skipped", str(skipped))])
+                           [("hash", source.hash), ("scale", scale), ("end", str(time)), ("skipped", str(skipped)),
+                            ("signalSearchIndex", "trigram" if search_index else "like")])
             source.check(stream)
             if cancel and cancel.is_set():
                 raise Canceled()
             db.commit()
         os.replace(tmp, destination)
+    except sqlite3.OperationalError as exc:
+        if cancel is not None and cancel.is_set():
+            raise Canceled() from exc
+        raise
     finally:
         Path(tmp).unlink(missing_ok=True)
 
@@ -201,12 +220,17 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0):
         if not signals:
             # Escape LIKE metacharacters in user input.
             pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            indexed = meta.get("signalSearchIndex") == "trigram" and bool(re.fullmatch(r"[A-Za-z0-9_.$]{3,256}", search))
+            source = ("signal_search JOIN signals ON signals.id=signal_search.rowid "
+                      "WHERE signal_search MATCH ? AND signals.name LIKE ? ESCAPE '\\'"
+                      if indexed else "signals WHERE signals.name LIKE ? ESCAPE '\\'")
+            params = ('"' + search + '"', pattern) if indexed else (pattern,)
+            select = "SELECT signals.id,signals.name,width,type FROM " + source
             if after is None:
-                rows = db.execute("SELECT id,name,width,type FROM signals WHERE name LIKE ? ESCAPE '\\' ORDER BY id LIMIT 101 OFFSET ?",
-                                  (pattern, offset)).fetchall()
+                rows = db.execute(select + " ORDER BY signals.id LIMIT 101 OFFSET ?", (*params, offset)).fetchall()
             else:
-                rows = db.execute("SELECT id,name,width,type FROM signals WHERE id>? AND name LIKE ? ESCAPE '\\' ORDER BY id LIMIT 101",
-                                  (after, pattern)).fetchall()
+                key = "signal_search.rowid" if indexed else "signals.id"
+                rows = db.execute(select + " AND " + key + ">? ORDER BY signals.id LIMIT 101", (*params, after)).fetchall()
             return dict(meta=meta, signals=[dict(id=r[0], name=r[1], width=r[2], type=r[3]) for r in rows[:100]],
                         nextOffset=offset + 100 if len(rows) > 100 and after is None else None,
                         nextAfter=rows[99][0] if len(rows) > 100 else None)

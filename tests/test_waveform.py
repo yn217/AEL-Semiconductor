@@ -43,6 +43,26 @@ b1010 "
 
 
 class WaveformTests(unittest.TestCase):
+    def test_signal_search_index_preserves_literal_matching_and_pagination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, db = root / 'run.vcd', root / 'wave.sqlite'
+            header = ['$scope module Top $end']
+            header.extend(f'$var wire 1 c{i} bus_{i:03d}$data $end' for i in range(240))
+            path.write_text('\n'.join([*header, '$upscope $end', '$enddefinitions $end', '']), encoding='ascii')
+            waveform.build(open_source(path), db)
+            terms = ['bus_', 'BUS_', 'Top.bus_1', '$data', 'bus_09', '_', '%', 'missing']
+            indexed = [waveform.query(db, search=term) for term in terms]
+            page = waveform.query(db, search='bus_', after=indexed[0]['nextAfter'])
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.execute("UPDATE meta SET value='like' WHERE key='signalSearchIndex'")
+            for term, result in zip(terms, indexed):
+                fallback = waveform.query(db, search=term)
+                self.assertEqual(result['signals'], fallback['signals'], term)
+                self.assertEqual(result['nextAfter'], fallback['nextAfter'], term)
+            fallback_page = waveform.query(db, search='bus_', after=indexed[0]['nextAfter'])
+            self.assertEqual(page['signals'], fallback_page['signals'])
+
     def test_dense_first_lane_does_not_starve_later_signals(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -197,6 +217,8 @@ class WaveformTests(unittest.TestCase):
             with closing(sqlite3.connect(db)) as conn, conn:
                 conn.executemany("INSERT INTO signals VALUES(?,?,?,?,?)",
                     ((i, str(i), f"top.bus{i}", 1, "wire") for i in range(1000, 21000, 2)))
+                if dict(conn.execute('SELECT key,value FROM meta')).get('signalSearchIndex') == 'trigram':
+                    conn.execute("INSERT INTO signal_search(signal_search) VALUES('rebuild')")
             first = waveform.query(db, search="top.bus", after=0)
             self.assertEqual(first["nextAfter"], 1198)
             second = waveform.query(db, search="top.bus", after=first["nextAfter"])
