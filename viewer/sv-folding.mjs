@@ -1,6 +1,12 @@
 // Fold only design units whose boundaries were resolved by the Core index.
 export function setupSvFolding({button,getView,request,session,jump}){
   const folded=new Map(),pages=new Map(),details=new Map()
+  const status=document.createElement('div'), message=document.createElement('span'), retry=document.createElement('button')
+  status.className='sv-fold-status';status.setAttribute('role','status');status.hidden=true
+  retry.type='button';retry.textContent='折り畳みを再取得'
+  status.append(message,retry)
+  document.getElementById('rtl').before(status)
+  retry.onclick=()=>refresh(getView(),null)
   let controller=null, generation=0,enabled=false
   button.onclick=()=>{
     enabled=!enabled
@@ -17,6 +23,7 @@ export function setupSvFolding({button,getView,request,session,jump}){
   function refresh(view,requested){
     const ticket=++generation
     controller?.abort()
+    status.hidden=true
     const pane=document.getElementById('rtl')
     pane.classList.toggle('sv-fold-enabled',enabled&&!!view&&view.file.artifactKind==='rtl'&&!view.archiveFile)
     if(pane.classList.contains('sv-has-folded')){
@@ -141,7 +148,11 @@ export function setupSvFolding({button,getView,request,session,jump}){
           }
         }
       }
-    })().catch(()=>{})
+    })().catch(()=>{
+      if(active.signal.aborted||ticket!==generation||getView()!==view)return
+      message.textContent='RTLの設計単位を取得できませんでした。原文は引き続き表示できます。'
+      status.hidden=false
+    })
   }
   return {refresh}
 }
