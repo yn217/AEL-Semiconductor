@@ -213,6 +213,13 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-021": {
+    "focusedUnit": {
+      "module": "test_source_range.py",
+      "selectors": [
+        "SourceRangeTest.test_concurrent_column_checkpoints",
+        "SourceRangeTest.test_unicode_crlf_and_limits"
+      ]
+    },
     "tests": [
       "test_source_range.py",
       "test_source_columns.py",

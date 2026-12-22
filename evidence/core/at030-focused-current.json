@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T03:36:48.685699+00:00",
+  "generatedAt": "2026-12-22T03:39:22.914926+00:00",
   "cases": {
     "AT-030": {
       "focusedUnit": {
@@ -27,8 +27,8 @@
             "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-22T03:36:52.507741+00:00",
-          "endedAt": "2026-12-22T03:36:53.043721+00:00",
+          "startedAt": "2026-12-22T03:39:24.885293+00:00",
+          "endedAt": "2026-12-22T03:39:25.324218+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -47,11 +47,11 @@
       ]
     }
   },
-  "sourceFingerprint": "a08222ff7deee50eea158c1f86a900c3a4aa6b0433c876066ed4b25c254e28d0",
+  "sourceFingerprint": "8a8fff292812bc240436bf537bc6a9915a057e89c1843bb5a5d133d2464e34ac",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "a08222ff7deee50eea158c1f86a900c3a4aa6b0433c876066ed4b25c254e28d0",
+  "finalSourceFingerprint": "8a8fff292812bc240436bf537bc6a9915a057e89c1843bb5a5d133d2464e34ac",
   "sourceUnchanged": true
 }
