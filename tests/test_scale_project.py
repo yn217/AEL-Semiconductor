@@ -11,6 +11,18 @@ import model_loader
 
 
 class ScaleProjectTest(unittest.TestCase):
+    def test_browser_benchmark_fixture_has_current_synthetic_reviews(self):
+        with TemporaryDirectory() as tmp:
+            project = generate(Path(tmp) / "reviewed", 3, 30, 10, bundle_size=50, benchmark_reviews=True)
+            model = model_loader.load(project, allow_bundles=True)
+            self.assertFalse(model.fatal, model.diagnostics)
+            self.assertEqual(len(model.reviews), 3)
+            for index in range(3):
+                target = f"TR-SCALE-{index:06d}-0"
+                self.assertEqual(model.reviews[target]["decision"], "approved")
+                self.assertEqual(model.reviews[target]["targetDigest"], model.target_digest(target))
+            self.assertEqual(len(list((project / "rtl").glob("open-*.sv"))), 30)
+
     def test_small_project_is_valid_and_deterministic(self):
         with TemporaryDirectory() as tmp:
             a = generate(Path(tmp) / "a", 3, 30, 10, 42)

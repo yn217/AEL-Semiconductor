@@ -49,6 +49,9 @@ class ReleaseGateTest(unittest.TestCase):
                     "B01": (1500, "navigation_to_interactive", "published_index"),
                     "B02": (150, "selection_to_both_panes_paint", "warm"),
                     "B03": (500, "open_to_target_line_paint", "uncached_source")}.items()})
+        for index, trial in enumerate(self.performance["metrics"]["B03"]["trials"]):
+            trial.update(artifactId=f"ART-SCALE-OPEN-{index + 1:02d}",
+                         applicationWarm=True, targetPreviouslyOpened=False)
         self.write_performance()
         self.evidence.append(dict(self.evidence[0], id="scope-approval", provenance="human_approval",
                                   result="approved", reviewerId="scope-reviewer", scopeDigest=scope_digest(self.scope)))
@@ -149,6 +152,9 @@ class ReleaseGateTest(unittest.TestCase):
             lambda p: p["metrics"]["B01"]["trials"].pop(),
             lambda p: p["metrics"]["B02"]["trials"][0].update(state="timeout"),
             lambda p: p["metrics"]["B03"]["trials"][0].update(correctness=False),
+            lambda p: p["metrics"]["B03"]["trials"][0].update(targetPreviouslyOpened=True),
+            lambda p: p["metrics"]["B03"]["trials"][0].update(applicationWarm=False),
+            lambda p: p["metrics"]["B03"]["trials"][0].update(artifactId="ART-SCALE-OPEN-02"),
             lambda p: [t.update(elapsedMs=151) for t in p["metrics"]["B02"]["trials"]],
         )
         for mutate in mutations:

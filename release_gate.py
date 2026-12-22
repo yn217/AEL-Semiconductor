@@ -112,6 +112,14 @@ def browser_performance_valid(root, item, scope):
             sample = report["metrics"][metric]
             if sample.get("marker") != marker or sample.get("cache") != cache:
                 return False
+            if metric == "B03":
+                trials = sample["trials"]
+                targets = [trial.get("artifactId") for trial in trials]
+                if (len(targets) != 30 or any(not isinstance(t, str) or not t for t in targets)
+                        or len(set(targets)) != 30
+                        or any(trial.get("applicationWarm") is not True
+                               or trial.get("targetPreviouslyOpened") is not False for trial in trials)):
+                    return False
             result = summarize_trials(sample["trials"], required_count=30, goal_ms=limit)
             if result["verdict"] != "pass":
                 return False

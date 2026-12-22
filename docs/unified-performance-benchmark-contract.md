@@ -74,5 +74,20 @@ Summary={profileRef,metricId,sampleCount,successCount,failCount,timeoutCount,p50
 PERF-U01〜36（未実行）: 01 fixture digest、02 環境固定、03 cold/warm、04 30試行、05 p95 rank、06 timeout、07 B01、08 B02、09 B03、10 UI局所応答、11 API first page、12 exact search、13 日本語FTS、14 span逆引き、15 hub、16 全量解析、17 増分同値、18 macro変更、19 profile変更、20 100万候補遅延、21 巨大ordinal、22 solver budget、23 cancel/restart、24 D1、25 D2、26 T1、27 T2短pulse、28 XZ、29 frame、30 overlay、31 GPU loss、32 100回dispose、33 8h soak、34 並列同値、35 背景競合、36 AI品質維持。
 既存AT/SCALE-D/SYS-96を置換しない。MVP必須は既存P0と適用済み受入。追加目標は承認まで参考。未測定を達成としない。
 
+## ブラウザ受入計測の準備
+
+`tests/generate_scale_project.py` に `--benchmark-reviews` を指定すると、
+先頭31要求の関連付けに合成レビューを生成する。実設計の承認には使用しない。
+この準備では索引を一度読み込み、実際の依存digestを算出する。
+
+```text
+python -B tests/generate_scale_project.py .sael-cache/scale-release --bundle-size 500 --benchmark-reviews
+python -B tests/scale_workbench_server.py .sael-cache/scale-release --port 8794 --report .sael-cache/scale-release-report.json
+```
+
+表示中の内蔵ブラウザで `/release-benchmark` を開く。B03は稼働中のアプリで
+30個の異なる未表示ファイルを初めて開く。OSとサーバーのキャッシュは温まり得る。
+`?smoke=1` は経路確認専用で、リリース判定には使用できない。
+
 ## 11. 残作業
 fixture generator/実IP棚卸し、正式計測schema、Playwright/CLI runner、環境選定、baseline測定、資源上限・回帰閾値承認、独立レビュー。既存ファイル変更なし。次回v0.97 実装タスク・依存関係整理。

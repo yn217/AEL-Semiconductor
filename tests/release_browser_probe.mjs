@@ -77,25 +77,30 @@ async function selection(win,doc,id){
   })
   return result
 }
-async function openFile(win,doc){
+async function openFile(win,doc,index){
+  const suffix=String(index).padStart(2,'0')
+  const filename='open-'+suffix+'.sv', artifactId='ART-SCALE-OPEN-'+suffix
+  if(doc.querySelector('[data-source-artifact="'+artifactId+'"]'))
+    throw Error('Target already displayed: '+artifactId)
   const open=[...doc.querySelectorAll('#spec-tabs button')].find(b=>b.textContent==='＋ ファイル')
   if(!open)throw Error('File picker unavailable')
   open.click()
   const picker=doc.querySelector('dialog[aria-label="左ペインのファイルを開く"]'),input=picker.querySelector('input')
-  input.value='short.sv';input.dispatchEvent(new win.Event('input',{bubbles:true}))
+  input.value=filename;input.dispatchEvent(new win.Event('input',{bubbles:true}))
   const result=await until(()=>[...picker.querySelectorAll('[data-results] button')]
-    .find(b=>b.textContent.includes('short.sv')),'File search')
+    .find(b=>b.textContent.includes(filename)),'File search')
   return await new Promise((resolve,reject)=>{
     const start=performance.now()
     const timer=setTimeout(()=>finish(Error('File paint timeout')),15000)
     function finish(error){
       clearTimeout(timer);win.removeEventListener('sael:pane-rendered',on)
-      if(error)reject(error);else resolve(trial(performance.now()-start,true))
+    if(error)reject(error);else resolve({...trial(performance.now()-start,true),
+      artifactId,applicationWarm:true,targetPreviouslyOpened:false})
     }
     function on({detail}){
-      if(detail.pane!=='spec'||detail.artifact!=='ART-SCALE-SHORT'||detail.windowMove||!detail.hydrated)return
+      if(detail.pane!=='spec'||detail.artifact!==artifactId||detail.windowMove||!detail.hydrated)return
       const pane=doc.querySelector('#spec')
-      if(visibleRow(pane,pane.querySelector('[data-source-line="1"][data-source-artifact="ART-SCALE-SHORT"]')))finish()
+      if(visibleRow(pane,pane.querySelector('[data-source-line="1"][data-source-artifact="'+artifactId+'"]')))finish()
     }
     win.addEventListener('sael:pane-rendered',on);result.click()
   })
@@ -144,10 +149,16 @@ try{
       status.textContent='B02 '+(i+1)+' / '+count
     }
   }
-  for(let i=0;i<count;i++){
+  {
+    // Keep the app running after B02. Each trial opens a distinct source
+    // for the first time, with the application and index already warm.
     const {win,doc}=await fresh()
-    metrics.B03.trials.push(await openFile(win,doc))
-    status.textContent='B03 '+(i+1)+' / '+count
+    for(const id of [...doc.querySelector('#jump').options].map(o=>o.value)
+      .filter(id=>id.startsWith('REQ-SCALE-')).slice(0,2))await selection(win,doc,id)
+    for(let i=0;i<count;i++){
+      metrics.B03.trials.push(await openFile(win,doc,i+1))
+      status.textContent='B03 '+(i+1)+' / '+count
+    }
   }
   const end=await (await fetch('/release-benchmark-meta')).json()
   requireVisible()
@@ -155,7 +166,7 @@ try{
 }catch(e){error=String(e.message)}
 const report={...meta,browser:navigator.userAgent,viewport:[frame.clientWidth,frame.clientHeight],
   devicePixelRatio:frame.contentWindow.devicePixelRatio,frameIntervals,metrics,smoke,error,
-  scope:'Synthetic scale fixture; browser application caches reset for B03; server and OS caches may be warm.'}
+  scope:'Synthetic scale fixture; B03 uses distinct first-open browser sources in a warm app; server and OS caches may be warm.'}
 document.querySelector('#result').textContent=JSON.stringify(report,null,2)
 status.textContent=error?'計測失敗 '+error:'計測完了'
 document.body.classList.add('finished')
