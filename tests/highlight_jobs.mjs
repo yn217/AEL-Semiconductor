@@ -69,6 +69,15 @@ await new Promise(resolve=>setTimeout(resolve,10))
 assert.equal(packingWorkers[0].sent,undefined)
 assert.equal(packingWorkers[0].terminated,true)
 let turns=0
+const ordered=new Float64Array(20000*4)
+for(let i=0;i<20000;i++)ordered.set([i+1,2,i+1,4],i*4)
+let orderedTurns=0
+assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:ordered},new AbortController().signal,
+  async()=>{orderedTurns++}),buildPackedHighlight('A',ordered))
+assert.ok(orderedTurns>0)
+const orderedAbort=new AbortController()
+await assert.rejects(buildHighlightCooperatively('A',null,{spans:ordered},orderedAbort.signal,
+  async()=>orderedAbort.abort()),{name:'AbortError'})
 const fallbackIndex=await buildHighlightCooperatively('A',null,{spans:dense},new AbortController().signal,async()=>{turns++})
 assert.deepEqual(fallbackIndex,buildPackedHighlight('A',dense))
 assert.ok(turns>3)

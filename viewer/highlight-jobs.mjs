@@ -4,6 +4,7 @@ import {buildPackedHighlight} from './span-index.js'
 // Large selections must remain cancellable even while preparing the message.
 export async function packHighlightCooperatively(ranges,packed,signal,
   yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  signal.throwIfAborted()
   const count=packed?packed.spans.length/4:ranges.length
   if(!Number.isInteger(count))throw Error('Invalid coordinates')
   const coordinates=new Float64Array(count*4)
@@ -25,8 +26,26 @@ export async function packHighlightCooperatively(ranges,packed,signal,
 // Cooperative fallback for browsers where a Worker cannot be created.
 export async function buildHighlightCooperatively(artifact,ranges,packed,signal,
   yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  signal.throwIfAborted()
   const count=packed?packed.spans.length/4:ranges.length, runs=[]
   if(!Number.isInteger(count))throw Error('Invalid coordinates')
+  // Ordered disjoint spans already satisfy the worker's index contract.
+  // Avoid building and repeatedly merging temporary runs in the fallback.
+  let ordered=true, endLine=-1, endColumn=-1
+  for(let first=0;first<count&&ordered;first+=4096){
+    signal.throwIfAborted()
+    const end=Math.min(count,first+4096)
+    for(let i=first;i<end;i++){
+      const at=i*4, s=packed?null:ranges[i].snapshot.span
+      const startLine=packed?packed.spans[at]:s.startLine
+      const startColumn=packed?packed.spans[at+1]:s.startColumn
+      if(startLine<endLine||startLine===endLine&&startColumn<=endColumn){ordered=false;break}
+      endLine=packed?packed.spans[at+2]:s.endLine
+      endColumn=packed?packed.spans[at+3]:s.endColumn
+    }
+    if(end<count&&ordered)await yieldControl()
+  }
+  if(ordered)return {artifact,packed:await packHighlightCooperatively(ranges,packed,signal,yieldControl)}
   for(let first=0;first<count;first+=4096){
     signal.throwIfAborted()
     const end=Math.min(count,first+4096), data=new Float64Array((end-first)*4)
