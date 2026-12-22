@@ -21,7 +21,7 @@
       "passed": true
     },
     {
-      "check": "Wide preset displays three independent panes 269,1167,898,937 / 1197,2001,804,820 / 2009,2545,536,820",
+      "check": "Wide preset displays three independent panes 15,1015,1000,973 / 1045,1940,895,820 / 1948,2545,597,820",
       "passed": true
     },
     {
@@ -37,7 +37,7 @@
       "passed": true
     },
     {
-      "check": "Selected comparison rows remain visible after viewport resize [{\"ok\":true,\"line\":\"35\",\"pane\":[356.765625,605.890625],\"row\":[451.140625,475.234375]},{\"ok\":true,\"line\":\"27\",\"pane\":[407.125,605.890625],\"row\":[476.390625,500.4375]}]",
+      "check": "Selected comparison rows remain visible after viewport resize [{\"ok\":true,\"line\":\"35\",\"pane\":[356.765625,605.890625],\"row\":[469.140625,493.234375]},{\"ok\":true,\"line\":\"27\",\"pane\":[407.125,605.890625],\"row\":[494.390625,518.4375]}]",
       "passed": true
     },
     {
@@ -383,7 +383,7 @@
     797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "21670fa2b4a080a5e494a641ddcd33ed5de1de9a25ac0f818020c776fbca3f9f",
+  "sourceFingerprint": "cdce21918587a8852fbd82e951dddbe65988b39f5cc53c20cc58182f8265a6b8",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T05:46:54.572248+00:00"
+  "receivedAt": "2026-12-22T05:54:42.081583+00:00"
 }

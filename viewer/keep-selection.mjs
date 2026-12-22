@@ -90,5 +90,16 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
   })
   observer.observe(pane,{childList:true,subtree:true,attributes:true,attributeFilter:['class']})
   remember()
+  // Layout changes can resize a pane without a window resize (splitters,
+  // docks and embedded workspaces). Preserve the last visible selection.
+  const resizeObserver=new ResizeObserver(()=>{
+    const bounds=pane.getBoundingClientRect()
+    const width=bounds.right-bounds.left,height=bounds.bottom-bounds.top
+    if(!width||!height||!dimensions)return
+    if(dimensions[0]===width&&dimensions[1]===height)return
+    if(wasVisible&&!suspended())restore()
+    else dimensions=[width,height]
+  })
+  resizeObserver.observe(pane)
   return {remember,restore}
 }
