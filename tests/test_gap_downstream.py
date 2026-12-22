@@ -75,6 +75,19 @@ class Downstream(unittest.TestCase):
         none_valid = gap_workbench.downstream(model(records, reviews, valid=set()), GAP)
         self.assertEqual(none_valid['rtl']['status'], 'no_link')
 
+    def test_one_anchor_fans_out_to_several_obligations_and_patterns_with_separate_standing(self):
+        records = {'R1': req('R1', ['A1']), 'R2': req('R2', ['A1']),
+                   'OB1': dict(kind='VerificationObligation', requirementId='R1'),
+                   'OB2': dict(kind='VerificationObligation', requirementId='R2'),
+                   'VP1': dict(kind='VerificationPattern', requirements=['R1']),
+                   'VP2': dict(kind='VerificationPattern', requirements=['R1', 'R2']),
+                   'IMPL': trace('R1', 'implemented_by'), 'VER': trace('VP2', 'verified_by')}
+        out = gap_workbench.downstream(model(records, {'IMPL': dict(decision='approved')}), GAP)
+        self.assertEqual((out['obligations'], out['patterns']), (['OB1', 'OB2'], ['VP1', 'VP2']))
+        self.assertEqual(out['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
+        self.assertEqual(out['verification']['byRequirement'], {'R1': 'candidate_only', 'R2': 'candidate_only'})
+        self.assertEqual(out['executed'], 'not_assessed')
+
     def test_unrelated_anchors_and_missing_data_do_not_leak_in(self):
         out = gap_workbench.downstream(model({'R': req('R', ['A9'])}), GAP)
         self.assertEqual(out['requirements'], [])
