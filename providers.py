@@ -1,10 +1,12 @@
 """Configured OpenAI Responses API adapter for bounded SAEL tasks."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -239,6 +241,26 @@ def _open_provider(request, timeout):
     return urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout)
 
 
+class RequestBudget:
+    """Thread-safe cap on provider HTTP attempts, retries included."""
+    def __init__(self, max_requests):
+        self.max_requests = max_requests
+        self.used = 0
+        self._lock = threading.Lock()
+
+    def acquire(self):
+        with self._lock:
+            if self.max_requests is not None and self.used >= self.max_requests:
+                raise RuntimeError("provider request budget exhausted")
+            self.used += 1
+
+
+def _retryable(exc):
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code == 429 or 500 <= exc.code <= 599
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, OSError))
+
+
 @dataclass(frozen=True)
 class ResponsesAdapter:
     provider_id: str
@@ -250,6 +272,9 @@ class ResponsesAdapter:
     is_local: bool = False
     max_input_bytes: int = 850_000
     reasoning_effort: str | None = None
+    max_retries: int = 0
+    retry_backoff_seconds: float = 1.0
+    budget: RequestBudget = field(default_factory=lambda: RequestBudget(None), compare=False)
 
     def generate(self, task, assignment):
         key = os.environ.get(self.api_key_env)
@@ -351,19 +376,26 @@ class ResponsesAdapter:
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             method="POST")
-        try:
-            with _open_provider(request, timeout=self.timeout_seconds) as response:
-                if response.status != 200:
-                    raise RuntimeError("provider request failed")
-                expected_origin = urllib.parse.urlsplit(self.base_url)
-                final_origin = urllib.parse.urlsplit(response.geturl())
-                if (final_origin.scheme != "https" or
-                        (final_origin.scheme, final_origin.netloc) !=
-                        (expected_origin.scheme, expected_origin.netloc)):
-                    raise RuntimeError("provider redirected outside its configured HTTPS origin")
-                raw = response.read(MAX_OUTPUT_BYTES + 1)
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise RuntimeError("provider request failed") from exc
+        raw = None
+        for attempt in range(self.max_retries + 1):
+            self.budget.acquire()
+            try:
+                with _open_provider(request, timeout=self.timeout_seconds) as response:
+                    if response.status != 200:
+                        raise RuntimeError("provider request failed")
+                    expected_origin = urllib.parse.urlsplit(self.base_url)
+                    final_origin = urllib.parse.urlsplit(response.geturl())
+                    if (final_origin.scheme != "https" or
+                            (final_origin.scheme, final_origin.netloc) !=
+                            (expected_origin.scheme, expected_origin.netloc)):
+                        raise RuntimeError("provider redirected outside its configured HTTPS origin")
+                    raw = response.read(MAX_OUTPUT_BYTES + 1)
+                break
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                if attempt < self.max_retries and _retryable(exc):
+                    time.sleep(self.retry_backoff_seconds * (2 ** attempt))
+                    continue
+                raise RuntimeError("provider request failed") from exc
         if len(raw) > MAX_OUTPUT_BYTES:
             raise RuntimeError("provider response exceeded configured limit")
         try:
@@ -392,7 +424,7 @@ def load_provider_config(path):
     for item in config["providers"]:
         required = {"providerId", "modelId", "baseUrl", "apiKeyEnv"}
         allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities",
-                              "maxConcurrentRequests", "reasoningEffort"}
+                              "maxConcurrentRequests", "reasoningEffort", "maxRetries", "maxRequests"}
         if not isinstance(item, dict) or set(item) - allowed or not required.issubset(item):
             raise ValueError("invalid provider configuration entry")
         provider_id, model_id, base_url, key_env = (item[k] for k in ("providerId", "modelId", "baseUrl", "apiKeyEnv"))
@@ -409,6 +441,12 @@ def load_provider_config(path):
         effort = item.get("reasoningEffort")
         if effort is not None and (not isinstance(effort, str) or effort not in {"low", "medium", "high", "xhigh", "max"}):
             raise ValueError("invalid reasoningEffort")
+        retries = item.get("maxRetries", 0)
+        max_requests = item.get("maxRequests")
+        if type(retries) is not int or not 0 <= retries <= 5:
+            raise ValueError("maxRetries must be between 0 and 5")
+        if max_requests is not None and (type(max_requests) is not int or max_requests < 1):
+            raise ValueError("maxRequests must be a positive integer")
         if type(concurrency) is not int or not 1 <= concurrency <= 8:
             raise ValueError("maxConcurrentRequests must be between 1 and 8")
         if any(not isinstance(v, int) or isinstance(v, bool) for v in (max_bytes, timeout, output_tokens, priority)) or min(max_bytes, timeout, output_tokens) < 1:
@@ -425,6 +463,7 @@ def load_provider_config(path):
         if os.environ.get(key_env):
             adapters[provider_id] = ResponsesAdapter(provider_id, model_id, base_url, key_env,
                                                       timeout, output_tokens, max_input_bytes=max_bytes,
-                                                      reasoning_effort=effort)
+                                                      reasoning_effort=effort, max_retries=retries,
+                                                      budget=RequestBudget(max_requests))
         seen.add(provider_id)
     return tuple(specs), adapters
