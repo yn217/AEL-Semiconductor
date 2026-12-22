@@ -1,0 +1,513 @@
+{
+  "scope": "CSS viewport equivalents; browser zoom untested",
+  "results": [
+    {
+      "window": [
+        1280,
+        720
+      ],
+      "zoomEquivalent": 1,
+      "viewport": [
+        1280,
+        720
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          435,
+          217
+        ],
+        [
+          532,
+          140
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1280,
+        720
+      ],
+      "zoomEquivalent": 1,
+      "viewport": [
+        1280,
+        720
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          435,
+          217
+        ],
+        [
+          532,
+          140
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1280,
+        720
+      ],
+      "zoomEquivalent": 1.25,
+      "viewport": [
+        1024,
+        576
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          427,
+          249
+        ],
+        [
+          522,
+          136
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1280,
+        720
+      ],
+      "zoomEquivalent": 1.25,
+      "viewport": [
+        1024,
+        576
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          427,
+          249
+        ],
+        [
+          522,
+          136
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1280,
+        720
+      ],
+      "zoomEquivalent": 1.5,
+      "viewport": [
+        853,
+        480
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          824,
+          255
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "paneSwitch": true,
+        "spec": true,
+        "rtl": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1280,
+        720
+      ],
+      "zoomEquivalent": 1.5,
+      "viewport": [
+        853,
+        480
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          824,
+          255
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "paneSwitch": true,
+        "spec": true,
+        "rtl": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1920,
+        1080
+      ],
+      "zoomEquivalent": 1,
+      "viewport": [
+        1920,
+        1080
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          723,
+          613
+        ],
+        [
+          884,
+          460
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1920,
+        1080
+      ],
+      "zoomEquivalent": 1,
+      "viewport": [
+        1920,
+        1080
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          723,
+          613
+        ],
+        [
+          884,
+          460
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1920,
+        1080
+      ],
+      "zoomEquivalent": 1.25,
+      "viewport": [
+        1536,
+        864
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          550,
+          397
+        ],
+        [
+          672,
+          287
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1920,
+        1080
+      ],
+      "zoomEquivalent": 1.25,
+      "viewport": [
+        1536,
+        864
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          550,
+          397
+        ],
+        [
+          672,
+          287
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1920,
+        1080
+      ],
+      "zoomEquivalent": 1.5,
+      "viewport": [
+        1280,
+        720
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          435,
+          253
+        ],
+        [
+          532,
+          140
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        1920,
+        1080
+      ],
+      "zoomEquivalent": 1.5,
+      "viewport": [
+        1280,
+        720
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          435,
+          253
+        ],
+        [
+          532,
+          140
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        2560,
+        1440
+      ],
+      "zoomEquivalent": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          1011,
+          973
+        ],
+        [
+          1236,
+          820
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        2560,
+        1440
+      ],
+      "zoomEquivalent": 1,
+      "viewport": [
+        2560,
+        1440
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          1011,
+          973
+        ],
+        [
+          1236,
+          820
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        2560,
+        1440
+      ],
+      "zoomEquivalent": 1.25,
+      "viewport": [
+        2048,
+        1152
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          780,
+          685
+        ],
+        [
+          954,
+          532
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        2560,
+        1440
+      ],
+      "zoomEquivalent": 1.25,
+      "viewport": [
+        2048,
+        1152
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          780,
+          685
+        ],
+        [
+          954,
+          532
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        2560,
+        1440
+      ],
+      "zoomEquivalent": 1.5,
+      "viewport": [
+        1706,
+        960
+      ],
+      "theme": "dark",
+      "panes": [
+        [
+          626,
+          493
+        ],
+        [
+          766,
+          309
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    },
+    {
+      "window": [
+        2560,
+        1440
+      ],
+      "zoomEquivalent": 1.5,
+      "viewport": [
+        1706,
+        960
+      ],
+      "theme": "light",
+      "panes": [
+        [
+          626,
+          493
+        ],
+        [
+          766,
+          309
+        ]
+      ],
+      "checks": {
+        "theme": true,
+        "noPageOverflow": true,
+        "panes": true
+      },
+      "passed": true
+    }
+  ]
+}
