@@ -88,6 +88,18 @@ class ContractTests(unittest.TestCase):
         t['bound'] = 1
         self.assertEqual(run_task(t, EXPRS, dict(m=MODEL, tm=tm))['status'], 'unsat')
 
+    def test_sol_d09_witness_stays_in_solver_lane_and_is_not_execution_evidence(self):
+        for r in (run(task()), run(task('overlap', ('q1', 'q2'))), run(task(assumptions=[assume('approved')]))):
+            self.assertEqual((r['lane'], r['executionEvidence']), ('solver', False))
+
+    def test_sol_d07_unsupported_and_timeout_are_undecided_never_pass(self):
+        t = task()
+        t['resourceLimit'] = 2
+        for r in (run(t), run(task('invariant_bounded', transitionModelRef='tm', bound=2))):
+            self.assertIn(r['status'], ('timeout', 'unsupported'))
+            self.assertIsNone(r['witness'])
+            self.assertFalse(r['independentlyChecked'])
+
 
 if __name__ == '__main__':
     unittest.main()

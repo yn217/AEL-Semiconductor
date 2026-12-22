@@ -53,7 +53,8 @@ def _result(task, status, scope='bounded', assumption_status='unknown', witness=
     return dict(taskId=task_id, status=status, scope=scope, assumptionStatus=assumption_status,
                 witness=witness, proofArtifactRef=None, diagnostics=diagnostics or [], elapsedMs=elapsed,
                 inputDigest=digest or '', solverVersion=version or bounded_solver.SOLVER_VERSION,
-                independentlyChecked=False)  # solver report only: no proof artifact was checked
+                independentlyChecked=False,  # solver report only: no proof artifact was checked
+                lane='solver', executionEvidence=False)  # witnesses are never RTL simulation evidence (SOL-D09)
 
 
 def _witness(raw, variables):
