@@ -6,6 +6,7 @@ import {setupSpecFiles} from './spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
+import {createSourceActionSelection} from './source-window.mjs'
 import {cancelCenterOnUserInput} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from './source-paint.mjs'
@@ -5569,8 +5570,9 @@ if(snapshot.session){
   const selectionDialog=document.createElement('dialog')
   selectionDialog.setAttribute('aria-label','選択範囲の関連')
   document.body.append(selectionDialog)
-  let selectedRange=null, selectionRequest=null
-  selectionLink.onpointerdown=()=>{selectedRange=captureForAction()}
+  let selectionRequest=null
+  const actionSelections=createSourceActionSelection()
+  selectionLink.onpointerdown=()=>actionSelections.remember(selectionLink,captureForAction())
   const specSelection=document.createElement('button')
   specSelection.id='spec-selection'
   specSelection.dataset.sourceSelectionAction=''
@@ -5608,19 +5610,18 @@ if(snapshot.session){
   $('spec').addEventListener('keydown',event=>{
     if(event.key==='Enter'||event.key===' ')selectSpecCell(event)
   },true)
-  specSelection.onpointerdown=()=>{selectedRange=captureForAction()}
+  specSelection.onpointerdown=()=>actionSelections.remember(specSelection,captureForAction())
   specSelection.onclick=()=>{
-    const range=selectedRange||captureForAction()||
+    const range=actionSelections.take(specSelection,captureForAction)||
       (cellNode?.isConnected&&selectedCell?.art===mounted.get('spec')?.art&&
         selectedCell?.hash===mounted.get('spec')?.hash?selectedCell:null)
-    selectedRange=null
     if(range?.pane!=='spec'||!['spec','rtl'].includes(range.kind)){
       $('notice').textContent='左ペインの原文または表セルを選択してください。';return
     }
     selectionDialog.showModal()
     showSelectionPage(range)
   }
-  selectionDialog.addEventListener('close',()=>{selectionRequest?.abort();selectedRange=null})
+  selectionDialog.addEventListener('close',()=>{selectionRequest?.abort();actionSelections.clear()})
   const selectionLabels={exact:'完全一致',contains:'選択を包含',contained:'選択に包含',overlap:'部分重複'}
   function selectionElement(parent,tag,text){
     const node=document.createElement(tag)
@@ -5752,8 +5753,7 @@ if(snapshot.session){
     }catch(error){if(!controller.signal.aborted)body.textContent=error.message}
   }
   selectionLink.onclick=()=>{
-    const range=selectedRange||captureForAction()
-    selectedRange=null
+    const range=actionSelections.take(selectionLink,captureForAction)
     selectionDialog.showModal()
     if(range&&range.pane!=='spec'){showSelectionPage(range);return}
     const view=mounted.get('rtl')
@@ -5780,12 +5780,10 @@ if(snapshot.session){
   const open=$('review-open')
   const manual=$('manual-requirement')
   manual.dataset.sourceSelectionAction=''
-  let manualSelection=null
   manual.hidden=false
-  manual.onpointerdown=()=>{manualSelection=captureForAction()}
+  manual.onpointerdown=()=>actionSelections.remember(manual,captureForAction())
   manual.onclick=async()=>{
-    const selection=manualSelection||captureForAction()
-    manualSelection=null
+    const selection=actionSelections.take(manual,captureForAction)
     if(selection?.kind!=='spec'){
       $('notice').textContent='仕様本文の範囲を選択してください。'
       return
@@ -5813,8 +5811,7 @@ if(snapshot.session){
   // Capture phase runs before each button's own pointerdown handler.
   function clearActionSelections(){
     selection=null
-    selectedRange=null
-    manualSelection=null
+    actionSelections.clear()
   }
   document.addEventListener('pointerdown',clearActionSelections,true)
   document.addEventListener('pointercancel',clearActionSelections,true)

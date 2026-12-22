@@ -29,6 +29,21 @@ export function createSelectionLookup(){
   }
 }
 
+// Preserve a pointer selection only for the action that captured it.
+// Keyboard activation and canceled presses clear the pending capture.
+export function createSourceActionSelection(){
+  let pending=null
+  return {
+    remember(action,range){pending={action,range}},
+    take(action,capture){
+      const saved=pending
+      pending=null
+      return saved?.action===action&&saved.range?saved.range:capture()
+    },
+    clear(){pending=null}
+  }
+}
+
 export function firstRowAfter(count,bottomAt,top) {
   let lo=0,hi=count
   while(lo<hi) {
