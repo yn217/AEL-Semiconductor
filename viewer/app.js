@@ -2574,6 +2574,15 @@ const selectionKeepers=[
 window.addEventListener('sael:split-start',()=>{
   for(const keeper of selectionKeepers)keeper.remember()
 })
+window.addEventListener('sael:layout-save-failed',event=>{
+  let note=document.getElementById('layout-save-error')
+  if(!note){
+    note=document.createElement('p');note.id='layout-save-error';note.setAttribute('role','alert')
+    note.style.cssText='position:fixed;right:12px;bottom:12px;margin:0;padding:6px 10px;background:#fff3cd;color:#000;border:1px solid #b58900;z-index:50'
+    document.body.append(note)
+  }
+  note.textContent='レイアウトの保存に失敗しました（'+event.detail.key+'）。保存済みの設定は変更されていません。'
+})
 window.addEventListener('sael:split-settled',()=>{
   lastResizeAt=Date.now()
   requestAnimationFrame(()=>{for(const keeper of selectionKeepers)keeper.restore()})
