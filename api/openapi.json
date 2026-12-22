@@ -11405,6 +11405,318 @@
         }
       }
     },
+    "/api/v1/tasks/patterns/plan-jobs": {
+      "post": {
+        "operationId": "startPatternsPlanJob",
+        "description": "Queue one local patterns planning job. The request follows the patterns plan contract and the response contains a job ID. Results always use summary mode. No provider is contacted.",
+        "parameters": [
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "$ref": "#/paths/~1api~1v1~1tasks~1patterns~1plan/post/requestBody"
+        },
+        "responses": {
+          "202": {
+            "description": "Queued job with jobId, snapshotId and state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Planning capacity is full",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local origin or X-SAEL-Confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/patterns/plan-jobs/{jobId}": {
+      "get": {
+        "operationId": "getPatternsPlanJob",
+        "description": "Return queued, running, completed, canceled or failed. Completed jobs include the summary plan in result.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan job status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tasks/patterns/plan-jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "cancelPatternsPlanJob",
+        "description": "Request cooperative cancellation of a queued or running plan.",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-SAEL-Confirm",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "const": "yes"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshotId"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "snapshotId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current job state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "jobId",
+                        "snapshotId",
+                        "state"
+                      ],
+                      "additionalProperties": true,
+                      "properties": {
+                        "jobId": {
+                          "type": "string",
+                          "pattern": "^PLANJOB-[0-9A-F]+$"
+                        },
+                        "snapshotId": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "queued",
+                            "running",
+                            "completed",
+                            "canceled",
+                            "failed"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "Summary plan; present only when state is completed."
+                        },
+                        "message": {
+                          "type": "string",
+                          "description": "Failure reason; present only when state is failed."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Job unavailable for snapshot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Local origin or X-SAEL-Confirm missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tasks/requirements/plan-jobs": {
       "post": {
         "operationId": "startRequirementsPlanJob",

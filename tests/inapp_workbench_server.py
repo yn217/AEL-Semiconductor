@@ -304,7 +304,7 @@ def main():
             from project_init import record, encode
             source = server.project / "verif/probe.vcd"
             source.write_text("$timescale 1 ns $end\n$scope module top $end\n"
-                                "$var wire 1 ! rd_accept $end\n$var wire 4 @ data_bus $end\n"
+                                "$var wire 1 ! rd_accept $end\n$var wire 4 @ data_bus [3:0] $end\n"
                                 "$upscope $end\n$enddefinitions $end\n"
                                 "#0\n0!\nb1111 @\n#5\n1!\n#10\n0!\nbx1 @\n", encoding="ascii")
             artifact = record("Artifact", "ART-PROBE-WAVE", artifactKind="log",

@@ -1,5 +1,6 @@
 import {yieldToEventLoop} from './cooperative-yield.mjs'
 import {createIntervalWindow,createIntervalWindowCooperatively} from './interval-window.mjs'
+import {sourceColumns} from './source-window.mjs'
 // Source spans have an exclusive end column. A span ending at column 1
 // touches no text on that final line.
 const lastSpanLine=span=>span.endLine-Number(span.endLine>span.startLine&&span.endColumn===1)
@@ -626,38 +627,7 @@ export function textSlice(text,start,first,last){
 // Sparse code-point to UTF-16 checkpoints for long mixed-Unicode text nodes.
 // DOM Range offsets use UTF-16 while source columns use code points.
 export function createTextColumnIndex(text){
-  const stride=256, offsets=[0]
-  let length=0,offset=0
-  for(const ch of text){
-    offset+=ch.length;length++
-    if(length%stride===0)offsets.push(offset)
-  }
-  function offsetAt(column){
-    column=Math.max(0,Math.min(length,column))
-    const block=Math.floor(column/stride)
-    let pos=offsets[block],remaining=column-block*stride
-    while(remaining--){
-      const code=text.codePointAt(pos)
-      pos+=code>0xffff?2:1
-    }
-    return pos
-  }
-  function columnAt(utf16Offset){
-    const offset=Math.max(0,Math.min(text.length,utf16Offset))
-    let lo=0,hi=offsets.length
-    while(lo+1<hi){const mid=(lo+hi)>>>1;if(offsets[mid]<=offset)lo=mid;else hi=mid}
-    let pos=offsets[lo],column=lo*stride
-    while(pos<offset){
-      const size=text.codePointAt(pos)>0xffff?2:1
-      if(pos+size>offset)break
-      pos+=size;column++
-    }
-    return column
-  }
-  return {length,columnAt,slice(start,first,last){
-    const from=Math.max(0,first-start),to=Math.min(length,last-start)
-    return from<to?{from:offsetAt(from),to:offsetAt(to)}:null
-  }}
+  return sourceColumns(text)
 }
 
 const nodeColumns=new WeakMap()

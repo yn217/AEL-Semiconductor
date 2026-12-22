@@ -35,6 +35,7 @@ import {syncMarkdownCellTabStops} from './markdown-cell-navigation.mjs'
 import {paneFocusShortcut,focusSourcePane} from './source-window.mjs'
 import {createCommandRegistry} from './command-registry.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
+import {setupAnchorScrollSync,createScrollAnchorResolver} from './anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -50,7 +51,7 @@ import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {visibleFoldedSourceRows} from './source-window.mjs'
 import {keepSelectionVisible} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -213,6 +214,11 @@ function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
     candidate.onclick=()=>$('candidate-preview').click();pane.append(candidate)}
 }
 setupLinkOverlay()
+const anchorScrollSync=setupAnchorScrollSync($('anchor-scroll-sync'),[$('spec'),$('rtl')])
+const resolveScrollAnchor=createScrollAnchorResolver({onReady:anchors=>{
+  if(!raw||leftPattern||leftRtlFollow||specTabs.current||spec(current)!==anchors)return
+  preserveSpecScroll=true;preserveRTLScroll=true;render()
+}})
 $('index-preview-open').onclick=async()=>{
   try{
     const {openIndexPreview}=await import('./index-preview.mjs')
@@ -2014,6 +2020,8 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     requests.get(id)?.abort();mounted.delete(id);pane.textContent='対象ファイルなし'
     const name=pane.parentNode.querySelector('h2 small')
     if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
+    const identity=pane.parentNode.querySelector('[data-source-identity]')
+    if(identity)identity.hidden=true
     return
   }
   const historyPosition=historySourcePositions.get(id)
@@ -2078,7 +2086,25 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   active=renderedRanges.active
   let selectedIndex=renderedRanges.index
   const name=pane.parentNode.querySelector('h2 small')
-  if(name&&name.textContent!==file.path){name.textContent=file.path;name.title=file.path}
+  if(name){if(name.textContent!==file.path)name.textContent=file.path;name.title=file.path}
+  if(name){
+    let identity=pane.parentNode.querySelector('[data-source-identity]')
+    if(!identity){
+      identity=document.createElement('small')
+      identity.dataset.sourceIdentity=''
+      identity.className='source-identity'
+      identity.tabIndex=0
+      name.after(identity)
+    }
+    const revision=file.revision??'未記録'
+    const label='rev '+revision+' · '+(file.hash||'').slice(0,8)
+    const detail=file.path+' · revision '+revision+' · SHA-256 '+(file.hash||'未記録')+
+      ' · snapshot '+snapshot.snapshotId+' · profile '+snapshot.profileId
+    if(identity.textContent!==label)identity.textContent=label
+    identity.title=detail
+    identity.setAttribute('aria-label',detail)
+    identity.hidden=false
+  }
   const prior=mounted.get(id)
   const retainSlidingWindow=!!windowMove&&prior?.art===art&&prior.hash===file.hash&&pane.contains(prior.node)
   // A cached impact reuses the same file-local ranges. Unrelated UI updates
@@ -2677,6 +2703,9 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const span=anchor?.snapshot?.span
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
     }
+    // Remote paint windows contain approved ranges. An explicitly selected
+    // proposal is also visible, without replacing the remote approved window.
+    includePrimaryPaint(matched,primary,art,n)
     const linked=matched.length>0
     const traceCount=matched.length
     if(searchHighlight?.artifact===art&&spanTouchesLine(searchHighlight.span,n))matched.push(searchHighlight.span)
@@ -3759,6 +3788,10 @@ function render(jump){
   document.querySelector('#pane-switch [data-pane="spec"]').textContent=leftPattern?'検証パタン':'仕様'
   document.querySelector('[data-search-pane="spec"]').hidden=leftPattern
   $('source').hidden=leftPattern
+  if(leftPattern){
+    const identity=$('spec').parentNode.querySelector('[data-source-identity]')
+    if(identity)identity.hidden=true
+  }
   $('source-format').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
   specFilesButton.hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current
   if($('spec-selection')){
@@ -3875,9 +3908,11 @@ function render(jump){
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
   let specLocation=null
   if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
-    const first=spec(r)[0]
-    specLocation=jumpSpec?jump:!selectedSpecFile||first?.artifact===selectedSpecFile.id?first:null
+    const ranges=spec(r)
+    const artifact=jumpSpec?jump.artifact:selectedSpecFile?.owner===r.id?selectedSpecFile.id:null
+    specLocation=resolveScrollAnchor(ranges,artifact,jumpSpec?jump:null)
   }
+  anchorScrollSync.setPair(rightKind==='rtl'&&!artifactTabs.current?specLocation:null,rtlPrimaryAnchor)
   sourceLocations.set('spec',specLocation)
   sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
   // An explicit jump ends multi-candidate preview, but doesn't approve the link.
@@ -3920,6 +3955,9 @@ function render(jump){
   $('verification').classList.toggle('code',rightKind==='sva')
   const rightLabel=$('right-file')
   rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':rightKind==='log'?'ログ原文':'SVA'
+  rightLabel.removeAttribute('title')
+  const rightIdentity=rightLabel.parentNode.querySelector('[data-source-identity]')
+  if(rightIdentity&&['pattern','evidence'].includes(rightKind)&&!artifactTabs.current)rightIdentity.hidden=true
   $('pattern-back').hidden=rightKind!=='sva'||!selectedPattern
   $('open-related-patterns').hidden=rightKind!=='rtl'||!!artifactTabs.current||!(remotePatterns.get(current.id)?.total??patterns(current).length)
   const manual=artifactTabs.current
@@ -3936,6 +3974,7 @@ function render(jump){
     $('verification').hidden=['rtl','spec','test'].includes(rightKind)
     $('verification').classList.toggle('code',['sva','log'].includes(rightKind))
     rightLabel.textContent=manual.file.path
+    rightLabel.title=manual.file.path
     requests.get(['rtl','spec','test'].includes(rightKind)?'verification':'rtl')?.abort()
     const selected=leftPattern&&chosenPattern?sva(chosenPattern,selectedCheckpoint):null
     artifactTabs.mount(load,selected)
@@ -3997,7 +4036,7 @@ function render(jump){
       showMissingComparison($('rtl'),{message,kinds:['rtl'],label:'RTL',hasCandidate:!!impact.previewAnchor})
       }
     }else if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
-      load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor):previewMode.candidateShown?
+      load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor,remoteRangeOwners):previewMode.candidateShown?
         impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{
@@ -5526,7 +5565,7 @@ if(snapshot.session){
     if(sel.isCollapsed||!sel.rangeCount)return null
     const range=sel.getRangeAt(0)
     const left=sourceSelectionPoint(range.startContainer,range.startOffset)
-    const right=sourceSelectionPoint(range.endContainer,range.endOffset)
+    const right=sourceSelectionPoint(range.endContainer,range.endOffset,'end')
     if(!left||!right||left.row.parentElement!==right.row.parentElement)return null
     const start=left.line+':'+left.column,end=right.line+':'+right.column
     if(start===end)return null

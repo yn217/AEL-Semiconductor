@@ -8,14 +8,34 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from pathlib import PurePosixPath, PureWindowsPath
 
 MAX_INPUT = 32 * 1024**2
 MAX_NODES = 20000
 
+# Skip comments, strings and escaped identifiers before inspecting directives.
+# Keep match offsets rather than slicing the remaining file for each include.
+_SV_DIRECTIVE_TOKENS = re.compile(
+    r'//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z)|"(?:\\[\s\S]|[^"\\])*(?:"|\Z)|'
+    r'\\[^\s]+|`[A-Za-z_][A-Za-z0-9_$]*')
+_LITERAL_INCLUDE = re.compile(r'[ \t]+"([^"\r\n]+)"[ \t]*(?://[^\r\n]*)?(?:\r?\n|\Z)')
 
-def payload(model):
+
+def literal_includes(text):
+    """Yield actual literal include directives without interpreting source text."""
+    for token in _SV_DIRECTIVE_TOKENS.finditer(text):
+        if token.group() != '`include':
+            continue
+        match = _LITERAL_INCLUDE.match(text, token.end())
+        if match is None:
+            raise ValueError("Only literal include paths are supported")
+        yield model_loader_path(match[1])
+
+
+def payload(model, cancel_event=None):
+    from source_index import IndexCancelled
     profile = model.profiles[model.profile]
     by_path = {r["path"].replace("\\", "/"): rid for rid, r in model.records.items()
                if r["kind"] == "Artifact" and model.profile in r.get("profiles", [])}
@@ -38,6 +58,8 @@ def payload(model):
         raise ValueError("Include must be registered in the active profile: " + name)
 
     while pending:
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("Elaboration canceled")
         path, ordered = pending.popleft()
         if path in visited:
             continue
@@ -54,12 +76,8 @@ def payload(model):
         if size > MAX_INPUT:
             raise ValueError("Elaboration input exceeds 32 MiB")
         text = raw.decode("utf-8-sig")
-        for directive in re.finditer(r"`\s*include\b([^\r\n]*)", text):
+        for name in literal_includes(text):
             has_includes = True
-            match = re.match(r'\s*"([^"]+)"\s*(?://.*)?$', directive[1])
-            if not match:
-                raise ValueError("Only literal include paths are supported")
-            name = model_loader_path(match[1])
             found = resolve_include(str(PurePosixPath(path).parent), name)
             edges.setdefault(aid, set()).add(by_path[found])
             if found not in scheduled:
@@ -339,17 +357,50 @@ def impact(stored, data):
                 unaffectedPaths=[row["path"] for row in items if row["path"] not in hit])
 
 
-def run(model):
-    data = payload(model)
-    process = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--worker"],
-        input=json.dumps(data), capture_output=True, text=True, encoding="utf-8", timeout=20)
+def run(model, cancel_event=None, baseline=None):
+    from source_index import IndexCancelled
+    data = payload(model, cancel_event=cancel_event)
+    command = [sys.executable, str(Path(__file__).resolve()), "--worker"]
+    if cancel_event is None:
+        process = subprocess.run(command, input=json.dumps(data), capture_output=True,
+                                 text=True, encoding="utf-8", timeout=20)
+    else:
+        if cancel_event.is_set():
+            raise IndexCancelled("Elaboration canceled")
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True, encoding="utf-8") as process:
+            deadline = time.monotonic() + 20
+            input_data = json.dumps(data)
+            try:
+                while True:
+                    if cancel_event.is_set():
+                        raise IndexCancelled("Elaboration canceled")
+                    if time.monotonic() >= deadline:
+                        raise subprocess.TimeoutExpired(command, 20)
+                    try:
+                        stdout, _ = process.communicate(input=input_data, timeout=0.1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        input_data = None
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate()
     if process.returncode:
         raise ValueError("Elaboration worker failed")
-    result = json.loads(process.stdout)
+    result = json.loads(process.stdout if cancel_event is None else stdout)
     result["configDigest"] = config_digest(data)
     result["configParts"] = config_parts(data)
     result["fileDigests"] = file_digests(data)
     result["includeEdges"] = data.get("includeEdges", {})
+    if baseline is not None and baseline.get("status") != "error":
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("Elaboration canceled")
+        try:
+            result["_impact"] = impact(baseline, data)
+        except (ValueError, KeyError, TypeError, OSError):
+            # An unavailable comparison must not discard a successful elaboration.
+            pass
     return result
 
 

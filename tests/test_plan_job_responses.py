@@ -82,7 +82,8 @@ class PlanJobResponses(unittest.TestCase):
         self.fail('job never finished')
 
     BODIES = {'rtl': lambda snap: {'snapshotId': snap, 'artifactId': 'ART-RTL', 'requirementIds': ['REQ-FIFO-001']},
-              'requirements': lambda snap: {'snapshotId': snap, 'artifactId': 'ART-SPEC'}}
+              'requirements': lambda snap: {'snapshotId': snap, 'artifactId': 'ART-SPEC'},
+              'patterns': lambda snap: {'snapshotId': snap, 'requirementIds': ['REQ-FIFO-002']}}
 
     def run_kind(self, kind):
         snap = self.model.snapshot_id
@@ -113,6 +114,35 @@ class PlanJobResponses(unittest.TestCase):
 
     def test_requirements_job_lifecycle_matches_the_documented_schemas(self):
         self.run_kind('requirements')
+
+    def test_patterns_job_lifecycle_matches_the_documented_schemas(self):
+        self.run_kind('patterns')
+
+    def test_patterns_job_cancel_does_not_publish_a_plan(self):
+        from threading import Event
+        entered, release = Event(), Event()
+        original = serve.task_router._pattern_context_index
+
+        def blocked_index(model, cancel_event=None):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError('test timeout')
+            return original(model, cancel_event)
+
+        snap = self.model.snapshot_id
+        with patch.object(serve.task_router, '_pattern_context_index', side_effect=blocked_index):
+            status, body = self.post('/api/v1/tasks/patterns/plan-jobs', self.BODIES['patterns'](snap))
+            self.assertEqual(status, 202, body)
+            job = body['data']['jobId']
+            try:
+                self.assertTrue(entered.wait(5))
+                status, body = self.post(f'/api/v1/tasks/patterns/plan-jobs/{job}/cancel', {'snapshotId': snap})
+                self.assertEqual(status, 200, body)
+            finally:
+                release.set()
+            final = self.wait_finished('patterns', job, snap)
+        self.assertEqual(final['state'], 'canceled')
+        self.assertNotIn('result', final)
 
     def test_a_job_of_one_kind_is_not_reachable_through_the_other(self):
         snap = self.model.snapshot_id

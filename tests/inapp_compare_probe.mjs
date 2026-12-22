@@ -33,6 +33,16 @@ async function click(selector){
   find(selector).click()
 }
 try{
+  const {sourceSelectionPoint}=await import('/pointer-source-range.mjs')
+  const {markdownLine}=await import('/markdown-line.js')
+  const sample=document.createElement('div')
+  sample.className='raw md-rendered';sample.dataset.sourceLine='1'
+  sample.innerHTML='<span class="num">1</span>'+markdownLine('**甲😀** 後').html
+  document.body.append(sample)
+  const strong=sample.querySelector('strong'), index=[...sample.childNodes].indexOf(strong)
+  check(sourceSelectionPoint(sample,index,'start')?.column===3,'Element start maps past Markdown syntax')
+  check(sourceSelectionPoint(sample,index+1,'end')?.column===5,'Element end preserves Unicode source columns')
+  sample.remove()
   await waitFor(()=>find('#jump option[value="REQ-FIFO-003"]'),'catalog')
   await waitFor(()=>find('#spec [data-source-line]')&&find('#rtl [data-source-line]')&&
     find('#independent-rtl-notice:not([hidden])'),'initial independent RTL')

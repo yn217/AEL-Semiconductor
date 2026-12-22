@@ -43,6 +43,48 @@ b1010 "
 
 
 class WaveformTests(unittest.TestCase):
+    def test_declared_ranges_preserve_distinct_signal_names_and_aliases(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, db = root / 'run.vcd', root / 'wave.sqlite'
+            path.write_text("""$scope module top $end
+$var wire 4 ! bus [7:4] $end
+$var wire 4 ! alias [0:3] $end
+$var wire 1 @ bit [0] $end
+$var wire 1 # bit [1] $end
+$upscope $end
+$enddefinitions $end
+b1010 !
+0@
+1#
+""", encoding='ascii')
+            waveform.build(open_source(path), db)
+            names = [s['name'] for s in waveform.query(db)['signals']]
+            self.assertEqual(names, ['top.bus[7:4]', 'top.alias[0:3]', 'top.bit[0]', 'top.bit[1]'])
+            lanes = waveform.query(db, signals=[1, 2, 3, 4])['signals']
+            self.assertEqual(lanes[0]['changes'], lanes[1]['changes'])
+            self.assertNotEqual(lanes[2]['changes'], lanes[3]['changes'])
+
+    def test_signal_search_index_preserves_literal_matching_and_pagination(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, db = root / 'run.vcd', root / 'wave.sqlite'
+            header = ['$scope module Top $end']
+            header.extend(f'$var wire 1 c{i} bus_{i:03d}$data $end' for i in range(240))
+            path.write_text('\n'.join([*header, '$upscope $end', '$enddefinitions $end', '']), encoding='ascii')
+            waveform.build(open_source(path), db)
+            terms = ['bus_', 'BUS_', 'Top.bus_1', '$data', 'bus_09', '_', '%', 'missing']
+            indexed = [waveform.query(db, search=term) for term in terms]
+            page = waveform.query(db, search='bus_', after=indexed[0]['nextAfter'])
+            with closing(sqlite3.connect(db)) as conn, conn:
+                conn.execute("UPDATE meta SET value='like' WHERE key='signalSearchIndex'")
+            for term, result in zip(terms, indexed):
+                fallback = waveform.query(db, search=term)
+                self.assertEqual(result['signals'], fallback['signals'], term)
+                self.assertEqual(result['nextAfter'], fallback['nextAfter'], term)
+            fallback_page = waveform.query(db, search='bus_', after=indexed[0]['nextAfter'])
+            self.assertEqual(page['signals'], fallback_page['signals'])
+
     def test_dense_first_lane_does_not_starve_later_signals(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -197,6 +239,8 @@ class WaveformTests(unittest.TestCase):
             with closing(sqlite3.connect(db)) as conn, conn:
                 conn.executemany("INSERT INTO signals VALUES(?,?,?,?,?)",
                     ((i, str(i), f"top.bus{i}", 1, "wire") for i in range(1000, 21000, 2)))
+                if dict(conn.execute('SELECT key,value FROM meta')).get('signalSearchIndex') == 'trigram':
+                    conn.execute("INSERT INTO signal_search(signal_search) VALUES('rebuild')")
             first = waveform.query(db, search="top.bus", after=0)
             self.assertEqual(first["nextAfter"], 1198)
             second = waveform.query(db, search="top.bus", after=first["nextAfter"])
@@ -213,6 +257,8 @@ class WaveformTests(unittest.TestCase):
             with patch.object(waveform.sqlite3, "connect", side_effect=bounded_connect):
                 page = waveform.query(db, search="top.bus", after=20000)
                 self.assertEqual(page["signals"][0]["id"], 20002)
+                page = waveform.query(db, search="top.bus", after=0)
+                self.assertEqual(page["nextAfter"], 1198)
             with self.assertRaises(ValueError):
                 waveform.query(db, after=100, offset=1)
 

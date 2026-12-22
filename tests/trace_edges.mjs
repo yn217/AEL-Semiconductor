@@ -95,7 +95,9 @@ assert.deepEqual(textSlice('日😀abc',0,1,3),{from:1,to:4})
 assert.deepEqual(textSlice('日😀abc',0,3,5),{from:4,to:6})
 assert.deepEqual(textSlice('😀x',5,6,7),{from:2,to:3})
 assert.equal(textSlice('abc',0,3,4),null)
-for(const text of ['a😀日'.repeat(1000),'😀'.repeat(1024),'ascii'.repeat(300),'\ud800x'.repeat(400)]){
+for(const text of ['a😀日'.repeat(1000),'😀'.repeat(1024),'ascii'.repeat(300),'\ud800x'.repeat(400),
+  'a'.repeat(255)+'😀'+'b'.repeat(255)+'😀'+'c'.repeat(256),
+  '\ud800\ud800\udc00\udc00'.repeat(300)]){
   const index=createTextColumnIndex(text)
   assert.equal(index.length,[...text].length)
   let offset=0,column=0

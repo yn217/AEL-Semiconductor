@@ -8,7 +8,7 @@ import base64
 import sqlite3
 from array import array
 from itertools import chain
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
 from dataclasses import replace
@@ -27,6 +27,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import model_loader
 from project_write_lock import publication_lock
+from task_dispatch_budget import TaskBudgetExhausted
 import reviews
 import task_router
 import source_index
@@ -130,6 +131,7 @@ STATIC.add("/verification-waiver.mjs")
 STATIC.add("/waveform-analysis.mjs")
 STATIC.add("/workspace-layout.mjs")
 STATIC.add("/wave-pixels.mjs")
+STATIC.add("/wave-slices.mjs")
 STATIC.add("/wave-resize.mjs")
 STATIC.add("/source-window.mjs")
 STATIC.add("/source-load-queue.mjs")
@@ -137,6 +139,7 @@ STATIC.add("/anchor-resolver.mjs")
 STATIC.add("/related-step-queue.mjs")
 STATIC.add("/spec-files.mjs")
 STATIC.add("/source-location.mjs")
+STATIC.add("/anchor-scroll-sync.mjs")
 STATIC.add("/source-paint.mjs")
 STATIC.add("/pointer-source-range.mjs")
 STATIC.add("/pattern-catalog.mjs")
@@ -426,7 +429,8 @@ def order_rtl_proposals(proposals, slices, *, task=None):
     proposals.sort(key=lambda item: positions.get(key(item), len(slices)))
 
 
-def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, before_submit=None):
+def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, before_submit=None,
+                        stop_requested=None):
     """Yield completed work with at most limit submitted futures retained."""
     if limit < 1:
         raise ValueError("assignment concurrency must be positive")
@@ -434,6 +438,8 @@ def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMEN
     pending = {}
     exhausted = False
     while pending or not exhausted:
+        if stop_requested is not None and stop_requested():
+            exhausted = True
         while len(pending) < limit and not exhausted:
             try:
                 index, assignment = next(work)
@@ -493,7 +499,21 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
         yield offset, batch
 
 
-def provider_ordered_batches(pool, execute, assignments, capacities, limit, before_submit=None):
+class IndexedAssignments:
+    """A compact view of unfinished assignments, preserving their original indices."""
+
+    def __init__(self, assignments, indices):
+        self.assignments = assignments
+        self.indices = indices
+
+    def __len__(self):
+        return len(self.indices)
+
+    def __getitem__(self, index):
+        return self.assignments[self.indices[index]]
+
+
+def provider_ordered_batches(pool, execute, assignments, capacities, limit, before_submit=None, stop_requested=None):
     """Schedule an indexed plan across providers and yield results in plan order.
 
     Compact provider queues prevent a long run of one provider from hiding
@@ -513,7 +533,12 @@ def provider_ordered_batches(pool, execute, assignments, capacities, limit, befo
     pending, ready = {}, {}
     offset = outstanding = 0
     while offset < len(assignments):
-        while len(pending) < limit:
+        stopping = stop_requested is not None and stop_requested()
+        if stopping and not pending:
+            if ready:
+                yield len(assignments), sorted(ready.items())
+            return
+        while not stopping and len(pending) < limit:
             eligible = []
             for provider, queue in queues.items():
                 cursor = cursors[provider]
@@ -531,6 +556,8 @@ def provider_ordered_batches(pool, execute, assignments, capacities, limit, befo
             outstanding += 1
             pending[pool.submit(execute, assignments[index])] = (index, provider)
         if offset not in ready:
+            if not pending:
+                return
             done, _ = wait(pending, return_when=FIRST_COMPLETED)
             for future in done:
                 index, provider = pending.pop(future)
@@ -543,6 +570,16 @@ def provider_ordered_batches(pool, execute, assignments, capacities, limit, befo
             offset += 1
             outstanding -= 1
         yield offset, batch
+
+
+def stop_on_task_budget(execute, stopped):
+    def guarded(assignment):
+        try:
+            return execute(assignment)
+        except TaskBudgetExhausted:
+            stopped.set()
+            raise
+    return guarded
 
 
 def _pack_context_slice(item):
@@ -885,6 +922,8 @@ class State:
         self.definition_slots = threading.BoundedSemaphore(2)
         from definition_jobs import DefinitionJobs
         self.definition_jobs = DefinitionJobs()
+        from elaboration_jobs import ElaborationJobs
+        self.elaboration_jobs = ElaborationJobs(ELABORATION_SLOT)
         self.task_plans = OrderedDict()
         self._attached_task_model = None
         self.task_jobs = RestoredJobStore(self._restore_one_job)
@@ -1597,8 +1636,10 @@ class State:
             try:
                 with self.task_lock:
                     job["state"] = "running"
-                planner = self.plan_rtl_task if kind == "rtl" else self.plan_requirement_task
-                result = planner(dict(body, summaryOnly=True), cancel_event=event)
+                planner = {"rtl": self.plan_rtl_task, "requirements": self.plan_requirement_task,
+                           "patterns": self.plan_pattern_task}[kind]
+                options = dict(body) if kind == "patterns" else dict(body, summaryOnly=True)
+                result = planner(options, cancel_event=event)
                 with self.task_lock:
                     job.update(state="completed", result=result)
             except source_index.IndexCancelled:
@@ -1684,6 +1725,7 @@ class State:
                 "providerLoads": plan.provider_loads,
                 "artifactProviderLoads": plan.artifact_provider_loads,
                 "externalSendEnabled": self.external_send_enabled,
+                "requestBudget": self._task_plan_budget(task, plan),
                 "assignments": (_rtl_plan_page(plan, self.task_adapters)["items"] if summary_only else
                                 [{"providerId": item.provider_id, "modelId": item.model_id,
                                  "isLocal": item.is_local, "contextBytes": item.context_bytes,
@@ -1709,7 +1751,15 @@ class State:
                 self.task_plans.popitem(last=False)
         return result
 
-    def plan_pattern_task(self, body):
+    def _task_plan_budget(self, task, plan):
+        adapters = self.task_adapters
+        maximum = (sum(1 + getattr(adapters[item.provider_id], "max_retries", 0)
+                       for item in plan.assignments)
+                   if all(item.provider_id in adapters for item in plan.assignments) else None)
+        return {**self.task_dispatch_budget.status(task),
+                "plannedAssignments": len(plan.assignments), "maximumReservations": maximum}
+
+    def plan_pattern_task(self, body, *, cancel_event=None):
         allowed = {"snapshotId", "requirementIds", "taskId", "sensitivity",
                    "externalAllowed", "maxContextBytes", "batchStart"}
         if not isinstance(body, dict) or set(body) - allowed:
@@ -1738,12 +1788,13 @@ class State:
         task, context_ranges = task_router.prepare_pattern_task(
             model, task_id, requirements, sensitivity=sensitivity,
             external_allowed=external_allowed, max_context_bytes=max_context_bytes,
-            batch_start=body.get("batchStart", 0))
+            batch_start=body.get("batchStart", 0), cancel_event=cancel_event)
         context_bytes = sum(len(payload) for payload in context_ranges.values())
         metadata = json.loads(task.preamble)
         unplanned = metadata.get("unplannedRequirementIds", [])
         plan = task_router.TaskRouter().plan(
-            task, self.routing_providers(), external_send_enabled=self.external_send_enabled)
+            task, self.routing_providers(), external_send_enabled=self.external_send_enabled,
+            cancel_event=cancel_event)
         def ref_data(ref):
             return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                     "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
@@ -1755,6 +1806,7 @@ class State:
                   "batchStart": metadata["batchStart"], "totalBatches": metadata["totalBatches"],
                   "nextBatchStart": metadata["nextBatchStart"], "contextBytes": task.context_bytes,
                   "unplannedRequirementIds": unplanned,
+                  "requestBudget": self._task_plan_budget(task, plan),
                   "externalSendEnabled": self.external_send_enabled,
                   "assignments": [{"providerId": item.provider_id, "modelId": item.model_id,
                       "isLocal": item.is_local, "contextBytes": item.context_bytes,
@@ -1765,6 +1817,8 @@ class State:
                   "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed],
                   "diagnostics": list(plan.diagnostics)}
         with self.task_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("pattern planning canceled")
             if task.task_id in self.task_plans or task.task_id in self.task_jobs:
                 raise ValueError("taskId already exists")
             self.task_plans[task.task_id] = (model, task, plan, context_ranges)
@@ -2000,6 +2054,7 @@ class State:
             if not job: self.task_slots.release(); return
             job["state"], job["message"] = "running", "変更snapshotから影響する要求・パタンを確認しています"
         results, failed, diagnostics = {}, [], list(plan.diagnostics)
+        budget_stopped = threading.Event()
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
@@ -2010,9 +2065,10 @@ class State:
             completed = 0
             parallelism = self.provider_parallelism(plan)
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-impact") as pool:
-                for index, future in bounded_assignments(pool, execute_one, plan.assignments,
+                for index, future in bounded_assignments(pool, stop_on_task_budget(execute_one, budget_stopped), plan.assignments,
                         limit=parallelism,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                        stop_requested=budget_stopped.is_set):
                     try: results[index] = future.result()
                     except Exception:
                         failed.extend(plan.assignments[index].slices)
@@ -2021,6 +2077,10 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current["completedUnits"] = completed
+            if budget_stopped.is_set():
+                failed = [ref for index, assignment in enumerate(plan.assignments) if index not in results
+                          for ref in assignment.slices]
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             reports = [results[i] for i in sorted(results)]
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
                 "baselineSnapshotId": json.loads(task.preamble)["baselineSnapshotId"],
@@ -2033,7 +2093,7 @@ class State:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current: current.update(state="completed", message="影響レビューは参考候補です。差分と根拠を確認してください。",
-                    data=data, diagnostics=diagnostics, completedUnits=current["totalUnits"])
+                    data=data, diagnostics=diagnostics, completedUnits=len(results))
         except Exception:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
@@ -2124,6 +2184,10 @@ class State:
                         result = task_router.execute_checkpoint_link_assignment(model, task, plan, assignment,
                             read_range, adapter, external_send_enabled=self.external_send_enabled)
                     proposals.extend(result["proposals"][:200-len(proposals)]); unresolved.extend(result["unresolved"])
+                except TaskBudgetExhausted:
+                    failed.extend(ref for item in plan.assignments[index:] for ref in item.slices)
+                    diagnostics.append("provider request budget exhausted; create a new task to continue")
+                    break
                 except Exception as exc:
                     failed.extend(assignment.slices); diagnostics.append(f"checkpoint assignment {index + 1} failed validation or transport: {type(exc).__name__}: {exc}")
                     raise
@@ -2204,6 +2268,7 @@ class State:
             if not job: self.task_slots.release(); return
             job["state"], job["message"] = "running", "別モデルが仕様とRTLを独立照合しています"
         results, failed, diagnostics = {}, [], list(plan.diagnostics)
+        budget_stopped = threading.Event()
         try:
             def execute_one(assignment):
                 def read_range(ref):
@@ -2221,9 +2286,10 @@ class State:
             capacities = self.planned_provider_capacities(plan)
             parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-review") as pool:
-                for end, batch in provider_ordered_batches(pool, execute_one, plan.assignments,
+                for end, batch in provider_ordered_batches(pool, stop_on_task_budget(execute_one, budget_stopped), plan.assignments,
                         capacities, limit=parallelism,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                        stop_requested=budget_stopped.is_set):
                     errors = set()
                     for index, future in batch:
                         try: results[index] = future.result()
@@ -2249,6 +2315,10 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="独立レビューの途中結果を確認できます")
+            if budget_stopped.is_set():
+                failed = [ref for index, assignment in enumerate(plan.assignments) if index not in results
+                          for ref in assignment.slices]
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             reviews = [results[k] for k in sorted(results)]
             if failed or plan.unprocessed: verdict = "insufficient"
             elif any(item["verdict"] == "contradicted" for item in reviews): verdict = "contradicted"
@@ -2317,6 +2387,7 @@ class State:
                 "profileId": task.profile_id, "status": "in_progress", "proposals": [], "diagnostics": diagnostics}
         completed_units = 0
         last_partial = 0.0
+        budget_stopped = threading.Event()
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
@@ -2328,9 +2399,10 @@ class State:
             parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism,
                                     thread_name_prefix="sael-spec-provider") as pool:
-                for batch_end, batch in provider_ordered_batches(pool, execute_one, plan.assignments,
+                for batch_end, batch in provider_ordered_batches(pool, stop_on_task_budget(execute_one, budget_stopped), plan.assignments,
                         capacities, limit=parallelism,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                        stop_requested=budget_stopped.is_set):
                     results, errors = {}, set()
                     for index, future in batch:
                         try: results[index] = future.result()
@@ -2375,6 +2447,8 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="途中候補を確認できます")
+            if budget_stopped.is_set():
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             remaining_refs = tuple(chain(plan.unprocessed,
                 (ref for index, assignment in enumerate(plan.assignments) if index not in finished
                  for ref in partial_refs.get(index, assignment.slices))))
@@ -2547,11 +2621,13 @@ class State:
             state = job["_pat"]
             model, task, plan, context_ranges = state["model"], state["task"], state["plan"], state["context"]
             job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
-            remaining = (i for i in range(len(plan.assignments)) if i not in state["finished"])
             state["failed"] = set()                    # failed assignments are retried by a resume, never kept as done
+        position_type = 'I' if len(plan.assignments) < 2**32 else 'Q'
+        remaining = array(position_type, (i for i in range(len(plan.assignments)) if i not in state["finished"]))
         diagnostics = list(plan.diagnostics)
         canceled = False
         completed_result = False
+        budget_stopped = threading.Event()
 
         def is_canceled():
             with self.task_lock:
@@ -2575,26 +2651,25 @@ class State:
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
                 with self.provider_execution(assignment.provider_id, is_canceled):
                     self._require_current_task_snapshot(task.snapshot_id)
-                    return task_router.execute_pattern_assignment(model, task, plan, assignment,
-                        read_range, adapter, external_send_enabled=self.external_send_enabled)
+                    try:
+                        return task_router.execute_pattern_assignment(model, task, plan, assignment,
+                            read_range, adapter, external_send_enabled=self.external_send_enabled)
+                    except TaskBudgetExhausted:
+                        budget_stopped.set()
+                        raise
 
             try:
-                submitted_indices = deque()
-                def pending_assignments():
-                    for index in remaining:
-                        submitted_indices.append(index)
-                        yield plan.assignments[index]
-
                 parallelism = self.provider_parallelism(plan)
+                capacities = self.planned_provider_capacities(plan)
                 with ThreadPoolExecutor(max_workers=parallelism,
                                         thread_name_prefix="sael-pattern") as pool:
-                    for end, batch in ordered_assignment_batches(pool, execute_one,
-                            pending_assignments(), limit=parallelism,
+                    for end, batch in provider_ordered_batches(pool, execute_one,
+                            IndexedAssignments(plan.assignments, remaining), capacities, limit=parallelism,
                             before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
-                            stop_requested=is_canceled):
+                            stop_requested=lambda: budget_stopped.is_set() or is_canceled()):
                         with self.task_lock:
                             for index, future in batch:
-                                real = submitted_indices.popleft()
+                                real = remaining[index]
                                 try:
                                     result = future.result()
                                     known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
@@ -2618,6 +2693,9 @@ class State:
                                 self._persist_pattern_job_locked(current)
             except _PatternCanceled:
                 canceled = True
+            if budget_stopped.is_set():
+                canceled = True
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current and current.get("_cancelRequested") and len(state["finished"]) < len(plan.assignments):
@@ -2667,7 +2745,8 @@ class State:
                 # Otherwise a concurrent resume can race this worker's cleanup.
                 self.task_slots.release()
                 if current and canceled and current.get("state") != "stale":
-                    current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません")
+                    current.update(state="canceled", message="呼出し上限に達しました。未処理割当を保持しています"
+                                   if budget_stopped.is_set() else "中断しました。完了済みの割当は再開時に再実行しません")
                 elif current and completed_result and current.get("state") != "stale":
                     current.update(state="completed", message="パタン候補の確認が完了しました")
                 if current:
@@ -2894,6 +2973,7 @@ class State:
         transport_failures = 0
         checkpoint_completed = 0
         checkpoint_time = time.monotonic()
+        budget_stopped = threading.Event()
 
         def cancelled():
             with self.task_lock:
@@ -2905,9 +2985,13 @@ class State:
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
                 with self.provider_execution(assignment.provider_id, cancelled):
                     self._require_current_task_snapshot(task.snapshot_id)
-                    return task_router.execute_assignment(
-                        model, task, plan, assignment, read_range, adapter,
-                        external_send_enabled=self.external_send_enabled, cancelled=cancelled)
+                    try:
+                        return task_router.execute_assignment(
+                            model, task, plan, assignment, read_range, adapter,
+                            external_send_enabled=self.external_send_enabled, cancelled=cancelled)
+                    except TaskBudgetExhausted:
+                        budget_stopped.set()
+                        raise
 
         try:
             capacities = self.planned_provider_capacities(plan)
@@ -2936,7 +3020,7 @@ class State:
                 futures, ready, active = {}, {}, {}
                 while head is not None:
                     with self.task_lock:
-                        if not self.task_jobs[job_id]["_cancelRequested"]:
+                        if not self.task_jobs[job_id]["_cancelRequested"] and not budget_stopped.is_set():
                             while len(futures) < limit:
                                 eligible = []
                                 for provider, queue in queues.items():
@@ -3035,9 +3119,11 @@ class State:
             # an index for every range in a large task.
             order_rtl_proposals(proposals, task.slices, task=task)
             with self.task_lock:
-                canceled = self.task_jobs[job_id]["_cancelRequested"]
+                canceled = self.task_jobs[job_id]["_cancelRequested"] or budget_stopped.is_set()
                 stale = self.task_jobs[job_id].get("_staleRequested", False)
             if canceled:
+                if budget_stopped.is_set():
+                    diagnostics.append("provider request budget exhausted; create a new task to continue")
                 # Failed assignments are already represented by failed, including
                 # truncated ranges. Only append the untouched suffix once.
                 remaining = tuple(dict.fromkeys(chain(plan.unprocessed, failed_ranges(),
@@ -3052,6 +3138,7 @@ class State:
                     self.task_jobs[job_id]["_unprocessedRefs"] = remaining
                     self.task_jobs[job_id].update(state="stale" if stale else "canceled",
                         message="snapshotが変わりました。最新版で新しいタスクを作成してください" if stale else
+                            "呼出し上限に達しました。未処理範囲を保持しています" if budget_stopped.is_set() else
                             "キャンセルしました。途中候補を確認して再開できます。",
                         data=data, diagnostics=diagnostics)
                     self._persist_rtl_job_locked(self.task_jobs[job_id])
@@ -3251,7 +3338,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
-        plan_job = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
+        elaboration_job = re.fullmatch(r"/api/v1/elaboration/jobs/([A-Z][A-Z0-9_-]*)", static_path)
+        if elaboration_job:
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
+            if len(pairs) != 1 or pairs[0][0] != "snapshot" or not pairs[0][1]:
+                return self.error(400, "snapshot is required")
+            return self.send(encode(dict(data=self.state.elaboration_jobs.get(elaboration_job[1], pairs[0][1]))))
+        plan_job = re.fullmatch(r"/api/v1/tasks/(rtl|requirements|patterns)/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
         if plan_job:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
             if len(pairs) != 1 or pairs[0][0] != "snapshot" or not pairs[0][1]:
@@ -3612,7 +3705,11 @@ class Handler(BaseHTTPRequestHandler):
                 if versions and versions[0].snapshot_id == model.snapshot_id and offset == 0 else None
             if previous is not None and previous.elaboration_result.get("status") != "error":
                 try:
-                    impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
+                    if result.get("_baselineSnapshotId") == previous.snapshot_id and "_impact" in result:
+                        # The background worker already compared the same baseline using its input.
+                        impact = dict(result["_impact"])
+                    else:
+                        impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
                     impact["baselineSnapshotId"] = previous.snapshot_id
                     for key in ("affectedPaths", "unaffectedPaths", "connectionPaths"):
                         if key not in impact:
@@ -5180,8 +5277,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize(write=True):
             return
         if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
-                             "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
-                             "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
+                             "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
+                             "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
                              "/api/v1/tasks/checkpoints/plan", "/api/v1/tasks/checkpoints/execute",
                              "/api/v1/tasks/checkpoints/save",
@@ -5189,7 +5286,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute") and not re.fullmatch(
-                                 r"/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
+                                 r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -5441,11 +5538,33 @@ class Handler(BaseHTTPRequestHandler):
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))
+            if self.path == "/api/v1/elaboration/jobs":
+                if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
+                    raise ValueError("snapshotId is required")
+                with self.state.lock:
+                    model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                    baseline = next((m for m in self.state.versions[1:]
+                                     if getattr(m, "elaboration_result", None) is not None), None) \
+                        if self.state.versions and model is self.state.versions[0] else None
+                if model is None:
+                    raise Changed("Reload the snapshot")
+                try:
+                    job = self.state.elaboration_jobs.start(model, baseline=baseline)
+                except RuntimeError:
+                    return self.error(503, "Elaboration is busy")
+                return self.send(encode(dict(data=job)), 202)
+            elaboration_cancel = re.fullmatch(r"/api/v1/elaboration/jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
+            if elaboration_cancel:
+                if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
+                    raise ValueError("snapshotId is required")
+                return self.send(encode(dict(data=self.state.elaboration_jobs.get(elaboration_cancel[1], body["snapshotId"], cancel=True))))
             if self.path == "/api/v1/tasks/rtl/plan-jobs":
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body))), 202)
             if self.path == "/api/v1/tasks/requirements/plan-jobs":
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body, kind="requirements"))), 202)
-            plan_cancel = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
+            if self.path == "/api/v1/tasks/patterns/plan-jobs":
+                return self.send(encode(dict(data=self.state.start_rtl_plan(body, kind="patterns"))), 202)
+            plan_cancel = re.fullmatch(r"/api/v1/tasks/(rtl|requirements|patterns)/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
             if plan_cancel:
                 if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
                     raise ValueError("snapshotId is required")

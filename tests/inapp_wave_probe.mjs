@@ -35,7 +35,7 @@ try{
   const busChoice=[...panel.querySelectorAll('[data-signals] label')]
     .find(label=>label.textContent.includes('data_bus')).querySelector('input')
   busChoice.click()
-  await waitFor(()=>inPanel('[data-cursor]').textContent.includes('data_bus='),'Cursor after adding signal')
+  await waitFor(()=>inPanel('[data-cursor]').textContent.includes('data_bus[3:0]='),'Cursor after adding signal')
   check(inPanel('[data-tick]').value==='7','Adding signal preserves cursor')
   const removeBus=[...panel.querySelectorAll('[data-chosen] button')].find(b=>b.textContent.includes('data_bus'))
   removeBus.click()
@@ -63,9 +63,14 @@ try{
   await waitFor(()=>inPanel('[data-links]').textContent.includes('data_bus'),'Bus loaded')
   inPanel('[data-tick]').value='0';inPanel('[data-cursor-form]').requestSubmit()
   inPanel('[data-radix]').value='signed';inPanel('[data-radix]').dispatchEvent(new Event('change'))
-  check(inPanel('[data-cursor]').textContent.includes('data_bus=-1'),'Signed bus value')
+  check(inPanel('[data-cursor]').textContent.includes('data_bus[3:0]=-1'),'Signed bus value')
   inPanel('[data-tick]').value='10';inPanel('[data-cursor-form]').requestSubmit()
-  check(inPanel('[data-cursor]').textContent.includes('data_bus=bxxx1'),'Unknown bus bits preserved')
+  check(inPanel('[data-cursor]').textContent.includes('data_bus[3:0]=bxxx1'),'Unknown bus bits preserved')
+  const sliceInput=[...panel.querySelectorAll('[data-chosen] input')]
+    .find(input=>input.getAttribute('aria-label')?.includes('data_bus'))
+  sliceInput.value='[2:1]'
+  sliceInput.nextElementSibling.click()
+  check(inPanel('[data-cursor]').textContent.includes('data_bus[2:1]=bxx'),'Selected bits preserve unknowns')
   inPanel('[data-links] button').click()
   await waitFor(()=>find('#source-search[open] [data-results] button'),'RTL search results')
   const search=find('#source-search')

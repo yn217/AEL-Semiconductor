@@ -185,6 +185,13 @@ class PatternJobResume(unittest.TestCase):
 
     def test_cancel_keeps_finished_batches_and_resume_runs_only_the_rest_once(self):
         state, model, task, plan, ranges = make()
+        # Exercise parallel in-flight requests using a provider configured for
+        # concurrency. Local adapters intentionally run one request at a time.
+        state.task_providers = (replace(state.task_providers[0], is_local=False, max_concurrent_requests=2),)
+        state.task_adapters["MODEL-B"].is_local = False
+        state.external_send_enabled = True  # The provider call is mocked below.
+        task = replace(task, external_allowed=True)
+        plan = replace(plan, assignments=tuple(replace(a, is_local=False) for a in plan.assignments))
         self.assertEqual(len(plan.assignments), 4)
         calls, gate = [], {"started": Event(), "release": Event(), "count": []}
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls, gate)):

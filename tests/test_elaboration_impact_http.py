@@ -3,12 +3,14 @@ newest snapshot with the previous snapshot's cached elaboration. Real fixture, r
 import json
 import shutil
 import sys
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from types import SimpleNamespace
+from unittest.mock import patch
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +45,42 @@ class ElaborationImpactHttp(unittest.TestCase):
         request = Request(self.base + '/api/elaboration/' + snapshot, headers={'X-SAEL-Session': self.state.token})
         with urlopen(request, timeout=60) as response:
             return json.loads(response.read())
+
+    def test_background_job_publishes_result_for_same_snapshot(self):
+        snapshot = self.state.versions[0].snapshot_id
+        headers = {'Origin': self.base, 'X-SAEL-Session': self.state.token, 'X-SAEL-Confirm': 'yes',
+                   'Content-Type': 'application/json'}
+        request = Request(self.base + '/api/v1/elaboration/jobs', headers=headers,
+                          data=json.dumps({'snapshotId': snapshot}).encode())
+        with urlopen(request, timeout=10) as response:
+            job = json.loads(response.read())['data']
+        deadline = time.monotonic() + 30
+        while job['state'] in ('queued', 'running') and time.monotonic() < deadline:
+            time.sleep(.1)
+            request = Request(self.base + '/api/v1/elaboration/jobs/' + job['jobId'] + '?snapshot=' + snapshot,
+                              headers={'X-SAEL-Session': self.state.token})
+            with urlopen(request, timeout=10) as response:
+                job = json.loads(response.read())['data']
+        self.assertEqual(job['state'], 'completed')
+        self.assertTrue(self.elaborate(snapshot)['items'])
+
+    def test_background_impact_reuses_worker_input(self):
+        baseline = self.state.versions[0]
+        self.elaborate(baseline.snapshot_id)
+        rtl = self.project / 'rtl' / 'sync_fifo.sv'
+        rtl.write_text(rtl.read_text(encoding='utf-8') + '\n// new revision\n', encoding='utf-8')
+        current = model_loader.load(self.project)
+        self.state.publish(current)
+        job = self.state.elaboration_jobs.start(current, baseline=baseline)
+        deadline = time.monotonic() + 30
+        while job['state'] in ('queued', 'running') and time.monotonic() < deadline:
+            time.sleep(.1)
+            job = self.state.elaboration_jobs.get(job['jobId'], current.snapshot_id)
+        self.assertEqual(job['state'], 'completed')
+        with patch('elaboration.payload', side_effect=AssertionError('unexpected source reread')):
+            result = self.elaborate(current.snapshot_id)
+        self.assertEqual(result['impact']['baselineSnapshotId'], baseline.snapshot_id)
+        self.assertTrue(result['impact']['changedFiles'])
 
     def test_impact_needs_a_previous_elaboration_and_names_what_changed(self):
         first_id = self.state.versions[0].snapshot_id

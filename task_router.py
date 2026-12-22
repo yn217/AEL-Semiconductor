@@ -2382,41 +2382,68 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     return request, combined
 
 
-def _pattern_context_index(model):
+def _pattern_context_index(model, cancel_event=None):
     """Build one profile-specific lookup per immutable model, shared by planning jobs."""
-    with _pattern_context_index_lock:
-        future = getattr(model, "_pattern_context_index", None)
-        owner = future is None
+    def check_cancelled():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("pattern planning canceled")
+
+    while True:
+        check_cancelled()
+        with _pattern_context_index_lock:
+            future = getattr(model, "_pattern_context_index", None)
+            owner = future is None
+            if owner:
+                future = model._pattern_context_index = Future()
         if owner:
-            future = model._pattern_context_index = Future()
-    if owner:
+            try:
+                obligations, patterns = {}, {}
+                for index, item in enumerate(model.by_kind.get("VerificationObligation", ())):
+                    if index % 1024 == 0:
+                        check_cancelled()
+                    if item.get("profileId") == model.profile and item.get("applicability") == "applicable":
+                        obligations.setdefault(item.get("requirementId"), []).append(item)
+                for index, item in enumerate(model.by_kind.get("VerificationPattern", ())):
+                    if index % 1024 == 0:
+                        check_cancelled()
+                    if model.profile in item.get("profiles", ()):
+                        for key in dict.fromkeys(item.get("requirements", ())):
+                            patterns.setdefault(key, []).append((index, item))
+                check_cancelled()
+                future.set_result((obligations, patterns))
+            except BaseException as error:
+                with _pattern_context_index_lock:
+                    if getattr(model, "_pattern_context_index", None) is future:
+                        del model._pattern_context_index
+                future.set_exception(error)
+                raise
         try:
-            obligations, patterns = {}, {}
-            for item in model.by_kind.get("VerificationObligation", ()):
-                if item.get("profileId") == model.profile and item.get("applicability") == "applicable":
-                    obligations.setdefault(item.get("requirementId"), []).append(item)
-            for index, item in enumerate(model.by_kind.get("VerificationPattern", ())):
-                if model.profile in item.get("profiles", ()):
-                    for key in dict.fromkeys(item.get("requirements", ())):
-                        patterns.setdefault(key, []).append((index, item))
-            future.set_result((obligations, patterns))
-        except BaseException as error:
-            future.set_exception(error)
-            with _pattern_context_index_lock:
-                if getattr(model, "_pattern_context_index", None) is future:
-                    del model._pattern_context_index
-            raise
-    return future.result()
+            while True:
+                check_cancelled()
+                try:
+                    return future.result(timeout=0.1)
+                except FutureTimeout:
+                    if future.done():
+                        return future.result()
+        except source_index.IndexCancelled:
+            # A canceled owner must not cancel other callers waiting for the index.
+            check_cancelled()
 
 
 def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="internal",
-                         external_allowed=False, max_context_bytes=400_000, batch_start=0):
+                         external_allowed=False, max_context_bytes=400_000, batch_start=0, cancel_event=None):
     """Build a bounded, snapshot-bound task for verification-pattern candidates."""
     if not isinstance(requirement_ids, (list, tuple)) or not 1 <= len(requirement_ids) <= 32:
         raise ValueError("pattern task requires 1..32 requirement IDs")
-    obligations_by_requirement, existing_by_requirement = _pattern_context_index(model)
+    def check_cancelled():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("pattern planning canceled")
+    check_cancelled()
+    obligations_by_requirement, existing_by_requirement = _pattern_context_index(model, cancel_event)
+    check_cancelled()
     selected = []
     for requirement_id in dict.fromkeys(requirement_ids):
+        check_cancelled()
         requirement = model.records.get(requirement_id)
         if not requirement or requirement.get("kind") != "Requirement":
             raise ValueError("task context includes an unknown requirement")
@@ -2477,6 +2504,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         return json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
 
     def fit_batch(batch):
+        check_cancelled()
         # Split only oversized batches. Preserve every obligation and its
         # requirement context, so cursors remain deterministic for this limit.
         if len(encode_batch(batch)) <= max_context_bytes:
@@ -2524,6 +2552,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         # materialize only the requested page, stopping at the byte budget.
         position = 0
         for batch, sizes in zip(batches, layout):
+            check_cancelled()
             if position + len(sizes) <= batch_start:
                 position += len(sizes)
                 continue
@@ -2571,7 +2600,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
                           separators=(",", ":")).encode("utf8")
     request = TaskRequest(task_id, "propose_pattern", model.config["projectId"],
                           model.snapshot_id, model.profile, tuple(refs), sensitivity,
-                          external_allowed, preamble)
+                          external_allowed, preamble, cancel_event=cancel_event)
     return request, ranges
 
 

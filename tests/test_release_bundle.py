@@ -72,6 +72,28 @@ class ReleaseBundleTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(result.stdout)["data"]["record"]["id"], "REQ-FIFO-002")
 
+    def test_offline_elaboration_from_staged_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in release_bundle.runtime_sources():
+                shutil.copyfile(path, root / path.name)
+            for folder in ("schemas", "api", "db", "viewer", "examples/sync_fifo"):
+                shutil.copytree(release_bundle.ROOT / folder, root / folder)
+            script = (
+                "import sys,time; from pathlib import Path; from threading import BoundedSemaphore; "
+                "sys.path.insert(0,sys.argv[1]); import model_loader; from elaboration_jobs import ElaborationJobs; "
+                "m=model_loader.load(Path(sys.argv[1])/'examples/sync_fifo'); "
+                "assert not m.fatal, m.fatal; jobs=ElaborationJobs(BoundedSemaphore(1)); job=jobs.start(m); "
+                "deadline=time.monotonic()+30\n"
+                "while job['state'] in ('queued','running') and time.monotonic()<deadline:\n"
+                " time.sleep(.05); job=jobs.get(job['jobId'],m.snapshot_id)\n"
+                "assert job['state']=='completed', job\n"
+                "assert m.elaboration_result['status']=='elaborated', m.elaboration_result\n"
+                "assert m.elaboration_result['items'], m.elaboration_result\n")
+            result = subprocess.run([sys.executable, '-I', '-B', '-c', script, tmp], cwd=tmp,
+                                    capture_output=True, text=True, encoding='utf8', timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_wheel_metadata_and_hash(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "demo-1.0-py3-none-any.whl"
