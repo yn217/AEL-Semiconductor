@@ -4,13 +4,17 @@ Protection record states it, and missing evidence yields "unknown" instead of a 
 
 Codeword layout: positions 0..dataBits-1 are data bits, dataBits..dataBits+checkBits-1 are check bits.
 Guarantee fields are the largest error weight guaranteed corrected/detected (int) or None when unspecified.
+
+Comparison side (docs/46 §9.4): judgement lives here, the viewer only renders. A missing expectation or observation is
+`unknown`, never match; weights above the declared guarantee are out of guarantee, never a verdict; a control run
+(no injected bits) is kept separate from an injection run.
 """
 
 CLASSIFICATIONS = ("no_error", "corrected", "detected_uncorrectable", "outside_guarantee")
 POINTS = ("before_store", "after_store")
 ASPECTS = ("correction", "detection", "notification", "dataReturn", "scrubWriteback", "retry", "poison", "irq")
 PRIORITIES = (None, "scrub", "write")
-
+COMPARE_ASPECTS = ("injectedBits", "correctedValue", "syndromeClass", "notification", "log")
 
 def _int(value):
     return type(value) is int
@@ -42,7 +46,7 @@ def check_protection(protection):
     return findings
 
 
-def check_injection(protection, injection):
+def check_injection_case(protection, injection):
     """Injection point and bit/weight checks. Returns (findings, weight, bitKinds); weight is the distinct flipped count."""
     findings, label = [], _label(injection)
     if injection.get("targetRef") not in (protection.get("protectedRefs") or []):
@@ -64,6 +68,8 @@ def check_injection(protection, injection):
         return findings, None, None
     kinds = sorted({"data" if p < data else "check" for p in positions})
     return findings, len(set(positions)), kinds
+
+
 
 
 def guarantee_for_weight(protection, weight):
@@ -121,7 +127,7 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
     Absent expectation -> unknown; observation compared only against a stated expectation."""
     expectations, observed = expectations or {}, observed or {}
     findings = check_protection(protection)
-    inj_findings, weight, kinds = check_injection(protection, injection)
+    inj_findings, weight, kinds = check_injection_case(protection, injection)
     findings += inj_findings
     if observe_point is not None and injection.get("point") in POINTS and observe_point != injection["point"]:
         findings.append(dict(code="INJECTION_OBSERVATION_MISMATCH", injected=injection["point"], observed=observe_point))
@@ -151,3 +157,85 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
         verdict = "unknown"
     return dict(guarantee=guarantee, weight=weight, bitKinds=kinds, scope=scope, aspects=aspects,
                 findings=findings, verdict=verdict)
+
+
+def classify_weight(protection, weight):
+    """guarantee_for_weight in the compare vocabulary: none / corrected / detected / out_of_guarantee / unknown."""
+    return {"no_error": "none", "detected_uncorrectable": "detected", "outside_guarantee": "out_of_guarantee"}.get(
+        guarantee_for_weight(protection, weight), guarantee_for_weight(protection, weight))
+
+
+def check_injection(protection, injection):
+    findings = []
+    width = None
+    if _int(protection.get("dataBits")) and _int(protection.get("checkBits")):
+        width = protection["dataBits"] + protection["checkBits"]
+    bits = injection.get("bitPositions")
+    if not isinstance(bits, list) or not all(_int(b) and b >= 0 for b in bits):
+        return [dict(code="BAD_BITS")]
+    if len(set(bits)) != len(bits):
+        findings.append(dict(code="DUPLICATE_BIT"))
+    if width is None:
+        findings.append(dict(code="UNKNOWN_WIDTH"))
+    elif any(b >= width for b in bits):
+        findings.append(dict(code="BIT_OUT_OF_RANGE", width=width))
+    return findings
+
+
+def _cell(expected, observed):
+    if expected is None or observed is None:
+        return "unknown"
+    return "match" if expected == observed else "mismatch"
+
+
+def compare_run(protection, injection, expected, observed, *, snapshot=None, profile=None):
+    """One run -> rows per aspect. `run` is 'control' without injected bits, else 'injection'.
+    A run recorded under another snapshot/profile is `stale` and every row is unknown (never a current pass)."""
+    bits = injection.get("bitPositions")
+    run = "control" if bits == [] else "injection"
+    findings = check_injection(protection, injection)
+    bad_bits = any(f["code"] == "BAD_BITS" for f in findings)
+    stale = any(
+        want is not None and injection.get(key) != want
+        for key, want in (("snapshot", snapshot), ("profile", profile))
+    )
+    expected, observed = dict(expected or {}), dict(observed or {})
+    if not bad_bits:
+        expected.setdefault("injectedBits", sorted(bits))
+    if observed.get("injectedBits") is not None:
+        observed["injectedBits"] = sorted(observed["injectedBits"])
+    point_mismatch = (
+        injection.get("injectPoint") is not None
+        and observed.get("observePoint") is not None
+        and injection["injectPoint"] != observed["observePoint"]
+    )
+    weight = None if bad_bits else len(bits)
+    klass = classify_weight(protection, weight)
+    rows = []
+    for aspect in COMPARE_ASPECTS:
+        status = "unknown" if stale or bad_bits else _cell(expected.get(aspect), observed.get(aspect))
+        if aspect != "injectedBits" and (klass == "out_of_guarantee" or point_mismatch):
+            status = "unknown"
+        rows.append(dict(aspect=aspect, expected=expected.get(aspect), observed=observed.get(aspect), status=status))
+    out = dict(
+        run=run, targetRef=injection.get("targetRef"), weight=weight, expectedClass=klass,
+        stale=stale, rows=rows, findings=findings,
+    )
+    if point_mismatch:
+        findings.append(dict(code="POINT_MISMATCH", inject=injection["injectPoint"], observe=observed["observePoint"]))
+    if klass == "out_of_guarantee":
+        findings.append(dict(code="OUT_OF_GUARANTEE", weight=weight))
+    for key in ("anchorRef", "span"):
+        if key in injection:
+            out[key] = injection[key]
+    return out
+
+
+def compare_set(protection, runs, *, snapshot=None, profile=None):
+    """Splits results into controls and injections; each run is {injection, expected, observed}."""
+    res = dict(controls=[], injections=[])
+    for r in runs:
+        item = compare_run(protection, r.get("injection", {}), r.get("expected"), r.get("observed"),
+                           snapshot=snapshot, profile=profile)
+        res["controls" if item["run"] == "control" else "injections"].append(item)
+    return res
