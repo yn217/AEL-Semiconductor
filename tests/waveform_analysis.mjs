@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict'
+import {buildHierarchy,parseSlice,sliceValue,tickToX,checkpointMarkers,buildLanes} from '../viewer/waveform-analysis.mjs'
+
+const h=buildHierarchy([{id:1,name:'top.u.clk'},{id:2,name:'top.u.d'},{id:3,name:'top.rst'},{id:4,name:'solo'}])
+assert.equal([...h.children.keys()].join(),'top')
+assert.equal(h.signals[0].leaf,'solo')
+assert.equal(h.children.get('top').children.get('u').signals.length,2)
+assert.equal(h.children.get('top').children.get('u').path,'top.u')
+
+assert.deepEqual(parseSlice('[7:4]',8),{hi:7,lo:4})
+assert.deepEqual(parseSlice('[3]',4),{hi:3,lo:3})
+for(const bad of ['[8:0]','[2:5]','7:4','[a]','',null])assert.equal(parseSlice(bad,8),null)
+
+const s=parseSlice('[3:2]',4)
+assert.equal(sliceValue('1010',4,s),'10')
+assert.equal(sliceValue('10',4,s),'00')
+assert.equal(sliceValue('x',4,s),'xx')
+assert.equal(sliceValue('1x10',4,s),'1x')
+assert.equal(sliceValue(null,4,s),null)
+assert.equal(sliceValue('10101',4,s),null)
+assert.equal(sliceValue('12',4,s),null)
+
+assert.equal(tickToX(0n,0n,100n,10),0)
+assert.equal(tickToX(100n,0n,100n,10),9)
+assert.equal(tickToX(101n,0n,100n,10),null)
+assert.equal(tickToX(5n,5n,5n,10),0)
+const big=9223372036854775700n
+assert.equal(tickToX(big+5n,big,big+10n,10),5)
+
+const m=checkpointMarkers([{id:'a',tick:'50'},{id:'b'},{id:'c',tick:'500'},{id:'d',tick:'-1'}],0n,100n,10)
+assert.deepEqual(m.placed.map(p=>[p.id,p.x]),[['a',5]])
+assert.deepEqual(m.unplaced.map(p=>[p.id,p.reason]),[['b','unknown'],['c','range'],['d','unknown']])
+
+const lanes=buildLanes([{id:1,name:'a'}],[{id:'e1',name:'exp'}])
+assert.deepEqual(lanes.map(l=>l.kind),['recorded','expected'])
+assert.equal(lanes[1].verdict,'unknown')
+assert.equal(lanes[0].verdict,undefined)
+console.log('Waveform analysis helpers: PASS')
