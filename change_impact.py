@@ -189,6 +189,26 @@ def compare(baseline, current):
     return rows
 
 
+def eco_report(baseline, current):
+    """Candidate ECO view: impacted rows, retest targets, and untouched evidence.
+
+    Advisory only: it never approves, applies, or marks anything verified.
+    """
+    rows = compare(baseline, current)
+    hit = {row["id"] for row in rows}
+    retest = [dict(id=r["id"], kind=r["kind"], reason=r["reason"], root=r["root"])
+              for r in rows if r["requiredAction"] == "retest"]
+    unrelated = sorted(k for k, r in current.records.items()
+                       if r.get("kind") == "EvidenceRun" and k not in hit)
+    return dict(baselineSnapshotId=baseline.snapshot_id, snapshotId=current.snapshot_id,
+                changedIds=[r["id"] for r in rows if r["change"] != "review_candidate"],
+                impacted=[dict(id=r["id"], kind=r["kind"], change=r["change"], root=r["root"],
+                               via=r["via"], reason=r["reason"], requiredAction=r["requiredAction"])
+                          for r in rows],
+                unverified=retest, unrelatedEvidenceIds=unrelated,
+                unaffectedClaim="not_established", approval="not_applied")
+
+
 def page(baseline, current, start=0, size=100):
     if type(start) is not int or type(size) is not int or not 0 <= start <= 10**9 or not 1 <= size <= 100:
         raise ValueError("Invalid impact page")
