@@ -1,0 +1,75 @@
+"""#303 / docs/37 §8.4: register map view model (candidate contract)."""
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import register_map_view as rmv
+
+STATUS = dict(id="R-STATUS", name="STATUS", offsetBytes=0x10, widthBits=32, links=dict(rtl=["RTL-1"], spec=["ANC-1"]),
+              fields=[dict(name="IRQ_PENDING", lsb=0, msb=0, access="W1C", resetValue=0, resetKnownMask=1, anchorRef="ANC-1")])
+
+
+def block(**kw):
+    return dict(id="B", snapshot="S1", profile="P1", baseBytes=0x1000, registers=[STATUS], **kw)
+
+
+class View(unittest.TestCase):
+    def test_address_table_and_msb_left_band(self):
+        v = rmv.build_register_map_view(block())
+        self.assertEqual(v["rows"][0]["address"], 0x1010)
+        band = v["registers"]["R-STATUS"]["band"]
+        self.assertEqual([(c["msb"], c["lsb"], c["kind"]) for c in band], [(31, 1, "unspecified"), (0, 0, "field")])
+
+    def test_missing_bits_never_reserved_and_links_unknown(self):
+        r = rmv.build_register_map_view(block())["registers"]["R-STATUS"]
+        self.assertNotIn("reserved", str(r["band"]))
+        self.assertEqual(r["links"]["ral"]["status"], "unknown")
+        self.assertEqual(r["links"]["rtl"]["status"], "linked")
+
+    def test_mirror_and_actual_are_separate(self):
+        b = block()
+        b["registers"] = [dict(STATUS, mirror=dict(value=1))]
+        r = rmv.build_register_map_view(b)["registers"]["R-STATUS"]["values"]
+        self.assertEqual((r["mirror"]["value"], r["actual"]["value"], r["actual"]["known"], r["match"]), (1, None, False, None))
+        b["registers"] = [dict(STATUS, mirror=dict(value=1), actual=dict(value=0))]
+        self.assertFalse(rmv.build_register_map_view(b)["registers"]["R-STATUS"]["values"]["match"])
+
+    def test_array_stride_and_unknown_stride(self):
+        b = block()
+        b["registers"] = [dict(STATUS, count=3, strideBytes=0x20)]
+        self.assertEqual([r["address"] for r in rmv.build_register_map_view(b)["rows"]], [0x1010, 0x1030, 0x1050])
+        b["registers"] = [dict(STATUS, count=2)]
+        v = rmv.build_register_map_view(b)
+        self.assertEqual((v["rows"], v["diagnostics"][0]["code"]), ([], "STRIDE_UNKNOWN"))
+
+    def test_overlap_versus_declared_alias(self):
+        other = dict(STATUS, id="R-2", name="S2", offsetBytes=0x12)
+        b = block()
+        b["registers"] = [STATUS, other]
+        self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "ADDRESS_OVERLAP")
+        b["registers"] = [STATUS, dict(other, aliasRef="R-STATUS")]
+        self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "DECLARED_ALIAS")
+
+    def test_profile_mismatch_and_bad_input(self):
+        self.assertEqual(rmv.build_register_map_view(block(), profile="P2")["status"], "profile_mismatch")
+        self.assertEqual(rmv.build_register_map_view(dict(baseBytes=-1))["status"], "invalid")
+        with self.assertRaises(ValueError):
+            rmv.build_register_map_view(block(), radix="oct")
+
+    def test_reset_unknown_and_zero_differ_and_radix(self):
+        b = block()
+        b["registers"] = [dict(STATUS, fields=[dict(STATUS["fields"][0], resetKnownMask=0)])]
+        self.assertEqual(rmv.build_register_map_view(b)["registers"]["R-STATUS"]["fields"][0]["reset"]["known"], "none")
+        self.assertEqual(rmv.build_register_map_view(block())["registers"]["R-STATUS"]["fields"][0]["reset"], dict(known="full", value=0))
+        self.assertEqual(rmv.build_register_map_view(block(), radix="dec")["rows"][0]["addressText"], str(0x1010))
+
+    def test_bad_field_range_reported_not_crashing(self):
+        b = block()
+        b["registers"] = [dict(STATUS, fields=[dict(name="X", lsb=40, msb=41, access="RW")])]
+        r = rmv.build_register_map_view(b)["registers"]["R-STATUS"]
+        self.assertIn("OUT_OF_RANGE", [f["code"] for f in r["findings"]])
+
+
+if __name__ == "__main__":
+    unittest.main()
