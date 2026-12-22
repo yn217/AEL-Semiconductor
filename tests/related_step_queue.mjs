@@ -37,4 +37,29 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
   assert.deepEqual(seen,[['A',1],['B',-1]])
   assert.deepEqual(boundaries,[-1])
 }
+{
+  let key='A',reject
+  const errors=[],boundaries=[],seen=[]
+  const queue=createRelatedStepQueue({
+    context:()=>key,
+    cancel:()=>reject(Object.assign(Error('cancelled'),{name:'AbortError'})),
+    move:async step=>{
+      seen.push([key,step])
+      if(key==='A')return new Promise((_,fail)=>{reject=fail})
+      return true
+    },
+    error:error=>errors.push(error),boundary:step=>boundaries.push(step)
+  })
+  queue.enqueue(1);queue.enqueue(1)
+  key='B';queue.enqueue(-1);await flush()
+  assert.deepEqual(seen,[['A',1],['B',-1]])
+  assert.deepEqual(errors,[]);assert.deepEqual(boundaries,[])
+}
+{
+  const errors=[],boundaries=[]
+  const queue=createRelatedStepQueue({context:()=> 'REQ',move:async()=>{throw Error('network')},
+    error:error=>errors.push(error.message),boundary:step=>boundaries.push(step)})
+  queue.enqueue(1);await flush()
+  assert.deepEqual(errors,['network']);assert.deepEqual(boundaries,[])
+}
 console.log('Related step queue: PASS')

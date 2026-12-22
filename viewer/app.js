@@ -4700,7 +4700,7 @@ async function navigateRelated(step,fromStart=false){
       }
       index+=step;scanned++
     }
-  }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+  }catch(error){if(!fromStart)throw error;if(error.name!=='AbortError')$('notice').textContent=error.message}
 }
 async function navigateVerification(step){
   relatedNavigation?.abort()
@@ -4741,7 +4741,7 @@ async function navigateVerification(step){
     db.set(anchor.id,anchor)
     preserveSpecScroll=true;setMobilePane('right');render(anchor)
     return true
-  }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+  }catch(error){throw error}
 }
 const relatedSteps=createRelatedStepQueue({
   context:()=>[current.id,pinned?.id||'',rightKind].join('|'),

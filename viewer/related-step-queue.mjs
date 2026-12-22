@@ -9,12 +9,16 @@ export function createRelatedStepQueue({context,move,cancel=()=>{},boundary=()=>
         const {key,step}=pending.shift()
         if(key!==context())continue
         activeKey=key
-        let moved
+        let moved, failed=false
         try{moved=await move(step)}
-        catch(e){error(e);moved=false}
+        catch(e){
+          failed=true
+          if(e?.name!=='AbortError'&&key===context())error(e)
+          moved=false
+        }
         if(!moved){
           pending=pending.filter(item=>item.key!==key)
-          if(key===context())boundary(step)
+          if(!failed&&key===context())boundary(step)
         }
         activeKey=null
       }
