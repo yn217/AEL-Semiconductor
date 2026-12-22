@@ -342,6 +342,60 @@ def check_fsm_candidates(records):
     return check_fsm_records(records)
 
 
+DFT_KINDS = ("TestMode", "ScanChain", "MemoryTest")
+_DFT_FIELDS = {
+    "TestMode": ("entryConditions", "exitConditions", "clockRefs", "resetRules", "scanEnableRule", "allowedFunctionalOperations"),
+    "ScanChain": ("orderedElementRefs", "clockDomainRef", "modeRef"),
+    "MemoryTest": ("memoryRef", "algorithmRef", "coverageScope", "startEvent", "doneEvent", "resultRule", "repairPolicy"),
+}
+
+
+@lru_cache(maxsize=1)
+def _dft_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas" / "dft-contract-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def check_dft_records(records, profile, snapshot, known_ids=()):
+    """Candidate check of docs/49 section 9.1 records; nothing is inferred.
+
+    Returns {"findings", "undetermined"}. A marker value ({"status": ...}) is reported as
+    undetermined, never as a value; an empty list stays a specified empty value.
+    """
+    findings, undetermined, by_id = [], [], {}
+    for record in records:
+        kind = record.get("kind") if isinstance(record, dict) else None
+        rid = record.get("id") if isinstance(record, dict) else None
+        if kind not in DFT_KINDS:
+            findings.append(dict(code="UNKNOWN_KIND", id=rid, kind=kind))
+            continue
+        error = next(_dft_validator().iter_errors(record), None)
+        if error:
+            findings.append(dict(code="SCHEMA", id=rid, kind=kind, message=f"{error.json_path}: {error.message[:240]}"))
+            continue
+        if rid in by_id:
+            findings.append(dict(code="DUPLICATE_ID", id=rid))
+            continue
+        by_id[rid] = record
+        if record["profileId"] != profile:
+            findings.append(dict(code="PROFILE_MISMATCH", id=rid, profileId=record["profileId"]))
+        if record["baseSnapshotId"] != snapshot:
+            findings.append(dict(code="STALE_SNAPSHOT", id=rid, baseSnapshotId=record["baseSnapshotId"]))
+        for name in _DFT_FIELDS[kind]:
+            value = record[name]
+            if isinstance(value, dict):
+                undetermined.append(dict(id=rid, field=name, status=value["status"]))
+    known = set(known_ids)
+    modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"}
+    for rid, record in by_id.items():
+        if record["kind"] == "ScanChain" and isinstance(record["modeRef"], str) and record["modeRef"] not in modes:
+            findings.append(dict(code="UNRESOLVED_REF", id=rid, field="modeRef", ref=record["modeRef"]))
+        if record["kind"] == "ScanChain" and isinstance(record["clockDomainRef"], str) and record["clockDomainRef"] not in known:
+            findings.append(dict(code="UNRESOLVED_REF", id=rid, field="clockDomainRef", ref=record["clockDomainRef"]))
+    return dict(findings=findings, undetermined=undetermined)
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""
