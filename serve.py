@@ -447,6 +447,58 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
         yield offset, batch
 
 
+def provider_ordered_batches(pool, execute, assignments, capacities, limit, before_submit=None):
+    """Schedule an indexed plan across providers and yield results in plan order.
+
+    Compact provider queues prevent a long run of one provider from hiding
+    another. Completed replies waiting for an earlier result are bounded.
+    """
+    if limit < 1 or any(value < 1 for value in capacities.values()):
+        raise ValueError("assignment concurrency must be positive")
+    queues = {}
+    position_type = 'I' if len(assignments) < 2**32 else 'Q'
+    for index, assignment in enumerate(assignments):
+        provider = assignment.provider_id
+        if provider not in queues:
+            queues[provider] = array(position_type)
+        queues[provider].append(index)
+    cursors = dict.fromkeys(queues, 0)
+    active = dict.fromkeys(queues, 0)
+    pending, ready = {}, {}
+    offset = outstanding = 0
+    while offset < len(assignments):
+        while len(pending) < limit:
+            eligible = []
+            for provider, queue in queues.items():
+                cursor = cursors[provider]
+                if cursor < len(queue) and active[provider] < capacities.get(provider, 1):
+                    index = queue[cursor]
+                    if outstanding < 2 * limit or index == offset:
+                        eligible.append((index, provider))
+            if not eligible:
+                break
+            index, provider = min(eligible)
+            if before_submit is not None:
+                before_submit()
+            cursors[provider] += 1
+            active[provider] += 1
+            outstanding += 1
+            pending[pool.submit(execute, assignments[index])] = (index, provider)
+        if offset not in ready:
+            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            for future in done:
+                index, provider = pending.pop(future)
+                active[provider] -= 1
+                ready[index] = future
+            continue
+        batch = []
+        while offset in ready:
+            batch.append((offset, ready.pop(offset)))
+            offset += 1
+            outstanding -= 1
+        yield offset, batch
+
+
 def _pack_context_slice(item):
     return [item.artifact_id, item.range_id, item.start_byte, item.end_byte, item.digest,
             item.start_line, item.end_line, item.json_text_bytes]
@@ -2093,10 +2145,11 @@ class State:
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
             completed = 0
             last_partial = 0.0
-            parallelism = self.provider_parallelism(plan)
+            capacities = self.planned_provider_capacities(plan)
+            parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-review") as pool:
-                for end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
-                        limit=parallelism,
+                for end, batch in provider_ordered_batches(pool, execute_one, plan.assignments,
+                        capacities, limit=parallelism,
                         before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
                     errors = set()
                     for index, future in batch:
@@ -2198,11 +2251,12 @@ class State:
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_requirement_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
-            parallelism = self.provider_parallelism(plan)
+            capacities = self.planned_provider_capacities(plan)
+            parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism,
                                     thread_name_prefix="sael-spec-provider") as pool:
-                for batch_end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
-                        limit=parallelism,
+                for batch_end, batch in provider_ordered_batches(pool, execute_one, plan.assignments,
+                        capacities, limit=parallelism,
                         before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
                     results, errors = {}, set()
                     for index, future in batch:
