@@ -38,14 +38,29 @@ class SelectionRangesTest(unittest.TestCase):
         self.assertEqual(index.selection_page("RTL", 15001, 7, 15001, 8)["total"], 0)
         self.assertEqual(index.selection_page("RTL", 15000, 1, 15001, 1)["total"], 0)
 
-    def test_dense_lazy_selection_uses_full_index(self):
+    def test_dense_lazy_selection_reuses_line_index(self):
         rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
                      snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=7)))
                 for i in range(1025)]
         index = BrowseIndex(rows, force_lazy_anchors=True)
+        self.assertEqual(index.warm_selection("RTL", (1, 3, 1, 6)), "ready")
         page = index.selection_page("RTL", 1, 3, 1, 6, size=3)
         self.assertEqual(page["total"], 1025)
         self.assertEqual(len(page["items"]), 3)
+        self.assertNotIn("RTL", index.selection_indexes)
+        reference = BrowseIndex(rows)
+        for offset in (0, 1020, 2000):
+            self.assertEqual(index.selection_page("RTL", 1, 3, 1, 6, offset, 3),
+                             reference.selection_page("RTL", 1, 3, 1, 6, offset, 3))
+
+    def test_very_broad_selection_keeps_background_index_path(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=7)))
+                for i in range(17000)]
+        index = BrowseIndex(rows, force_lazy_anchors=True)
+        self.assertIsNone(index._indexed_selection_window("RTL", 1, 1, 8))
+        page = index.selection_page("RTL", 1, 1, 1, 8, size=3)
+        self.assertEqual(page["total"], len(rows))
         self.assertIn("RTL", index.selection_indexes)
 
     def test_sparse_matches_full_index_for_multiline_ranges(self):
