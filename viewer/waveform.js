@@ -3,6 +3,7 @@ import {valueAt} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from './wave-pixels.mjs'
+import {createWaveResizeScheduler} from './wave-resize.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -148,7 +149,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=null
     cursorGeometry=null
     $('wave-cursor').hidden=true
-    const width=Math.max(480,canvas.parentElement.clientWidth||700), lane=42, label=180
+    const width=Math.max(480,canvas.parentElement.parentElement.clientWidth||700), lane=42, label=180
     const height=Math.max(70,32+(wave?.signals.length||0)*lane), dpr=window.devicePixelRatio||1
     canvas.style.width=width+'px';canvas.style.height=height+'px'
     canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
@@ -311,7 +312,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     box.append(node('small','選択中の要求は波形との対応や検証結果を保証しません。'))
   }
   $('close').onclick=()=>panel.close()
-  panel.onclose=stopPolling
+  const resize=createWaveResizeScheduler(
+    ()=>panel.open?[canvas.parentElement.parentElement.clientWidth,window.devicePixelRatio||1]:null,
+    draw)
+  panel.onclose=()=>{resize.reset();stopPolling()}
   window.addEventListener('sael:source-trace',()=>{if(panel.open)panel.close()})
   select.onchange=reset
   let debounce
@@ -344,5 +348,6 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       'X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshotId:snapshot.snapshotId,artifactId:select.value})})
   }
   $('retry').onclick=()=>request({retry:'1'},'signals')
-  new ResizeObserver(()=>{if(panel.open)draw()}).observe(panel)
+  new ResizeObserver(()=>{if(panel.open)resize.notify()}).observe(canvas.parentElement.parentElement)
+  window.addEventListener('resize',()=>{if(panel.open)resize.notify()})
 }

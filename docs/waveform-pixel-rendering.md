@@ -9,5 +9,8 @@ X/Zや未観測値を含む画素は警告色で表示する。ズームする�
 先頭直前の値を引き継ぐ。記録が打ち切られた区間は未観測として表示する。
 `node tests/waveform_values.mjs` で10万変化の末尾付近の参照回数も検査する。
 
+波形幅はスクロール領域の幅から計算する。リサイズ通知はフレーム単位でまとめ、
+幅と画素密度が変わらない場合は再描画しない。`node tests/wave_resize.mjs` で確認する。
+
 `node tests/wave_pixels.mjs` と `python -B tests/browser_waveform_seek.py` で
 整数tick、短いパルス、未知値、密集描画を確認できる。

@@ -19,6 +19,9 @@ try{
   await waitFor(()=>inPanel('[data-signals] input'),'signal list')
   inPanel('[data-signals] input').click()
   await waitFor(()=>!inPanel('[data-next-change]').disabled,'wave changes')
+  await waitFor(()=>inPanel('canvas').style.width,'wave canvas')
+  const canvas=inPanel('canvas'), viewport=canvas.parentElement.parentElement
+  check(parseFloat(canvas.style.width)===Math.max(480,viewport.clientWidth||700),'Wave canvas fits scroll viewport')
   inPanel('[data-next-change]').click()
   await waitFor(()=>inPanel('[data-tick]').value==='0','first observed tick')
   check(inPanel('[data-tick]').value==='0','First observed tick')
