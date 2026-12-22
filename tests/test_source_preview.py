@@ -16,6 +16,38 @@ from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_excluded_entries_consume_page_budget(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "spec.md").write_text("spec", encoding="utf8")
+            (root / "gate.sv").write_text("module gate; endmodule", encoding="utf8")
+            initialize(SimpleNamespace(project=None, root=root, profile=None, spec="spec.md",
+                rtl="gate.sv", top=None, requirement=[], link=[], no_requirements=True, dry_run=False))
+            folder = root / "rtl"
+            folder.mkdir()
+            for number in range(12):
+                (folder / f"ignored_{number:02d}.sv").touch()
+            (folder / "visible.sv").touch()
+            config_path = root / "sael.project.yaml"
+            config = json.loads(config_path.read_text(encoding="utf8"))
+            config["roots"]["rtl"] = ["rtl"]
+            config["ignore"].append("rtl/ignored_*")
+            config_path.write_text(json.dumps(config), encoding="utf8")
+            cursor, pages = None, []
+            while True:
+                page = path_page(root, kind="rtl", cursor=cursor, budget=3)
+                pages.append(page)
+                cursor = page["nextCursor"]
+                if cursor is None:
+                    break
+                self.assertLess(len(pages), 10)
+            self.assertGreater(len(pages), 4)
+            self.assertEqual([item for page in pages for item in page["items"]], ["rtl/visible.sv"])
+            config["ignore"].append("rtl/visible.sv")
+            config_path.write_text(json.dumps(config), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "cursor"):
+                path_page(root, kind="rtl", cursor=pages[0]["nextCursor"], budget=3)
+
     def test_wide_directory_cache_retains_recent_indexes(self):
         from collections import OrderedDict
         with tempfile.TemporaryDirectory() as tmp, \

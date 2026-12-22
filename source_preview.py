@@ -174,7 +174,8 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
     configured = list(dict.fromkeys(safe_path(model.root, p) for p in model.config["roots"]["specs" if kind == "spec" else "rtl"]))
     roots = [p for p in configured if not any(p != other and p.is_relative_to(other)
              and other.is_dir() for other in configured)]
-    scope = hashlib.sha256(repr((str(model.root), profile, kind, query, roots)).encode()).hexdigest()
+    scope = hashlib.sha256(repr((str(model.root), model.profile, kind, query, roots,
+                                 model.config['ignore'])).encode()).hexdigest()
     root_index, marker = 0, ()
     if cursor:
         try:
@@ -226,7 +227,15 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
                 continue
             if parts <= after and (not directory or after[:len(parts)] != parts):
                 continue
+            if parts > after:
+                # Excluded and inaccessible entries still cost traversal work.
+                # Advance the cursor before filtering so a folder containing
+                # only excluded files cannot bypass the per-request budget.
+                visited += 1
+                last = parts
             if model.ignored(path):
+                if visited >= budget:
+                    return dict(items=items, nextCursor=token(index, last), truncated=True)
                 continue
             if parts <= after:
                 # Re-enter the cursor's ancestors without charging the scan budget.
@@ -243,9 +252,9 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
                     try:
                         safe_path(model.root, relative)
                     except ValueError:
+                        if visited >= budget:
+                            return dict(items=items, nextCursor=token(index, last), truncated=True)
                         continue
-                visited += 1
-                last = parts
                 if matches and path.is_file():
                     if relative not in items:
                         items.append(relative)
