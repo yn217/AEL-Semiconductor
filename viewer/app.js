@@ -22,6 +22,7 @@ import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projec
 import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
 import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {createLazySourceSearch} from './lazy-source-search.mjs'
+import {createArtifactCatalog} from './artifact-catalog.mjs'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
@@ -5305,14 +5306,13 @@ evidenceFeature('検証表',async button=>{
   setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button)
 },'matrix-open')
 
+const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
 const sourceSearch=createLazySourceSearch(id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
   const view=mounted.get(id)
   if(id==='rtl'&&view?.file?.artifactKind!=='rtl')return null
   return view&&$(id)?.contains(view.node)?view.file:null
-},()=>snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&
-  ['spec','rtl','sva','checker','coverage','test','uvm'].includes(r.artifactKind))
-  .sort((a,b)=>(a.path||a.id).localeCompare(b.path||b.id)),worker)
+},searchArtifacts.list,worker,searchArtifacts.get)
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
   const specTraceButton=$('spec-trace-open')
   const updateSpecTrace=()=>{specTraceButton.hidden=$('right-kind').value!=='rtl'}

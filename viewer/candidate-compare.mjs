@@ -35,7 +35,7 @@ export function previewSegments(text,line,span,column=1){
   return [chars.slice(0,start).join(''),chars.slice(start,end).join(''),chars.slice(end).join('')]
 }
 
-export function createCandidateCompare({dialog,results,sources,files,request,session,signal,requirementId}){
+export function createCandidateCompare({dialog,results,sources,getArtifact,request,session,signal,requirementId}){
   const make=(tag,text='')=>{const el=document.createElement(tag);el.textContent=text;return el}
   const panel=make('section');panel.className='candidate-compare';panel.hidden=true
   const header=make('header'), title=make('strong','仕様・RTL 原文比較'), close=make('button','比較を閉じる')
@@ -68,7 +68,7 @@ export function createCandidateCompare({dialog,results,sources,files,request,ses
     const owner=controller
     function pane(label,artifact,span){
       const section=make('section'), heading=make('strong',label), code=make('pre'), nav=make('nav')
-      const file=files.find(f=>f.id===artifact)
+      const file=getArtifact(artifact)
       const longLines=make('div');longLines.className='candidate-long-lines'
       section.append(heading,make('small',file?.path||artifact),code,nav,longLines);columns.append(section)
       if(!file?.hash||!span){code.textContent='原文範囲を取得できません。';return}

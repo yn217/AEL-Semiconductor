@@ -2,7 +2,7 @@ import {createLazyFeature} from './lazy-action.mjs'
 
 // Preserve keyboard and button entry points while deferring the search UI and
 // its dependencies until a search is requested.
-export function createLazySourceSearch(getFile,getFiles,worker){
+export function createLazySourceSearch(getFile,getFiles,worker,getArtifact){
   let view=null,session='',snapshot='',pane='spec',intent=0
   const ensure=createLazyFeature(async()=>{
     const {setupSourceSearch}=await import('./source-search.js')
@@ -10,7 +10,7 @@ export function createLazySourceSearch(getFile,getFiles,worker){
     document.removeEventListener('click',onClick,true)
     document.removeEventListener('pointerdown',remember,true)
     document.removeEventListener('focusin',remember,true)
-    view=setupSourceSearch(getFile,getFiles,worker)
+    view=setupSourceSearch(getFile,getFiles,worker,getArtifact)
     view.setSession(session,snapshot)
     view.setPane(pane)
   })

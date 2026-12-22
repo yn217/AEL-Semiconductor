@@ -2,7 +2,7 @@ import {request as fetch} from './connection.mjs'
 import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
 
-export function setupSourceSearch(getFile,getFiles=()=>[],worker){
+export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=>getFiles().find(file=>file.id===id)){
   const dialog=document.createElement('dialog')
   dialog.id='source-search'
   dialog.setAttribute('aria-label','原文を検索')
@@ -309,7 +309,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
       },current.signal,(index,total)=>{status.textContent=`全体を検索中… ${index} / ${total} files`})
       if(current.signal.aborted)return
       cursor=page.next
-      const source=page.file&&globalFiles.find(file=>file.id===page.file.id)
+      const source=page.file&&getArtifact(page.file.id)
       for(const item of page.items){
         const button=document.createElement('button');button.type='button'
         button.textContent=page.file.path+' · L'+item.line+':'+item.column+'  '+item.preview
@@ -401,7 +401,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
       if(!response.ok)throw Error('要求とRTLの版、モジュールを確認してください。')
       const page=await response.json()
       if(current.signal.aborted)return
-      const comparison=createCandidateCompare({dialog,results,sources:page.sources||[],files:getFiles(),
+      const comparison=createCandidateCompare({dialog,results,sources:page.sources||[],getArtifact,
         request:fetch,session:dialog.dataset.session||'',signal:current.signal,requirementId:page.requirementId})
       status.textContent=page.requirementId+' · 仕様の識別子と構文による候補 · 承認は未実施'
       const dependency=document.createElement('section')
@@ -664,7 +664,6 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
       const kind=document.getElementById('right-kind').value
       open(button.dataset.searchPane==='right'?(kind==='sva'?'verification':'rtl'):'spec')
     }
-    button.disabled=false
   }
   return {openGlobal,setPane:target=>{pane=target},setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},
     openTrace:requirement=>{
