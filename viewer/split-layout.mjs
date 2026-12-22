@@ -1,3 +1,4 @@
+import {threePaneLayout,PANE_MINIMUM,THREE_PANE_WEIGHTS} from './multi-pane.mjs'
 // The ratio describes the specification pane even when the panes are swapped.
 export function splitGeometry(width, paddingLeft, paddingRight, divider, ratio, minimumRight=360){
   const available=Math.max(0,width-paddingLeft-paddingRight-divider)
@@ -30,11 +31,10 @@ export function stackedPointerRatio(rect,top,bottom,divider,y,swapped){
 // Use the actual comparison pane width, including navigator and splitter
 // changes, to keep both RTL and verification readable.
 export function compareInline(width){return width>=620}
-// The right section needs 620px of content plus its two border pixels.
-export function threePaneAvailable(width,height){return width>=1040&&height>=360}
+export function threePaneAvailable(width,height){return threePaneLayout(width).mode==='three'&&height>=360}
 
-export function compareRatio(width,ratio){
-  const available=Math.max(1,width-8), min=260/available*100, max=100-220/available*100
+export function compareRatio(width,ratio,minLeft=260,minRight=220){
+  const available=Math.max(1,width-8), min=minLeft/available*100, max=100-minRight/available*100
   return {min,max,ratio:Math.max(min,Math.min(max,ratio))}
 }
 
@@ -48,14 +48,18 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
     splitter.setAttribute('aria-label','RTL と検証パタンの幅')
     pane.insertBefore(splitter,pane.querySelector('#compare-patterns'))
   }
-  let preferred=60, width=0, drag=null, frame=0
+  let preferred=60, width=0, drag=null, frame=0, threePreferred=null
+  const three=()=>pane.parentElement?.classList.contains('three-pane')===true
+  const bounds=(w,r)=>three()?compareRatio(w,r,PANE_MINIMUM,PANE_MINIMUM):compareRatio(w,r)
+  const value=()=>three()?(threePreferred??100*THREE_PANE_WEIGHTS.rtl/(THREE_PANE_WEIGHTS.rtl+THREE_PANE_WEIGHTS.pattern)):preferred
+  const store=r=>{if(three())threePreferred=r;else preferred=r}
   try{
     const saved=Number(localStorage.getItem(storageKey))
     if(saved>=1&&saved<=99)preferred=saved
   }catch{}
   function apply(){
     if(!splitter||!compareInline(width))return
-    const {min,max,ratio}=compareRatio(width,preferred)
+    const {min,max,ratio}=bounds(width,value())
     pane.style.setProperty('--compare-rtl',ratio+'fr')
     pane.style.setProperty('--compare-pattern',(100-ratio)+'fr')
     splitter.setAttribute('aria-valuemin',String(Math.round(min)))
@@ -67,7 +71,7 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
   function move(){
     frame=0
     if(!drag||drag.x===null)return
-    preferred=compareRatio(width,100*(drag.x-drag.left)/(width-8)).ratio
+    store(bounds(width,100*(drag.x-drag.left)/(width-8)).ratio)
     drag.x=null;apply()
   }
   splitter?.addEventListener('pointerdown',event=>{
@@ -84,15 +88,15 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
   function finish(event){
     if(!drag||drag.id!==event.pointerId)return
     if(frame)cancelAnimationFrame(frame)
-    move();drag=null;save()
+    move();drag=null;if(!three())save()
   }
   for(const event of ['pointerup','pointercancel','lostpointercapture'])splitter?.addEventListener(event,finish)
   splitter?.addEventListener('keydown',event=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
     event.preventDefault()
-    const {min,max,ratio}=compareRatio(width,preferred)
-    preferred=event.key==='Home'?min:event.key==='End'?max:ratio+(event.key==='ArrowRight'?1:-1)
-    preferred=compareRatio(width,preferred).ratio;apply();save()
+    const {min,max,ratio}=bounds(width,value())
+    const next=event.key==='Home'?min:event.key==='End'?max:ratio+(event.key==='ArrowRight'?1:-1)
+    store(bounds(width,next).ratio);apply();if(!three())save()
   })
   const observer=new ResizeObserver(entries=>{
     width=entries[0].contentRect.width
@@ -101,6 +105,7 @@ export function setupCompareLayout(pane,storageKey='sael:compare-ratio'){
     apply()
   })
   observer.observe(pane)
+  window.addEventListener?.('sael:split-settled',apply)
   return observer
 }
 
@@ -154,7 +159,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     const {rect,left,right,divider}=drag?.geometry||measure()
     if(orientationButton)orientationButton.disabled=!stacked&&rect.height<272
     const geometry=stacked?stackedGeometry(rect.height,left,right,divider,preferred):
-      splitGeometry(rect.width,left,right,divider,preferred,beforePreset?622:360)
+      splitGeometry(rect.width,left,right,divider,preferred,beforePreset?730:360)
     if(geometry.pixels===null){
       if(stacked)workspace.style.setProperty('--top','50%')
       return
@@ -167,7 +172,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     preferred=Math.max(1,Math.min(99,Number(value)||45))
     const {rect,left,right,divider}=drag?.geometry||measure()
     const geometry=stacked?stackedGeometry(rect.height,left,right,divider,preferred):
-      splitGeometry(rect.width,left,right,divider,preferred,beforePreset?622:360)
+      splitGeometry(rect.width,left,right,divider,preferred,beforePreset?730:360)
     if(geometry.pixels!==null)preferred=geometry.ratio
     render()
     if(save&&!beforePreset)try{localStorage.setItem(stacked?key+':stacked-ratio':key,String(preferred))}catch{}
