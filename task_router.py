@@ -1721,7 +1721,22 @@ def approved_rtl_spans(model, requirement_ids, artifact_ids, cancel_event=None):
     return spans
 
 
-class _ConcatenatedSlices(Sequence):
+class _SliceView(Sequence):
+    __slots__ = ()
+
+    def __eq__(self, other):
+        if self is other:
+            return True
+        if not isinstance(other, Sequence):
+            return NotImplemented
+        return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+
+    def __hash__(self):
+        # Match tuple hashing when a caller explicitly requests a hash.
+        return hash(tuple(self))
+
+
+class _ConcatenatedSlices(_SliceView):
     """Join file partitions without copying their range objects."""
     __slots__ = ("_parts", "_ends")
 
@@ -1751,7 +1766,7 @@ class _ConcatenatedSlices(Sequence):
         return chain.from_iterable(self._parts)
 
 
-class _OrderedSliceView(Sequence):
+class _OrderedSliceView(_SliceView):
     """Stable priority order over source slices, retaining only integer positions."""
     __slots__ = ("_slices", "_positions")
 

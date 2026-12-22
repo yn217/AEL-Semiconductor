@@ -12,9 +12,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
 from task_router import PackedHeavyRanges
 from task_router import ContextSlice, TaskRequest, TaskRouter, ProviderSpec
+from task_router import _ConcatenatedSlices, prioritize_rtl_slices
 
 
 class CompactCheckpointTest(unittest.TestCase):
+    def test_ordered_multi_file_view_roundtrips_checkpoint(self):
+        parts = tuple(tuple(ContextSlice(artifact, f"RTL-{i:08d}", i * 10, (i + 1) * 10, "a" * 64)
+                            for i in range(2500)) for artifact in ("ART-A", "ART-B"))
+        source = _ConcatenatedSlices(parts)
+        ordered = prioritize_rtl_slices(SimpleNamespace(), source, [],
+                                        known_spans={"ART-B": [(24990, 25000)]})
+        task = replace(self.task, slices=ordered)
+        provider = ProviderSpec("ASTRA", "Astra", frozenset({task.kind}), 1000000,
+                                frozenset({"internal"}), is_local=True)
+        plan = TaskRouter(envelope_reserve=0).plan(task, [provider])
+        self.assertEqual(plan.assignments[0].slices[0].artifact_id, "ART-B")
+        self.assertEqual("".join(serve._iter_task_plan_json(task, plan)),
+                         json.dumps(serve._serialize_task_plan(task, plan), ensure_ascii=False,
+                                    separators=(",", ":")))
+        restored, restored_plan = serve._deserialize_task_plan(serve._serialize_task_plan(task, plan))
+        self.assertEqual(restored, task)
+        self.assertEqual(restored.digest, task.digest)
+        self.assertEqual(restored_plan, plan)
+
     def test_large_heavy_scope_restores_as_bitmap(self):
         refs = tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)
                      for i in range(4100))
