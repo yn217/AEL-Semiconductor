@@ -1,0 +1,25 @@
+{
+  "scope": "Synthetic nested suffix relocation; source indexing excluded",
+  "python": "3.10.9",
+  "os": "Windows-10-10.0.19045-SP0",
+  "baselineRef": "14d95aeb18a637f321a44e7625e766e2442769f1",
+  "patterns": 257,
+  "sourceCharacters": 50004,
+  "milliseconds": {
+    "current": [
+      182.3,
+      141.389,
+      167.52
+    ],
+    "baseline": [
+      880.231,
+      518.795,
+      633.418
+    ]
+  },
+  "medianMs": {
+    "current": 167.52,
+    "baseline": 633.418
+  },
+  "correctness": "matched across implementations and bounded candidate counts"
+}

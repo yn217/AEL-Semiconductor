@@ -4,10 +4,11 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from resolver import relocate_from_baseline, relocate_batch_from_baseline
-from source_index import IndexCancelled, open_source
+from source_index import Changed, IndexCancelled, ValidationReader, open_source
 
 
 class AnchorRelocationTest(unittest.TestCase):
@@ -103,6 +104,20 @@ class AnchorRelocationTest(unittest.TestCase):
             single = relocate_from_baseline(source, anchor, baseline)
             for field in ('status', 'candidates', 'truncated', 'candidateOnly'):
                 self.assertEqual(batch[key][field], single[field], (key, field))
+
+    def test_batch_rejects_baseline_changed_during_reader_lease(self):
+        self.new.write_text('要件😀\n次行', encoding='utf8')
+        source = open_source(self.new)
+        original = ValidationReader.range_text
+
+        def change_after_read(reader, *args, **kwargs):
+            value = original(reader, *args, **kwargs)
+            self.old.write_bytes(b'changed baseline with different length')
+            return value
+
+        with patch.object(ValidationReader, 'range_text', change_after_read):
+            with self.assertRaises(Changed):
+                relocate_batch_from_baseline(source, [('one', self.anchor)], self.baseline)
 
 
 if __name__ == '__main__':

@@ -260,28 +260,31 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
         raise ValueError("Batch exceeds 4096 anchors")
     patterns, ids = {}, set()
     total = 0
-    for key, anchor in anchors:
-        if cancel_event is not None and cancel_event.is_set():
-            raise source_index.IndexCancelled("Anchor relocation canceled")
-        if key in ids or anchor["locator"]["type"] != "range":
-            raise ValueError("Duplicate ID or non-range anchor")
-        ids.add(key)
-        snap = anchor["snapshot"]
-        span = snap["span"]
-        if snap["contentHash"] not in (baseline.hash, baseline.lf_hash):
-            raise ValueError("Baseline source does not match the anchor snapshot")
-        if not 1 <= span["endLine"] - span["startLine"] + 1 <= PAGE:
-            raise ValueError("Unsupported anchor line range")
-        needle = baseline.range_text(span["startLine"], span["startColumn"], span["endLine"],
-                                     span["endColumn"], max_bytes=65536)
-        if not needle or sha256(needle.encode()).hexdigest() != anchor["locator"]["textHash"]:
-            raise ValueError("Baseline anchor text does not match its digest")
-        if needle not in patterns:
-            total += len(needle)
-            if total > 262144:
-                raise ValueError("Batch exceeds 262144 distinct pattern characters")
-            patterns[needle] = []
-        patterns[needle].append(key)
+    # Reuse the indexed source lease and decoded blocks across anchors.
+    # The lease verifies the baseline version before and after the batch.
+    with source_index.ValidationReader(baseline) as reader:
+        for key, anchor in anchors:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("Anchor relocation canceled")
+            if key in ids or anchor["locator"]["type"] != "range":
+                raise ValueError("Duplicate ID or non-range anchor")
+            ids.add(key)
+            snap = anchor["snapshot"]
+            span = snap["span"]
+            if snap["contentHash"] not in (baseline.hash, baseline.lf_hash):
+                raise ValueError("Baseline source does not match the anchor snapshot")
+            if not 1 <= span["endLine"] - span["startLine"] + 1 <= PAGE:
+                raise ValueError("Unsupported anchor line range")
+            needle = reader.range_text(span["startLine"], span["startColumn"], span["endLine"],
+                                       span["endColumn"], max_bytes=65536)
+            if not needle or sha256(needle.encode()).hexdigest() != anchor["locator"]["textHash"]:
+                raise ValueError("Baseline anchor text does not match its digest")
+            if needle not in patterns:
+                total += len(needle)
+                if total > 262144:
+                    raise ValueError("Batch exceeds 262144 distinct pattern characters")
+                patterns[needle] = []
+            patterns[needle].append(key)
     if not patterns:
         return {}
 
