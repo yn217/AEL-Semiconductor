@@ -32,6 +32,8 @@ AT-022 の追加画面では REQ-FIFO-002 の仕様・RTL候補を表示した�
 |1280×720|[画像](../evidence/browser/accept-1280-spec-rtl-light.jpg)|[画像](../evidence/browser/accept-1280-spec-rtl-dark.jpg)|
 |2560×1440|[画像](../evidence/browser/accept-2560-spec-rtl-light.jpg)|[画像](../evidence/browser/accept-2560-spec-rtl-dark.jpg)|
 
+2560×1440 は設定viewport。内蔵ブラウザの保存画像は幅2372pxで、全幅の画像証跡としては不足する。
+
 大規模な検証パタンの前提・刺激・期待結果は、各20件ずつ表示します。
 RTL併記とパタン詳細の双方でページ移動でき、選択した期待結果に対応するページを開きます。
 実行証跡画面のパタン・チェックポイント選択も20件ずつ表示します。
