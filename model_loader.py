@@ -577,6 +577,72 @@ def check_arbitration_contract(records, *, snapshot_id, profile):
     return dict(findings=findings, unresolved=unresolved, accepted=[r["id"] for r in valid])
 
 
+@lru_cache(maxsize=1)
+def address_space_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas/address-space-candidate.schema.json"
+    return Draft202012Validator(json.loads(path.read_text("utf8")))
+
+
+def load_address_space_candidates(records, snapshot, profile):
+    """docs/50 9.1 candidate types: schema, identity and reference checks only.
+
+    Overlap/priority analysis is out of scope; word-unit bounds are reported as unknown
+    because the spec gives no word width.
+    """
+    validator = address_space_validator()
+    accepted, findings, seen = {}, [], set()
+
+    def finding(code, record_id, detail):
+        findings.append({"code": code, "id": record_id, "detail": detail})
+
+    for record in records:
+        rid = record.get("id") if isinstance(record, dict) else None
+        errors = sorted(validator.iter_errors(record), key=lambda e: list(e.path)) if isinstance(record, dict) else ["not an object"]
+        if errors:
+            finding("schema", rid, str(errors[0].message if hasattr(errors[0], "message") else errors[0]))
+            continue
+        if rid in seen:
+            finding("duplicate-id", rid, "id appears more than once; later record ignored")
+            continue
+        seen.add(rid)
+        if record["baseSnapshotId"] != snapshot:
+            finding("stale-snapshot", rid, "record snapshot %s != %s" % (record["baseSnapshotId"], snapshot))
+            continue
+        if record["profileId"] != profile:
+            finding("profile-mismatch", rid, "record profile %s != %s" % (record["profileId"], profile))
+            continue
+        accepted[rid] = record
+
+    def kind_of(ref):
+        return accepted.get(ref, {}).get("kind")
+
+    for rid, rec in accepted.items():
+        kind = rec["kind"]
+        if kind == "AddressSpace":
+            for ref in rec["regionRefs"]:
+                if kind_of(ref) != "Region":
+                    finding("unresolved-ref", rid, "regionRefs: %s is not an accepted Region" % ref)
+            for ref in rec["regionRefs"]:
+                region = accepted.get(ref)
+                if not region or region["kind"] != "Region":
+                    continue
+                if rec["unit"] != "byte":
+                    finding("bounds-unknown", ref, "word-unit span cannot be bounded without a word width")
+                elif int(region["base"]) + int(region["size"]) > 1 << rec["addressBits"]:
+                    finding("out-of-range", ref, "base+size exceeds 2^%d" % rec["addressBits"])
+        elif kind == "Region":
+            for field in ("aliasRef", "translationRef"):
+                ref = rec[field]
+                if ref is not None and kind_of(ref) != ("Region" if field == "aliasRef" else "Translation"):
+                    finding("unresolved-ref", rid, "%s: %s not found" % (field, ref))
+        elif kind == "Translation":
+            for field in ("sourceSpaceRef", "targetSpaceRef"):
+                if kind_of(rec[field]) != "AddressSpace":
+                    finding("unresolved-ref", rid, "%s: %s is not an accepted AddressSpace" % (field, rec[field]))
+    return {"records": accepted, "findings": findings}
+
+
 def safe_path(root, name):
     win = PureWindowsPath(name)
     if win.anchor or ".." in win.parts or ":" in name or "\0" in name or win.is_reserved():
