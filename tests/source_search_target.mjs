@@ -3,7 +3,8 @@ import {rightSearchPane,usesRtlFilePicker} from '../viewer/source-search-target.
 
 for(const kind of ['rtl','spec','test'])assert.equal(rightSearchPane(kind),'rtl')
 assert.equal(rightSearchPane('sva'),'verification')
-for(const kind of ['pattern','log','evidence'])assert.equal(rightSearchPane(kind),null)
+assert.equal(rightSearchPane('log'),'verification')
+for(const kind of ['pattern','evidence'])assert.equal(rightSearchPane(kind),null)
 assert.equal(usesRtlFilePicker('rtl',{artifactKind:'rtl'},'rtl'),true)
 assert.equal(usesRtlFilePicker('rtl',{artifactKind:'spec'},'spec'),false)
 assert.equal(usesRtlFilePicker('rtl',{artifactKind:'test'},'test'),false)

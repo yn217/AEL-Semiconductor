@@ -3964,10 +3964,9 @@ function render(jump){
   }else if(rightKind==='log'){
     $('rtl').hidden=true;$('verification').hidden=false
     const pane=$('verification'), file=files.find(f=>f.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(f.path))
-    pane.replaceChildren()
-    if(file){const button=document.createElement('button');button.textContent='ログ原文を開く · '+file.path
-      button.onclick=()=>artifactTabs.openFile(file.id,1);pane.append(button)}
-    else pane.textContent='登録済みのテキストログがありません。'
+    if(file)load('verification',file.id,emptyRanges,undefined,true)
+    else{cancelSourceLoad('verification');mounted.delete('verification')
+      pane.textContent='登録済みのテキストログがありません。'}
   }else if(rightKind==='rtl'){
     artifactTabs.invalidate()
     $('verification').hidden=true
@@ -5328,8 +5327,10 @@ evidenceFeature('検証表',async button=>{
 },'matrix-open')
 
 const sourceSearch=createLazySourceSearch(id=>{
-  if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
+  if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&
+      rightSearchPane(rightKind)!=='verification')return null
   const view=mounted.get(id)
+  if(id==='verification'&&rightKind==='log'&&view?.file?.artifactKind!=='log')return null
   if(id==='rtl'&&(rightSearchPane(rightKind)!=='rtl'||
       !(rightKind==='rtl'?['rtl']:rightKind==='spec'?['spec']:['test','uvm']).includes(view?.file?.artifactKind)))return null
   return view&&$(id)?.contains(view.node)?view.file:null
