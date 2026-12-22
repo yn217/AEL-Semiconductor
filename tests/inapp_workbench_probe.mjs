@@ -1005,6 +1005,8 @@ try{
   holder.remove()
   const inspectorToggle=find('#inspector-toggle')
   inspectorToggle.click()
+  await waitFor(()=>{const panel=find('#context-inspector');return panel&&!panel.hidden&&panel.querySelector('h3')},
+    'Inspector loaded')
   const inspector=find('#context-inspector')
   check(!inspector.hidden&&inspectorToggle.getAttribute('aria-expanded')==='true'&&
     !!inspector.querySelector('h3'),'Context inspector opens for current requirement')
