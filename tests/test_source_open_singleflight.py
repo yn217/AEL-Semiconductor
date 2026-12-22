@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import unittest
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier, Event, Lock
@@ -11,6 +12,26 @@ import source_index as index
 
 
 class SourceOpenSingleFlightTest(unittest.TestCase):
+    def test_sparse_index_cache_obeys_byte_budget_and_lru(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                patch.object(index, '_indexed_sources', OrderedDict()), \
+                patch.object(index, '_indexed_bytes', 0), \
+                patch.object(index, 'INDEXED_CACHE_BYTES', 200), \
+                patch.object(index, 'indexed_weight', return_value=100):
+            paths = [Path(tmp) / f'{i}.sv' for i in range(3)]
+            for path in paths:
+                path.write_bytes(b'wire a;\n')
+            first, second = map(index.open_source, paths[:2])
+            self.assertIs(index.open_source(paths[0]), first)
+            index.open_source(paths[2])
+            self.assertIsNot(index.open_source(paths[1]), second)
+            self.assertEqual(index._indexed_bytes, 200)
+            with patch.object(index, 'indexed_weight', return_value=201):
+                oversized = Path(tmp) / 'large.sv'
+                oversized.write_bytes(b'wire b;\n')
+                self.assertIsNot(index.open_source(oversized), index.open_source(oversized))
+            self.assertEqual(index._indexed_bytes, 200)
+
     def test_concurrent_open_shares_scan_and_unrelated_files_can_progress(self):
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp) / name for name in ('a.sv', 'b.sv')]

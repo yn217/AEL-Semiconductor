@@ -1614,20 +1614,31 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
     return dict(file=None, items=[], next=cursor, index=index, total=len(catalog))
 
 
-@lru_cache(maxsize=32)
-def _indexed_cached(path, stamp):
-    return Source(path, stamp)
-
-
 _indexed_lock = threading.Lock()
 _indexed_builds = {}
+_indexed_sources = OrderedDict()
+_indexed_bytes = 0
+INDEXED_CACHE_BYTES = 64 * LIMIT
+INDEXED_CACHE_COUNT = 32
+
+
+def indexed_weight(source):
+    """Estimate sparse index storage, excluding separately bounded caches."""
+    return (sys.getsizeof(source) + sys.getsizeof(source.offsets)
+            + sys.getsizeof(source._checkpoints)
+            + sum(sys.getsizeof(point) + sum(map(sys.getsizeof, point))
+                  for point in source._checkpoints))
 
 
 def indexed(path, stamp):
     """Share an in-flight source scan without serializing unrelated files."""
-    from concurrent.futures import Future
+    global _indexed_bytes
     key = (path, stamp)
     with _indexed_lock:
+        cached = _indexed_sources.get(key)
+        if cached is not None:
+            _indexed_sources.move_to_end(key)
+            return cached[0]
         future = _indexed_builds.get(key)
         owner = future is None
         if owner:
@@ -1635,13 +1646,21 @@ def indexed(path, stamp):
     if not owner:
         return future.result()
     try:
-        result = _indexed_cached(path, stamp)
+        result = Source(path, stamp)
+        weight = indexed_weight(result)
     except BaseException as error:
         with _indexed_lock:
             _indexed_builds.pop(key, None)
             future.set_exception(error)
         raise
     with _indexed_lock:
+        if weight <= INDEXED_CACHE_BYTES:
+            _indexed_sources[key] = (result, weight)
+            _indexed_bytes += weight
+            while (_indexed_bytes > INDEXED_CACHE_BYTES
+                   or len(_indexed_sources) > INDEXED_CACHE_COUNT):
+                _, (_, removed) = _indexed_sources.popitem(last=False)
+                _indexed_bytes -= removed
         _indexed_builds.pop(key, None)
         future.set_result(result)
     return result
