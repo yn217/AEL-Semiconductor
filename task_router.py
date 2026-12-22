@@ -1369,11 +1369,31 @@ def rtl_context_slices(artifact_id, source, ast_index, *, max_slice_bytes=256 * 
                                  max_ranges=max_ranges, prefer_line_breaks=True)
 
 
+def _ordered_rtl_boundaries(units, cancel_event=None):
+    """Check cancellation while collecting and consuming sorted module boundaries."""
+    boundaries, count = [], 0
+    for ranges in units.values():
+        for start, end, _, _ in ranges:
+            if count % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("RTL boundary sorting canceled")
+            boundaries.append((start, end))
+            count += 1
+    # Python's native sort is substantially faster than merging Python
+    # iterators. Check cancellation on both sides of the native sort.
+    if cancel_event is not None and cancel_event.is_set():
+        raise source_index.IndexCancelled("RTL boundary sorting canceled")
+    boundaries.sort()
+    for position, boundary in enumerate(boundaries):
+        if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL boundary sorting canceled")
+        yield boundary
+
+
 def rtl_unit_context_slices(artifact_id, source, units, *, max_slice_bytes=256 * 1024,
                             range_prefix="RTL", cancel_event=None, max_ranges=None):
     """Partition large RTL by indexed module boundaries without constructing an AST."""
     spans = []
-    for start, end in sorted((start, end) for ranges in units.values() for start, end, _, _ in ranges):
+    for start, end in _ordered_rtl_boundaries(units, cancel_event):
         if spans and start < spans[-1][1]:
             raise ValueError("overlapping RTL module boundaries")
         # Pack adjacent small modules and their intervening text together.
