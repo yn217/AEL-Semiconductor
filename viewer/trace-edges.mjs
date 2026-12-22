@@ -158,19 +158,20 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     start(targets,prepareTargets)
     return []
   }
-  resolve.windowTargets=(targets,artifact,window,root)=>{
+  resolve.windowTargets=(targets,artifact,window,root,includeProposed=false)=>{
     if(disposed)return []
     if(!window||!onReady||!needsTargetIndex(targets))return windowTargets(targets,artifact,window)
     let artifacts=windows.get(targets)
     if(!artifacts){artifacts=new Map();windows.set(targets,artifacts)}
     let roots=artifacts.get(artifact)
     if(!roots){roots=new Map();artifacts.set(artifact,roots)}
-    let entry=roots.get(root)
-    if(!entry){entry={index:null,cancelled:false};roots.set(root,entry)}
+    const rootKey=JSON.stringify([root??null,includeProposed])
+    let entry=roots.get(rootKey)
+    if(!entry){entry={index:null,cancelled:false};roots.set(rootKey,entry)}
     recentWindows.delete(entry)
     recentWindows.set(entry,()=>{
       entry.cancelled=true
-      roots.delete(root)
+      roots.delete(rootKey)
       if(!roots.size)artifacts.delete(artifact)
       if(pending.has(entry)){pending.delete(entry);pendingCount--}
     })
@@ -196,19 +197,16 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         if(disposed||entry.cancelled)return
         const target=targets[ordinal],span=target.anchor?.snapshot?.span
         if(span&&target.anchor.artifact===artifact){
-          let selected=target
-          if(root){
-            const refs=[], seen=new Set()
-            for(const ref of target.refs||[]){
-              if(belongs(ref.node?.id)){
-                const key=JSON.stringify([ref.node?.id,ref.t?.id,ref.t?.reviewState])
-                if(!seen.has(key)){seen.add(key);refs.push(ref)}
-              }
-              if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
+          const refs=[], seen=new Set()
+          for(const ref of target.refs||[]){
+            const state=ref.t?.reviewState
+            if((state==='approved'||includeProposed&&state==='proposed')&&(!root||belongs(ref.node?.id))){
+              const key=JSON.stringify([ref.node?.id,ref.t?.id,state])
+              if(!seen.has(key)){seen.add(key);refs.push(ref)}
             }
-            selected=refs.length?{anchor:target.anchor,refs}:null
+            if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
           }
-          if(selected)rows.push({target:selected,ordinal,start:span.startLine,end:lastSpanLine(span)})
+          if(refs.length)rows.push({target:{anchor:target.anchor,refs},ordinal,start:span.startLine,end:lastSpanLine(span)})
         }
         if(ordinal%2048===2047)await yieldControl()
       }
@@ -279,7 +277,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const targets=impact?.targets||[]
   const candidates=directOnly?(sourceIndex?.targets?sourceIndex.targets(targets,requirement.id):
     directTargets(targets,requirement.id)):targets
-  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id):
+  const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id,includeProposed):
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
     const dest=target.anchor

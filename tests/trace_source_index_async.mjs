@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createTraceSourceIndex} from '../viewer/trace-edges.mjs'
+import {createTraceSourceIndex,traceEndpointGroups} from '../viewer/trace-edges.mjs'
 
 const ids=Array.from({length:10000},(_,i)=>'S'+i)
 const owner={sourceAnchors:ids}, pauses=[], events=[]
@@ -39,7 +39,7 @@ assert.equal(events.length,2)
 let refReads=0
 const targets=Array.from({length:10000},(_,i)=>({
   anchor:{id:'D'+i,artifact:'RTL',snapshot:{span:{startLine:i+1,endLine:i+1}}},
-  get refs(){refReads++;return [{node:{id:i===9999?'REQ':'OTHER'}}]}
+  get refs(){refReads++;return [{node:{id:i===9999?'REQ':'OTHER'},t:{id:'T'+i,reviewState:'approved'}}]}
 }))
 const targetEvents=[]
 const targetIndex=createTraceSourceIndex(lookup,{
@@ -63,12 +63,13 @@ while(pauses.length){
 }
 assert.deepEqual([...targetIndex.windowTargets(targets,'RTL',{first:9999,last:10000})]
   .map(t=>t.anchor.id),['D9998','D9999'])
+assert.equal(refReads,targets.length*2)
 const cancelledTargets=createTraceSourceIndex(lookup,{
   yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>targetEvents.push(['unexpected'])
 })
 cancelledTargets.targets(targets,'REQ');cancelledTargets.dispose();pauses.shift()()
 await new Promise(resolve=>setImmediate(resolve))
-assert.equal(refReads,targets.length)
+assert.equal(refReads,targets.length*2)
 assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
 // A composite requirement must not rescan unrelated links that overlap its
 // visible RTL lines. Include a child and a cyclic, unrelated hierarchy.
@@ -77,7 +78,7 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   const nodes=new Map([['CHILD',{id:'CHILD',parent:'ROOT'}],['LOOP',{id:'LOOP',parent:'LOOP'}]])
   const overlap=Array.from({length:10000},(_,i)=>({
     anchor:{id:'A'+i,artifact:'RTL',snapshot:{span:{startLine:1,endLine:1}}},
-    get refs(){reads++;return [{node:{id:i===9999?'CHILD':'LOOP'}}]}
+    get refs(){reads++;return [{node:{id:i===9999?'CHILD':'LOOP'},t:{id:'T'+i,reviewState:'approved'}}]}
   }))
   const scoped=createTraceSourceIndex(id=>nodes.get(id),{
     yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>{}
@@ -105,6 +106,34 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   assert.deepEqual(index.targets(targets,'REQ')[0].refs,[ref,other])
   assert.deepEqual(index.windowTargets(targets,'RTL',{first:1,last:1},'REQ'),[])
   while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
-  assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ')][0].refs,[ref,other])
+  assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ')][0].refs,[ref])
+  assert.deepEqual(index.windowTargets(targets,'RTL',{first:1,last:1},'REQ',true),[])
+  while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
+  assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ',true)][0].refs,[ref,other])
+}
+// A dense destination with thousands of proposed traces must not rescan
+// those references on each approved-only redraw.
+{
+  let reads=0
+  const owner={id:'REQ',sourceAnchors:['S']}
+  const source={id:'S',artifact:'SPEC',valid:true,snapshot:{span:{startLine:1,endLine:1}}}
+  const dest={id:'D',artifact:'RTL',valid:true,snapshot:{span:{startLine:1,endLine:1}}}
+  const refs=Array.from({length:10000},(_,i)=>({node:owner,
+    get t(){reads++;return {id:'P'+i,reviewState:'proposed'}}}))
+  refs.push({node:owner,t:{id:'APPROVED',reviewState:'approved'}})
+  const targets=[{anchor:dest,refs}]
+  let ready
+  const index=createTraceSourceIndex(id=>id==='S'?source:null,{
+    yieldControl:async()=>{},onReady:()=>ready?.()
+  })
+  const window={first:1,last:1}
+  const options={artifact:'RTL',destinationWindow:window,sourceIndex:index}
+  const prepared=new Promise(resolve=>ready=resolve)
+  assert.equal(traceEndpointGroups({targets},owner,()=>null,options).groups.length,0)
+  await prepared
+  reads=0
+  for(let i=0;i<100;i++)assert.equal(traceEndpointGroups({targets},owner,()=>null,options).groups[0].trace,'APPROVED')
+  assert.equal(reads,0)
+  index.dispose()
 }
 console.log('Cooperative trace source and target indexes: PASS')
