@@ -14,9 +14,9 @@ class T(unittest.TestCase):
         got = s.evaluate("EDA-D05", {"existingDigest": "A", "incomingDigest": "B"})
         self.assertEqual(got["httpStatus"], 409)
 
-    def test_inventory_soc_not_implemented(self):
+    def test_inventory_reports_soc_without_execution(self):
         inv = s.inventory()
-        self.assertEqual(inv["soc"]["status"], "not_implemented")
+        self.assertEqual(inv["soc"]["status"], "present")
         self.assertEqual(inv["executionStatus"], "not_run")
         self.assertTrue(all(i["independentAcceptance"] == "not_run" for i in inv["ips"]))
 

@@ -1,6 +1,6 @@
 """REM-051: SoC fixture inventory (SOCFX-D01/D07) and runner for system-integration-oracles.json.
 
-Candidate contract only; examples/soc_eval does not exist, so it is reported not_implemented.
+Candidate contract only; soc status only reports whether examples/soc_eval exists; nothing is executed.
 """
 import json, math, sys
 from pathlib import Path
