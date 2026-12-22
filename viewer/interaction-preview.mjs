@@ -237,7 +237,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
   const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
-  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false}
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
   editor.className='interaction-preview'
@@ -425,7 +425,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     panel.append(table)
     panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
   }
-  async function gapList(group,start=0){
+  async function gapList(group,start=0,focusId=null){
+    gapPos.group=group;gapPos.start=start
     gapController?.abort();gapController=new AbortController()
     const signal=gapController.signal, box=el('gaplist')
     try{
@@ -446,9 +447,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
+          li.firstChild.dataset.gapId=g.id
           if(!first)li.firstChild.disabled=true
-          li.append(action('手動レビュー',()=>reviewGap(g.id)))
+          li.append(action('手動レビュー',()=>{gapPos.id=g.id;reviewGap(g.id)}))
           list.append(li)
         }
         if(!data.gaps.length)list.append(node('li','この区分の候補はありません。'))
@@ -456,7 +458,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(start)box.append(action('前の候補',()=>gapList(group,Math.max(0,start-20))))
         if(data.next!==null)box.append(action('次の候補',()=>gapList(group,data.next)))
       }
-      if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
+      const back=focusId&&[...box.querySelectorAll('[data-gap-id]')].find(b=>b.dataset.gapId===focusId)
+      if(back){back.focus();back.scrollIntoView({block:'nearest'})}
+      else if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
     }catch(error){fail(error,signal)}
   }
   async function reviewGap(id){
@@ -716,6 +720,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('export-json').onclick=()=>exportAll('json')
   el('export-cancel').onclick=()=>exportController?.abort()
   function jump(artifact,span,relatedIds=[]){
+    gapPos.resume=gapPos.group!==null
     dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true}}))
   }
@@ -1098,6 +1103,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(!el('draft-view').checked)gapList(null)
   }
   button.onclick=()=>{
+    if(gapPos.resume){
+      gapPos.resume=false;dialog.showModal();matrix();gapList(gapPos.group,gapPos.start,gapPos.id);return
+    }
+    gapPos.group=null;gapPos.start=0;gapPos.id=null
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
