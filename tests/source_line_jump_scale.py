@@ -38,7 +38,7 @@ def run():
                 times.append((perf_counter() - start) * 1000)
                 if rows != [f'assign signal_{line - 1} = data & mask;']:
                     raise AssertionError('Incorrect source position')
-            results.append(summarize(times))
+            results.append(summarize(times, correctness_verified=True))
         windows = []
         for source in sources:
             times = []
@@ -52,7 +52,7 @@ def run():
                     expected.append('')
                 if rows != expected:
                     raise AssertionError('Incorrect source window')
-            windows.append(summarize(times))
+            windows.append(summarize(times, correctness_verified=True))
         return dict(platform=platform.platform(), python=platform.python_version(), lines=100_000,
                     samples=len(lines), stride=STRIDE, sparse=results[0], cached=results[1],
                     sparseWindows=windows[0], cachedWindows=windows[1],

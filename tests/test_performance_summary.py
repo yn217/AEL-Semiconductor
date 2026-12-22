@@ -7,6 +7,14 @@ from performance_summary import summarize_trials
 
 
 class PerformanceSummaryTests(unittest.TestCase):
+    def test_scale_summary_requires_explicit_correctness(self):
+        from workbench_scale import summarize
+        self.assertEqual(summarize([1, 2])['assessment']['counts']['unverified'], 2)
+        checked = summarize([1, 2], correctness_verified=True)['assessment']
+        self.assertEqual(checked['counts']['success'], 2)
+        self.assertEqual(checked['p95Ms'], 2)
+        self.assertEqual(checked['verdict'], 'no_goal')
+
     def test_nearest_rank_and_goal(self):
         trials = [dict(state='success', elapsedMs=i, correctness=True) for i in range(1, 31)]
         result = summarize_trials(trials, required_count=30, goal_ms=29)
