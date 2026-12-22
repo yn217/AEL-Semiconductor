@@ -5,6 +5,7 @@ import {setupSpecFiles} from './spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
+import {cancelCenterOnUserInput} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
@@ -2505,6 +2506,7 @@ function firstVisibleSourceIndex(pane,base,count,top){
 }
 for(const id of ['spec','rtl','verification']){
   const pane=$(id)
+  cancelCenterOnUserInput(pane,centerPane)
   let frame=0, moving=false, retry=0
   function onScroll(){
     if(frame||moving)return

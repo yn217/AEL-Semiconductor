@@ -114,6 +114,20 @@ export function createPaneCenterQueue(requestFrame=callback=>requestAnimationFra
   return enqueue
 }
 
+// Manual scrolling takes priority over a pending automatic jump.
+export function cancelCenterOnUserInput(pane,center){
+  const cancel=()=>center.cancel(pane)
+  const onKey=event=>{
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End',' '].includes(event.key))cancel()
+  }
+  for(const type of ['wheel','touchstart','pointerdown'])pane.addEventListener(type,cancel,{passive:true})
+  pane.addEventListener('keydown',onKey)
+  return ()=>{
+    for(const type of ['wheel','touchstart','pointerdown'])pane.removeEventListener(type,cancel)
+    pane.removeEventListener('keydown',onKey)
+  }
+}
+
 // Return the old row index only for unchanged source text in the overlap.
 export function reusableWindowRow(previousFirst,previousRows,first,rows,index){
   const oldIndex=first+index-previousFirst
