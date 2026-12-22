@@ -66,6 +66,30 @@ def check_register(width, fields):
     return findings
 
 
+def check_address_map(blocks):
+    """Register address findings: bad range, overlap (a declared aliasRef at the same range is legal), missing alias target."""
+    findings, seen, names = [], [], {b.get("name") for b in blocks}
+    for block in blocks:
+        offset, bits = block.get("offsetBytes"), block.get("widthBits")
+        label = _field_label(block)
+        if not _is_int(offset) or offset < 0 or not _is_int(bits) or bits < 1:
+            findings.append(dict(code="BAD_RANGE", **label))
+            continue
+        end = offset + (bits + 7) // 8 - 1
+        target = block.get("aliasRef")
+        if target is not None and target not in names:
+            findings.append(dict(code="ALIAS_TARGET_MISSING", **label, aliasRef=target))
+        for other in seen:
+            if offset <= other["end"] and other["offset"] <= end:
+                declared = (target is not None and target == other["name"]) or other["aliasRef"] == block.get("name") and other["aliasRef"] is not None
+                if declared and (offset, end) != (other["offset"], other["end"]):
+                    findings.append(dict(code="ALIAS_RANGE_MISMATCH", **label, other=other["name"]))
+                else:
+                    findings.append(dict(code="DECLARED_ALIAS" if declared else "OVERLAP", **label, other=other["name"]))
+        seen.append(dict(name=block.get("name"), offset=offset, end=end, aliasRef=target))
+    return findings
+
+
 def _lane_mask(width, byte_enable):
     if byte_enable is None:
         return (1 << width) - 1
