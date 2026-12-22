@@ -148,6 +148,13 @@ def inspect_bytes(raw, base_line=1, base_column=1):
         if not isinstance(node, slang.syntax.SyntaxNode):
             return
         kind = node.kind.name
+        if kind == "BindDirective":
+            whole = part(node)
+            if whole:
+                rows.append(dict(kind="bind", scope=scope(node), span=whole["span"], name="",
+                                 components=dict(target=part(node.target),
+                                                 instantiation=part(node.instantiation))))
+            return
         if kind != "PropertyDeclaration" and kind not in ASSERTIONS:
             return
         if len(rows) >= MAX_ITEMS:
