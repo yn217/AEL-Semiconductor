@@ -1,0 +1,139 @@
+"""Verification pattern inspection (docs/56 9.2). Pure checks; nothing is executed."""
+import re
+
+ORDER = ("precondition", "stimulus", "expectedRef", "observation",
+         "obligation", "approval", "evidence")
+_TBD = re.compile(r"^\s*(tbd|tbc|todo|未定|未確定)\s*$", re.I)
+
+
+def _d(stage, code, subject, message, severity="error"):
+    return {"stage": stage, "code": code, "subject": subject,
+            "message": message, "severity": severity}
+
+
+def _find_cycle(deps):
+    state, found = {}, set()
+
+    def visit(node, path):
+        state[node] = 1
+        for nxt in deps.get(node, ()):
+            if nxt not in deps:
+                continue
+            if state.get(nxt) == 1:
+                found.update(path[path.index(nxt):] if nxt in path else [node, nxt])
+            elif nxt not in state:
+                visit(nxt, path + [nxt])
+        state[node] = 2
+
+    for n in deps:
+        if n not in state:
+            visit(n, [n])
+    return sorted(found, key=str)
+
+
+def _repeat_diag(ref, rep):
+    if isinstance(rep, bool) or not isinstance(rep, int):
+        return _d("stimulus", "manual-repeat", ref,
+                  "non-numeric repeat needs manual confirmation; not executed", "manual")
+    if rep <= 0:
+        return _d("stimulus", "bad-repeat", ref, "repeat must be > 0")
+    return None
+
+
+def check_schedule(pattern, schedule):
+    """Step schedule checks; the schedule is a later extension and optional."""
+    out = []
+    known = {s.get("id") for s in pattern.get("stimulus", [])}
+    seen, deps, domains = set(), {}, {}
+    for row in schedule:
+        ref = row.get("stepRef")
+        if ref in seen:
+            out.append(_d("stimulus", "duplicate-step", ref, "step scheduled twice"))
+        seen.add(ref)
+        if ref not in known:
+            out.append(_d("stimulus", "unknown-step", ref, "stepRef is not a stimulus id"))
+        deps[ref] = list(row.get("dependsOn") or [])
+        domains[ref] = row.get("domainRef")
+    for row in schedule:
+        ref = row.get("stepRef")
+        for dep in deps[ref]:
+            if dep not in known and dep not in domains:
+                out.append(_d("stimulus", "unknown-step", dep, f"{ref} dependsOn unknown step"))
+            elif (row.get("offset") is not None and domains.get(dep) is not None
+                  and domains[dep] != row.get("domainRef")):
+                out.append(_d("stimulus", "cross-domain-offset", ref,
+                              f"offset mixes domain {row.get('domainRef')} and {domains[dep]}"))
+        if "repeat" in row:
+            r = _repeat_diag(ref, row["repeat"])
+            if r:
+                out.append(r)
+    cyc = _find_cycle(deps)
+    if cyc:
+        out.append(_d("stimulus", "dependency-cycle", ",".join(map(str, cyc)), "dependsOn forms a cycle"))
+    return out
+
+
+def inspect_pattern(pattern, obligations=None, schedule=None, evidence=None):
+    """Diagnostics in ORDER plus status. obligations: {id: record};
+    evidence: None (not supplied -> unknown) or {checkpointId: result}."""
+    obligations = obligations or {}
+    out = []
+    for p in pattern.get("preconditions", []):
+        if not str(p.get("text", "")).strip():
+            out.append(_d("precondition", "empty-precondition", p.get("id"), "empty text"))
+    steps = pattern.get("stimulus", [])
+    if not steps:
+        out.append(_d("stimulus", "missing-stimulus", pattern.get("id"), "no stimulus: insufficient"))
+    ids = set()
+    for s in steps:
+        if s.get("id") in ids:
+            out.append(_d("stimulus", "duplicate-step", s.get("id"), "duplicate stimulus id"))
+        ids.add(s.get("id"))
+        r = _repeat_diag(s.get("id"), s.get("repeat"))
+        if r:
+            out.append(r)
+    if schedule:
+        out += check_schedule(pattern, schedule)
+    cps = pattern.get("expected", [])
+    if not cps:
+        out.append(_d("expectedRef", "missing-expected", pattern.get("id"), "no checkpoint: insufficient"))
+    seen, obl_union = set(), set()
+    for c in cps:
+        cid = c.get("id")
+        if cid in seen:
+            out.append(_d("expectedRef", "duplicate-checkpoint", cid, "duplicate checkpoint id"))
+        seen.add(cid)
+        if c.get("stimulusRef") not in ids:
+            out.append(_d("expectedRef", "unknown-step", cid,
+                          f"stimulusRef {c.get('stimulusRef')} is not a stimulus id"))
+        if not str(c.get("timing") or "").strip():
+            out.append(_d("expectedRef", "missing-timing", cid, "no expected time point: insufficient"))
+        if not c.get("observables"):
+            out.append(_d("observation", "missing-observable", cid, "no observation point: insufficient"))
+        for ref in c.get("obligationRefs") or []:
+            obl_union.add(ref)
+            if ref not in obligations:
+                out.append(_d("obligation", "unknown-obligation", cid, f"{ref} not found"))
+    reqs = set(pattern.get("requirements", []))
+    obl_reqs = {obligations[r].get("requirementId") for r in obl_union if r in obligations}
+    if reqs != obl_reqs and all(r in obligations for r in obl_union):
+        out.append(_d("obligation", "requirement-mismatch", pattern.get("id"),
+                      f"requirements {sorted(reqs)} != obligation requirements {sorted(obl_reqs, key=str)}"))
+    for c in cps:
+        if _TBD.match(str(c.get("expected") or "")) and pattern.get("lifecycle") in ("reviewed", "approved"):
+            out.append(_d("approval", "tbd-approved", c.get("id"), "TBD expected cannot be approved"))
+    if evidence is not None:
+        for c in cps:
+            if c.get("id") not in evidence:
+                out.append(_d("evidence", "missing-evidence", c.get("id"), "no evidence", "warning"))
+    out.sort(key=lambda x: ORDER.index(x["stage"]))
+    if any(x["severity"] == "error" for x in out):
+        status = "invalid"
+    elif any(x["severity"] == "manual" for x in out):
+        status = "manual-review"
+    elif evidence is None:
+        status = "unknown"
+    else:
+        status = "checked"
+    return {"patternId": pattern.get("id"), "status": status, "diagnostics": out,
+            "evidence": "unknown" if evidence is None else "supplied"}
