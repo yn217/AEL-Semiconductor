@@ -1367,10 +1367,20 @@ def rtl_search_words(requirements):
 _RTL_IDENTIFIER = re.compile(rb"[A-Za-z_$][A-Za-z0-9_$]*")
 
 
+def _source_ordered_slices(slices):
+    """Reuse source-ordered task references without copying their objects."""
+    previous = -1
+    for item in slices:
+        if item.start_byte < previous:
+            return sorted(slices, key=attrgetter("start_byte"))
+        previous = item.start_byte
+    return slices
+
+
 def _range_coordinate_digest(slices):
     import struct
     digest = sha256()
-    for item in sorted(slices, key=lambda r: r.start_byte):
+    for item in _source_ordered_slices(slices):
         digest.update(struct.pack(">QQ", item.start_byte, item.end_byte))
     return digest.digest()
 
@@ -1461,8 +1471,10 @@ def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, c
                         return result
         except (OSError, ValueError, TypeError, sqlite3.Error):
             database = None
-    refs = sorted(slices, key=lambda r: r.start_byte)
-    starts = [r.start_byte for r in refs]
+    refs = _source_ordered_slices(slices)
+    # Store offsets as packed integers rather than one Python object per
+    # window. Source-ordered references are already retained by the task.
+    starts = array("Q", (r.start_byte for r in refs))
     wanted = {word.encode("ascii"): word for word in words}
     if len(wanted) <= 128:
         alternatives = b"|".join(re.escape(word) for word in sorted(wanted, key=lambda w: (-len(w), w)))

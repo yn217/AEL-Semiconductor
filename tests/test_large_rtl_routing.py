@@ -17,6 +17,15 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_source_ordered_ranges_reuse_input_and_preserve_digest(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i, i + 1, "a" * 64)
+                     for i in range(5000))
+        self.assertIs(task_router._source_ordered_slices(refs), refs)
+        reversed_refs = tuple(reversed(refs))
+        self.assertEqual(tuple(task_router._source_ordered_slices(reversed_refs)), refs)
+        self.assertEqual(task_router._range_coordinate_digest(refs),
+                         task_router._range_coordinate_digest(reversed_refs))
+
     def test_large_task_validation_can_be_cancelled(self):
         refs = tuple(ContextSlice('ART-RTL', f'RTL-{i:08d}', i, i + 1, 'a' * 64)
                      for i in range(4096))

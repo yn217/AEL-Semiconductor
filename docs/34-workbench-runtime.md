@@ -459,6 +459,11 @@ Markdown の強調範囲は Unicode 座標で整列・統合し、各表示断�
 固定ファイル選択は graph Worker の共有カタログを検索する。4096件ごとに制御を返して旧検索を中止し、画面には先頭100 IDと総件数だけを返す。入力延長では最大20万件の一致位置を左右それぞれ再利用する。検査は node tests/file_search.mjs。
 ### Astra タスク識別子の省メモリ生成
 
+RTL 語彙検索と範囲 digest は、入力が原文順なら既存の範囲列を再利用する。
+順序が異なる入力は安定ソートする。検索用の開始 byte は 64 bit 配列で保持する。
+`test_source_ordered_ranges_reuse_input_and_preserve_digest` は列の再利用と
+並べ替え後の digest 一致を確認する。実モデルの推論時間は測定対象外。
+
 Windows / Python 3.10.9 の合成10,000範囲の単回測定では、構築済み圧縮索引のチェックポイント検索準備は追加1,096 bytes、全位置辞書の生成は589,260 bytesだった。500候補の並べ替えは全範囲走査12.81 ms、索引利用4.00 msだった。索引構築費用は別途必要。再測定は `python tests/rtl_plan_scale.py --ranges 10000 --updates 10` を使用する。実モデルの通信時間は含まない。
 
 チェックポイントの範囲番号は、密な範囲IDの場合にタスクの圧縮位置索引を再利用する。範囲ごとのPython辞書を追加作成せず、参照内容の一致を検査する。疎なIDは従来の辞書を使用する。`test_checkpoint_slice_positions.py` で並べ替えと不一致を検査する。
