@@ -1,0 +1,130 @@
+"""Core analysis rules for docs/38 section 8.2 (integer/numeric datapath).
+
+Pure functions. Insufficient evidence returns UNKNOWN, never a guessed value.
+"""
+UNKNOWN = "unknown"
+UNEVALUATED = "unevaluated"
+
+SUPPORTED_BITS_OPS = frozenset({"add", "sub", "mul", "shl", "shr", "neg"})
+FLOAT_FEATURES = ("special_values", "ftz", "rounding")
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def range_of(width, signed):
+    if not _is_int(width) or width <= 0 or not isinstance(signed, bool):
+        return None
+    if signed:
+        return (-(1 << (width - 1)), (1 << (width - 1)) - 1)
+    return (0, (1 << width) - 1)
+
+
+def required_width(lo, hi):
+    """Minimum (width, signed) holding every value in [lo, hi]."""
+    if not (_is_int(lo) and _is_int(hi)) or lo > hi:
+        return None
+    if lo >= 0:
+        return (max(hi.bit_length(), 1), False)
+    return (max((-lo - 1).bit_length(), hi.bit_length()) + 1, True)
+
+
+def product_range(a, b):
+    c = [x * y for x in a for y in b]
+    return (min(c), max(c))
+
+
+def mac_required_width(a_width, a_signed, b_width, b_signed, terms):
+    """Widths for a sum of `terms` products, derived from value ranges."""
+    ra, rb = range_of(a_width, a_signed), range_of(b_width, b_signed)
+    if ra is None or rb is None or not _is_int(terms) or terms <= 0:
+        return {"status": UNKNOWN, "reason": "invalid or missing operand format/terms"}
+    plo, phi = product_range(ra, rb)
+    slo, shi = plo * terms, phi * terms
+    pw, sw = required_width(plo, phi), required_width(slo, shi)
+    return {"status": "ok", "productRange": (plo, phi), "productWidth": pw[0],
+            "productSigned": pw[1], "sumRange": (slo, shi), "sumWidth": sw[0],
+            "sumSigned": sw[1]}
+
+
+def divide_nearest_even(value, divisor):
+    """Round value/divisor to nearest integer, ties to even, on |value|."""
+    if not _is_int(value) or not _is_int(divisor) or divisor <= 0:
+        return None
+    sign = -1 if value < 0 else 1
+    q, r = divmod(abs(value), divisor)
+    if 2 * r > divisor or (2 * r == divisor and q % 2 == 1):
+        q += 1
+    return sign * q
+
+
+def shift_right_nearest_even(value, shift):
+    if not _is_int(shift) or shift < 0:
+        return None
+    return divide_nearest_even(value, 1 << shift)
+
+
+def saturate(value, width, signed):
+    r = range_of(width, signed)
+    if r is None or not _is_int(value):
+        return None
+    return min(max(value, r[0]), r[1])
+
+
+def wrap(value, width, signed):
+    r = range_of(width, signed)
+    if r is None or not _is_int(value):
+        return None
+    v = value & ((1 << width) - 1)
+    return v - (1 << width) if signed and v > r[1] else v
+
+
+def apply_overflow(value, width, signed, policy):
+    """Saturation and wrap are distinct policies; any other policy is unknown."""
+    if policy == "saturate":
+        out = saturate(value, width, signed)
+    elif policy == "wrap":
+        out = wrap(value, width, signed)
+    else:
+        return {"status": UNKNOWN, "reason": "overflow policy not specified"}
+    if out is None:
+        return {"status": UNKNOWN, "reason": "invalid format or value"}
+    return {"status": "ok", "value": out, "overflowed": out != value}
+
+
+def check_float_profile(requested, supported):
+    """Float special values/FTZ/rounding only within the adopted scope."""
+    if not supported:
+        return {"status": UNKNOWN, "reason": "no adopted float scope"}
+    missing = [f for f in FLOAT_FEATURES if f not in requested]
+    if missing:
+        return {"status": UNKNOWN, "reason": "unspecified: " + ",".join(missing)}
+    bad = [f for f in FLOAT_FEATURES if requested[f] not in supported.get(f, ())]
+    if bad:
+        return {"status": UNKNOWN, "reason": "outside adopted scope: " + ",".join(bad)}
+    return {"status": "ok"}
+
+
+def bits_operation_status(op, oracle=None):
+    """Unsupported Bits arithmetic: external oracle or unevaluated."""
+    if op in SUPPORTED_BITS_OPS:
+        return {"status": "ok"}
+    if oracle:
+        return {"status": "external-oracle", "oracle": oracle}
+    return {"status": UNEVALUATED, "reason": "unsupported Bits arithmetic: %s" % op}
+
+
+def stage_values(math_value, stages):
+    """Keep the mathematical value separate from per-stage bit-exact results.
+
+    stages: list of dicts {name,width,signed,overflow}. mathValue is untouched.
+    """
+    out, cur = [], math_value
+    for s in stages:
+        res = apply_overflow(cur, s.get("width"), s.get("signed"), s.get("overflow"))
+        out.append(dict(res, stage=s.get("name")))
+        if res["status"] != "ok":
+            break
+        cur = res["value"]
+    return {"mathValue": math_value, "stages": out}
