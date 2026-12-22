@@ -432,6 +432,52 @@ def load_transaction_ordering(records, profile=None, snapshot=None):
     return by_id
 
 
+@lru_cache(maxsize=1)
+def coherency_candidate_validator():
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "schemas/coherency-contract-candidate.schema.json")
+    return Draft202012Validator(schema)
+
+
+_COHERENCY_SECTIONS = ("models", "lineStates", "operations", "litmus")
+
+
+def load_coherency_candidate(obj):
+    """Check a docs/52 9.1 candidate document. Returns errors and unknown fields; never fills values."""
+    errors, unknown = [], []
+    for error in coherency_candidate_validator().iter_errors(obj):
+        errors.append(f"{error.json_path}: {error.message[:240]}")
+    if errors:
+        return {"ok": False, "errors": errors, "unknown": unknown}
+    seen = set()
+    for section in _COHERENCY_SECTIONS:
+        for index, item in enumerate(obj.get(section, [])):
+            path = f"$.{section}[{index}]"
+            if item["id"] in seen:
+                errors.append(f"{path}: duplicate id {item['id']}")
+            seen.add(item["id"])
+            for key in ("snapshotId", "profileId"):
+                if item[key] != obj[key]:
+                    errors.append(f"{path}.{key}: {item[key]!r} differs from document {obj[key]!r}")
+            unknown.extend(f"{path}.{key}" for key, value in item.items() if value == "unknown")
+    models = obj.get("models", [])
+    agents = {a for m in models for a in m["agentRefs"]}
+    states = {s for m in models for s in m["stateRefs"]}
+    if models:
+        for index, item in enumerate(obj.get("lineStates", [])):
+            path = f"$.lineStates[{index}]"
+            if item["agentRef"] not in agents:
+                errors.append(f"{path}.agentRef: {item['agentRef']!r} not in any model agentRefs")
+            if item["stateRef"] not in states | {"unknown"}:
+                errors.append(f"{path}.stateRef: {item['stateRef']!r} not in any model stateRefs")
+            if item["owner"] is not None and item["owner"] not in agents:
+                errors.append(f"{path}.owner: {item['owner']!r} not in any model agentRefs")
+        for index, item in enumerate(obj.get("operations", [])):
+            if item["requesterRef"] not in agents:
+                errors.append(f"$.operations[{index}].requesterRef: {item['requesterRef']!r} not in any model agentRefs")
+    return {"ok": not errors, "errors": errors, "unknown": unknown}
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""
