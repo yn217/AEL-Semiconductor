@@ -1,4 +1,5 @@
 import {threePaneLayout,PANE_MINIMUM,THREE_PANE_WEIGHTS} from './multi-pane.mjs'
+import {createLayoutSaver} from './workspace-layout.mjs'
 // The ratio describes the specification pane even when the panes are swapped.
 export function splitGeometry(width, paddingLeft, paddingRight, divider, ratio, minimumRight=360){
   const available=Math.max(0,width-paddingLeft-paddingRight-divider)
@@ -114,6 +115,8 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   let stacked=false
   let beforePreset=null
   let drag=null, dragFrame=0
+  const saver=createLayoutSaver({setItem:(k,v)=>localStorage.setItem(k,v)},
+    detail=>window.dispatchEvent(new CustomEvent('sael:layout-save-failed',{detail})))
   try{
     const stored=localStorage.getItem(key)
     if(stored!==null&&Number.isFinite(Number(stored))&&Number(stored)>0&&Number(stored)<100)
@@ -175,7 +178,10 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
       splitGeometry(rect.width,left,right,divider,preferred,beforePreset?730:360)
     if(geometry.pixels!==null)preferred=geometry.ratio
     render()
-    if(save&&!beforePreset)try{localStorage.setItem(stacked?key+':stacked-ratio':key,String(preferred))}catch{}
+    if(save&&!beforePreset){
+      saver.schedule(stacked?key+':stacked-ratio':key,preferred)
+      if(save!=='debounce')saver.flush()
+    }
     if(save)window.dispatchEvent(new Event('sael:split-settled'))
   }
   splitter.addEventListener('pointerdown',event=>{
@@ -212,9 +218,9 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     if(!(stacked?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight']).includes(event.key))return
     event.preventDefault()
     const direction=(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)*(workspace.classList.contains('swapped')?-1:1)
-    set(preferred+direction,true)
+    set(preferred+direction,'debounce')
   })
-  splitter.addEventListener('input',()=>set(splitter.value,true))
+  splitter.addEventListener('input',()=>set(splitter.value,'debounce'))
   const observer=new ResizeObserver(()=>{
     if(drag)drag.geometry=measure()
     render()
@@ -228,6 +234,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   render()
   return {
     isStacked(){return stacked},
+    flushSave:saver.flush,
     setOrientation,
     setThreePane(enabled){
       if(enabled&&!beforePreset){
