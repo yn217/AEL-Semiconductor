@@ -351,6 +351,36 @@ def mark_stale(conn, run_id, current_input_digest, now):
         raise
 
 
+def stale_items(conn, run_id, target_keys, now):
+    """Persist a re-evaluation diff: only the listed items become stale; the others and their results are untouched.
+
+    A leased item loses its lease and its open attempt is closed as `stale`. A completed run becomes `partial`.
+    Unknown or already-stale keys are not counted, and nothing is deleted.
+    """
+    _utc(now, 'now')
+    keys = sorted(set(target_keys))
+    if not all(isinstance(k, str) and k for k in keys):
+        raise QueueError('target keys must be non-empty strings')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        changed = 0
+        for key in keys:
+            conn.execute("UPDATE exploration_attempt SET ended_at=?, result='stale' WHERE run_id=? AND target_key=? AND ended_at IS NULL", (now, run_id, key))
+            changed += conn.execute("UPDATE exploration_item SET status='stale', lease_token=NULL, lease_until=NULL, revision=revision+1 "
+                                    "WHERE run_id=? AND target_key=? AND status<>'stale'", (run_id, key)).rowcount
+        if changed and run['state'] in ('completed', 'queued', 'running'):
+            conn.execute("UPDATE exploration_run SET state=CASE WHEN state='completed' THEN 'partial' ELSE state END, "
+                         "run_revision=run_revision+1, updated_at=? WHERE run_id=?", (now, run_id))
+        conn.execute('COMMIT')
+        return changed
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
 def retry(conn, run_id, target_key, now):
     """Explicit retry of a blocked / failed / canceled item. Stale items cannot be retried: their input changed."""
     _utc(now, 'now')

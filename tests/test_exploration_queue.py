@@ -5,7 +5,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from exploration_queue import (QueueError, acquire, add_dependency, commit_item, create_run, finalize, mark_stale, open_queue,
-                               progress, retry, save_page, submit_request)
+                               progress, retry, save_page, stale_items, submit_request)
+from exploration_status import reevaluation_diff
 
 T0, T1, T2, T3 = ('2026-01-01T00:00:0%dZ' % n for n in range(4))
 RUN = dict(runId='R', projectId='P', snapshotId='S', profileId='default', planId='PL', planRevision=1,
@@ -190,6 +191,32 @@ class StaleAndRetryTests(unittest.TestCase):
                 mark_stale(conn, 'R', bad, T3)
         with self.assertRaises(QueueError):
             mark_stale(conn, 'NOPE', 'x', T3)
+
+    def test_reevaluation_diff_is_persisted_as_per_item_stale(self):
+        conn = fresh()
+        save_page(conn, 'R', '0', page(0, 4), '4', True, T1)
+        for token, status in (('a', 'proposed'), ('b', 'failed'), ('c', 'proposed')):
+            lease = acquire(conn, 'R', token, T1, T3)
+            commit_item(conn, 'R', lease['targetKey'], token, status, T2, '{}')
+        held = acquire(conn, 'R', 'd', T1, T3)['targetKey']
+        status = dict((r[0], r[2]) for r in rows(conn))
+        old = {k: 'v1' for k in status}
+        results = {k: dict(status=v, digest='v1') for k, v in status.items()}
+        new = dict(old, **{held: 'v2'})
+        diff = reevaluation_diff(old, new, results, 'd', 'd')
+        self.assertEqual(diff['stale'], [held])
+        self.assertEqual(stale_items(conn, 'R', diff['stale'], T2), 1)
+        after = dict((r[0], r[2]) for r in rows(conn))
+        self.assertEqual(after[held], 'stale')
+        self.assertEqual({k: v for k, v in after.items() if k != held}, {k: v for k, v in status.items() if k != held})
+        with self.assertRaises(QueueError):                                        # the old worker's late commit is refused
+            commit_item(conn, 'R', held, 'd', 'proposed', T2, '{}')
+        self.assertEqual(stale_items(conn, 'R', diff['stale'], T3), 0)             # already stale: no change
+        self.assertEqual(stale_items(conn, 'R', ['nope'], T3), 0)
+        with self.assertRaises(QueueError):
+            stale_items(conn, 'NOPE', [], T3)
+        with self.assertRaises(QueueError):
+            stale_items(conn, 'R', [''], T3)
 
     def test_blocked_and_failed_items_retry_explicitly_while_independent_items_keep_going(self):
         conn = fresh()
