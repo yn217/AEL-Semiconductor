@@ -2007,6 +2007,8 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     requests.get(id)?.abort();mounted.delete(id);pane.textContent='対象ファイルなし'
     const name=pane.parentNode.querySelector('h2 small')
     if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
+    const identity=pane.parentNode.querySelector('[data-source-identity]')
+    if(identity)identity.hidden=true
     return
   }
   const historyPosition=historySourcePositions.get(id)
@@ -2071,7 +2073,25 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   active=renderedRanges.active
   let selectedIndex=renderedRanges.index
   const name=pane.parentNode.querySelector('h2 small')
-  if(name&&name.textContent!==file.path){name.textContent=file.path;name.title=file.path}
+  if(name){if(name.textContent!==file.path)name.textContent=file.path;name.title=file.path}
+  if(name){
+    let identity=pane.parentNode.querySelector('[data-source-identity]')
+    if(!identity){
+      identity=document.createElement('small')
+      identity.dataset.sourceIdentity=''
+      identity.className='source-identity'
+      identity.tabIndex=0
+      name.after(identity)
+    }
+    const revision=file.revision??'未記録'
+    const label='rev '+revision+' · '+(file.hash||'').slice(0,8)
+    const detail=file.path+' · revision '+revision+' · SHA-256 '+(file.hash||'未記録')+
+      ' · snapshot '+snapshot.snapshotId+' · profile '+snapshot.profileId
+    if(identity.textContent!==label)identity.textContent=label
+    identity.title=detail
+    identity.setAttribute('aria-label',detail)
+    identity.hidden=false
+  }
   const prior=mounted.get(id)
   const retainSlidingWindow=!!windowMove&&prior?.art===art&&prior.hash===file.hash&&pane.contains(prior.node)
   // A cached impact reuses the same file-local ranges. Unrelated UI updates
@@ -3743,6 +3763,10 @@ function render(jump){
   document.querySelector('#pane-switch [data-pane="spec"]').textContent=leftPattern?'検証パタン':'仕様'
   document.querySelector('[data-search-pane="spec"]').hidden=leftPattern
   $('source').hidden=leftPattern
+  if(leftPattern){
+    const identity=$('spec').parentNode.querySelector('[data-source-identity]')
+    if(identity)identity.hidden=true
+  }
   $('source-format').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
   specFilesButton.hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current
   if($('spec-selection')){
@@ -3904,6 +3928,9 @@ function render(jump){
   $('verification').classList.toggle('code',rightKind==='sva')
   const rightLabel=$('right-file')
   rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':rightKind==='log'?'ログ原文':'SVA'
+  rightLabel.removeAttribute('title')
+  const rightIdentity=rightLabel.parentNode.querySelector('[data-source-identity]')
+  if(rightIdentity&&['pattern','evidence'].includes(rightKind)&&!artifactTabs.current)rightIdentity.hidden=true
   $('pattern-back').hidden=rightKind!=='sva'||!selectedPattern
   $('open-related-patterns').hidden=rightKind!=='rtl'||!!artifactTabs.current||!(remotePatterns.get(current.id)?.total??patterns(current).length)
   const manual=artifactTabs.current
@@ -3920,6 +3947,7 @@ function render(jump){
     $('verification').hidden=['rtl','spec','test'].includes(rightKind)
     $('verification').classList.toggle('code',['sva','log'].includes(rightKind))
     rightLabel.textContent=manual.file.path
+    rightLabel.title=manual.file.path
     requests.get(['rtl','spec','test'].includes(rightKind)?'verification':'rtl')?.abort()
     const selected=leftPattern&&chosenPattern?sva(chosenPattern,selectedCheckpoint):null
     artifactTabs.mount(load,selected)
