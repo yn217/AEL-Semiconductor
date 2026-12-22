@@ -1046,11 +1046,20 @@ class TaskRouter:
         if task.kind in {"propose_checkpoint_links", "review_change_impact"}:
             try:
                 policy = json.loads(task.preamble.decode("utf8"))
-                source_bytes = policy.get("sourceBytes", 0)
                 if task.kind == "review_change_impact":
-                    source_bytes = max(policy.get("changedSourceBytes", [0]) or [0])
-            except (UnicodeError, json.JSONDecodeError, AttributeError):
-                source_bytes = 0
+                    sizes = policy["changedSourceBytes"]
+                    if not isinstance(sizes, list) or not all(type(n) is int and n >= 0 for n in sizes):
+                        raise ValueError("invalid source sizes")
+                    source_bytes = max(sizes, default=0)
+                else:
+                    source_bytes = policy["sourceBytes"]
+                    if type(source_bytes) is not int or source_bytes < 0:
+                        raise ValueError("invalid source size")
+            except (UnicodeError, ValueError, TypeError, KeyError):
+                # Unknown source size must not silently route a large file to
+                # an ordinary provider. Rebuild the task from its source.
+                return RoutePlan(task.task_id, task.snapshot_id, "incomplete_search", (), task.slices,
+                                 ("invalid source size metadata; rebuild the task before routing",), task.digest)
         # Pattern batches are independently validated and never share a model
         # context. Their aggregate size does not require a large-context model.
         rtl_sizes = {}
