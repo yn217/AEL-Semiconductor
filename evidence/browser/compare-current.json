@@ -129,10 +129,10 @@
   "passed": true,
   "viewport": [
     782,
-    846
+    797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "711aac5b7b26e00839dc857c1f82825b71f06e65c45f34516112808cf1a90674",
+  "sourceFingerprint": "b8686afc8e7523580ff90c9ffbeaee040ba0b631abfcc8e8f32676d61a32a7d9",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T04:17:53.089930+00:00"
+  "receivedAt": "2026-12-22T04:21:40.233753+00:00"
 }
