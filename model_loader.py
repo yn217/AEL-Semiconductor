@@ -243,6 +243,33 @@ def non_ai_trace_validator():
     return base.evolve(schema=specialized)
 
 
+@lru_cache(maxsize=1)
+def migration_candidate_validator():
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "schemas" / "schema-migration-candidate.schema.json")
+    return Draft202012Validator(schema)
+
+
+def validate_migration_candidate(obj, plan=None):
+    """Check a MigrationPlan/MigrationJournal candidate (docs/94 8.1); raises ValueError."""
+    error = next(migration_candidate_validator().iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    if obj["type"] == "MigrationPlan":
+        source, target = obj["sourceVersions"], obj["targetVersions"]
+        if any(target[key] < source[key] for key in source):
+            raise ValueError("downgrade is not allowed")
+        ids = [step["id"] for step in obj["steps"]]
+        if len(set(ids)) != len(ids):
+            raise ValueError("duplicate step id")
+    elif plan is not None:
+        validate_migration_candidate(plan)
+        if obj["planDigest"] != digest(plan):
+            raise ValueError("planDigest mismatch")
+        if not set(obj["completedSteps"]) <= {step["id"] for step in plan["steps"]}:
+            raise ValueError("completedSteps not in plan")
+
+
 def validate(obj, project=False):
     kind = obj.get("kind")
     if not project and (not isinstance(kind, str) or kind not in validators()):
