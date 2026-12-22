@@ -57,3 +57,6 @@ BenchmarkProfile {id,fixtureDigest,hardware,os,browser,buildDigest,cacheMode,ope
 異なる検索語と同じ検索語の再検索を分離する。OS キャッシュは消去しない。
 [Windows 10 の測定結果](../evidence/core/global-source-search-scale.json)は
 8 MiB の合成データによる限定測定。MVP の 100 万行・30回の受入測定は別途必要。
+### アンカー同期位置の再選択
+
+同一 snapshot の仕様アンカーは先頭から順に索引化し、別ファイルへの再選択時に既読の範囲を再走査しない。最大4096ファイルの先頭アンカーを保持し、上限を超える場合も原文順の先頭を選ぶ。`node tests/anchor_scroll_sync.mjs` で重複、索引上限、同期スクロールを確認する。

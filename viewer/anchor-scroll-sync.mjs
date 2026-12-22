@@ -11,13 +11,19 @@ export function selectedScrollAnchor(anchors,artifact=null,explicit=null){
   if(!artifact||anchors.length<1024){
     return anchors.find(anchor=>anchor?.valid&&(!artifact||anchor.artifact===artifact))||null
   }
-  let cache=anchorLookups.get(anchors)
-  if(!cache){cache=new Map();anchorLookups.set(anchors,cache)}
-  if(!cache.has(artifact)){
-    if(cache.size>=16)cache.delete(cache.keys().next().value)
-    cache.set(artifact,anchors.find(anchor=>anchor?.valid&&anchor.artifact===artifact)||null)
+  // The snapshot's anchor list is immutable. Scan it incrementally so switching
+  // between files never repeatedly walks the same large prefix.
+  let state=anchorLookups.get(anchors)
+  if(!state){state={first:new Map(),cursor:0};anchorLookups.set(anchors,state)}
+  if(state.first.has(artifact))return state.first.get(artifact)
+  while(state.cursor<anchors.length){
+    if(state.first.size>=4096)return anchors.find(anchor=>anchor?.valid&&anchor.artifact===artifact)||null
+    const anchor=anchors[state.cursor++]
+    if(!anchor?.valid||!anchor.artifact)continue
+    if(state.first.size<4096&&!state.first.has(anchor.artifact))state.first.set(anchor.artifact,anchor)
+    if(anchor.artifact===artifact)return state.first.get(artifact)||anchor
   }
-  return cache.get(artifact)
+  return null
 }
 
 export function setupAnchorScrollSync(button,panes){

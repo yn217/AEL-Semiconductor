@@ -24,6 +24,20 @@ assert.equal(selectedScrollAnchor([first,second],'SECOND'),second)
 assert.equal(selectedScrollAnchor([first,second],'SECOND',explicit),explicit)
 assert.equal(selectedScrollAnchor([first,second],'OTHER',explicit),null)
 assert.equal(selectedScrollAnchor([{...first,valid:false},second]),second)
+const many=Array.from({length:12000},(_,i)=>anchor('FILE-'+Math.floor(i/2)))
+let reads=0
+const tracked=new Proxy(many,{get(target,key,receiver){
+  if(typeof key==='string'&&/^\d+$/.test(key))reads++
+  return Reflect.get(target,key,receiver)
+}})
+assert.equal(selectedScrollAnchor(tracked,'FILE-2000'),many[4000])
+const scanned=reads
+assert.equal(selectedScrollAnchor(tracked,'FILE-100'),many[200])
+assert.equal(reads,scanned,'previously scanned files use the index')
+assert.equal(selectedScrollAnchor(tracked,'FILE-5000'),many[10000])
+assert.equal(selectedScrollAnchor(tracked,'FILE-4500'),many[9000],
+  'files beyond the index budget retain first-match semantics')
+assert.equal(selectedScrollAnchor(tracked,'MISSING'),null)
 sync.setPair(anchor('LEFT'),anchor('RIGHT'))
 button.onclick()
 assert.equal(right.scrollTop,40)
