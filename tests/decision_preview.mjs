@@ -182,3 +182,16 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   const ac2=new AbortController();ac2.abort()
   await assert.rejects(()=>collectDecisionExport(async()=>({}),false,ac2.signal),e=>e.progress.total===null)
 }
+
+// D07 (#158, DT-AT-02 / DT-D03): missing, unconfirmed and conflict stay separate in matrix and CSV.
+{
+  const mk=(id,wr,state)=>({id,selections:{rst:'1',wr},cells:[{outputId:'o',specificationState:state,expectationCandidates:[]}]})
+  const rows=[mk('M','0','undefined'),mk('U','1','unknown'),mk('C','2','conflict'),mk('D','3','defined')]
+  const m=buildTwoAxisMatrix(rows,'rst','wr','o')
+  assert.deepEqual(m.cells.get('1\x000').states,{undefined:1})
+  assert.deepEqual(m.cells.get('1\x001').states,{unknown:1})
+  assert.deepEqual(m.cells.get('1\x002').states,{conflict:1})
+  assert.equal(m.cells.get('1\x003').gapCount,0)
+  const out=buildDecisionCsv(['rst','wr'],['o'],rows).slice(1).trimEnd().split('\r\n')
+  assert.deepEqual(out.slice(1).map(l=>l.split(',')[3]),['undefined','unknown','conflict','defined'])
+}
