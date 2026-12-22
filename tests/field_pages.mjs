@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict'
+import {hasCheckerObservation} from '../viewer/field-pages.mjs'
+assert.equal(hasCheckerObservation(['test','uvm']),false)
+assert.equal(hasCheckerObservation(['test','sva']),true)
+assert.equal(hasCheckerObservation(['checker']),true)
 import {fieldPage,itemPosition,tracesForField,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from '../viewer/field-pages.mjs'
 

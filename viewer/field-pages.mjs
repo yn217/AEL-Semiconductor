@@ -53,6 +53,12 @@ export function observedSummaries(fields,checkpoint){
   return value?[value]:[]
 }
 
+// Test or stimulus links alone do not identify an assertion/checker.
+export function hasCheckerObservation(kinds){
+  for(const kind of kinds)if(kind==='sva'||kind==='checker')return true
+  return false
+}
+
 // Test implementations may be linked as stimulus (realized_by), while
 // assertions are normally linked as observations (observed_by).
 export function verificationSummaries(fields,checkpoint,includeStimulus=false){

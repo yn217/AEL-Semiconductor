@@ -29,7 +29,7 @@ class ProbeHandler(serve.Handler):
             bootstrap += b"\nif(new URLSearchParams(location.search).has('multiProbe')) import('/__multi_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('overviewProbe')) import('/__overview_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('minimapProbe')) import('/__minimap_probe.mjs');\n"
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('missingObservationProbe')) import('/__missing_observation_probe.mjs?run='+Date.now()); else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
         if path == "/__history_probe.mjs":
             return self.send((ROOT / "tests/inapp_history_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__conflict_probe.mjs":
@@ -38,6 +38,8 @@ class ProbeHandler(serve.Handler):
             return self.send((ROOT / "tests/inapp_race_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__link_probe.mjs":
             return self.send((ROOT / "tests/inapp_link_probe.mjs").read_bytes(), mime="text/javascript")
+        if path == "/__missing_observation_probe.mjs":
+            return self.send((ROOT / "tests/inapp_missing_observation_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__compare_probe.mjs":
             return self.send((ROOT / "tests/inapp_compare_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__multi_probe.mjs":
@@ -127,6 +129,8 @@ def main():
                         help="Permit review writes only in a temporary fixture copy")
     parser.add_argument("--gap-sandbox", action="store_true",
                         help="Add a missing expectation to the isolated review fixture")
+    parser.add_argument("--missing-observation-sandbox", action="store_true",
+                        help="Remove one observation link from an isolated fixture copy")
     parser.add_argument("--impact-sandbox", action="store_true",
                         help="Publish two snapshots of an isolated fixture for impact review")
     parser.add_argument("--long-source-sandbox", action="store_true",
@@ -154,7 +158,9 @@ def main():
             ("127.0.0.1", args.port), ProbeHandler) as server:
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
-            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox or args.batch_relocation_sandbox else fixture)
+            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.missing_observation_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox or args.batch_relocation_sandbox else fixture)
+        if args.missing_observation_sandbox:
+            (server.project / ".sael/traces/TR-CP-003-03-CP-04.json").unlink()
         if args.gap_sandbox:
             preview = server.project / "analysis/interaction-preview.json"
             data = json.loads(preview.read_text(encoding="utf8"))

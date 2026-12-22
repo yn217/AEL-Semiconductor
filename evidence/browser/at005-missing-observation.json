@@ -1,0 +1,34 @@
+{
+  "scope": "AT-005 missing observation in isolated fixture",
+  "checks": [
+    {
+      "check": "Requirement retained",
+      "passed": true
+    },
+    {
+      "check": "Missing checker explicitly labelled",
+      "passed": true
+    },
+    {
+      "check": "No fabricated checker link",
+      "passed": true
+    },
+    {
+      "check": "Test observation remains available",
+      "passed": true
+    },
+    {
+      "check": "Other checkpoint retains its link",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1280,
+    720
+  ],
+  "snapshotId": "d99bb6abd4f0652affc35de3eefb8be1539a84a0146ae201254e0595be4681a8",
+  "sourceFingerprint": "5ef526dc757246a499bce20910d357d9d8fc427ff53dbd9b1719b5c1ba12412c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T00:40:23.931152+00:00"
+}
