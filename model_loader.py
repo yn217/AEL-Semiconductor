@@ -396,6 +396,42 @@ def check_dft_records(records, profile, snapshot, known_ids=()):
     return dict(findings=findings, undetermined=undetermined)
 
 
+@lru_cache(maxsize=1)
+def transaction_ordering_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas" / "transaction-ordering-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def load_transaction_ordering(records, profile=None, snapshot=None):
+    """Validate docs/51 9.1 candidate records; unknown slots stay unknown."""
+    by_id = {}
+    for r in records:
+        error = next(transaction_ordering_validator().iter_errors(r), None)
+        if error:
+            raise ValueError(f"{error.json_path}: {error.message[:240]}")
+        if r["id"] in by_id:
+            raise ValueError(f"duplicate id {r['id']}")
+        if profile is not None and r["profileId"] != profile:
+            raise ValueError(f"{r['id']}: profile mismatch")
+        if snapshot is not None and r["baseSnapshotId"] != snapshot:
+            raise ValueError(f"{r['id']}: snapshot mismatch")
+        by_id[r["id"]] = r
+    for r in by_id.values():
+        refs = (r["orderingRules"] if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list)
+                else [])
+        for ref in refs:
+            if by_id.get(ref, {}).get("kind") != "OrderingRule":
+                raise ValueError(f"{r['id']}: unresolved ordering rule {ref}")
+        if r["kind"] == "TransactionInstance":
+            contract = by_id.get(r["contractRef"])
+            if contract is None or contract["kind"] != "TransactionContract":
+                raise ValueError(f"{r['id']}: unresolved contract {r['contractRef']}")
+            if (contract["profileId"], contract["instancePath"]) != (r["profileId"], r["instancePath"]):
+                raise ValueError(f"{r['id']}: contract profile or instance differs")
+    return by_id
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""
