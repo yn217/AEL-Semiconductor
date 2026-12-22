@@ -298,5 +298,46 @@ class ReviewTests(unittest.TestCase):
             self.write(dict(self.request, record=draft), PROPOSE)
 
 
+class RejectionLedgerTest(ReviewTests):
+    def other_body(self):
+        other = "TR-RTL-001"
+        digest = reviews.describe(self.model, self.model.records[other])["targetDigest"]
+        return dict(self.request, targetId=other, targetDigest=digest, decision="proposed",
+                    reason="Guard condition revised after rejection")
+
+    def test_reject_defer_reproposal_keep_history_and_stay_distinct(self):
+        rejected = self.write(dict(self.body, decision="rejected", reason="Pointer update unproven"))
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "rejected")
+        deferred = self.write(dict(self.body, decision="deferred", reason="Wait for spec owner"))
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "deferred")
+        self.assertEqual(self.model.records[rejected]["decision"], "rejected")
+        self.assertEqual(self.model.records[deferred]["previousReviewId"], rejected)
+
+        for bad in (dict(reproposalOf="REV-MISSING"), dict(reproposalOf=deferred),
+                    dict(decision="proposed", targetId=TARGET, reproposalOf=rejected),
+                    dict(reproposalOf="")):
+            with self.assertRaises(ValueError):
+                self.write(dict(self.other_body(), **bad))
+        with self.assertRaises(ValueError):
+            self.write(dict(self.other_body(), reproposalOf=None, decision="proposed"))
+        with self.assertRaises(ValueError):
+            self.write({k: v for k, v in self.other_body().items() if k != "reproposalOf"})
+
+        new = self.write(dict(self.other_body(), reproposalOf=rejected))
+        self.reload()
+        self.assertEqual(self.model.records[new]["reproposalOf"], rejected)
+        self.assertEqual(self.model.records[new]["targetId"], "TR-RTL-001")
+        state = reviews.describe(self.model, self.model.records["TR-RTL-001"])
+        self.assertEqual((state["reviewState"], state["reproposalOf"]), ("reproposed", rejected))
+        self.assertEqual(reviews.describe(self.model, self.model.records[TARGET])["reviewState"], "deferred")
+        ledger = {row["reviewId"]: row for row in reviews.rejection_ledger(self.model)}
+        self.assertEqual(set(ledger), {rejected, deferred})
+        self.assertEqual([r["reviewId"] for r in ledger[rejected]["reproposals"]], [new])
+        self.assertEqual(ledger[deferred]["reproposals"], [])
+        self.assertEqual(self.model.records[new]["decision"], "proposed")
+
+
 if __name__ == "__main__":
     unittest.main()
