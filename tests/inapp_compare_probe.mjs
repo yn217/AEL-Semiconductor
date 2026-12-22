@@ -66,10 +66,19 @@ try{
   const pane=find('#spec'), paneBounds=pane.getBoundingClientRect()
   const middle=(Math.max(0,paneBounds.top)+Math.min(innerHeight,paneBounds.bottom))/2
   pane.scrollTop+=character.getBoundingClientRect().top-middle
-  const bounds=character.getBoundingClientRect()
-  const x=bounds.left+bounds.width*.25,y=bounds.top+bounds.height*.5
+  let bounds=character.getBoundingClientRect()
+  let x=bounds.left+bounds.width*.25,y=bounds.top+bounds.height*.5
   const caret=document.caretRangeFromPoint(x,y)
   check(!!caret&&sourceSpan.contains(caret.startContainer),'Pointer resolves to source')
+  window.getSelection().collapse(textNode,offset)
+  const sourceLine=sourceSpan.closest('[data-source-line]').dataset.sourceLine
+  await waitFor(()=>find('#spec')?.parentElement.querySelector('.source-caret-status')?.textContent===`原文 L${sourceLine}:51`,
+    'source caret position')
+  check(true,'Rendered source caret shows original line and column')
+  window.getSelection().removeAllRanges()
+  // Recheck the source geometry after the header label updates.
+  bounds=character.getBoundingClientRect()
+  x=bounds.left+bounds.width*.25;y=bounds.top+bounds.height*.5
   check(window.getSelection().isCollapsed,'Pointer selection is collapsed')
   sourceSpan.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,
     clientX:x,clientY:y}))

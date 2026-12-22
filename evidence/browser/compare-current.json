@@ -34,6 +34,10 @@
       "passed": true
     },
     {
+      "check": "Rendered source caret shows original line and column",
+      "passed": true
+    },
+    {
       "check": "Pointer selection is collapsed",
       "passed": true
     },
@@ -140,7 +144,7 @@
     797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "bda426726a41db8105e6f0e1dca5653f4a2d0b378f47e6beca6c5b12596f7431",
+  "sourceFingerprint": "6e036c68c5d8edd5831215f1453a37fe2548692e6788e404c99c013a2091f5ac",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T04:23:45.085674+00:00"
+  "receivedAt": "2026-12-22T05:00:53.236199+00:00"
 }

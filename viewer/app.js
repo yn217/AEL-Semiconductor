@@ -9,7 +9,7 @@ import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.m
 import {cancelCenterOnUserInput} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from './source-paint.mjs'
-import {pointerSourceRange} from './pointer-source-range.mjs'
+import {pointerSourceRange,sourceSelectionPoint} from './pointer-source-range.mjs'
 import {setupPatternCatalog} from './pattern-catalog.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
 import {setWritable,statusMode} from './connection.mjs'
@@ -30,7 +30,7 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
-import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceColumnForTextNode,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupRelationMap} from './relation-map.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -1758,7 +1758,7 @@ async function prepareSyntaxForWindow(rows,initial,signal){
   return analysis
 }
 const mounted=new Map()
-const sourceLocations=setupSourceLocations({spec:$('spec'),rtl:$('rtl')},id=>mounted.get(id),
+const sourceLocations=setupSourceLocations({spec:$('spec'),rtl:$('rtl'),verification:$('verification')},id=>mounted.get(id),
   (id,view,anchor)=>load(id,view.art,view.inputActive,anchor.snapshot.span.startLine,false,null,view.archiveFile))
 const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
   jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
@@ -5365,31 +5365,8 @@ if(snapshot.session){
     const sel=window.getSelection()
     if(sel.isCollapsed||!sel.rangeCount)return null
     const range=sel.getRangeAt(0)
-    function point(node,offset){
-      const element=node.nodeType===1?node:node.parentElement
-      const row=element?.closest('#rtl .row,#verification .row,#spec .raw,#spec .row')
-      if(!row||row.firstChild.contains(node))return
-      // Reuse the trace index for code and rendered Markdown source spans.
-      // Rendered text outside a mapped span still uses the fallback below.
-      if(node.nodeType===3&&(row.classList.contains('row')||element.closest('[data-source-start]'))){
-        const position=sourceColumnForTextNode(row,node,offset)
-        if(position)return {row,line:row.querySelector('.num').textContent,column:position.column}
-      }
-      const prefix=document.createRange()
-      const mapped=element.closest('[data-source-start]')
-      if(mapped&&row.contains(mapped)){
-        prefix.selectNodeContents(mapped)
-        prefix.setEnd(node,offset)
-        return {row,line:row.querySelector('.num').textContent,
-          column:Number(mapped.dataset.sourceStart)+sourceColumnLength(prefix.toString())+1}
-      }
-      if(row.classList.contains('md-rendered'))return null
-      prefix.setStartAfter(row.firstChild)
-      prefix.setEnd(node,offset)
-      return {row,line:row.firstChild.textContent,column:sourceColumnLength(prefix.toString())+1}
-    }
-    const left=point(range.startContainer,range.startOffset)
-    const right=point(range.endContainer,range.endOffset)
+    const left=sourceSelectionPoint(range.startContainer,range.startOffset)
+    const right=sourceSelectionPoint(range.endContainer,range.endOffset)
     if(!left||!right||left.row.parentElement!==right.row.parentElement)return null
     const start=left.line+':'+left.column,end=right.line+':'+right.column
     if(start===end)return null

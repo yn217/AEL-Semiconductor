@@ -1,3 +1,5 @@
+import {sourceSelectionPoint} from './pointer-source-range.mjs'
+
 // Locate a selected source line without changing selection or fetching source.
 export function sourceLocation(pane,view,anchor){
   const span=anchor?.snapshot?.span
@@ -13,30 +15,60 @@ export function sourceLocation(pane,view,anchor){
 }
 
 export function setupSourceLocations(panes,getView,reveal){
-  const selected=new Map(), buttons=new Map()
+  const selected=new Map(), buttons=new Map(), carets=new Map(), positions=new Map()
   let frame=0
   function update(){
     frame=0
     for(const [id,button] of buttons){
       const anchor=selected.get(id), location=sourceLocation(panes[id],getView(id),anchor)
+      const position=positions.get(id)
+      if(position&&position.art!==getView(id)?.art){positions.delete(id);carets.get(id).hidden=true}
       button.hidden=!['above','below','folded'].includes(location)
       if(!button.hidden)button.textContent=location==='above'?'↑ 選択範囲へ':location==='below'?'↓ 選択範囲へ':'折り畳み内の選択範囲へ'
     }
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(update)}
+  function selectionChanged(){
+    const selection=window.getSelection(), node=selection?.focusNode
+    if(!node)return
+    for(const [id,pane] of Object.entries(panes)){
+      if(!pane.contains(node))continue
+      const point=sourceSelectionPoint(node,selection.focusOffset), view=getView(id)
+      if(!point||!view||point.row.dataset.sourceArtifact!==view.art)return
+      const label=carets.get(id)
+      positions.set(id,{art:view.art})
+      const value=`原文 L${point.line}:${point.column}`
+      if(label.textContent!==value)label.textContent=value
+      label.hidden=false
+      return
+    }
+  }
+  let selectionFrame=0
+  function onSelection(){
+    if(!selectionFrame)selectionFrame=requestAnimationFrame(()=>{selectionFrame=0;selectionChanged()})
+  }
   for(const [id,pane] of Object.entries(panes)){
     const button=document.createElement('button')
     button.type='button';button.className='source-location-jump';button.hidden=true
     button.onclick=()=>{const anchor=selected.get(id),view=getView(id);if(anchor&&view?.art===anchor.artifact)reveal(id,view,anchor)}
     pane.before(button);pane.addEventListener('scroll',schedule,{passive:true})
     pane.addEventListener('sv-fold-changed',schedule);buttons.set(id,button)
+    const caret=document.createElement('small')
+    caret.className='source-caret-status';caret.hidden=true
+    const heading=pane.parentElement.querySelector(':scope > h2')
+    if(heading)heading.append(caret)
+    else pane.before(caret)
+    carets.set(id,caret)
   }
+  document.addEventListener('selectionchange',onSelection)
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-measure',schedule)
   return {set(id,anchor){if(anchor)selected.set(id,anchor);else selected.delete(id);schedule()},schedule,
     dispose(){if(frame)cancelAnimationFrame(frame);window.removeEventListener('resize',schedule)
+      if(selectionFrame)cancelAnimationFrame(selectionFrame)
+      document.removeEventListener('selectionchange',onSelection)
       window.removeEventListener('sael:split-measure',schedule)
       for(const [id,button] of buttons){panes[id].removeEventListener('scroll',schedule)
-        panes[id].removeEventListener('sv-fold-changed',schedule);button.remove()}
-      buttons.clear();selected.clear()}}
+        panes[id].removeEventListener('sv-fold-changed',schedule);button.remove();carets.get(id).remove()}
+      buttons.clear();selected.clear();carets.clear();positions.clear()}}
 }
