@@ -10,10 +10,28 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
 from pattern_checkpoint import PatternCheckpoints
+from task_dispatch_budget import TaskBudgetExhausted
 import test_pattern_job_resume as fixtures
 
 
 class PatternCheckpointTests(unittest.TestCase):
+    def test_budget_exhaustion_preserves_unfinished_work(self):
+        with TemporaryDirectory() as folder:
+            store = PatternCheckpoints(Path(folder) / "jobs.sqlite")
+            state, model, task, plan, ranges = fixtures.make()
+            state.pattern_checkpoints = store
+            job = state.task_jobs["JOB"]
+            job["_pat"] = state._new_pattern_state(model, task, plan, ranges)
+            state._persist_pattern_job_locked(job)
+            with patch.object(serve.task_router, "execute_pattern_assignment",
+                              side_effect=TaskBudgetExhausted("budget exhausted")):
+                state._run_pattern_task("JOB")
+            self.assertEqual(job["state"], "canceled")
+            self.assertEqual(job["completedUnits"], 0)
+            self.assertEqual(job["data"]["remainingAssignmentCount"], len(plan.assignments))
+            self.assertIn("budget exhausted", " ".join(job["diagnostics"]))
+            self.assertEqual(self.restore(store).task_jobs["JOB"]["state"], "canceled")
+
     def restore(self, store, snapshot="snap"):
         state, *_ = fixtures.make()
         state.task_slots.release()

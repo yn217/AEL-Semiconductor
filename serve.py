@@ -26,6 +26,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import model_loader
 from project_write_lock import publication_lock
+from task_dispatch_budget import TaskBudgetExhausted
 import reviews
 import task_router
 import source_index
@@ -2540,6 +2541,7 @@ class State:
         diagnostics = list(plan.diagnostics)
         canceled = False
         completed_result = False
+        budget_stopped = threading.Event()
 
         def is_canceled():
             with self.task_lock:
@@ -2563,8 +2565,12 @@ class State:
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
                 with self.provider_execution(assignment.provider_id, is_canceled):
                     self._require_current_task_snapshot(task.snapshot_id)
-                    return task_router.execute_pattern_assignment(model, task, plan, assignment,
-                        read_range, adapter, external_send_enabled=self.external_send_enabled)
+                    try:
+                        return task_router.execute_pattern_assignment(model, task, plan, assignment,
+                            read_range, adapter, external_send_enabled=self.external_send_enabled)
+                    except TaskBudgetExhausted:
+                        budget_stopped.set()
+                        raise
 
             try:
                 submitted_indices = deque()
@@ -2579,7 +2585,7 @@ class State:
                     for end, batch in ordered_assignment_batches(pool, execute_one,
                             pending_assignments(), limit=parallelism,
                             before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
-                            stop_requested=is_canceled):
+                            stop_requested=lambda: budget_stopped.is_set() or is_canceled()):
                         with self.task_lock:
                             for index, future in batch:
                                 real = submitted_indices.popleft()
@@ -2606,6 +2612,9 @@ class State:
                                 self._persist_pattern_job_locked(current)
             except _PatternCanceled:
                 canceled = True
+            if budget_stopped.is_set():
+                canceled = True
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current and current.get("_cancelRequested") and len(state["finished"]) < len(plan.assignments):
@@ -2655,7 +2664,8 @@ class State:
                 # Otherwise a concurrent resume can race this worker's cleanup.
                 self.task_slots.release()
                 if current and canceled and current.get("state") != "stale":
-                    current.update(state="canceled", message="中断しました。完了済みの割当は再開時に再実行しません")
+                    current.update(state="canceled", message="呼出し上限に達しました。未処理割当を保持しています"
+                                   if budget_stopped.is_set() else "中断しました。完了済みの割当は再開時に再実行しません")
                 elif current and completed_result and current.get("state") != "stale":
                     current.update(state="completed", message="パタン候補の確認が完了しました")
                 if current:
@@ -2882,6 +2892,7 @@ class State:
         transport_failures = 0
         checkpoint_completed = 0
         checkpoint_time = time.monotonic()
+        budget_stopped = threading.Event()
 
         def cancelled():
             with self.task_lock:
@@ -2893,9 +2904,13 @@ class State:
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
                 with self.provider_execution(assignment.provider_id, cancelled):
                     self._require_current_task_snapshot(task.snapshot_id)
-                    return task_router.execute_assignment(
-                        model, task, plan, assignment, read_range, adapter,
-                        external_send_enabled=self.external_send_enabled, cancelled=cancelled)
+                    try:
+                        return task_router.execute_assignment(
+                            model, task, plan, assignment, read_range, adapter,
+                            external_send_enabled=self.external_send_enabled, cancelled=cancelled)
+                    except TaskBudgetExhausted:
+                        budget_stopped.set()
+                        raise
 
         try:
             capacities = self.planned_provider_capacities(plan)
@@ -2924,7 +2939,7 @@ class State:
                 futures, ready, active = {}, {}, {}
                 while head is not None:
                     with self.task_lock:
-                        if not self.task_jobs[job_id]["_cancelRequested"]:
+                        if not self.task_jobs[job_id]["_cancelRequested"] and not budget_stopped.is_set():
                             while len(futures) < limit:
                                 eligible = []
                                 for provider, queue in queues.items():
@@ -3023,9 +3038,11 @@ class State:
             # an index for every range in a large task.
             order_rtl_proposals(proposals, task.slices, task=task)
             with self.task_lock:
-                canceled = self.task_jobs[job_id]["_cancelRequested"]
+                canceled = self.task_jobs[job_id]["_cancelRequested"] or budget_stopped.is_set()
                 stale = self.task_jobs[job_id].get("_staleRequested", False)
             if canceled:
+                if budget_stopped.is_set():
+                    diagnostics.append("provider request budget exhausted; create a new task to continue")
                 # Failed assignments are already represented by failed, including
                 # truncated ranges. Only append the untouched suffix once.
                 remaining = tuple(dict.fromkeys(chain(plan.unprocessed, failed_ranges(),
@@ -3040,6 +3057,7 @@ class State:
                     self.task_jobs[job_id]["_unprocessedRefs"] = remaining
                     self.task_jobs[job_id].update(state="stale" if stale else "canceled",
                         message="snapshotが変わりました。最新版で新しいタスクを作成してください" if stale else
+                            "呼出し上限に達しました。未処理範囲を保持しています" if budget_stopped.is_set() else
                             "キャンセルしました。途中候補を確認して再開できます。",
                         data=data, diagnostics=diagnostics)
                     self._persist_rtl_job_locked(self.task_jobs[job_id])

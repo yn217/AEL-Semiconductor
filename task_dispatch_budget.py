@@ -3,6 +3,10 @@ from contextlib import closing
 import sqlite3
 
 
+class TaskBudgetExhausted(RuntimeError):
+    """The task cannot reserve the requested number of provider attempts."""
+
+
 class TaskDispatchBudget:
     def __init__(self, path, limit):
         if limit is not None and (type(limit) is not int or limit < 1):
@@ -31,4 +35,4 @@ class TaskDispatchBudget:
                 WHERE task_id=? AND snapshot_id=? AND profile_id=?
                 AND (request_limit IS NULL OR reserved+?<=request_limit)""", (requests, *key, requests)).rowcount
         if not changed:
-            raise RuntimeError("task provider request budget exhausted")
+            raise TaskBudgetExhausted("task provider request budget exhausted")

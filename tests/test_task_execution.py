@@ -17,6 +17,30 @@ from task_router import ContextSlice, ProviderSpec, TaskRequest, TaskRouter
 
 
 class TaskExecutionTests(unittest.TestCase):
+    def test_budget_exhaustion_stops_rtl_dispatch_and_keeps_ranges(self):
+        from task_dispatch_budget import TaskBudgetExhausted
+        refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(20))
+        task = TaskRequest("TASK-BUDGET", "propose_rtl_links", "IP-FIFO", "snap", "default", refs,
+                           external_allowed=True)
+        provider = ProviderSpec("ASTRA", "A", frozenset({task.kind}), 1, frozenset({"internal"}),
+                                is_local=False, max_concurrent_requests=1)
+        plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(
+            task, [provider], external_send_enabled=True)
+        state = self.make_state(provider, SimpleNamespace(provider_id="ASTRA", model_id="A", is_local=False))
+        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap", profile="default", sources={})
+        state.versions = (model,)
+        self.assertTrue(state.task_slots.acquire(blocking=False))
+        state.task_jobs["JOB"] = dict(jobId="JOB", taskId=task.task_id, snapshotId="snap", profileId="default",
+            state="queued", completedUnits=0, totalUnits=len(plan.assignments), message="queued", data=None,
+            diagnostics=[], _task=task, _plan=plan, _model=model, _finishedAssignments=set(), _cancelRequested=False)
+        with patch.object(serve.task_router, "execute_assignment", side_effect=TaskBudgetExhausted()) as execute:
+            state._run_rtl_task("JOB")
+        job = state.task_jobs["JOB"]
+        self.assertEqual(job["state"], "canceled")
+        self.assertEqual(set(job["_unprocessedRefs"]), set(refs))
+        self.assertLessEqual(execute.call_count, 2)
+        self.assertIn("budget exhausted", " ".join(job["diagnostics"]))
+
     def test_cancel_keeps_later_provider_results_for_resume(self):
         refs = tuple(ContextSlice("ART-RTL", f"RANGE-{i}", i, i + 1, "a" * 64) for i in range(3))
         task = TaskRequest("TASK-DRAIN", "propose_rtl_links", "IP-FIFO", "snap", "default",
