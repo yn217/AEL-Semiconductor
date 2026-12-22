@@ -14,6 +14,12 @@ for(const index of indexes)for(const text of ['abc','😀日本語😀','x'.repe
   assert.deepEqual(sourcePaintSpans(index,line,text).spans,expected)
 }
 assert.equal(sourcePaintSpans(indexes[0],1,'😀').columns,null)
+// A long UTF-16 row can contain fewer source columns than its code-unit length.
+// Do not paint an anchor past the actual Unicode source position.
+for(const index of indexes){
+  assert.equal(sourcePaintSpans(index,9,'😀'.repeat(20)).spans.length,0)
+  assert.equal(sourcePaintSpans(index,9,'x'.repeat(40)).spans.length,1)
+}
 const bounds={left:0,top:0,right:100,bottom:100,width:100,height:100}
 const mark=rect=>({getClientRects:()=>[rect]})
 const pane=marks=>({getBoundingClientRect:()=>bounds,querySelectorAll:selector=>{
