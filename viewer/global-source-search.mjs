@@ -1,10 +1,21 @@
 // Search immutable source pages in catalog order with bounded look-ahead.
+function advances(from,to){
+  if(!Number.isSafeInteger(to.index)||to.index<0||!Number.isSafeInteger(from.index))return false
+  if(to.index!==from.index)return to.index>from.index
+  const a=from.position,b=to.position
+  return !!a&&!!b&&Number.isSafeInteger(b.line)&&Number.isSafeInteger(b.column)&&
+    b.line>0&&b.column>0&&(b.line>a.line||b.line===a.line&&b.column>a.column)
+}
+function requireProgress(from,to){
+  if(to&&!advances(from,to))throw Error('検索カーソルが進みません。検索を最初からやり直してください。')
+}
 export async function nextBatchedGlobalSourcePage(cursor,readPage,signal,progress=()=>{}){
   let position=cursor
   while(position){
     signal.throwIfAborted()
     const page=await readPage(position,signal)
     signal.throwIfAborted()
+    requireProgress(position,page.next)
     progress(page.index,page.total)
     if(page.items.length||!page.next)return page
     position=page.next
@@ -39,6 +50,7 @@ export async function nextGlobalSourcePage(files, cursor, readPage, signal, prog
         result=entry.value
       }else result=await readPage(files[index],position,controller.signal)
       controller.signal.throwIfAborted()
+      if(result.next)requireProgress({index,position},{index,position:result.next})
       const next=result.next?{index,position:result.next}:
         index+1<files.length?{index:index+1,position:first}:null
       if(result.items.length)return {file:files[index],items:result.items,next,index}

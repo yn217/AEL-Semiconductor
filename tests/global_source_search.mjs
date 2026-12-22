@@ -31,4 +31,9 @@ const batched=await nextBatchedGlobalSourcePage({index:0},async cursor=>{
 assert.equal(batches,2)
 assert.equal(batched.file.id,'found')
 await assert.rejects(nextBatchedGlobalSourcePage({index:0},()=>{throw Error('unexpected')},canceled.signal),{name:'AbortError'})
+const start={index:0,position:{line:4,column:2}}
+await assert.rejects(nextBatchedGlobalSourcePage(start,async()=>({items:[],next:start}),signal),/カーソル/)
+await assert.rejects(nextBatchedGlobalSourcePage(start,async()=>({items:[1],
+  next:{index:0,position:{line:3,column:9}}}),signal),/カーソル/)
+await assert.rejects(nextGlobalSourcePage(files,start,async()=>({items:[],next:start.position}),signal),/カーソル/)
 console.log('Global source search: PASS')
