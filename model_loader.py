@@ -263,6 +263,52 @@ def validate(obj, project=False):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
+EXTERNAL_SELECTION_KINDS = ("instance", "port", "net", "signal_slice", "time_range", "diagram_element")
+
+
+@lru_cache(maxsize=1)
+def external_candidate_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas" / "external-integration-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def check_external_candidate(obj, *, snapshot_id=None, profile_id=None):
+    """Classify a docs/95 8.1 candidate as valid, unsupported or invalid."""
+    def invalid(reason):
+        return {"status": "invalid", "reason": reason[:240]}
+    def first_error(value):
+        error = next(external_candidate_validator().iter_errors(value), None)
+        return f"{error.json_path}: {error.message}" if error else None
+    if not isinstance(obj, dict):
+        return invalid("$: not an object")
+    kind = obj.get("selectionKind")
+    if obj.get("type") == "SelectionMessage" and isinstance(kind, str) and kind not in EXTERNAL_SELECTION_KINDS:
+        # Unknown kinds keep an opaque payload; the envelope must still be valid.
+        problem = first_error(dict(obj, selectionKind="diagram_element", selectionPayload={"elementId": "x"}))
+        return invalid(problem) if problem else {"status": "unsupported", "reason": "unknown selectionKind"}
+    problem = first_error(obj)
+    if problem:
+        return invalid(problem)
+    if obj["type"] == "SelectionMessage":
+        payload = obj["selectionPayload"]
+        coordinate = payload.get("coordinate")
+        if coordinate:
+            low, high = (("startEdge", "endEdge") if coordinate["kind"] == "localEdge" else ("start", "end"))
+            if coordinate[low] > coordinate[high]:
+                return invalid("$.selectionPayload.coordinate: start after end")
+        bits = payload.get("bitRange")
+        if bits and bits["msb"] < bits["lsb"]:
+            return invalid("$.selectionPayload.bitRange: msb below lsb")
+        if obj["artifactRef"]["profileId"] != obj["profileId"]:
+            return invalid("$.artifactRef.profileId: differs from message profileId")
+        if snapshot_id is not None and obj["snapshotId"] != snapshot_id:
+            return invalid("$.snapshotId: differs from current snapshot")
+        if profile_id is not None and obj["profileId"] != profile_id:
+            return invalid("$.profileId: differs from current profile")
+    return {"status": "valid"}
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""
