@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "semiconductor-ir-candidate (docs/89 8.1, 候補。record.schema.json には未統合)",
+  "$defs": {
+    "ref": {"type": "object", "required": ["layer", "id"], "additionalProperties": false,
+      "properties": {"layer": {"enum": ["intent", "syntax", "elaborated", "evidence"]}, "id": {"type": "string", "minLength": 1}}},
+    "node": {"type": "object", "required": ["id", "kind", "layer"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1}, "kind": {"type": "string", "minLength": 1},
+        "layer": {"enum": ["intent", "syntax", "elaborated", "evidence"]},
+        "snapshotId": {"type": "string", "minLength": 1}, "profileId": {"type": "string", "minLength": 1},
+        "origin": {"type": "object", "required": ["adapter", "inputDigest"]},
+        "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
+        "diagnosticRefs": {"type": "array", "items": {"type": "string"}}},
+      "allOf": [{"if": {"properties": {"layer": {"enum": ["syntax", "elaborated", "evidence"]}}},
+        "then": {"required": ["snapshotId", "profileId", "origin"],
+          "not": {"anyOf": [{"required": ["approved"]}, {"required": ["approval"]}, {"required": ["approvedBy"]}, {"required": ["approvalState"]}]}}}]},
+    "mappingCandidate": {"type": "object", "required": ["id", "fromRef", "toRef", "basis"],
+      "properties": {"id": {"type": "string", "minLength": 1}, "kind": {"const": "MappingCandidate"},
+        "fromRef": {"$ref": "#/$defs/ref"}, "toRef": {"$ref": "#/$defs/ref"},
+        "basis": {"enum": ["structural", "name", "trace"]}, "traceRef": {"type": "string"},
+        "functionalMatch": {"enum": ["unknown", "unverified"]}}}
+  }
+}
