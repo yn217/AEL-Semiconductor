@@ -63,6 +63,29 @@ class FollowAnchorTests(unittest.TestCase):
         self.assertEqual(len(all_ranges), 2)
         self.assertEqual([a["id"] for a in approved], ["ANC-A"])
 
+    def test_stale_links_are_visible_but_never_followed_or_painted(self):
+        index = self.index([trace("TR-S", "REQ-A", "ANC-A", "stale")])
+        page = index.impact_page("REQ-A")
+        self.assertEqual(page["activeCount"], 0)
+        self.assertTrue(page["targets"][0]["anyStale"])
+        self.assertFalse(page["targets"][0]["anyActive"])
+        self.assertIsNone(page["followAnchor"])
+        self.assertIsNone(page["previewAnchor"])
+        self.assertIsNone(index.impact_step("REQ-A", 1))
+        self.assertFalse(index.impact_has_anchor("REQ-A", "ANC-A"))
+        for options in ({}, {"approved_only": True}, {"proposed_only": True}):
+            self.assertEqual(index.impact_ranges("REQ-A", "ART-RTL", 1, 30, **options), [])
+
+    def test_stale_and_approved_share_an_active_anchor(self):
+        index = self.index([trace("TR-S", "REQ-A", "ANC-A", "stale"),
+                            trace("TR-A", "REQ-A", "ANC-A")])
+        page = index.impact_page("REQ-A")
+        self.assertEqual(page["activeCount"], 1)
+        self.assertTrue(page["targets"][0]["anyStale"])
+        self.assertTrue(page["targets"][0]["anyActive"])
+        self.assertTrue(index.impact_has_anchor("REQ-A", "ANC-A"))
+        self.assertEqual(index.impact_step("REQ-A", 1)["anchor"]["id"], "ANC-A")
+
     def test_proposed_paint_uses_full_group_beyond_reference_preview_limit(self):
         rows = [trace(f"TR-{i}", "REQ-A", "ANC-A") for i in range(25)]
         rows += [trace("TR-P", "REQ-A", "ANC-A", "proposed"),

@@ -171,9 +171,10 @@ class BrowseIndex:
                     self.implementation_review_ids_by_state[row["reviewState"]].append(key)
                     self.implementation_review_links[src].append(row)
                 if (row["relation"] in ("implemented_by", "allocated_to")
-                        and row["reviewState"] not in ("rejected", "stale")):
+                        and row["reviewState"] != "rejected"
+                        and (row["reviewState"] != "stale" or row["relation"] == "implemented_by")):
                     self.impact_links[src].append(row)
-                if row["relation"] == "implemented_by" and row["reviewState"] not in ("rejected", "stale"):
+                if row["relation"] == "implemented_by" and row["reviewState"] != "rejected":
                     self.implementation_counts[src] += 1
                     self.implementation_ref_counts[src] += len(row["anchors"])
                 if row["relation"] != "implemented_by":
@@ -692,7 +693,7 @@ class BrowseIndex:
         for key in queue + sorted(patterns):
             links = self.non_implementation_links if compact else self.links
             for t in links.get(key, ()):
-                if t["reviewState"] in {"rejected","stale"}:
+                if t["reviewState"] == "rejected" or (t["reviewState"] == "stale" and t["relation"] != "implemented_by"):
                     continue
                 if key in deferred and t["relation"] in ("observed_by", "realized_by"):
                     continue
@@ -1217,7 +1218,7 @@ class BrowseIndex:
                 if not anchor:
                     continue
                 positions[anchor["id"]] = position
-                if (not anchor["valid"] or
+                if (not target.get("anyActive", True) or not anchor["valid"] or
                         self.records.get(anchor["artifact"], {}).get("artifactKind") != "rtl"):
                     continue
                 all_steps.append(position)
@@ -1424,7 +1425,7 @@ class BrowseIndex:
                     visited.add(child)
                     queue.append(child)
             for trace in self.impact_links.get(node, ()):
-                if trace["relation"] != "implemented_by" or trace["reviewState"] in ("rejected", "stale"):
+                if trace["relation"] != "implemented_by" or trace["reviewState"] == "rejected":
                     continue
                 for ref in trace["anchors"]:
                     if ref["anchorId"] == anchor:
@@ -1571,7 +1572,7 @@ class BrowseIndex:
         active_count = 0
         anchors = (map(self.anchors.get, impact["sourceAnchorIds"])
                    if "sourceAnchorIds" in impact else
-                   (target["anchor"] for target in impact["targets"]))
+                   (target["anchor"] for target in impact["targets"] if target.get("anyActive", True)))
         for anchor in anchors:
             if anchor and anchor["valid"]:
                 by_artifact[anchor["artifact"]].append(anchor)
@@ -1777,7 +1778,7 @@ class BrowseIndex:
             raise KeyError(rid)
         impact = self.implementation(rid)
         target = impact["_targetsByAnchor"].get(anchor)
-        return bool(target and target["anchor"] and target["anchor"]["valid"])
+        return bool(target and target["anyActive"] and target["anchor"] and target["anchor"]["valid"])
 
     def implementation(self, rid):
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
@@ -2151,16 +2152,17 @@ class BrowseIndex:
                     visited.add(child)
                     queue.append(child)
             for trace in self.impact_links.get(owner, ()):
-                if trace["reviewState"] in ("rejected", "stale"):
+                if trace["reviewState"] == "rejected" or (trace["reviewState"] == "stale" and trace["relation"] != "implemented_by"):
                     continue
                 if trace["relation"] == "allocated_to":
                     allocate(trace, owner)
                 if trace["relation"] != "implemented_by":
                     continue
-                if owner == rid:
-                    direct += 1
-                else:
-                    indirect += 1
+                if trace["reviewState"] != "stale":
+                    if owner == rid:
+                        direct += 1
+                    else:
+                        indirect += 1
                 node = self.records.get(owner, {"id": owner})
                 for ref in trace["anchors"]:
                     aid = ref["anchorId"]
@@ -2184,16 +2186,19 @@ class BrowseIndex:
                         anchor = self.anchors.get(aid)
                         compact_anchor = ({key: anchor[key] for key in
                             ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None)
-                        if anchor and anchor["valid"]:
-                            active_count += 1
-                            representatives.setdefault(anchor["artifact"], compact_anchor)
                         group = groups[aid] = dict(anchor=compact_anchor, refs=[], count=0,
                                                   allApproved=True, anyApproved=False, anyProposed=False,
-                                                  anyDirect=False, anyIndirect=False)
+                                                  anyDirect=False, anyIndirect=False, anyActive=False, anyStale=False)
                     group["count"] += 1
                     group["allApproved"] &= trace["reviewState"] == "approved"
                     group["anyApproved"] |= trace["reviewState"] == "approved"
                     group["anyProposed"] |= trace["reviewState"] == "proposed"
+                    group["anyStale"] |= trace["reviewState"] == "stale"
+                    if trace["reviewState"] != "stale" and not group["anyActive"]:
+                        group["anyActive"] = True
+                        if anchor and anchor["valid"]:
+                            active_count += 1
+                            representatives.setdefault(anchor["artifact"], group["anchor"])
                     group["anyDirect"] |= owner == rid
                     group["anyIndirect"] |= owner != rid
                     if len(group["refs"]) < 20:

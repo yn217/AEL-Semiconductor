@@ -779,6 +779,8 @@ function hydrateWindow(data){
             for(const ref of item.anchors)append(fields,item.from.fieldId||'',ref.anchorId)
           }
         }
+        else if(item.reviewState==='stale'&&item.relation==='implemented_by')
+          append(outgoing,item.from.id+'/'+item.relation,item)
         if(!['rejected','stale'].includes(item.reviewState))
           for(const ref of item.anchors)appendIncoming(ref.anchorId,item.from.id)
         affectedOwners.add(item.from.id)
@@ -1010,7 +1012,7 @@ function implementation(r){
       if(owner===r.id)item.direct++;else item.indirect++
     }
     for(const t of links(owner,'implemented_by')){
-      if(owner===r.id)direct++;else indirect++
+      if(t.reviewState!=='stale'){if(owner===r.id)direct++;else indirect++}
       const node=db.get(t.from.id)||{id:t.from.id,title:t.from.id}
       for(const ref of t.anchors){
         const anchor=db.get(ref.anchorId)
@@ -1024,11 +1026,13 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
         group.anyProposed||=t.reviewState==='proposed'
+        group.anyStale||=t.reviewState==='stale'
+        group.anyActive||=t.reviewState!=='stale'
         group.anyDirect||=owner===r.id
         group.anyIndirect||=owner!==r.id
         if(group.refs.length<20)group.refs.push({ref,t,node})
@@ -1053,7 +1057,7 @@ function implementation(r){
                followRanges:targets.filter(t=>t.anyApproved&&t.anchor?.valid).map(t=>t.anchor),
                previewRanges:candidateRanges({targets,previewAnchor},previewAnchor?.artifact),
                components:[...components.values()],
-               active:targets.map(x=>x.anchor).filter(a=>a?.valid)}
+               active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
   // Keep a weighted LRU and at most one oversized result.
   const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length,0))
   if(weight<=impactCacheBudget){
@@ -1083,7 +1087,7 @@ function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
   const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
-  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect},index)=>{
+  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
     const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
@@ -1091,12 +1095,12 @@ function linkBar(r,result=implementation(r),offset=0){
     if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
     const file=db.get(a.artifact)
     const direct=anyDirect??refs.some(x=>x.node.id===r.id)
-    const state=anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
+    const state=anyActive===false?'失効':anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
     const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
-    const label=position+' · '+state+' · '+origin+
+    const label=position+' · '+state+(anyStale&&anyActive?' · 失効を含む':'')+' · '+origin+
       ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
-    return '<button title="'+esc(context)+'" data-id="'+a.id+'">'+esc(label)+
+    return '<button title="'+esc(context)+'" '+(anyActive===false?'disabled':'data-id="'+a.id+'"')+'>'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
       '</button>'+
       '<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'" aria-label="'+a.id+' の関連理由">根拠</button>'
@@ -4709,7 +4713,7 @@ async function navigateRelated(step,fromStart=false){
         return
       }
       const target=targets[index],anchor=target?.anchor
-      const eligible=!candidateMode||target?.refs.some(ref=>ref.t?.reviewState==='proposed')
+      const eligible=target?.anyActive!==false&&(!candidateMode||target?.anyProposed)
       if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
         linkOffset=Math.floor(index/100)*100
         $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
