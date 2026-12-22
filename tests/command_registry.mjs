@@ -12,6 +12,26 @@ function build(opts){
 }
 const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagName:'DIV'},...o})
 
+{ // Default prevention must happen during dispatch, before async completion.
+  const r=createCommandRegistry()
+  let finish, checks=0
+  r.register({id:'async',label:'Async',scope:'s',ariaLabel:'Async',defaultBinding:'F3',
+    enabledPredicate:()=>{checks++;return true},
+    execute:()=>new Promise(resolve=>{finish=resolve})})
+  const event=key('F3'), pending=r.handleKey(event)
+  assert.equal(event.prevented,true)
+  assert.equal(checks,1)
+  finish('done')
+  assert.deepEqual(await pending,{handled:true,id:'async'})
+  r.register({id:'pane',label:'Pane',scope:'s',ariaLabel:'Pane',defaultBinding:'Ctrl+Alt+1',
+    enabledPredicate:()=>true,execute:()=>true})
+  const digit=key('¡',{ctrlKey:true,altKey:true,code:'Digit1'})
+  assert.equal((await r.handleKey(digit)).id,'pane')
+  const altGraph=key('¡',{ctrlKey:true,altKey:true,code:'Digit1',getModifierState:()=>true})
+  assert.equal((await r.handleKey(altGraph)).reason,'editing')
+  assert.ok(!altGraph.prevented)
+}
+
 { // contract shape and validation
   const r=createCommandRegistry()
   assert.throws(()=>r.register({id:'a'}),TypeError)

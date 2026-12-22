@@ -4890,7 +4890,7 @@ document.onkeydown=e=>{
   if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
   const focusPane=paneFocusShortcut(e,{spec:paneCommands.binding('pane.spec'),right:paneCommands.binding('pane.right')})
   if(focusPane){
-    e.preventDefault();void paneCommands.run('pane.'+focusPane);return
+    void paneCommands.handleKey(e);return
   }
   if(e.altKey&&e.key==='Enter'&&e.target.closest('#rtl')&&openDefinitionPicker(e.target)){
     e.preventDefault();return

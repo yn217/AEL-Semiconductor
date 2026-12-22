@@ -14,6 +14,10 @@ const MODIFIER_KEYS=new Set(['Control','Shift','Alt','Meta'])
 
 export function bindingOf(event){
   if(!event||typeof event.key!=='string'||MODIFIER_KEYS.has(event.key))return null
+  // Alt+Ctrl digit keys can produce layout-dependent characters.
+  const digit=event.ctrlKey&&event.altKey&&!event.metaKey&&!event.shiftKey&&
+    /^Digit([1-4])$/.exec(event.code||'')?.[1]
+  if(digit)return 'Ctrl+Alt+'+digit
   const key=event.key.length===1?event.key.toUpperCase():event.key
   return [event.ctrlKey||event.metaKey?'Ctrl':'',event.altKey?'Alt':'',event.shiftKey?'Shift':'',key].filter(Boolean).join('+')
 }
@@ -54,14 +58,21 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
     if(commands.has(command.id))throw Error(`Duplicate command: ${command.id}`)
     commands.set(command.id,Object.freeze({...command}))
   }
-  // Menu, toolbar and keyboard all go through run().
-  async function run(id,context={}){
+  function availability(id,context){
     const command=commands.get(id)
-    if(!command)return {status:'unknown',id}
+    if(!command)return 'unknown'
     let enabled
-    try{enabled=command.enabledPredicate(context)}catch{return {status:'unknown',id}}
-    if(enabled!==true)return {status:enabled===false?'disabled':'unknown',id}
-    return {status:'executed',id,result:await command.execute(context)}
+    try{enabled=command.enabledPredicate(context)}catch{return 'unknown'}
+    return enabled===true?'enabled':enabled===false?'disabled':'unknown'
+  }
+  async function execute(id,context){
+    return {status:'executed',id,result:await commands.get(id).execute(context)}
+  }
+  // Menu, toolbar and keyboard share the same availability and execution rules.
+  async function run(id,context={}){
+    const status=availability(id,context)
+    if(status!=='enabled')return {status,id}
+    return execute(id,context)
   }
   function lookup(event){
     const key=bindingOf(event)
@@ -72,6 +83,7 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
   // Returns {handled,...}; never takes IME composition, reserved keys or plain typing inside inputs.
   async function handleKey(event,context={}){
     if(event.isComposing||event.keyCode===229)return {handled:false,reason:'composing'}
+    if(event.getModifierState?.('AltGraph'))return {handled:false,reason:'editing'}
     const key=bindingOf(event)
     if(!key)return {handled:false,reason:'no-binding'}
     if(reservedSet.has(key))return {handled:false,reason:'reserved'}
@@ -81,9 +93,11 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
     const hit=lookup(event)
     if(!hit)return {handled:false,reason:'no-binding'}
     if(Array.isArray(hit))return {handled:false,reason:'ambiguous',ids:hit}
-    const outcome=await run(hit,context)
-    if(outcome.status!=='executed')return {handled:false,reason:outcome.status,id:hit}
+    const status=availability(hit,context)
+    if(status!=='enabled')return {handled:false,reason:status,id:hit}
+    // Browser default actions run before an asynchronous command settles.
     event.preventDefault?.()
+    await execute(hit,context)
     return {handled:true,id:hit}
   }
   function setBinding(id,candidate){
