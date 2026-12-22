@@ -1,4 +1,94 @@
 {
+  "WEB-AT-01": {
+    "browserRequired": true,
+    "tests": [
+      "viewer_smoke.py",
+      "viewer_compare_patterns.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-02": {
+    "browserRequired": true,
+    "tests": [
+      "test_static_assets.py",
+      "test_serve_launch.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-03": {
+    "browserRequired": true,
+    "tests": [
+      "browser_compare_scroll.py",
+      "workbench_follow_pin_browser.cjs"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-04": {
+    "browserRequired": true,
+    "tests": [
+      "browser_search_matrix_history.py",
+      "browser_source_history_position.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-05": {
+    "browserRequired": true,
+    "tests": [
+      "viewer_layout.py",
+      "viewer_zoom.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-06": {
+    "browserRequired": true,
+    "tests": [
+      "test_browse_http.py",
+      "viewer_review.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-07": {
+    "browserRequired": true,
+    "tests": [
+      "test_security_boundary.py",
+      "test_static_assets.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-08": {
+    "browserRequired": true,
+    "tests": [
+      "test_serve_launch.py",
+      "test_scale_server_refresh.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-09": {
+    "browserRequired": true,
+    "tests": [
+      "capture_workbench_evidence.py",
+      "viewer_layout.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-10": {
+    "browserRequired": true,
+    "tests": [
+      "test_static_assets.py",
+      "test_serve_launch.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
   "AT-001": {
     "recordedBrowser": "evidence/browser/compare-current.json",
     "focusedTest": "browser_acceptance_compare.py",

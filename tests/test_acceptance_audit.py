@@ -13,6 +13,17 @@ import acceptance_audit as audit
 
 
 class AcceptanceAuditTest(unittest.TestCase):
+    def test_web_acceptance_requires_browser_evidence(self):
+        entries = audit.load_map()
+        for index in range(1, 11):
+            case = f"WEB-AT-{index:02}"
+            self.assertIs(entries[case]["browserRequired"], True)
+        with patch.object(sys, "argv", ["audit", "--run", "WEB-AT-03"]), \
+             contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as error:
+                audit.main()
+        self.assertEqual(error.exception.code, 2)
+
     def test_browser_record_requires_case_observations_and_current_source(self):
         entry = {"recordedBrowser": "evidence/browser/compare-current.json"}
         checks = [dict(check=name, passed=True) for name in sorted(audit.COMPARE_BROWSER_CHECKS["AT-001"])]

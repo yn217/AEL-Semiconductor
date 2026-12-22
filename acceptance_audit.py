@@ -76,9 +76,13 @@ def load_map():
     workbench = next((ROOT / "docs").glob("07-*.md")).read_text("utf8")
     required = set(re.findall(r"\|(AT-\d{3})\|", acceptance))
     required.update(re.findall(r"\|(UIA-\d{2})\|", workbench))
+    browser = (ROOT / "docs/27-browser-workbench-runtime.md").read_text("utf8")
+    required.update(re.findall(r"^\s*(WEB-AT-\d{2}):", browser, re.MULTILINE))
     if set(entries) != required:
         raise ValueError(f"Acceptance IDs differ: {sorted(set(entries) ^ required)}")
     for case, entry in entries.items():
+        if case.startswith("WEB-AT-") and entry.get("browserRequired") is not True:
+            raise ValueError(f"{case}: browser verification required")
         if "manualEvidence" in entry:
             path = (ROOT / entry["manualEvidence"]).resolve()
             if not path.is_relative_to(ROOT / "evidence/browser") or not path.is_file():
@@ -219,10 +223,13 @@ def main():
         report["environment"] = {"platform": platform.platform(), "python": platform.python_version()}
     if args.run and not entries[args.run]["tests"]:
         parser.error("No automated checks are mapped for this acceptance ID")
-    if args.run and entries[args.run].get("recordedBrowser"):
+    if args.run and (entries[args.run].get("recordedBrowser") or entries[args.run].get("browserRequired")):
         parser.error("Run the embedded-browser probe and record its report for this case")
     for case, entry in selected.items():
         result = dict(entry, acceptance="unverified", executions=[])
+        if entry.get("browserRequired") and not entry.get("recordedBrowser"):
+            result["browserEvidenceState"] = "missing"
+            result["browserEvidenceCurrent"] = False
         if args.recorded:
             result["focusedEvidenceState"] = recorded_focused_state(case, entry, report["sourceFingerprint"])
         if entry.get("recordedBrowser") and "sourceFingerprint" in report:
