@@ -128,15 +128,27 @@ def run_spike():
             status, first = snapshot(url)
             check('loopback snapshot', status == 200 and len(first) == 64, status=status)
             port = int(url.split(':')[-1].strip('/'))
+            with urlopen(url, timeout=30) as response:
+                check('health: root served', response.status == 200 and response.read(1) != b'',
+                      status=response.status)
+            with socket.create_connection(('127.0.0.1', port), timeout=5):
+                pass
             # The occupied listener must prevent a second instance from binding.
             code = 'from serve import run; import sys; run(sys.argv[1], int(sys.argv[2]))'
             conflict = subprocess.run([sys.executable, '-B', '-c', code, str(project), str(port)],
                                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
             check('occupied port rejected', conflict.returncode != 0 and
                   b'OSError' in conflict.stderr, exitCode=conflict.returncode)
-        with server(project) as url:
+        with server(project, port) as url:
             status, second = snapshot(url)
             check('restart preserves snapshot', status == 200 and first == second, status=status)
+            check('restart reuses released port', url.endswith(f':{port}/'))
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=2).close()
+            stopped = False
+        except OSError:
+            stopped = True
+        check('stopped server releases port', stopped)
     command = [sys.executable, '-B', '-m', 'unittest', *POSITION_PROBES]
     # unittest resolves these names from tests without requiring it to be a package.
     result = subprocess.run(command, cwd=ROOT / 'tests', capture_output=True, timeout=180)
