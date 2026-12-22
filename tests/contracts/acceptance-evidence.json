@@ -165,6 +165,10 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-017": {
+    "focusedUnit": {
+      "module": "test_model_cli.py",
+      "selectors": ["TestModelCLI.test_strict_loader_rejects_isolated_identity_relation_and_hierarchy_faults"]
+    },
     "tests": [
       "test_model_cli.py"
     ],
@@ -305,6 +309,13 @@
     "gap": "M3 対象。複数インスタンス構成の追加確認"
   },
   "AT-030": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_one_fixture_with_every_state_per_checkpoint",
+        "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
+      ]
+    },
     "tests": [
       "test_evidence.py",
       "test_checkpoint_evidence.py"
