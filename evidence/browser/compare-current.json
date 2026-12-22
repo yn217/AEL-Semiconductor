@@ -1,0 +1,74 @@
+{
+  "scope": "AT-003/004/005 focused fixture flow",
+  "checks": [
+    {
+      "check": "Independent RTL is labelled",
+      "passed": true
+    },
+    {
+      "check": "Independent RTL has no linked highlight",
+      "passed": true
+    },
+    {
+      "check": "Both source panes visible",
+      "passed": true
+    },
+    {
+      "check": "Candidate remains unapproved",
+      "passed": true
+    },
+    {
+      "check": "Candidate trace visible in comparison layout",
+      "passed": true
+    },
+    {
+      "check": "Requirement selected",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL source span",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-GUARD",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-MEM",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-PTR",
+      "passed": true
+    },
+    {
+      "check": "Multiple RTL spans preserve requirement",
+      "passed": true
+    },
+    {
+      "check": "Pattern preserves requirement",
+      "passed": true
+    },
+    {
+      "check": "SVA checkpoint preserves requirement",
+      "passed": true
+    },
+    {
+      "check": "RTL switch preserves specification scroll",
+      "passed": true
+    },
+    {
+      "check": "RTL switch preserves specification selection",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1280,
+    720
+  ],
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "a54a662754976ded7c7358a3e059709a533f6fb6ff2d708616b3d14a7e5120cb",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T00:35:51.107207+00:00"
+}
