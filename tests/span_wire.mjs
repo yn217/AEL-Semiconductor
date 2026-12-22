@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache} from '../viewer/span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,displayWindowKey} from '../viewer/span-wire.mjs'
 const result=unpackDisplaySpans({format:'span4',spans:[1,3,2,5,9,2,9,8]},'RTL')
 assert.deepEqual(result.map(a=>a.snapshot.span),[
   {startLine:1,startColumn:3,endLine:2,endColumn:5},
@@ -13,6 +13,8 @@ const binary=await readDisplaySpans(new Response(buffer))
 assert.deepEqual(unpackDisplaySpans(binary,'RTL')[0].snapshot.span,result[0].snapshot.span)
 await assert.rejects(()=>readDisplaySpans(new Response(new ArrayBuffer(3))))
 const cache=createDisplaySpanCache({maxBytes:64,maxEntries:3})
+assert.notEqual(displayWindowKey('s:R','RTL',1,100),displayWindowKey('s:R','RTL',1,200))
+assert.equal(displayWindowKey('s:R','RTL',1,100),displayWindowKey('s:R','RTL',1,100))
 const window=()=>({format:'span4',spans:new Float64Array(4)})
 cache.set('a',window());cache.set('b',window());cache.get('a');cache.set('c',window())
 assert.equal(cache.has('b'),false)

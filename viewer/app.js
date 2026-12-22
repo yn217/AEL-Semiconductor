@@ -25,7 +25,7 @@ import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine} from './source-window.mjs'
-import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache} from './span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceColumnForTextNode,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
@@ -2124,7 +2124,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   }
   const rangeTask=async()=>{
     if(!remoteOwner)return null
-    const key=remoteOwner+'/'+art+'/'+first
+    const key=displayWindowKey(remoteOwner,art,first,first+expectedRows-1)
     if(remoteRangePages.has(key))return remoteRangePages.get(key)
     const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1),columns:'4096',format:'f64le',includeNext:'1'})
     const packed=prefetchedRangeData.get(key)??await displaySpanReads.read(rangeUrl(remoteOwner,query),controller.signal)
@@ -2456,7 +2456,7 @@ function prefetchSource(view,first){
   if(archiveFile)return
   const owner=remoteRangeOwners.get(view.inputActive)
   const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
-  const key=url+'/'+(owner||'')
+  const key=url+'/'+(owner||'')+'/'+page
   if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
   sourcePrefetch.add(key)
   if(file.artifactKind!=='spec')svContextCache.warm(file,first)
@@ -2474,7 +2474,7 @@ function prefetchSource(view,first){
       if(pendingSourceMaps.has(mapKey))tasks.push(pendingSourceMaps.get(mapKey))
     }
     if(owner){
-      const rangeKey=owner+'/'+file.id+'/'+first
+      const rangeKey=displayWindowKey(owner,file.id,first,last)
       if(!remoteRangePages.has(rangeKey)&&!prefetchedRangeData.has(rangeKey)){
         const query=params();query.set('columns','4096');query.set('format','f64le');query.set('includeNext','1')
         tasks.push(displaySpanReads.read(rangeUrl(owner,query))

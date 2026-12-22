@@ -9,6 +9,10 @@ export function unpackDisplaySpans(payload,artifact) {
   return anchors
 }
 const littleEndian=new Uint8Array(new Uint16Array([1]).buffer)[0]===1
+// A resized pane can keep its first line while changing the last line.
+export function displayWindowKey(owner,artifact,first,last){
+  return JSON.stringify([owner,artifact,first,last])
+}
 // Prefetched windows can contain millions of spans. Bound retained wire
 // buffers by bytes as well as entry count.
 export function createDisplaySpanCache({maxBytes=16*1024*1024,maxEntries=8}={}){
