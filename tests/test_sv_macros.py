@@ -30,6 +30,7 @@ class MacroNavigationTest(unittest.TestCase):
             self.assertTrue(found)
             self.assertEqual(result['artifactId'], 'ART-0')
             self.assertEqual(result['span'], dict(startLine=1, startColumn=9, endLine=1, endColumn=14))
+            self.assertEqual(result['expansionSpan'], dict(startLine=4, startColumn=5, endLine=4, endColumn=11))
             for line, col in ((1, 5), (2, 14), (3, 5)):
                 self.assertIsNone(sv_macros.definition(model, 'ART-1', line, col)[1])
 
@@ -42,7 +43,11 @@ class MacroNavigationTest(unittest.TestCase):
         ]:
             with tempfile.TemporaryDirectory() as folder:
                 model = self.model(Path(folder), texts)
-                self.assertEqual(sv_macros.definition(model, 'ART-0', line, 2), (True, None))
+                found, result = sv_macros.definition(model, 'ART-0', line, 2)
+                self.assertTrue(found)
+                self.assertEqual(result['kind'], 'macro-unresolved')
+                self.assertEqual(result['expansionSpan'], dict(startLine=line, startColumn=1, endLine=line, endColumn=3))
+                self.assertNotIn('artifactId', result)
 
     def test_registered_nested_includes_and_order(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -64,15 +69,15 @@ class MacroNavigationTest(unittest.TestCase):
             with self.subTest(directive=directive), tempfile.TemporaryDirectory() as folder:
                 model = self.model(Path(folder), [directive + '\n`W\n', '`define W 8\n'])
                 model.profiles['default']['orderedSources'] = ['0.sv']
-                self.assertEqual(sv_macros.definition(model, 'ART-0', directive.count('\n') + 2, 2),
-                                 (True, None))
+                self.assertEqual(sv_macros.definition(model, 'ART-0', directive.count('\n') + 2, 2)[1]['kind'],
+                                 'macro-unresolved')
 
     def test_include_directory_ambiguity(self):
         with tempfile.TemporaryDirectory() as folder:
             model = self.model(Path(folder), ['`include "1.sv"\n`W\n', '`define W 8\n', '`define W 9\n'])
             model.records['ART-2']['path'] = 'inc/1.sv'
             model.profiles['default'].update(orderedSources=['0.sv'], includeDirs=['inc'])
-            self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), (True, None))
+            self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2)[1]['kind'], 'macro-unresolved')
             model.profiles['default']['includeDirs'] = []
             self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2)[1]['artifactId'], 'ART-1')
 
@@ -80,7 +85,7 @@ class MacroNavigationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             model = self.model(Path(folder), ['`W\n`W\n', '`define W 8\n'] + ['// source\n'] * 10)
             model.profiles['default']['orderedSources'] = ['1.sv', '0.sv'] + [f'{i}.sv' for i in range(2, 12)]
-            first = sv_macros.definition(model, 'ART-0', 1, 2)
+            first = sv_macros.definition(model, 'ART-0', 2, 2)
             self.assertEqual(first[1]['artifactId'], 'ART-1')
             with patch.object(sv_macros, 'scan', wraps=sv_macros.scan) as scan:
                 self.assertEqual(sv_macros.definition(model, 'ART-0', 2, 2), first)

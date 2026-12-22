@@ -121,6 +121,12 @@ def definition(model, artifact, line, column):
     if not hit:
         return False, None
     name = hit[1]
+    expansion = dict(startLine=line, startColumn=hit.start() + 1,
+                     endLine=line, endColumn=hit.end() + 1)
+
+    def unresolved(reason):
+        return True, dict(kind='macro-unresolved', name=name, reason=reason, expansionSpan=expansion)
+
     try:
         _, calls, _, _ = scan(source)
         offset = source.byte_offset(line, hit.start() + 1)
@@ -128,7 +134,7 @@ def definition(model, artifact, line, column):
             return True, None
         profile = model.profiles[model.profile]
         if name in profile.get('defines', {}):
-            return True, None
+            return unresolved('profile-define')
         by_path = getattr(model, '_macro_paths', None)
         if by_path is None:
             by_path = {}
@@ -146,7 +152,7 @@ def definition(model, artifact, line, column):
 
         ordered = [registered(p.replace(chr(92), '/')) for p in profile.get('orderedSources', [])]
         if not ordered or len(set(ordered)) != len(ordered):
-            return True, None
+            return unresolved('profile-order')
         dirs = [d.replace(chr(92), '/') for d in profile.get('includeDirs', [])]
         matches, calls_seen = [], []
         expansions = total = sequence = 0
@@ -210,12 +216,12 @@ def definition(model, artifact, line, column):
         for aid in ordered:
             visit(aid, set())
         if len(matches) != 1 or len(calls_seen) != 1 or matches[0][0] >= calls_seen[0]:
-            return True, None
+            return unresolved('not-unique-or-not-preceding')
         _, aid, (target_line, target_column) = matches[0]
         with model.sources[aid].path.open('rb') as stream:
             model.sources[aid].check(stream)
     except (ValueError, UnicodeError, OSError, KeyError):
-        return True, None
-    return True, dict(kind='macro-source-candidate', name=name, artifactId=aid, hash=model.sources[aid].hash,
+        return unresolved('unresolvable')
+    return True, dict(kind='macro-source-candidate', name=name, expansionSpan=expansion, artifactId=aid, hash=model.sources[aid].hash,
                       span=dict(startLine=target_line, startColumn=target_column,
                                 endLine=target_line, endColumn=target_column + len(name)))
