@@ -2382,31 +2382,52 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     return request, combined
 
 
-def _pattern_context_index(model):
+def _pattern_context_index(model, cancel_event=None):
     """Build one profile-specific lookup per immutable model, shared by planning jobs."""
-    with _pattern_context_index_lock:
-        future = getattr(model, "_pattern_context_index", None)
-        owner = future is None
+    def check_cancelled():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("pattern planning canceled")
+
+    while True:
+        check_cancelled()
+        with _pattern_context_index_lock:
+            future = getattr(model, "_pattern_context_index", None)
+            owner = future is None
+            if owner:
+                future = model._pattern_context_index = Future()
         if owner:
-            future = model._pattern_context_index = Future()
-    if owner:
+            try:
+                obligations, patterns = {}, {}
+                for index, item in enumerate(model.by_kind.get("VerificationObligation", ())):
+                    if index % 1024 == 0:
+                        check_cancelled()
+                    if item.get("profileId") == model.profile and item.get("applicability") == "applicable":
+                        obligations.setdefault(item.get("requirementId"), []).append(item)
+                for index, item in enumerate(model.by_kind.get("VerificationPattern", ())):
+                    if index % 1024 == 0:
+                        check_cancelled()
+                    if model.profile in item.get("profiles", ()):
+                        for key in dict.fromkeys(item.get("requirements", ())):
+                            patterns.setdefault(key, []).append((index, item))
+                check_cancelled()
+                future.set_result((obligations, patterns))
+            except BaseException as error:
+                with _pattern_context_index_lock:
+                    if getattr(model, "_pattern_context_index", None) is future:
+                        del model._pattern_context_index
+                future.set_exception(error)
+                raise
         try:
-            obligations, patterns = {}, {}
-            for item in model.by_kind.get("VerificationObligation", ()):
-                if item.get("profileId") == model.profile and item.get("applicability") == "applicable":
-                    obligations.setdefault(item.get("requirementId"), []).append(item)
-            for index, item in enumerate(model.by_kind.get("VerificationPattern", ())):
-                if model.profile in item.get("profiles", ()):
-                    for key in dict.fromkeys(item.get("requirements", ())):
-                        patterns.setdefault(key, []).append((index, item))
-            future.set_result((obligations, patterns))
-        except BaseException as error:
-            future.set_exception(error)
-            with _pattern_context_index_lock:
-                if getattr(model, "_pattern_context_index", None) is future:
-                    del model._pattern_context_index
-            raise
-    return future.result()
+            while True:
+                check_cancelled()
+                try:
+                    return future.result(timeout=0.1)
+                except FutureTimeout:
+                    if future.done():
+                        return future.result()
+        except source_index.IndexCancelled:
+            # A canceled owner must not cancel other callers waiting for the index.
+            check_cancelled()
 
 
 def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="internal",
@@ -2418,7 +2439,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("pattern planning canceled")
     check_cancelled()
-    obligations_by_requirement, existing_by_requirement = _pattern_context_index(model)
+    obligations_by_requirement, existing_by_requirement = _pattern_context_index(model, cancel_event)
     check_cancelled()
     selected = []
     for requirement_id in dict.fromkeys(requirement_ids):

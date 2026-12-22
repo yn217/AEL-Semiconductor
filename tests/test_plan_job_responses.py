@@ -123,11 +123,11 @@ class PlanJobResponses(unittest.TestCase):
         entered, release = Event(), Event()
         original = serve.task_router._pattern_context_index
 
-        def blocked_index(model):
+        def blocked_index(model, cancel_event=None):
             entered.set()
             if not release.wait(5):
                 raise RuntimeError('test timeout')
-            return original(model)
+            return original(model, cancel_event)
 
         snap = self.model.snapshot_id
         with patch.object(serve.task_router, '_pattern_context_index', side_effect=blocked_index):

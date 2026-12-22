@@ -6,6 +6,8 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 import model_loader
 import serve
+import task_router
 from task_router import ProviderSpec
 
 
@@ -43,6 +46,31 @@ class LocalPatternProvider:
 
 
 class PatternTaskTests(unittest.TestCase):
+    def test_shared_index_survives_owner_cancellation(self):
+        entered, release, cancel = Event(), Event(), Event()
+
+        class Obligations:
+            def __iter__(self):
+                if not entered.is_set():
+                    entered.set()
+                    if not release.wait(5):
+                        raise RuntimeError('test timeout')
+                return iter([dict(profileId='default', applicability='applicable', requirementId='REQ-1')])
+
+        model = SimpleNamespace(profile='default', by_kind={'VerificationObligation': Obligations()})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            owner = pool.submit(task_router._pattern_context_index, model, cancel)
+            self.assertTrue(entered.wait(5))
+            waiter = pool.submit(task_router._pattern_context_index, model)
+            cancel.set()
+            release.set()
+            with self.assertRaises(task_router.source_index.IndexCancelled):
+                owner.result(timeout=5)
+            obligations, patterns = waiter.result(timeout=5)
+        self.assertEqual(len(obligations['REQ-1']), 1)
+        self.assertEqual(patterns, {})
+        self.assertIs(task_router._pattern_context_index(model)[0], obligations)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
