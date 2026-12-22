@@ -4,7 +4,7 @@ const oldNode={}, pane={scrollLeft:7,scrollTop:120,contains:node=>node===oldNode
 assert.deepEqual(latestSourceScroll([0,20],pane,oldNode),[7,120])
 assert.deepEqual(latestSourceScroll([0,20],pane,{}),[0,20])
 assert.equal(latestSourceScroll(null,pane,oldNode),null)
-import {linkedColumnPage} from '../viewer/source-window.mjs'
+import {linkedColumnPage,linkedSpanFirstColumn,linkedSpanLastLine} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'
 import {comparisonSourceFile,preferRtlEndpoint} from '../viewer/source-window.mjs'
@@ -173,6 +173,14 @@ assert.equal(linkedColumnPage(chunk,5489,longSpan,9).previous,4977)
 assert.equal(linkedColumnPage(chunk,6001,longSpan,9).next,null)
 assert.equal(linkedColumnPage('甲😀乙',4977,longSpan,9).next,null)
 assert.equal(linkedColumnPage(chunk,4977,{...longSpan,endLine:10,endColumn:1},9).next,5489)
+const linkedMultiline={startLine:9,startColumn:5001,endLine:12,endColumn:1}
+assert.equal(linkedSpanFirstColumn(linkedMultiline,9),4977)
+assert.equal(linkedSpanFirstColumn(linkedMultiline,10),1)
+assert.equal(linkedSpanLastLine(linkedMultiline),11)
+assert.equal(linkedSpanLastLine({...linkedMultiline,endColumn:3}),12)
+assert.equal(linkedColumnPage(chunk,513,linkedMultiline,10).previous,1)
+assert.deepEqual(linkedColumnPage('甲😀乙',1,{...linkedMultiline,endLine:10,endColumn:3},10).parts,
+  ['','甲😀','乙'])
 assert.deepEqual(linkedColumnExcerpt('甲😀乙丙',5001,span,9,2),['甲','😀',''])
 // A long source line must not be traversed beyond the requested excerpt.
 const boundedText={*[Symbol.iterator](){yield '甲';yield '😀';yield '乙';throw Error('unbounded traversal')}}

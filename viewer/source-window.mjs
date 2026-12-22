@@ -381,12 +381,21 @@ export function linkedColumnExcerpt(text,start,span,line,limit=512){
 
 // Page through a linked range on a long physical line without rendering it all.
 export function linkedColumnPage(text,start,span,line,limit=512){
-  const first=Math.max(1,span.startColumn-24)
+  const first=linkedSpanFirstColumn(span,line)
   const available=sourceColumnLength(text)
   const end=Math.min(start+available,span.endLine===line?span.endColumn:Infinity)
   return {parts:linkedColumnExcerpt(text,start,span,line,limit),
     previous:start>first?Math.max(first,start-limit):null,
     next:start+limit<end?start+limit:null}
+}
+
+// Subsequent lines begin at column one. The exclusive end may be the
+// beginning of the following line, which is outside the linked range.
+export function linkedSpanFirstColumn(span,line){
+  return line===span.startLine?Math.max(1,span.startColumn-24):1
+}
+export function linkedSpanLastLine(span){
+  return Math.max(span.startLine,span.endLine-(span.endColumn===1?1:0))
 }
 
 // Source spans use one-based columns and an exclusive end coordinate.

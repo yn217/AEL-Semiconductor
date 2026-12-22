@@ -189,6 +189,8 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .linked-column-panel{flex-shrink:0;max-height:110px;overflow:auto;padding:5px 10px;border-bottom:1px solid var(--line)}
 .linked-column-panel[hidden]{display:none}
 .linked-column-panel small{color:var(--dim)}
+.linked-column-panel nav{display:flex;gap:6px;flex-wrap:wrap}
+.linked-column-panel nav button{font-size:12px;padding:2px 8px}
 .linked-column-panel pre{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 Consolas,monospace}
 #interface{max-height:24vh;overflow:auto;flex-shrink:0;border-bottom:1px solid var(--line)}
 #topology{max-height:25vh;overflow:auto;flex-shrink:0;border-bottom:1px solid var(--line)}

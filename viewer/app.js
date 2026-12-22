@@ -36,7 +36,7 @@ import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElement
 import {setupProjectSettings} from './project-settings.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
-import {reconcileSourceRows,anchorPreviewWindow} from './source-window.mjs'
+import {reconcileSourceRows,anchorPreviewWindow,linkedSpanFirstColumn,linkedSpanLastLine} from './source-window.mjs'
 import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
@@ -409,35 +409,40 @@ const linkedColumnRequests=new Map()
 async function showLinkedColumn(panel,file,line,span,signal,isCurrent){
   panel.hidden=false
   let ticket=0
-  async function show(start){
+  async function show(start,sourceLine=line){
     const current=++ticket
     panel.textContent='関連列を読み込み中…'
     try{
-      const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(line),column:String(start)})
+      const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(sourceLine),column:String(start)})
       const response=await fetch('/api/v1/source-columns?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('column')
       const data=await response.json()
       if(signal.aborted||!isCurrent()||current!==ticket)return
-      const {parts:[before,selected,after],previous,next}=linkedColumnPage(data.text,start,span,line)
+      const {parts:[before,selected,after],previous,next}=linkedColumnPage(data.text,start,span,sourceLine)
       const label=document.createElement('small'), pre=document.createElement('pre'), mark=document.createElement('mark')
-      label.textContent=file.path+' · L'+line+' · 列 '+start+' からの抜粋'
+      label.textContent=file.path+' · L'+sourceLine+' · 列 '+start+' からの抜粋'
       mark.textContent=selected
       pre.append(document.createTextNode(before),mark,document.createTextNode(after))
-      panel.replaceChildren(label,pre)
-      for(const [name,position] of [['前の列',previous],['次の列',next]]){
+      const navigation=document.createElement('nav')
+      navigation.setAttribute('aria-label','関連範囲の行と列')
+      panel.replaceChildren(label,navigation,pre)
+      const pages=[['前の行',sourceLine>span.startLine?linkedSpanFirstColumn(span,sourceLine-1):null,sourceLine-1],
+        ['前の列',previous,sourceLine],['次の列',next,sourceLine],
+        ['次の行',sourceLine<linkedSpanLastLine(span)?1:null,sourceLine+1]]
+      for(const [name,position,destination] of pages){
         if(position===null)continue
         const button=document.createElement('button');button.textContent=name
-        button.onclick=()=>show(position);panel.append(button)
+        button.onclick=()=>show(position,destination);navigation.append(button)
       }
       panel.scrollTop=0
     }catch(error){
       if(!signal.aborted&&isCurrent()&&current===ticket){
         panel.textContent='関連列を取得できませんでした。'
-        const retry=document.createElement('button');retry.textContent='再試行';retry.onclick=()=>show(start);panel.append(retry)
+        const retry=document.createElement('button');retry.textContent='再試行';retry.onclick=()=>show(start,sourceLine);panel.append(retry)
       }
     }
   }
-  await show(Math.max(1,span.startColumn-24))
+  await show(linkedSpanFirstColumn(span,line))
 }
 let columnRequest=null, columnFile=null, columnLine=1, columnStart=1, columnNext=null, columnSelection=null
 function paintColumns(text,spans,line,start){
@@ -2451,8 +2456,8 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     active[0]?.artifact===art&&active[0].snapshot?.span?.startLine===target?active[0]:null
   const linkedSpan=linkedAnchor?.snapshot?.span
   const needsLinkedColumn=linkedColumnPanels.has(id)&&!windowMove&&!archiveFile&&requested&&linkedSpan?.startLine===target&&
-      truncated?.has(target)&&(linkedSpan.endLine>target||
-        linkedSpan.endColumn>sourceColumnLength(rows[target-first]||'')+1)
+      ((linkedSpan.endLine>target&&truncated&&[...truncated].some(line=>spanTouchesLine(linkedSpan,line)))||
+        (truncated?.has(target)&&linkedSpan.endColumn>sourceColumnLength(rows[target-first]||'')+1))
   if(needsLinkedColumn){
     {
       const priorRequest=linkedColumnRequests.get(id)
