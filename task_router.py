@@ -229,6 +229,10 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
     # A caller's remaining range budget may differ from another task's.
     # Only successful complete partitions are shared across those budgets.
     pending_key = (*key, max_ranges)
+    def check_budget(result):
+        if max_ranges is not None and len(result.slices) > max_ranges:
+            raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
+        return result
     while True:
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
@@ -256,7 +260,7 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
                     continue
             with source.path.open("rb") as stream:
                 source.check(stream)
-            return result
+            return check_budget(result)
         except source_index.IndexCancelled:
             # The owner may have canceled its own build. Retry independently
             # unless this caller also requested cancellation.
@@ -266,18 +270,19 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
         # A cached plan must never conceal a modified or replaced source.
         with source.path.open("rb") as stream:
             source.check(stream)
-        return cached
+        return check_budget(cached)
     try:
         result = build()
         with source.path.open("rb") as stream:
             source.check(stream)
+        check_budget(result)
     except BaseException as exc:
         with _rtl_context_lock:
             _rtl_context_pending.pop(pending_key, None)
             pending.set_exception(exc)
         raise
     weight = max(1, len(result.slices))
-    if weight <= _RTL_CACHE_SLICES:
+    if result.complete and weight <= _RTL_CACHE_SLICES:
         with _rtl_context_lock:
             previous = _rtl_context_cache.pop(key, None)
             if previous is not None:
