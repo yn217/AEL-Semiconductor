@@ -25,6 +25,13 @@ RTL/SVAは左にRTL原文を手動で開き、右にSVA候補を表示した。�
 
 上記は内蔵ブラウザの1920×1080画面記録。`python tests/inapp_status_server.py` で隔離したDEMO入力を配信できる。EDA実行は行っていない。操作録画の独立受入確認は別途必要。
 
+AT-022 の追加画面では REQ-FIFO-002 の仕様・RTL候補を表示した。1280×720 では関連範囲への移動を操作した。ブラウザの125%・150%ズームは未確認。
+
+|画面幅|ライト|ダーク|
+|---|---|---|
+|1280×720|[画像](../evidence/browser/accept-1280-spec-rtl-light.jpg)|[画像](../evidence/browser/accept-1280-spec-rtl-dark.jpg)|
+|2560×1440|[画像](../evidence/browser/accept-2560-spec-rtl-light.jpg)|[画像](../evidence/browser/accept-2560-spec-rtl-dark.jpg)|
+
 大規模な検証パタンの前提・刺激・期待結果は、各20件ずつ表示します。
 RTL併記とパタン詳細の双方でページ移動でき、選択した期待結果に対応するページを開きます。
 実行証跡画面のパタン・チェックポイント選択も20件ずつ表示します。
