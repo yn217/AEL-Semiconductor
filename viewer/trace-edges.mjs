@@ -47,7 +47,7 @@ function createTraceYield(){
 // source lines on subsequent scroll frames.
 export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   yieldControl=createTraceYield()}={}){
-  const indexes=new WeakMap(), targetIndexes=new WeakMap(), windows=new WeakMap(),
+  const indexes=new WeakMap(), targetIndexes=new WeakMap(), windows=new WeakMap(), artifactGroups=new WeakMap(),
     pending=new WeakSet(), failed=new WeakSet(), largeTargets=new WeakMap()
   // A selection may visit thousands of roots in the same immutable snapshot.
   // Bound the strong interval indexes retained across those visits.
@@ -126,6 +126,30 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     if(disposed)return
     targetIndexes.set(targets,index);pending.delete(targets);pendingCount--;onReady?.(pendingCount)
   }
+  // A snapshot's targets may span many files. Group once, then build each
+  // selected root's window index from that file's targets only.
+  function groupTargetsByArtifact(targets){
+    let job=artifactGroups.get(targets)
+    if(!job){
+      job=(async()=>{
+        const groups=new Map()
+        await yieldControl()
+        for(let ordinal=0;ordinal<targets.length;ordinal++){
+          if(disposed)return groups
+          const target=targets[ordinal], anchor=target.anchor, span=anchor?.snapshot?.span
+          if(span){
+            if(!groups.has(anchor.artifact))groups.set(anchor.artifact,[])
+            groups.get(anchor.artifact).push({target,span,ordinal})
+          }
+          if(ordinal%2048===2047)await yieldControl()
+        }
+        return groups
+      })()
+      artifactGroups.set(targets,job)
+      void job.catch(()=>{if(artifactGroups.get(targets)===job)artifactGroups.delete(targets)})
+    }
+    return job
+  }
   function start(key,build){
     if(pending.has(key)||failed.has(key))return
     pending.add(key);pendingCount++;onStart?.(pendingCount)
@@ -196,22 +220,21 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       }
       let work=0
       await yieldControl()
-      for(let ordinal=0;ordinal<targets.length;ordinal++){
+      if(disposed||entry.cancelled)return
+      const groups=await groupTargetsByArtifact(targets)
+      for(const {target,span,ordinal} of groups.get(artifact)||[]){
         if(disposed||entry.cancelled)return
-        const target=targets[ordinal],span=target.anchor?.snapshot?.span
-        if(span&&target.anchor.artifact===artifact){
-          const refs=[], seen=new Set()
-          for(const ref of drawingRefs(target)){
-            const state=ref.t?.reviewState
-            if((state==='approved'||includeProposed&&state==='proposed')&&(!root||belongs(ref.node?.id))){
-              const key=JSON.stringify([ref.node?.id,ref.t?.id,state])
-              if(!seen.has(key)){seen.add(key);refs.push(ref)}
-            }
-            if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
+        const refs=[], seen=new Set()
+        for(const ref of drawingRefs(target)){
+          const state=ref.t?.reviewState
+          if((state==='approved'||includeProposed&&state==='proposed')&&(!root||belongs(ref.node?.id))){
+            const key=JSON.stringify([ref.node?.id,ref.t?.id,state])
+            if(!seen.has(key)){seen.add(key);refs.push(ref)}
           }
-          if(refs.length)rows.push({target:{anchor:target.anchor,refs},ordinal,start:span.startLine,end:lastSpanLine(span)})
+          if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
         }
-        if(ordinal%2048===2047)await yieldControl()
+        if(refs.length)rows.push({target:{anchor:target.anchor,refs},ordinal,start:span.startLine,end:lastSpanLine(span)})
+        if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
       }
       entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed||entry.cancelled)
       if(disposed||entry.cancelled)return

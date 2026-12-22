@@ -136,4 +136,29 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   assert.equal(reads,0)
   index.dispose()
 }
+// Switching artifacts and roots reuses the artifact grouping. Unrelated
+// targets must not be read again after the initial grouping pass.
+{
+  const anchorReads=new Uint32Array(10000), refReads=new Uint32Array(10000)
+  const targets=Array.from({length:10000},(_,i)=>({
+    get anchor(){anchorReads[i]++;return {id:'A'+i,artifact:'RTL-'+(i%100),
+      snapshot:{span:{startLine:i+1,endLine:i+1,endColumn:2}}}},
+    get refs(){refReads[i]++;return [{node:{id:'REQ'},t:{id:'T'+i,reviewState:'approved'}}]}
+  }))
+  let ready
+  const index=createTraceSourceIndex(()=>null,{yieldControl:async()=>{},onReady:()=>ready?.()})
+  const prepare=async(artifact,root)=>{
+    const done=new Promise(resolve=>ready=resolve)
+    assert.deepEqual(index.windowTargets(targets,artifact,{first:1,last:10000},root),[])
+    await done
+    return [...index.windowTargets(targets,artifact,{first:1,last:10000},root)]
+  }
+  assert.equal((await prepare('RTL-0','REQ')).length,100)
+  anchorReads.fill(0);refReads.fill(0)
+  assert.equal((await prepare('RTL-1','REQ')).length,100)
+  for(let i=0;i<10000;i++)if(i%100!==1){
+    assert.equal(anchorReads[i],0);assert.equal(refReads[i],0)
+  }
+  index.dispose()
+}
 console.log('Cooperative trace source and target indexes: PASS')
