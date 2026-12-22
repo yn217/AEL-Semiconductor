@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T22:24:41.596216+00:00",
+  "generatedAt": "2026-12-22T06:42:35.479217+00:00",
   "cases": {
     "AT-010": {
       "focusedUnit": {
@@ -27,8 +27,8 @@
             "ResolverTest.test_multiline_relocation_ignores_inline_block_comment"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-21T22:24:45.553005+00:00",
-          "endedAt": "2026-12-21T22:24:46.902987+00:00",
+          "startedAt": "2026-12-22T06:42:40.658314+00:00",
+          "endedAt": "2026-12-22T06:42:41.931315+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -47,11 +47,11 @@
       ]
     }
   },
-  "sourceFingerprint": "19f8ba50cd339c3e30e38e4a5f96f64cfdbf48b451b46a177088e68b3e9e29ca",
+  "sourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "19f8ba50cd339c3e30e38e4a5f96f64cfdbf48b451b46a177088e68b3e9e29ca",
+  "finalSourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
   "sourceUnchanged": true
 }
