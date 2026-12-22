@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 from task_router import ProviderSpec, _json_text_bytes
+import security_confidentiality
 
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -290,6 +291,8 @@ class ResponsesAdapter:
     reasoning_effort: str | None = None
     max_retries: int = 0
     budget: RequestBudget = field(default_factory=lambda: RequestBudget(None), compare=False)
+    send_policy: object | None = None
+    enforce_send_policy: bool = False
 
     def generate(self, task, assignment):
         key = os.environ.get(self.api_key_env)
@@ -387,6 +390,10 @@ class ResponsesAdapter:
         }
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
+        if self.enforce_send_policy:
+            security_confidentiality.require_send(
+                self.send_policy, self.provider_id,
+                [ref.artifact_id for ref, _ in assignment.contexts], next(iter(SENSITIVITY)))
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
