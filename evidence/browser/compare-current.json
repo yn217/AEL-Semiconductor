@@ -110,6 +110,14 @@
       "passed": true
     },
     {
+      "check": "Manual scroll cancellation has a source row",
+      "passed": true
+    },
+    {
+      "check": "Wheel cancels pending pane centering",
+      "passed": true
+    },
+    {
       "check": "Resuming follow preserves current scroll positions",
       "passed": true
     },
@@ -132,7 +140,7 @@
     797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "49e8b9c839037f2f17ff516cca9c63a7f8564e7bed6ba01ba3170fcb78e46219",
+  "sourceFingerprint": "bda426726a41db8105e6f0e1dca5653f4a2d0b378f47e6beca6c5b12596f7431",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T01:26:33.819662+00:00"
+  "receivedAt": "2026-12-22T04:23:45.085674+00:00"
 }

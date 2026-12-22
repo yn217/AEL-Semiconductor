@@ -6,6 +6,7 @@ import {setupSpecFiles} from './spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
+import {cancelCenterOnUserInput} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from './source-paint.mjs'
 import {pointerSourceRange} from './pointer-source-range.mjs'
@@ -14,7 +15,7 @@ import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation,observationKinds} from './field-pages.mjs'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
+import {anchorsAt,anchorsPageAt,anchorsInSelection,selectionAnchorPage,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
@@ -25,8 +26,8 @@ import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine} from './source-window.mjs'
-import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceColumnForTextNode,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
@@ -564,7 +565,7 @@ function rememberPatternPage(id,page){
     loaded.delete(oldest)
   }
 }
-const remoteRangeOwners=new WeakMap(), remoteRangePages=new Map()
+const remoteRangeOwners=new WeakMap(), remoteRangePages=createDisplayWindowCache()
 const verificationRanges=new Map()
 let verificationRequest=null
 function rangeEndpoint(owner){
@@ -1894,7 +1895,10 @@ function warmFenceContext(file,first){
   pendingFenceContexts.set(key,task)
   task.catch(()=>{})
 }
-const prefetchedRangeData=new Map()
+const prefetchedRangeData=createDisplaySpanCache()
+// Share in-flight range responses between scroll prefetch and foreground jumps.
+const displaySpanReads=createSourceRowLoader({has:()=>false},async(url,signal)=>
+  readDisplaySpans(await fetch(url,{signal})))
 const svContextCache=createSvContextCache(async(file,first,signal)=>{
   const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
   const response=await fetch('/api/v1/sv-context?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -2122,10 +2126,10 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   }
   const rangeTask=async()=>{
     if(!remoteOwner)return null
-    const key=remoteOwner+'/'+art+'/'+first
+    const key=displayWindowKey(remoteOwner,art,first,first+expectedRows-1)
     if(remoteRangePages.has(key))return remoteRangePages.get(key)
     const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1),columns:'4096',format:'f64le',includeNext:'1'})
-    const packed=prefetchedRangeData.get(key)??await readDisplaySpans(await fetch(rangeUrl(remoteOwner,query),{signal:controller.signal}))
+    const packed=prefetchedRangeData.get(key)??await displaySpanReads.read(rangeUrl(remoteOwner,query),controller.signal)
     prefetchedRangeData.delete(key)
     if(controller.signal.aborted)return null
     let items,index
@@ -2139,7 +2143,9 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       index=items.length>intervalIndexThreshold?buildHighlightIndex(art,items):null
     }
     if(controller.signal.aborted)return null
-    return remember(remoteRangePages,key,{active:items,index},8)
+    const result={active:items,index}
+    remoteRangePages.set(key,result)
+    return result
   }
   let fenced=keep?prior.fenced:null
   const fenceTask=async()=>{
@@ -2288,6 +2294,10 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     syntaxAnalysis={tokens:rows.map(()=>[]),states:[],failed:true}
   }
   if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+  if(savedScroll){
+    const latest=latestSourceScroll(savedScroll,pane,prior?.node)
+    savedScroll[0]=latest[0];savedScroll[1]=latest[1]
+  }
   const domStarted=renderMetrics?performance.now():0
   const codeTokens=syntaxAnalysis?.tokens
   if(keep){
@@ -2454,14 +2464,10 @@ function prefetchSource(view,first){
   if(archiveFile)return
   const owner=remoteRangeOwners.get(view.inputActive)
   const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
-  const key=url+'/'+(owner||'')
+  const key=url+'/'+(owner||'')+'/'+page
   if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
   sourcePrefetch.add(key)
   if(file.artifactKind!=='spec')svContextCache.warm(file,first)
-  const save=(cache,k,value,limit)=>{
-    if(cache.size>=limit&&!cache.has(k))cache.delete(cache.keys().next().value)
-    cache.set(k,value)
-  }
   ;(async()=>{
     // The visible window length is known from the indexed file. Start link
     // metadata alongside the source read so a selection can reuse both.
@@ -2476,11 +2482,11 @@ function prefetchSource(view,first){
       if(pendingSourceMaps.has(mapKey))tasks.push(pendingSourceMaps.get(mapKey))
     }
     if(owner){
-      const rangeKey=owner+'/'+file.id+'/'+first
+      const rangeKey=displayWindowKey(owner,file.id,first,last)
       if(!remoteRangePages.has(rangeKey)&&!prefetchedRangeData.has(rangeKey)){
         const query=params();query.set('columns','4096');query.set('format','f64le');query.set('includeNext','1')
-        tasks.push(fetch(rangeUrl(owner,query)).then(readDisplaySpans)
-          .then(items=>save(prefetchedRangeData,rangeKey,items,8)))
+        tasks.push(displaySpanReads.read(rangeUrl(owner,query))
+          .then(items=>prefetchedRangeData.set(rangeKey,items)))
       }
     }
     const fenceKey=file.id+'/'+file.hash+'/'+first
@@ -2501,6 +2507,7 @@ function firstVisibleSourceIndex(pane,base,count,top){
 }
 for(const id of ['spec','rtl','verification']){
   const pane=$(id)
+  cancelCenterOnUserInput(pane,centerPane)
   let frame=0, moving=false, retry=0
   function onScroll(){
     if(frame||moving)return
@@ -4395,7 +4402,8 @@ document.onclick=async e=>{
     // Resolve specification and RTL text to source columns. Line numbers and
     // keyboard activation keep line lookup.
     if(e.detail>0&&!e.target.closest('.num,button,a')&&
-        (hit.closest('#rtl')||hit.closest('#spec')&&hit.classList.contains('raw'))){
+        (hit.closest('#rtl')||hit.closest('#spec')&&
+          (hit.classList.contains('raw')||hit.classList.contains('md-rendered')))){
       hitRange=pointerSourceRange(hit,e.clientX,e.clientY)
     }
     if(hitRange){
@@ -4979,7 +4987,12 @@ $('candidate-preview').onclick=()=>{
 }
 $('follow').onclick=()=>{
   follow=!follow
-  if(!follow){pinned=null;render();return}
+  if(!follow){
+    pinned=null
+    for(const id of ['spec','rtl','verification'])centerPane.cancel($(id))
+    preserveSpecScroll=true;preserveRTLScroll=true;preserveRightScroll=true
+    render();return
+  }
   // Resume on the next selection without moving either pane.
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
@@ -5527,16 +5540,15 @@ if(snapshot.session){
       }else{
         const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
         const begin=[range.first,range.column], end=[range.last,range.endColumn]
-        const all=[]
-        for(const anchor of anchors){
-          if(anchor.artifact!==range.art)continue
+        const selected=selectionAnchorPage(spans.get(range.art),range.first,range.column,range.last,range.endColumn,start,20)
+        const items=[]
+        for(const anchor of selected.items){
           const s=anchor.snapshot.span,a=[s.startLine,s.startColumn],b=[s.endLine,s.endColumn]
-          if(cmp(a,end)>=0||cmp(b,begin)<=0)continue
           const match=cmp(a,begin)===0&&cmp(b,end)===0?'exact':cmp(a,begin)<=0&&cmp(b,end)>=0?'contains':
             cmp(begin,a)<=0&&cmp(end,b)>=0?'contained':'overlap'
-          all.push({id:anchor.id,start:a,end:b,match})
+          items.push({id:anchor.id,start:a,end:b,match})
         }
-        page={items:all.slice(start,start+20),total:all.length}
+        page={items,total:selected.total}
       }
       if(controller.signal.aborted)return
       body.replaceChildren()
@@ -5546,14 +5558,11 @@ if(snapshot.session){
       const ownerBody=selectionElement(allOwners,'div')
       let ownerTicket=0
       const localOwners=()=>{
-        const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
-        const begin=[range.first,range.column],end=[range.last,range.endColumn]
-        const ids=anchors.filter(anchor=>{
-          if(anchor.artifact!==range.art)return false
-          const s=anchor.snapshot.span
-          return cmp([s.startLine,s.startColumn],end)<0&&cmp([s.endLine,s.endColumn],begin)>0
-        }).map(anchor=>anchor.id)
-        return reverse(ids).map(owner=>owner.id).sort()
+        function* ids(){
+          for(const anchor of anchorsInSelection(spans.get(range.art),range.first,range.column,range.last,range.endColumn))
+            yield anchor.id
+        }
+        return reverse(ids()).map(owner=>owner.id).sort()
       }
       let localIds=null
       async function showAllOwners(offset=0){

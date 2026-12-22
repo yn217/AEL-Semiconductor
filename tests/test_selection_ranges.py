@@ -12,6 +12,17 @@ from browse import BrowseIndex, SelectionBuildError
 
 
 class SelectionRangesTest(unittest.TestCase):
+    def test_collect_streams_sparse_and_dense_matches(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=7)))
+                for i in range(1100)]
+        for count in (20, 1100):
+            index = BrowseIndex(rows[:count], force_lazy_anchors=True)
+            seen = []
+            index.selection_page("RTL", 1, 3, 1, 6, collect=seen.append)
+            self.assertEqual(len(seen), count)
+            self.assertEqual(set(seen), {row["id"] for row in rows[:count]})
+
     def test_sparse_lazy_selection_reuses_line_index(self):
         rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
                      snapshot=dict(span=dict(startLine=i * 10 + 1, startColumn=2,

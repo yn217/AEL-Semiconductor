@@ -15,12 +15,22 @@ export function valueAt(signal,tick) {
 // share the same tick. The remainder of the window is unknown.
 export function signalEvents(signal,start,end){
   const cutoff=signal.validBefore==null?null:BigInt(signal.validBefore)
-  const events=[[String(start),signal.initial]]
-  for(const change of signal.changes){
-    if(cutoff!==null&&BigInt(change[0])>=cutoff)break
+  const changes=signal.changes
+  let lo=0,hi=changes.length
+  // Find the first event in the viewport without walking earlier transitions.
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    if(BigInt(changes[mid][0])<start)lo=mid+1
+    else hi=mid
+  }
+  const initial=cutoff!==null&&start>=cutoff?null:lo?changes[lo-1][1]:signal.initial
+  const events=[[String(start),initial]]
+  for(let i=lo;i<changes.length;i++){
+    const change=changes[i], tick=BigInt(change[0])
+    if(tick>end||(cutoff!==null&&tick>=cutoff))break
     events.push(change)
   }
-  if(cutoff!==null&&cutoff<=end)events.push([String(cutoff),null])
+  if(cutoff!==null&&cutoff>start&&cutoff<=end)events.push([String(cutoff),null])
   events.push([String(end),null])
   return events
 }

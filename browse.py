@@ -510,15 +510,16 @@ class BrowseIndex:
                     s = anchor["snapshot"]["span"]
                     a, b = (s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"])
                     if a < end and b > begin:
-                        matches.append((a, b, anchor["id"]))
+                        if collect is not None:
+                            collect(anchor["id"])
+                        else:
+                            matches.append((a, b, anchor["id"]))
                 else:
                     middle = (left + right) // 2
                     stack.extend(((node * 2 + 1, middle, right), (node * 2, left, middle)))
-            matches.sort()
             if collect is not None:
-                for _, _, key in matches:
-                    collect(key)
                 return
+            matches.sort()
             return dict(total=len(matches), start=start, items=[
                 dict(id=key, start=a, end=b, match=(
                     "exact" if (a, b) == (begin, end) else "contains" if a <= begin and b >= end
@@ -588,8 +589,8 @@ class BrowseIndex:
                 if left >= stop or maximum[node] <= begin:
                     return
                 if minimum[node] > begin:
-                    for _, _, key in spans[left:min(right, stop)]:
-                        collect(key)
+                    for position in range(left, min(right, stop)):
+                        collect(spans[position][2])
                     return
                 middle = (left + right) // 2
                 collect_node(node * 2, left, middle)

@@ -25,9 +25,9 @@ def timed(call):
     return result, (perf_counter() - start) * 1000
 
 
-def summarize(values):
+def summarize(values, *, correctness_verified=False):
     values = sorted(values)
-    assessment = summarize_trials([dict(state='success', elapsedMs=v) for v in values],
+    assessment = summarize_trials([dict(state='success', elapsedMs=v, correctness=correctness_verified) for v in values],
                                   required_count=len(values))
     return {"samples": len(values), "p50Ms": values[math.ceil(len(values) * .5) - 1],
             "p95Ms": values[math.ceil(len(values) * .95) - 1], "maxMs": values[-1],

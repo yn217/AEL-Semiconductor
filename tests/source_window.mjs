@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict'
+import {latestSourceScroll} from '../viewer/source-window.mjs'
+const oldNode={}, pane={scrollLeft:7,scrollTop:120,contains:node=>node===oldNode}
+assert.deepEqual(latestSourceScroll([0,20],pane,oldNode),[7,120])
+assert.deepEqual(latestSourceScroll([0,20],pane,{}),[0,20])
+assert.equal(latestSourceScroll(null,pane,oldNode),null)
 import {linkedColumnPage} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'

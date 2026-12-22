@@ -1077,6 +1077,7 @@ class TaskRouter:
         unprocessed = []
         large_unprocessed = False
         rtl_pending, rtl_batches = {}, []
+        rtl_planned_bytes = {}
 
         def close_rtl_batch(provider):
             items, _, first = rtl_pending.pop(provider)
@@ -1107,6 +1108,16 @@ class TaskRouter:
                 continue
             provider = current_provider if current_provider in candidates else candidates[0]
             if task.kind == "propose_rtl_links":
+                batch = rtl_pending.get(provider)
+                if batch and batch[1] + item_bytes > budgets[provider]:
+                    close_rtl_batch(provider)
+                    # Spread independent batches across equally preferred models.
+                    # Capacity and the Astra-only policy have already filtered candidates.
+                    preferred = candidates[0].in_flight, candidates[0].priority
+                    peers = (p for p in candidates if (p.in_flight, p.priority) == preferred)
+                    provider = min(peers, key=lambda p: (
+                        rtl_planned_bytes.get(p, 0) / p.max_concurrent_requests,
+                        p.provider_id, p.model_id))
                 current_provider = provider
                 batch = rtl_pending.get(provider)
                 if batch and batch[1] + item_bytes > budgets[provider]:
@@ -1116,6 +1127,7 @@ class TaskRouter:
                     batch = rtl_pending[provider] = [[], 0, position]
                 batch[0].append(item)
                 batch[1] += item_bytes
+                rtl_planned_bytes[provider] = rtl_planned_bytes.get(provider, 0) + item_bytes
                 continue
             if pending and (provider != current_provider or current_bytes + item_bytes > budgets[provider]):
                 close_batch()
@@ -1185,7 +1197,7 @@ class TaskRouter:
 def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                           max_total_bytes=None, range_prefix="SRC", semantic_spans=(),
                           strategy="fixed_byte_window", cancel_event=None, max_ranges=None,
-                          prefer_line_breaks=False):
+                          prefer_line_breaks=False, prefer_paragraph_breaks=False):
     """Create digest-addressed bounded context slices using sparse source offsets.
 
     Reads bounded chunks from a source_index.Source. It never loads the whole file;
@@ -1271,7 +1283,13 @@ def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                     # Preserve complete RTL lines when a nearby boundary exists.
                     # Oversized physical lines still split at a UTF-8 boundary.
                     newline = data.rfind(b"\n", 0, count)
-                    if newline >= count // 2:
+                    paragraph_end = 0
+                    if prefer_paragraph_breaks:
+                        for boundary in re.finditer(rb"\r?\n[ \t]*\r?\n", data[:count]):
+                            paragraph_end = boundary.end()
+                    if paragraph_end >= count // 2 and paragraph_end:
+                        count = paragraph_end
+                    elif newline >= count // 2:
                         count = newline + 1
                     elif count > 1 and data[count-1:count+1] == b"\r\n":
                         count -= 1
@@ -2419,7 +2437,8 @@ def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="intern
     if max_slice_bytes < 1 or (source.stamp[2] + max_slice_bytes - 1) // max_slice_bytes > MAX_RTL_PLAN_RANGES:
         raise ValueError("specification plan range limit exceeded; increase maxSliceBytes")
     context = source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
-                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event)
+                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event,
+                                    prefer_line_breaks=True, prefer_paragraph_breaks=True)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "extract_requirement", "artifactId": artifact_id,

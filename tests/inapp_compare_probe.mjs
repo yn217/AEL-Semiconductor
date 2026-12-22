@@ -151,6 +151,11 @@ try{
   const specScroll=specPane.scrollTop, selectedText=find('#spec mark')?.textContent
   change('#right-kind','rtl')
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  if(!(specScroll>0&&Math.abs(specPane.scrollTop-specScroll)<=1))checks.push({
+    check:'Specification scroll diagnostics',passed:false,before:specScroll,after:specPane.scrollTop,
+    scrollHeight:specPane.scrollHeight,clientHeight:specPane.clientHeight,
+    split:find('#workspace')?.dataset.mobileSplit
+  })
   check(specScroll>0&&Math.abs(specPane.scrollTop-specScroll)<=1,'RTL switch preserves specification scroll')
   check(!!selectedText&&find('#spec mark')?.textContent===selectedText,'RTL switch preserves specification selection')
   const follow=find('#follow'), rtlPane=find('#rtl')
@@ -164,6 +169,20 @@ try{
   specPane.scrollTop=independentSpec+20
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   check(rtlPane.scrollTop===independentRtl,'Specification scroll leaves RTL unchanged')
+  // Exercise cancellation with real pane geometry and DOM input events.
+  const {createPaneCenterQueue,cancelCenterOnUserInput}=await import('/source-window.mjs')
+  let flushCenter
+  const testCenter=createPaneCenterQueue(callback=>{flushCenter=callback})
+  const detachInput=cancelCenterOnUserInput(specPane,testCenter)
+  try{
+    const target=specPane.querySelector('.row,.raw')
+    check(!!target,'Manual scroll cancellation has a source row')
+    testCenter(specPane,target,false)
+    specPane.dispatchEvent(new WheelEvent('wheel',{bubbles:true}))
+    const beforeFlush=specPane.scrollTop
+    flushCenter()
+    check(specPane.scrollTop===beforeFlush,'Wheel cancels pending pane centering')
+  }finally{detachInput()}
   const beforeResume=specPane.scrollTop
   follow.click()
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))

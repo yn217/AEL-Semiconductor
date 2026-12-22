@@ -432,9 +432,15 @@ class Source:
                     tail = incomplete + chunk[last_lf + 1:]
                     if column != INVALID_COLUMN:
                         try:
-                            text, used = codecs.utf_8_decode(tail, "strict", False)
-                            column += len(text)
-                            incomplete = tail[used:]
+                            # Wide ASCII RTL lines need no decoded copy just
+                            # to count Unicode columns at a checkpoint.
+                            if tail.isascii():
+                                column += len(tail)
+                                incomplete = b""
+                            else:
+                                text, used = codecs.utf_8_decode(tail, "strict", False)
+                                column += len(text)
+                                incomplete = tail[used:]
                         except UnicodeDecodeError:
                             # Still allow byte-based line seeking past malformed input.
                             column, incomplete = INVALID_COLUMN, b""
