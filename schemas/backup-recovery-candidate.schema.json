@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BackupManifest candidate (docs/98 8.1, not yet in record.schema.json)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["backupId", "formatVersion", "createdAt", "projectId", "snapshotRefs", "schemaVersions", "files", "excludedRefs", "scopeDigest"],
+  "properties": {
+    "backupId": {"type": "string", "minLength": 1},
+    "formatVersion": {"type": "string", "minLength": 1},
+    "createdAt": {"type": "string", "format": "date-time"},
+    "projectId": {"type": "string", "minLength": 1},
+    "snapshotRefs": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["kind", "ref", "dirty"],
+        "properties": {
+          "kind": {"enum": ["git-commit", "snapshot"]},
+          "ref": {"type": "string", "minLength": 1},
+          "dirty": {"type": ["boolean", "null"]}
+        }
+      }
+    },
+    "schemaVersions": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "minLength": 1}},
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["relativePath", "kind", "byteLength", "sha256", "required"],
+        "properties": {
+          "relativePath": {"type": "string", "minLength": 1},
+          "kind": {"enum": ["source", "sidecar", "review", "evidence", "config"]},
+          "byteLength": {"type": "integer", "minimum": 0},
+          "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+          "required": {"type": "boolean"},
+          "bundled": {"type": "boolean", "description": "Candidate extension. false = external reference only, original not included. Absent = true."}
+        }
+      }
+    },
+    "excludedRefs": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["ref", "reason"],
+        "properties": {
+          "ref": {"type": "string", "minLength": 1},
+          "reason": {"enum": ["secret", "credential", "cache", "derived-index"]}
+        }
+      }
+    },
+    "scopeDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}
