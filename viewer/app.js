@@ -204,7 +204,7 @@ function showCandidateBadge(anchor){
 function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
   const text=document.createElement('p');text.textContent=message
   const pick=document.createElement('button');pick.textContent=label+' ファイルを選択'
-  pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile()
+  pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile(kinds)
     if(!file||current.id!==owner)return
     if(kinds.includes(file.artifactKind))artifactTabs.openFile(file.id,1)
     else $('notice').textContent=label+' ファイルを選択してください。'}

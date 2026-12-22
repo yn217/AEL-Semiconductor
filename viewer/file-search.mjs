@@ -10,7 +10,15 @@ export function isComparableArtifact(record){
 
 export function fileCatalog(records,allArtifacts=false){
   return records.filter(r=>allArtifacts?r.kind==='Artifact'&&!!r.hash&&!!r.path:isComparableArtifact(r))
-    .map(r=>({id:r.id,text:searchKey(r.path+' '+r.id)}))
+    .map(r=>({id:r.id,kind:r.artifactKind,text:searchKey(r.path+' '+r.id)}))
+}
+
+// Restrict the worker catalog before searching so counts and pages describe
+// only the requested artifact types.
+export function scopedFileCatalog(catalog,kinds){
+  if(!Array.isArray(kinds)||!kinds.length)return catalog
+  const allowed=new Set(kinds)
+  return catalog.filter(file=>allowed.has(file.kind))
 }
 
 // Run in the graph worker. Yield periodically so newer searches can cancel

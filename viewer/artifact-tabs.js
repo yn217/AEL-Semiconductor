@@ -20,7 +20,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   const tabs=new Map()
   const closed=new Map() // Retain view state for the bounded comparison history.
   const storageKey='sael:tabs:'+snapshot.projectId+':'+snapshot.profileId+':'+side
-  let active=null, signature='', pickerChoice=null
+  let active=null, signature='', pickerChoice=null, pickerKinds=null
   const key=f=>JSON.stringify([snapshot.snapshotId,snapshot.profileId,f.id])
   const kind=f=>f.artifactKind==='log'?'log':f.artifactKind==='spec'?'spec':['test','uvm'].includes(f.artifactKind)?'test':
     ['sva','checker','coverage'].includes(f.artifactKind)?'sva':'rtl'
@@ -47,7 +47,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     const selected=tabs.get(active), current=selected&&byId.get(selected.file.id)
     if(selected?.old&&current)button('現行版を開く',()=>open(current))
     if(selected?.archiveState==='failed')button('旧版保存を再試行',()=>archive(selected))
-    button('＋ ファイル',()=>{input.value='';filter();dialog.showModal();input.focus()})
+    button('＋ ファイル',()=>{pickerKinds=null;input.value='';filter();dialog.showModal();input.focus()})
     applyTablist(bar,left?'左ペインのファイルタブ':'比較ファイルのタブ',document.getElementById(left?'spec':paneFor(tabs.get(active)||{kind:'rtl'})))
   }
   function capture(){
@@ -111,7 +111,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   function filter(offset=0){
     const current=++ticket
     results.textContent='検索中…'
-    searchWorker.postMessage({type:'file-search',side,ticket:current,term:input.value,offset})
+    searchWorker.postMessage({type:'file-search',side,ticket:current,term:input.value,offset,kinds:pickerKinds})
   }
   searchWorker.addEventListener('message',({data})=>{
     if(data?.type!=='file-search'||data.side!==side||data.ticket!==ticket)return
@@ -150,8 +150,8 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
   paint()
   return {
     get current(){return active?tabs.get(active):null},
-    pickFile(){
-      pickerChoice=null;input.value='';filter();dialog.showModal();input.focus()
+    pickFile(kinds=null){
+      pickerChoice=null;pickerKinds=kinds;input.value='';filter();dialog.showModal();input.focus()
       return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(pickerChoice),{once:true}))
     },
     openFile(id,line,span=null){
