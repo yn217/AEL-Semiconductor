@@ -4,6 +4,8 @@ export const comparePresets = Object.freeze({
   'spec-rtl': {leftPattern:false,rightKind:'rtl'},
   'spec-pattern': {leftPattern:false,rightKind:'pattern'},
   'spec-sva': {leftPattern:false,rightKind:'sva'},
+  'spec-test': {leftPattern:false,rightKind:'test'},
+  'spec-evidence': {leftPattern:false,rightKind:'evidence'},
   'rtl-pattern': {leftRtl:true,leftPattern:false,rightKind:'pattern'},
   'rtl-sva': {leftRtl:true,leftPattern:false,rightKind:'sva'},
   'rtl-test': {leftRtl:true,leftPattern:false,rightKind:'test'},

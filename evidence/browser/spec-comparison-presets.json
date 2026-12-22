@@ -1,0 +1,20 @@
+{
+  "scope": "focused manual in-app browser comparison preset check",
+  "fixture": "examples/sync_fifo",
+  "provenance": "actual browser screenshots",
+  "checks": {
+    "spec-test": "preset selected; test pane reports no target file",
+    "spec-evidence": "preset selected; checkpoint evidence pane reports not run"
+  },
+  "limitations": [
+    "DEMO fixture; no linked approved test file for selected requirement",
+    "No execution evidence was generated",
+    "Viewport is the in-app browser default; this does not establish 1920x1080 acceptance"
+  ],
+  "images": {
+    "spec-test-dark.jpg": "4bcbd5d79539f5739449de23fe245f09336a0e7eca1e985ef289005f69971669",
+    "spec-test-light.jpg": "cfb4bad4fbd43e5d5a00ddd0e03fa3d7d63870d5e0fbf78e20fdb2303c0e3855",
+    "spec-evidence-dark.jpg": "1e56f0c788f506b75ce9654566f3f8fd58b48b50321b41ffb77297376c92eed6",
+    "spec-evidence-light.jpg": "d50c47b2a7ec9f33f00b8e675aaddbfd8574e3c7d18d9000e647cb221d775cb5"
+  }
+}
