@@ -5,6 +5,8 @@ candidate passes validation; empty, partial, refused, failed and stale responses
 is approved here: valid candidates end in `needs_review` (human review queue). Counts are separate.
 """
 import json
+import os
+import tempfile
 
 BATCH_LIMIT = 5
 MAX_ATTEMPTS = 3
@@ -199,4 +201,41 @@ class GenerationRun:
     def to_json(self):
         return json.dumps({'snapshot': self.snapshot, 'profile': self.profile, 'targets': self.targets,
                            'candidates': self.candidates, 'generated': self.generated,
-                           'exhausted': self.exhausted}, ensure_ascii=False, sort_keys=True)
+                           'exhausted': self.exhausted,
+                           'anchors': {k: sorted(v) for k, v in self.anchors.items()},
+                           'batchLimit': self.batch_limit, 'maxAttempts': self.max_attempts},
+                          ensure_ascii=False, sort_keys=True)
+
+    @classmethod
+    def from_json(cls, text, keys=()):
+        """Resume a saved run. In-flight targets lost their response, so they return to queued (no target is dropped).
+        `keys` supplies the remaining lazy enumeration; already registered keys are skipped."""
+        d = json.loads(text)
+        run = cls(d['snapshot'], d['profile'], keys, anchors={k: set(v) for k, v in d['anchors'].items()},
+                  batch_limit=d['batchLimit'], max_attempts=d['maxAttempts'])
+        run.targets, run.candidates = d['targets'], d['candidates']
+        run.generated, run.exhausted = d['generated'], d['exhausted']
+        for t in run.targets.values():
+            if t['state'] == 'in_flight':
+                t['state'], t['reason'] = 'queued', 'interrupted before response'
+                t['attempts'] = max(0, t['attempts'] - 1)
+        return run
+
+    def save(self, path):
+        """Atomic write so an interruption never leaves a truncated queue file."""
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), suffix='.tmp')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(self.to_json())
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            raise
+
+    @classmethod
+    def load(cls, path, keys=()):
+        with open(path, encoding='utf-8') as f:
+            return cls.from_json(f.read(), keys)
