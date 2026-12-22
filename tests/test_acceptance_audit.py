@@ -13,6 +13,22 @@ import acceptance_audit as audit
 
 
 class AcceptanceAuditTest(unittest.TestCase):
+    def test_browser_record_requires_case_observations_and_current_source(self):
+        entry = {"recordedBrowser": "evidence/browser/compare-current.json"}
+        checks = [dict(check=name, passed=True) for name in sorted(audit.COMPARE_BROWSER_CHECKS["AT-001"])]
+        record = dict(passed=True, sourceUnchanged=True, sourceFingerprint="current",
+                      snapshotId="a" * 64, viewport=[1280, 720], checks=checks)
+        state = lambda value, fingerprint="current": audit.browser_evidence_state("AT-001", entry, value, fingerprint)
+        self.assertEqual(state(record), "current_focused")
+        self.assertEqual(state(record, "older"), "stale")
+        self.assertEqual(state(dict(record, checks=[])), "invalid")
+        self.assertEqual(state(dict(record, checks=checks[:1])), "invalid")
+        self.assertEqual(state(dict(record, checks=checks + checks[:1])), "invalid")
+        self.assertEqual(state(dict(record, checks=[dict(checks[0], passed=False), checks[1]])), "invalid")
+        self.assertEqual(state(dict(record, snapshotId="")), "invalid")
+        self.assertEqual(state(dict(record, viewport=[0, 720])), "invalid")
+        self.assertEqual(audit.browser_evidence_state("AT-002", entry, record, "current"), "invalid")
+
     def test_focused_record_requires_current_matching_execution(self):
         focus = {'module': 'test_x.py', 'selectors': ['X.test_one']}
         entry = {'focusedUnit': focus}

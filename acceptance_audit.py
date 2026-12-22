@@ -15,6 +15,60 @@ MAP = ROOT / "tests/contracts/acceptance-evidence.json"
 FOCUSED_COMPARE_CASES = {"AT-001", "AT-002", "AT-003", "AT-004", "AT-005", "AT-006"}
 FOCUSED_COMPARE_SCRIPT = "browser_acceptance_compare.py"
 
+# Each recorded flow proves only the named observations for its acceptance ID.
+COMPARE_BROWSER_CHECKS = {
+    "AT-001": {"Specification source selects matching requirement", "Exact RTL source span"},
+    "AT-002": {"Write pointer lists all linked requirements", "Multiple reverse matches do not choose automatically",
+               "Reverse selection opens specification source"},
+    "AT-003": {"Exact RTL source span", "Exact RTL span ANC-RTL-WR-GUARD",
+               "Exact RTL span ANC-RTL-WR-MEM", "Exact RTL span ANC-RTL-WR-PTR",
+               "Multiple RTL spans preserve requirement"},
+    "AT-004": {"RTL switch preserves specification scroll", "RTL switch preserves specification selection",
+               "Pattern preserves requirement"},
+    "AT-005": {"SVA checkpoint preserves requirement", "Pattern preserves requirement"},
+    "AT-006": {"Follow disabled", "Both panes independently scroll", "Specification scroll leaves RTL unchanged",
+               "Resuming follow preserves current scroll positions"},
+}
+RECORDED_BROWSER_CHECKS = {
+    **{(case, "evidence/browser/compare-current.json"): checks for case, checks in COMPARE_BROWSER_CHECKS.items()},
+    ("AT-007", "evidence/browser/at007-race.json"): {
+        "Requirement list loaded", "Final requirement painted after 100 selections",
+        "Later source response arrived first", "Delayed response delivered",
+        "Delayed response discarded without repaint"},
+    ("AT-018", "evidence/browser/at018-conflict.json"): {
+        "Conflict displayed", "First write accepted, stale write rejected and approval disabled"},
+    ("AT-019", "evidence/browser/at019-history.json"): {
+        "Requirement search result", "Search selected requirement", "Matrix opens pattern comparison",
+        "Back restores comparison state", "Forward restores pattern comparison"},
+}
+
+
+def browser_evidence_state(case, entry, recorded, fingerprint):
+    """Validate the recorded observations before considering their freshness."""
+    required = RECORDED_BROWSER_CHECKS.get((case, entry.get("recordedBrowser")))
+    if not required or not isinstance(recorded, dict) or recorded.get("sourceUnchanged") is not True:
+        return "invalid"
+    if recorded.get("sourceFingerprint") != fingerprint:
+        return "stale"
+    checks, viewport = recorded.get("checks"), recorded.get("viewport")
+    if (recorded.get("passed") is not True or not isinstance(checks, list) or not checks
+            or not isinstance(viewport, list) or len(viewport) != 2
+            or any(type(n) is not int or n <= 0 for n in viewport)
+            or not isinstance(recorded.get("snapshotId"), str)
+            or not re.fullmatch(r"[a-f0-9]{64}", recorded["snapshotId"])):
+        return "invalid"
+    names = []
+    for check in checks:
+        if (not isinstance(check, dict) or check.get("passed") is not True
+                or not isinstance(check.get("check"), str) or not check["check"]):
+            return "invalid"
+        names.append(check["check"])
+    if len(set(names)) != len(names) or not required <= set(names):
+        return "invalid"
+    if case == "AT-018" and recorded.get("statuses") != [200, 409]:
+        return "invalid"
+    return "current_focused"
+
 
 def load_map():
     entries = json.loads(MAP.read_text("utf8"))
@@ -166,9 +220,9 @@ def main():
             result["focusedEvidenceState"] = recorded_focused_state(case, entry, report["sourceFingerprint"])
         if entry.get("recordedBrowser") and "sourceFingerprint" in report:
             recorded = json.loads((ROOT / entry["recordedBrowser"]).read_text("utf8"))
-            result["browserEvidenceCurrent"] = (recorded.get("passed") is True
-                and recorded.get("sourceUnchanged") is True
-                and recorded.get("sourceFingerprint") == report["sourceFingerprint"])
+            state = browser_evidence_state(case, entry, recorded, report["sourceFingerprint"])
+            result["browserEvidenceState"] = state
+            result["browserEvidenceCurrent"] = state == "current_focused"
         if args.run:
             focus = entry.get("focusedUnit")
             names = ([focus["module"]] if focus else [entry["focusedTest"]]
