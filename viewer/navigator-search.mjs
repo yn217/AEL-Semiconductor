@@ -1,6 +1,7 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 // Compact catalog for the navigation worker. Keep hierarchy traversal iterative.
 export async function buildNavigatorCatalog(records,{
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),current=()=>true
+  yieldControl=yieldToEventLoop,current=()=>true
 }={}){
   const kinds={spec:'Requirement',hierarchy:'Component',files:'Artifact',verification:'VerificationPattern'}
   const catalog=new Map(), byId=new Map(), positions=new Map()
@@ -89,7 +90,7 @@ export async function buildNavigatorCatalog(records,{
 }
 
 export async function navigatorPage(data,{tab,term='',start=0,collapsed=[],bookmarks=[],reveal=null},
-    current=()=>true,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+    current=()=>true,yieldControl=yieldToEventLoop){
   const rows=tab==='bookmarks'?bookmarks.map(id=>data.byId.get(id)).filter(Boolean):data.catalog.get(tab)||[]
   const query=term.toLocaleLowerCase(), closed=new Set(collapsed), hiddenDepth=[]
   const expanded=[]

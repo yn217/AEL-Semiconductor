@@ -1,3 +1,4 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 // Paint spans are merged and ordered. Connectors need only the visible
 // portions, and never require expansion of the entire packed buffer.
 export function* paintAnchorsInWindow(index,artifact,window,limit=256){
@@ -17,7 +18,7 @@ export function* paintAnchorsInWindow(index,artifact,window,limit=256){
 
 // File-local interval indexes for precise source highlighting.
 // Memory is O(anchor count), independent of file length and span width.
-export async function groupRangesByArtifact(ranges,yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),signal=null){
+export async function groupRangesByArtifact(ranges,yieldControl=yieldToEventLoop,signal=null){
   const groups=new Map()
   for(let first=0;first<ranges.length;first+=8192){
     signal?.throwIfAborted()

@@ -1,3 +1,4 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 import {createIntervalWindow,createIntervalWindowCooperatively} from './interval-window.mjs'
 // Source spans have an exclusive end column. A span ending at column 1
 // touches no text on that final line.
@@ -30,7 +31,7 @@ const directTargetIndexes=new WeakMap()
 function createTraceYield(){
   let turns=0
   return ()=>{
-    if(++turns%8||typeof requestAnimationFrame!=='function')return new Promise(r=>setTimeout(r,0))
+    if(++turns%8||typeof requestAnimationFrame!=='function')return yieldToEventLoop()
     return new Promise(resolve=>{
       let frame
       const timeout=setTimeout(()=>{cancelAnimationFrame(frame);resolve()},50)

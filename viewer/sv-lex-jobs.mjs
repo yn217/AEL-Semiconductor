@@ -1,8 +1,9 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 import {svWindowAnalysis,svLineTokens,unpackSvAnalysis} from './sv-lex.mjs'
 
 // Preserve lexical state across slices when a worker cannot be started.
 export async function analyzeSvCooperatively(rows,initial,signal,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  yieldControl=yieldToEventLoop){
   const state={block:!!initial?.block,string:!!initial?.string}, states=[], tokens=[]
   let size=0
   for(let i=0;i<rows.length;i++){
