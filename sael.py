@@ -45,6 +45,8 @@ def parse(argv):
     check.add_argument("--strict", action="store_true")
     check.add_argument("--rule", action="append")
     check.add_argument("--baseline", type=Path, help="one validated Waiver record")
+    gate = commands.add_parser("gate-check", help="run the check on an isolated AI edit candidate (advisory; never applies it)")
+    gate.add_argument("manifest", type=Path)
     inspect = commands.add_parser("inspect")
     inspect.add_argument("entity")
     inspect.add_argument("--field")
@@ -265,6 +267,10 @@ def execute(args):
         result = expr_eval.evaluate_condition(args.condition, bindings)
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
     project = project_dir(args.project)
+    if args.command == "gate-check":
+        import ai_change_gate
+        result = ai_change_gate.gate_candidate(project, json.loads(args.manifest.read_text(encoding="utf8")))
+        return result, 0 if result["status"] == "needs_review" else 1
     if args.command == "cache-recover":
         from source_index import recover_offset_index
         return recover_offset_index(project, args.apply), 0
