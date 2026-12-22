@@ -925,6 +925,31 @@ class RoutePlan:
         return tuple(loads[key] for key in sorted(loads))
 
     @cached_property
+    def artifact_provider_loads(self):
+        """Summarize assigned and unassigned source bytes per artifact."""
+        files = {}
+        for assignment in self.assignments:
+            provider = assignment.provider_id, assignment.model_id
+            for ref in assignment.slices:
+                entry = files.get(ref.artifact_id)
+                if entry is None:
+                    entry = files[ref.artifact_id] = {"providers": {}, "unprocessedBytes": 0}
+                load = entry["providers"].get(provider)
+                if load is None:
+                    load = entry["providers"][provider] = {"sourceBytes": 0, "rangeCount": 0}
+                load["sourceBytes"] += ref.size_bytes
+                load["rangeCount"] += 1
+        for ref in self.unprocessed:
+            entry = files.get(ref.artifact_id)
+            if entry is None:
+                entry = files[ref.artifact_id] = {"providers": {}, "unprocessedBytes": 0}
+            entry["unprocessedBytes"] += ref.size_bytes
+        return tuple({"artifactId": artifact, "unprocessedBytes": entry["unprocessedBytes"],
+                      "providers": tuple(dict(providerId=key[0], modelId=key[1], **entry["providers"][key])
+                                         for key in sorted(entry["providers"]))}
+                     for artifact, entry in sorted(files.items()))
+
+    @cached_property
     def assignments_by_digest(self):
         groups = {}
         for assignment in self.assignments:

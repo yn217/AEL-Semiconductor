@@ -120,6 +120,31 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       note.textContent='文脈 bytes は各割当の共通入力を含みます。送信前のJSON化サイズとは異なります。'
       section.append(table,note);assignments.append(section)
     }
+    if(taskKind==='propose_rtl_links'&&data.artifactProviderLoads?.length){
+      const section=document.createElement('details'), summary=document.createElement('summary')
+      summary.textContent='ファイル別の割当';section.append(summary)
+      const select=document.createElement('select'), label=document.createElement('label')
+      label.textContent='RTLファイル ';label.append(select);section.append(label)
+      const output=document.createElement('div'), loads=data.artifactProviderLoads
+      for(const file of loads){
+        const option=document.createElement('option');option.value=file.artifactId
+        option.textContent=catalogs.rtl.byId.get(file.artifactId)?.label||file.artifactId;select.append(option)
+      }
+      function showFile(){
+        const file=loads.find(item=>item.artifactId===select.value)
+        output.replaceChildren()
+        if(!file)return
+        for(const load of file.providers){
+          const line=document.createElement('p')
+          line.textContent=`${load.providerId} / ${load.modelId} · ${load.sourceBytes.toLocaleString()} bytes · ${load.rangeCount.toLocaleString()} 範囲`
+          output.append(line)
+        }
+        if(file.unprocessedBytes){
+          const line=document.createElement('p');line.textContent=`未割当 ${file.unprocessedBytes.toLocaleString()} bytes`;output.append(line)
+        }
+      }
+      select.onchange=showFile;showFile();section.append(output);assignments.append(section)
+    }
     if(data.unprocessedRangeCount){
       const inspect=document.createElement('button'), ranges=document.createElement('section')
       inspect.textContent='未割当範囲を表示'

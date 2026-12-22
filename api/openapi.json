@@ -18718,6 +18718,33 @@
       "RtlTaskPlan": {
         "type": "object",
         "properties": {
+          "artifactProviderLoads": {
+            "type": "array",
+            "description": "Assigned and unassigned RTL bytes grouped by artifact.",
+            "items": {
+              "type": "object",
+              "required": ["artifactId", "unprocessedBytes", "providers"],
+              "properties": {
+                "artifactId": {"type": "string"},
+                "unprocessedBytes": {"type": "integer", "minimum": 0},
+                "providers": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["providerId", "modelId", "sourceBytes", "rangeCount"],
+                    "properties": {
+                      "providerId": {"type": "string"},
+                      "modelId": {"type": "string"},
+                      "sourceBytes": {"type": "integer", "minimum": 0},
+                      "rangeCount": {"type": "integer", "minimum": 0}
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
           "providerLoads": {
             "type": "array",
             "description": "Planned RTL source bytes and repeated context bytes by provider.",

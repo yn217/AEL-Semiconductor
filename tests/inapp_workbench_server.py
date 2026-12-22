@@ -26,12 +26,15 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
+            bootstrap += b"\nif(new URLSearchParams(location.search).has('routingProbe')) import('/__routing_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('cellProbe')) import('/__cell_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('narrowTraceProbe')) import('/__narrow_trace_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('multiProbe')) import('/__multi_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('overviewProbe')) import('/__overview_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('minimapProbe')) import('/__minimap_probe.mjs');\n"
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('missingObservationProbe')) import('/__missing_observation_probe.mjs?run='+Date.now()); else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else if(!probeParams.has('cellProbe')&&!probeParams.has('narrowTraceProbe')) import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('routingProbe')) {} else if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('missingObservationProbe')) import('/__missing_observation_probe.mjs?run='+Date.now()); else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else if(!probeParams.has('cellProbe')&&!probeParams.has('narrowTraceProbe')) import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+        if path == "/__routing_probe.mjs":
+            return self.send((ROOT / "tests/inapp_routing_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__narrow_trace_probe.mjs":
             return self.send((ROOT / "tests/inapp_narrow_trace_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__cell_probe.mjs":
@@ -85,6 +88,8 @@ class ProbeHandler(serve.Handler):
             return self.send(b'{"fixed":true}')
         if self.path in ("/api/v1/ai-answer-preview", "/api/v1/ai-question-preview"):
             return super().do_POST()  # Validation only, no writes or provider calls.
+        if self.server.routing_sandbox and self.path == "/api/v1/tasks/rtl/plan-jobs":
+            return super().do_POST()  # Local planning only, no provider execution.
         if self.path == "/__probe/restart" and self.server.restart_sandbox:
             if self.authorize(write=True):
                 self.server.simulated_restart = True
@@ -147,6 +152,7 @@ def main():
     parser.add_argument("--coverage-sandbox", action="store_true", help="Load recorded FIFO counters in an isolated fixture")
     parser.add_argument("--wave-sandbox", action="store_true",
                         help="Register a synthetic VCD in an isolated fixture")
+    parser.add_argument("--routing-sandbox", action="store_true", help="Enable local planning-only provider fixtures")
     parser.add_argument("--timing-sandbox", action="store_true",
                         help="Register a synthetic timing chart in an isolated fixture")
     parser.add_argument("--restart-sandbox", action="store_true",
@@ -324,6 +330,11 @@ def main():
         server.restart_sandbox = args.restart_sandbox
         server.simulated_restart = False
         server.source_fingerprint = evidence_fingerprint()
+        server.routing_sandbox = args.routing_sandbox
+        if args.routing_sandbox:
+            from task_router import ProviderSpec
+            server.task_providers = tuple(ProviderSpec(name, name, frozenset({"propose_rtl_links"}),
+                2 * 1024 * 1024, frozenset({"internal"}), is_local=True) for name in ("ASTRA", "MODEL-B"))
         server.state = serve.State(server)
         server.state.refresh()
         if args.rtl_range_sandbox:

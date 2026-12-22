@@ -33,6 +33,19 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_artifact_load_summary_preserves_unassigned_bytes(self):
+        caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
+        provider = ProviderSpec("MODEL-B", "B", caps, 800, sensitivity)
+        refs = [part("R-1", 100, artifact="ART-SMALL"), part("R-2", 1500, artifact="ART-LARGE")]
+        plan = TaskRouter(large_context_threshold=1000, envelope_reserve=0).plan(
+            task("propose_rtl_links", refs), [provider], external_send_enabled=True)
+        files = {item["artifactId"]: item for item in plan.artifact_provider_loads}
+        self.assertEqual(files["ART-SMALL"]["providers"],
+                         (dict(providerId="MODEL-B", modelId="B", sourceBytes=100, rangeCount=1),))
+        self.assertEqual(files["ART-LARGE"]["unprocessedBytes"], 1500)
+        self.assertEqual(files["ART-LARGE"]["providers"], ())
+        self.assertIs(plan.artifact_provider_loads, plan.artifact_provider_loads)
+
     def test_independent_rtl_batches_balance_equivalent_models(self):
         caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
         providers = [ProviderSpec(name, name, caps, 250, sensitivity, max_concurrent_requests=2)
