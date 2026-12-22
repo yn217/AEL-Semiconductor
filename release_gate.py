@@ -4,12 +4,18 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from performance_summary import summarize_trials
 
 REQUIRED_GATES = frozenset({
     "scope", "must", "contracts", "browser_e2e", "performance",
     "security", "offline_recovery", "independent_review",
 })
 STATUSES = {"pass", "fail", "incomplete", "not_run", "NA", "stale"}
+M2_BROWSER_METRICS = {
+    "B01": (1500, "navigation_to_interactive", "published_index"),
+    "B02": (150, "selection_to_both_panes_paint", "warm"),
+    "B03": (500, "open_to_target_line_paint", "uncached_source"),
+}
 
 # Minimum M2 scope from docs/01, 05, 07 and 11. The additional M2
 # acceptance IDs follow the candidate mapping in tests/contracts; inclusion
@@ -55,6 +61,18 @@ def identified_human_approval(record):
             and isinstance(record.get("reviewerId"), str) and bool(record["reviewerId"].strip()))
 
 
+def reproducible_execution(record):
+    """Require the execution details specified by docs/100 section 8.2."""
+    def text(value):
+        return isinstance(value, str) and bool(value.strip())
+    environment = record.get("environment")
+    return (text(record.get("testId")) and text(record.get("command"))
+            and (text(environment) or isinstance(environment, dict) and bool(environment))
+            and all(key in record and record[key] is not None
+                    and (not isinstance(record[key], str) or text(record[key]))
+                    for key in ("expected", "actual")))
+
+
 def artifact_digest(root, relative):
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file():
@@ -64,6 +82,35 @@ def artifact_digest(root, relative):
         while chunk := stream.read(1024 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def browser_performance_valid(root, item, scope):
+    """Validate raw browser trials for the existing M2 P0 performance targets."""
+    try:
+        relative = item["artifact"]
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root.resolve()) or not path.is_file() or path.stat().st_size > 4 * 1024 * 1024:
+            return False
+        report = json.loads(path.read_text(encoding="utf8"))
+        if (any(report.get(k) != scope.get(k) for k in
+                ("baselineCommit", "snapshotId", "profileId", "fixtureDigest"))
+                or not isinstance(report.get("browser"), str) or not report["browser"].strip()
+                or report.get("viewport") != [1920, 1080]):
+            return False
+        fixture = report["fixture"]
+        if any(type(fixture.get(k)) is not int or fixture[k] < minimum for k, minimum in
+               (("requirements", 10000), ("traces", 50000), ("rtlLines", 1000000))):
+            return False
+        for metric, (limit, marker, cache) in M2_BROWSER_METRICS.items():
+            sample = report["metrics"][metric]
+            if sample.get("marker") != marker or sample.get("cache") != cache:
+                return False
+            result = summarize_trials(sample["trials"], required_count=30, goal_ms=limit)
+            if result["verdict"] != "pass":
+                return False
+        return True
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return False
 
 
 def evaluate(scope, gates, evidence, root, requirement_gates=None):
@@ -148,8 +195,10 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
             if item.get("provenance") != "execution" or item.get("result") != "pass":
                 block("EVIDENCE_NOT_PASS", ref)
                 continue
-            if not item.get("command") or not item.get("environment"):
+            if not reproducible_execution(item):
                 block("REPRODUCTION_MISSING", ref)
+            if gate_id == "performance" and scope.get("stage") == "M2" and not browser_performance_valid(root, item, scope):
+                block("BROWSER_PERFORMANCE_UNVERIFIED", ref)
             if gate_id == "independent_review":
                 review_ref = item.get("reviewRef")
                 review = evidence_map.get(review_ref) if isinstance(review_ref, str) else None
@@ -230,7 +279,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
             item = evidence_map.get(ref)
             if (ref not in must_refs or not item or item.get("gateId") != "must" or item.get("provenance") != "execution"
                     or item.get("result") != "pass" or any(item.get(k) != scope.get(k) for k in identity)
-                    or not item.get("command") or not item.get("environment")
+                    or not reproducible_execution(item)
                     or item.get("requirementId") != req or item.get("acceptanceId") != at
                     or item.get("devTaskId") != dev):
                 block("REQUIREMENT_EVIDENCE_MISMATCH", req)

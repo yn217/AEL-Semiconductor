@@ -19,7 +19,9 @@ M2〜M5 の `requirementMappingDigest` は `mapping_digest(requirementGates)` �
 
 各 gate は id、status、evidenceRefs を持ちます。pass の証跡には id、
 gateId、scope と一致する四つの識別子、provenance=execution、result=pass、
-command、environment、artifact、sha256 を指定します。artifact は入力ファイルの
+testId、command、environment、expected、actual、artifact、sha256 を指定します。
+期待値と実測値が未記録の場合は再現情報不足として判定を止めます。
+artifact は入力ファイルの
 ディレクトリからの相対パスです。独立レビューには reviewerType=human と
 reviewRef が必要です。reviewRef は別の人の承認記録を参照し、その記録に
 reviewerId、gateId=independent_review、scopeDigest、reviewedEvidenceId、
@@ -36,3 +38,19 @@ requirementGates に requirementId、acceptanceId、devTaskId、status、evidenc
 この判定は提出された記録の整合とファイルのハッシュを確認します。
 試験内容の十分性、レビュー担当者の本人性、記録の真正性は独立レビューで確認します。
 実行や承認を自動生成しません。
+
+## M2 ブラウザ性能証跡
+
+performance ゲートの artifact は JSON を指定します。baselineCommit、snapshotId、
+profileId、fixtureDigest は scope と一致させます。browser、viewport（1920×1080）、
+fixture の requirements、traces、rtlLines と metrics を記録します。基準規模は
+10,000 要求、50,000 Trace、100 万 RTL 行です。
+
+metrics の B01、B02、B03 はそれぞれ marker、cache、trials を持ちます。
+marker / cache は順に navigation_to_interactive / published_index、
+selection_to_both_panes_paint / warm、open_to_target_line_paint / uncached_source です。
+trials は各30件で、state、elapsedMs、correctness を記録します。成功時の
+correctness は対象画面の正しい表示を確認した場合に限り true にします。
+判定は p95 を 1500 / 150 / 500 ms と照合します。失敗、欠測、版不一致は阻害要因です。
+既存の部分計測や Core の読み取り時間は、この証跡の代用になりません。
+キャッシュ条件、計測マーカー、規模と実行環境の実態は独立レビューで確認します。

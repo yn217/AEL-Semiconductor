@@ -35,11 +35,21 @@ class ReleaseGateTest(unittest.TestCase):
         for gate in sorted(REQUIRED_GATES):
             self.gates.append(dict(id=gate, status="pass", evidenceRefs=[gate]))
             self.evidence.append(dict(identity, id=gate, gateId=gate, provenance="execution",
-                result="pass", command="recorded command", environment="recorded environment",
+                result="pass", testId="test-" + gate, expected="expected result", actual="actual result",
+                command="recorded command", environment="recorded environment",
                 artifact="result.txt", sha256=hashlib.sha256(b"recorded result").hexdigest(),
                 reviewerType="human", reviewRef="review-1"))
         next(e for e in self.evidence if e["id"] == "must").update(
             requirementId="PRD-001", acceptanceId="AT-001", devTaskId="DEV-005")
+        self.performance = dict(identity, browser="fixture browser", viewport=[1920, 1080],
+            fixture=dict(requirements=10000, traces=50000, rtlLines=1000000),
+            metrics={key: dict(marker=marker, cache=cache,
+                trials=[dict(state="success", elapsedMs=limit - 1, correctness=True) for _ in range(30)])
+                for key, (limit, marker, cache) in {
+                    "B01": (1500, "navigation_to_interactive", "published_index"),
+                    "B02": (150, "selection_to_both_panes_paint", "warm"),
+                    "B03": (500, "open_to_target_line_paint", "uncached_source")}.items()})
+        self.write_performance()
         self.evidence.append(dict(self.evidence[0], id="scope-approval", provenance="human_approval",
                                   result="approved", reviewerId="scope-reviewer", scopeDigest=scope_digest(self.scope)))
         review = next(e for e in self.evidence if e["id"] == "independent_review")
@@ -49,6 +59,12 @@ class ReleaseGateTest(unittest.TestCase):
 
     def refresh_review_scope(self):
         next(e for e in self.evidence if e["id"] == "review-1")["scopeDigest"] = scope_digest(self.scope)
+
+    def write_performance(self):
+        data = json.dumps(self.performance).encode("utf8")
+        (self.root / "performance.json").write_bytes(data)
+        next(e for e in self.evidence if e["id"] == "performance").update(
+            artifact="performance.json", sha256=hashlib.sha256(data).hexdigest())
 
     def run_gate(self):
         return evaluate(self.scope, self.gates, self.evidence, self.root, self.requirement_gates)
@@ -99,6 +115,43 @@ class ReleaseGateTest(unittest.TestCase):
         self.gates[1]["evidenceRefs"] = []
         codes = {b["code"] for b in self.run_gate()["blockers"]}
         self.assertTrue({"GATE_NOT_RUN", "EVIDENCE_MISSING"} <= codes)
+
+    def test_execution_requires_reproduction_and_oracle_details(self):
+        for gate in ("performance", "must"):
+            record = next(e for e in self.evidence if e["id"] == gate)
+            for field in ("testId", "command", "environment", "expected", "actual"):
+                with self.subTest(gate=gate, field=field):
+                    original = record.pop(field)
+                    codes = {b["code"] for b in self.run_gate()["blockers"]}
+                    self.assertIn("REPRODUCTION_MISSING", codes)
+                    if gate == "must":
+                        self.assertIn("REQUIREMENT_EVIDENCE_MISMATCH", codes)
+                    record[field] = original
+        record = next(e for e in self.evidence if e["id"] == "performance")
+        record["actual"] = 0
+        record["expected"] = []
+        self.assertEqual(self.run_gate()["decision"], "ready_for_review")
+        record["command"] = "  "
+        self.assertIn("REPRODUCTION_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
+
+    def test_browser_performance_rejects_missing_stale_and_failed_trials(self):
+        original = copy.deepcopy(self.performance)
+        mutations = (
+            lambda p: p.update(snapshotId="old"),
+            lambda p: p.update(viewport=[1280, 720]),
+            lambda p: p["fixture"].update(rtlLines=999),
+            lambda p: p["metrics"].pop("B03"),
+            lambda p: p["metrics"]["B02"].update(marker="api_response"),
+            lambda p: p["metrics"]["B01"]["trials"].pop(),
+            lambda p: p["metrics"]["B02"]["trials"][0].update(state="timeout"),
+            lambda p: p["metrics"]["B03"]["trials"][0].update(correctness=False),
+            lambda p: [t.update(elapsedMs=151) for t in p["metrics"]["B02"]["trials"]],
+        )
+        for mutate in mutations:
+            self.performance = copy.deepcopy(original)
+            mutate(self.performance)
+            self.write_performance()
+            self.assertIn("BROWSER_PERFORMANCE_UNVERIFIED", {b["code"] for b in self.run_gate()["blockers"]})
 
     def test_aggregate_pass_cannot_hide_uncovered_or_mismatched_requirements(self):
         self.scope["requirementIds"].append("PRD-002")
