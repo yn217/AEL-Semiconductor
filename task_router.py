@@ -2498,27 +2498,39 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
                 while len(layouts) > 8:
                     layouts.popitem(last=False)
 
-    fitted = []
-    for batch, sizes in zip(batches, layout):
-        item_index = obligation_offset = 0
-        for size in sizes:
-            part = []
-            while size:
-                item = batch[item_index]
-                obligations = item["obligations"]
-                take = min(size, len(obligations) - obligation_offset)
-                part.append(dict(item, obligations=obligations[obligation_offset:obligation_offset + take]))
-                size -= take
-                obligation_offset += take
-                if obligation_offset == len(obligations):
-                    item_index += 1
-                    obligation_offset = 0
-            fitted.append(part)
-    batches = fitted
-    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < len(batches):
+    total_batches = sum(map(len, layout))
+    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < total_batches:
         raise ValueError("invalid pattern batchStart")
+
+    def fitted_page():
+        # The layout is shared across pages. Skip earlier batches by count and
+        # materialize only the requested page, stopping at the byte budget.
+        position = 0
+        for batch, sizes in zip(batches, layout):
+            if position + len(sizes) <= batch_start:
+                position += len(sizes)
+                continue
+            item_index = obligation_offset = 0
+            for size in sizes:
+                emit = position >= batch_start
+                part = []
+                while size:
+                    item = batch[item_index]
+                    obligations = item["obligations"]
+                    take = min(size, len(obligations) - obligation_offset)
+                    if emit:
+                        part.append(dict(item, obligations=obligations[obligation_offset:obligation_offset + take]))
+                    size -= take
+                    obligation_offset += take
+                    if obligation_offset == len(obligations):
+                        item_index += 1
+                        obligation_offset = 0
+                position += 1
+                if emit:
+                    yield part
+
     ranges, refs, total = {}, [], 0
-    for index, batch in enumerate(batches[batch_start:], batch_start + 1):
+    for index, batch in enumerate(fitted_page(), batch_start + 1):
         payload = encode_batch(batch)
         if total + len(payload) > max_context_bytes:
             break
@@ -2535,8 +2547,8 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "propose_pattern",
-                           "batchStart": batch_start, "totalBatches": len(batches),
-                           "nextBatchStart": next_batch if next_batch < len(batches) else None,
+                           "batchStart": batch_start, "totalBatches": total_batches,
+                           "nextBatchStart": next_batch if next_batch < total_batches else None,
                            "unplannedRequirementIds": sorted(item["requirementId"] for item in selected
                                                              if not item["obligations"])}, sort_keys=True,
                           separators=(",", ":")).encode("utf8")
