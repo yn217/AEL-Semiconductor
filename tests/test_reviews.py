@@ -112,6 +112,31 @@ class ReviewTests(unittest.TestCase):
         self.assertIn("TR-BATCH-ONE", self.model.records)
         self.assertIn("TR-BATCH-TWO", self.model.records)
 
+    def test_proposals_do_not_increase_approved_matrix_counts(self):
+        from api_read import View
+
+        def cell(model, target):
+            trace = model.records[target]
+            view = View(model)
+            row = view._row(model.records[trace["from"]["id"]])
+            return next(c for c in row["cells"] if c["relation"] == trace["relation"])
+
+        before = cell(self.model, TARGET)
+        candidate = dict(deepcopy(self.target), id="TR-AT012-CANDIDATE")
+        reviews.write_proposal_batch(self.project, self.model, dict(self.request, records=[candidate]))
+        self.reload()
+        proposed = cell(self.model, candidate["id"])
+        self.assertEqual(proposed["approved"], before["approved"])
+        self.assertEqual(proposed["proposed"], before["proposed"] + 1)
+        target = self.model.records[candidate["id"]]
+        state = reviews.describe(self.model, target)
+        self.write(dict(self.request, targetId=target["id"], targetDigest=state["targetDigest"],
+                        decision="approved", reason="Checked candidate against source"))
+        self.reload()
+        approved = cell(self.model, candidate["id"])
+        self.assertEqual(approved["approved"], before["approved"] + 1)
+        self.assertEqual(approved["proposed"], before["proposed"])
+
     def test_review_chain_and_conflict(self):
         self.assertEqual(self.state["reviewState"], "proposed")
         self.assertFalse(self.model.by_kind["Review"])

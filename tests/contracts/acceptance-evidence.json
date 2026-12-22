@@ -126,6 +126,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-012": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": [
+        "ReviewTests.test_proposals_do_not_increase_approved_matrix_counts"
+      ]
+    },
     "tests": [
       "test_reviews.py",
       "viewer_smoke.py"
@@ -134,6 +140,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-013": {
+    "focusedUnit": {
+      "module": "test_model_cli.py",
+      "selectors": [
+        "TestModelCLI.test_missing_pattern_expectation_or_observable"
+      ]
+    },
     "tests": [
       "test_model_cli.py"
     ],
@@ -141,6 +153,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-014": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_one_fixture_with_every_state_per_checkpoint"
+      ]
+    },
     "tests": [
       "test_evidence.py",
       "test_checkpoint_evidence.py"
@@ -149,6 +167,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-015": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
+      ]
+    },
     "tests": [
       "test_evidence.py",
       "test_checkpoint_evidence.py"
@@ -157,6 +181,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-016": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_freshness_profiles_and_multiple_runs"
+      ]
+    },
     "tests": [
       "test_evidence.py",
       "test_checkpoint_evidence.py"
