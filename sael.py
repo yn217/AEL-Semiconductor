@@ -72,6 +72,9 @@ def parse(argv):
     coverage.add_argument("--run", help="select one current evidence run ID")
     combinations = commands.add_parser("combination-check", help="validate a local M2 catalog and case candidate bundle")
     combinations.add_argument("--input", required=True, help="project-relative JSON candidate bundle")
+    combinations.add_argument("--table-page", metavar="TABLE_ID", help="include an unapproved decision-table page")
+    combinations.add_argument("--start", help="decimal ordinal for --table-page")
+    combinations.add_argument("--size", type=int, help="rows for --table-page (1–100)")
     skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
     skeletons.add_argument("--input", required=True, help="project-relative JSON catalog bundle")
     skeletons.add_argument("--kind", required=True, choices=["simultaneous_pair", "ordered_pair", "simultaneous_triple"])
@@ -335,8 +338,23 @@ def execute(args):
     if args.command == "combination-check":
         from combination_catalog import check_bundle
         from preview_file import read_preview
+        from decision_catalog import candidate_page
+        import re
         raw, digest = read_preview(loader.safe_path(m.root, args.input))
-        data = check_bundle(m, json.loads(raw))
+        bundle = json.loads(raw)
+        data = check_bundle(m, bundle)
+        if args.table_page:
+            start = args.start if args.start is not None else "0"
+            size = args.size if args.size is not None else 25
+            if not re.fullmatch(r"0|[1-9][0-9]{0,127}", start) or not 1 <= size <= 100:
+                raise ValueError("Invalid table page")
+            table = next((t for t in bundle.get("tables", []) if t["id"] == args.table_page), None)
+            result_table = next((t for t in data.get("tables", []) if t["id"] == args.table_page), None)
+            if not table or not result_table or result_table["issues"]:
+                raise ValueError("Table candidate unavailable or invalid")
+            data["tablePage"] = candidate_page(table, int(start), size)
+        elif args.start is not None or args.size is not None:
+            raise ValueError("--start and --size require --table-page")
         data["inputDigest"] = digest
         result["data"] = data
         invalid = (data["catalogErrors"] or any(c["issues"] for c in data["cases"])

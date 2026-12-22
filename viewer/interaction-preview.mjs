@@ -20,6 +20,20 @@ export function parseCombinationReport(text,snapshotId,profileId){
     !Array.isArray(t.issues)||t.issues.some(x=>!id(x))||t.approval!=='not_reviewed'||
     (t.issues.length?t.caseCount!==null:typeof t.caseCount!=='string'||!/^[0-9]{1,128}$/.test(t.caseCount)))))
     throw Error('決定表レポートの項目が無効です。')
+  if(report.tablePage!==undefined){
+    const p=report.tablePage
+    const ordinal=v=>typeof v==='string'&&/^(0|[1-9][0-9]{0,127})$/.test(v)
+    if(!p||!id(p.tableId)||!report.tables?.some(t=>t.id===p.tableId&&!t.issues.length)||
+      p.candidateOnly!==true||p.status!=='preview'||p.constraintsEvaluated!==false||
+      !ordinal(p.total)||!ordinal(p.start)||p.next!==null&&!ordinal(p.next)||
+      !Array.isArray(p.rows)||p.rows.length>100||p.rows.some(r=>!r||!id(r.id)||
+        !r.selections||typeof r.selections!=='object'||Array.isArray(r.selections)||
+        Object.entries(r.selections).some(([k,v])=>!id(k)||!id(v))||
+        !Array.isArray(r.cells)||r.cells.some(c=>!c||!id(c.outputId)||
+          !['defined','undefined','unknown','needs_review','conflict'].includes(c.specificationState)||
+          !Array.isArray(c.expectationCandidates))))
+      throw Error('決定表の条件ページが無効です。')
+  }
   return report
 }
 export function expectationValueLabel(value){
@@ -174,6 +188,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     const add=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;reportArea.append(n);return n}
     add('p','ローカルレポート · 版一致 · 承認状態は未確認 · 入力 '+report.inputDigest)
     add('p','カタログ診断 '+Object.keys(report.catalogErrors).length+' 件 · 重複候補 '+report.duplicateCandidates.length+' 組')
+    if(report.tablePage){
+      const p=report.tablePage, details=add('details','')
+      const summary=document.createElement('summary')
+      summary.textContent=p.tableId+' · 条件 '+p.start+' から / '+p.total+' · 候補のみ'
+      details.append(summary)
+      const body=document.createElement('section');details.append(body)
+      const draw=(offset)=>{
+        body.replaceChildren()
+        for(const row of p.rows.slice(offset,offset+10)){
+          const item=document.createElement('p')
+          item.textContent=Object.entries(row.selections).map(([k,v])=>k+'='+v).join(' · ')+' · '+
+            row.cells.map(c=>c.outputId+' '+c.specificationState+' '+JSON.stringify(c.expectationCandidates).slice(0,500)).join(' | ')
+          body.append(item)
+        }
+        for(const [label,target] of [['前へ',offset-10],['次へ',offset+10]]){
+          const b=document.createElement('button');b.textContent=label
+          b.disabled=target<0||target>=p.rows.length;b.onclick=()=>draw(target);body.append(b)
+        }
+        const note=document.createElement('small')
+        note.textContent='未承認候補 · 制約・実行結果は未評価 · 次の範囲は CLI で取得';body.append(note)
+      }
+      details.ontoggle=()=>{if(details.open&&!body.childElementCount)draw(0)}
+    }
     const rows=[...Object.entries(report.catalogErrors).map(([id,issue])=>id+' · '+issue),
       ...report.duplicateCandidates.map(ids=>'重複候補 · '+ids.join(', ')),
       ...(report.tables||[]).map(t=>t.id+' · 決定表 · '+(t.issues.length?t.issues.join(', '):

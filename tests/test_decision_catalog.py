@@ -1,11 +1,15 @@
 from copy import deepcopy
+import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from combination_catalog import CombinationCatalog, check_bundle
-from decision_catalog import validate_table
+from decision_catalog import candidate_page, validate_table
 from decision_table import DecisionTablePreview
 from test_combination_catalog import fixture
 
@@ -57,3 +61,46 @@ class DecisionCatalogTest(unittest.TestCase):
                 table = deepcopy(original)
                 mutate(table)
                 self.assertIn(expected, validate_table(model, catalog, table))
+
+    def test_page_boundaries_and_unapproved_candidates(self):
+        _, _, table = table_fixture()
+        first = candidate_page(table, 0, 1)
+        second = candidate_page(table, int(first["next"]), 1)
+        self.assertTrue(first["candidateOnly"])
+        self.assertEqual(second["next"], None)
+        self.assertNotEqual(first["rows"][0]["id"], second["rows"][0]["id"])
+        self.assertEqual(second["rows"][0]["cells"][0]["specificationState"], "needs_review")
+        self.assertEqual(candidate_page(table, 2, 1)["rows"], [])
+        for start, size in ((3, 1), (-1, 1), (0, 101), (0, 0)):
+            with self.assertRaises(ValueError):
+                candidate_page(table, start, size)
+
+    def test_cli_pages_use_real_snapshot(self):
+        import model_loader
+        root = Path(__file__).resolve().parents[1]
+        with TemporaryDirectory() as temp:
+            project = Path(temp) / "fifo"
+            shutil.copytree(root / "examples/sync_fifo", project)
+            model = model_loader.load(project)
+            _, entries, table = table_fixture()
+            anchors = [r["id"] for r in model.by_kind["Anchor"] if r["id"] in model.resolved]
+            replacements = {"snap-fixture": model.snapshot_id, "COMP-FIFO": "CMP-FIFO",
+                            "ANC-REQ-007": anchors[0], "ANC-REQ-004": anchors[1]}
+            def replace(value):
+                if isinstance(value, str):
+                    return replacements.get(value, value)
+                if isinstance(value, list):
+                    return [replace(v) for v in value]
+                if isinstance(value, dict):
+                    return {k: replace(v) for k, v in value.items()}
+                return value
+            path = project / "analysis" / "structured-tables.json"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(replace(dict(catalog=entries, cases=[], tables=[table]))), encoding="utf8")
+            command = [sys.executable, "-B", str(root / "sael.py"), "--project", str(project),
+                       "--format", "json", "combination-check", "--input", "analysis/structured-tables.json",
+                       "--table-page", "DT-FIFO", "--size", "1"]
+            result = json.loads(subprocess.check_output(command, text=True, encoding="utf8"))["data"]
+            self.assertEqual(result["tables"][0]["caseCount"], "2")
+            self.assertEqual(result["tablePage"]["next"], "1")
+            self.assertTrue(result["tablePage"]["candidateOnly"])
