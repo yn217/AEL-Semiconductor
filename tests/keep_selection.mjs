@@ -51,4 +51,16 @@ assert.equal(isVisible(viewport.getBoundingClientRect(),selected.getBoundingClie
 // Deliberately scrolling away disables restoration.
 viewport.scrollTop=0;listeners.get('wheel')();listeners.get('scroll')()
 assert.equal(fixed.restore(),false)
+// Round trip: shrinking then growing keeps the selected row visible.
+{
+  height=300;viewport.scrollTop=0
+  const sel=rows[8]
+  const roundTrip=keepSelectionVisible(viewport,()=>sel)
+  for(const h of [60,300,60,300]){
+    height=h
+    roundTrip.restore()
+    assert.equal(isVisible(viewport.getBoundingClientRect(),sel.getBoundingClientRect()),true)
+    assert.ok(viewport.scrollTop>=0)
+  }
+}
 console.log('keep selection ok')
