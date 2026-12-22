@@ -355,7 +355,7 @@ def impact(stored, data):
                 unaffectedPaths=[row["path"] for row in items if row["path"] not in hit])
 
 
-def run(model, cancel_event=None):
+def run(model, cancel_event=None, baseline=None):
     from source_index import IndexCancelled
     data = payload(model, cancel_event=cancel_event)
     command = [sys.executable, str(Path(__file__).resolve()), "--worker"]
@@ -391,6 +391,14 @@ def run(model, cancel_event=None):
     result["configParts"] = config_parts(data)
     result["fileDigests"] = file_digests(data)
     result["includeEdges"] = data.get("includeEdges", {})
+    if baseline is not None and baseline.get("status") != "error":
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("Elaboration canceled")
+        try:
+            result["_impact"] = impact(baseline, data)
+        except (ValueError, KeyError, TypeError, OSError):
+            # An unavailable comparison must not discard a successful elaboration.
+            pass
     return result
 
 

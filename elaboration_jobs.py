@@ -14,7 +14,7 @@ class ElaborationJobs:
         self.lock = threading.Lock()
         self.jobs = OrderedDict()
 
-    def start(self, model):
+    def start(self, model, baseline=None):
         with self.lock:
             for job in self.jobs.values():
                 if job['snapshotId'] == model.snapshot_id and job['state'] in ('queued', 'running'):
@@ -34,11 +34,16 @@ class ElaborationJobs:
             try:
                 with self.lock:
                     job['state'] = 'running'
-                result = elaboration.run(model, cancel_event=event)
+                options = dict(cancel_event=event)
+                if baseline is not None:
+                    options['baseline'] = baseline.elaboration_result
+                result = elaboration.run(model, **options)
                 with self.lock:
                     if event.is_set():
                         job['state'] = 'canceled'
                     else:
+                        if baseline is not None and '_impact' in result:
+                            result['_baselineSnapshotId'] = baseline.snapshot_id
                         model.elaboration_result = result
                         job['state'] = 'completed'
             except IndexCancelled:

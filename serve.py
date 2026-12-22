@@ -3684,7 +3684,11 @@ class Handler(BaseHTTPRequestHandler):
                 if versions and versions[0].snapshot_id == model.snapshot_id and offset == 0 else None
             if previous is not None and previous.elaboration_result.get("status") != "error":
                 try:
-                    impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
+                    if result.get("_baselineSnapshotId") == previous.snapshot_id and "_impact" in result:
+                        # The background worker already compared the same baseline using its input.
+                        impact = dict(result["_impact"])
+                    else:
+                        impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
                     impact["baselineSnapshotId"] = previous.snapshot_id
                     for key in ("affectedPaths", "unaffectedPaths", "connectionPaths"):
                         if key not in impact:
@@ -5484,10 +5488,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("snapshotId is required")
                 with self.state.lock:
                     model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                    baseline = next((m for m in self.state.versions[1:]
+                                     if getattr(m, "elaboration_result", None) is not None), None) \
+                        if self.state.versions and model is self.state.versions[0] else None
                 if model is None:
                     raise Changed("Reload the snapshot")
                 try:
-                    job = self.state.elaboration_jobs.start(model)
+                    job = self.state.elaboration_jobs.start(model, baseline=baseline)
                 except RuntimeError:
                     return self.error(503, "Elaboration is busy")
                 return self.send(encode(dict(data=job)), 202)
