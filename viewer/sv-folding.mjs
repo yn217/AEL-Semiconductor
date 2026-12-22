@@ -23,7 +23,12 @@ export function setupSvFolding({button,getView,request,session,jump}){
       for(const row of pane.querySelectorAll('.sv-fold-hidden'))row.classList.remove('sv-fold-hidden')
       pane.classList.remove('sv-has-folded')
     }
-    for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+    function clearControls(){
+      if(!pane.classList.contains('sv-has-fold-controls'))return
+      for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+      pane.classList.remove('sv-has-fold-controls')
+    }
+    clearControls()
     if(!enabled||!view||view.archiveFile||view.file.artifactKind!=='rtl')return
     reveal(view,requested)
     const key=fileKey(view), first=view.first,last=first+view.rows.length-1
@@ -31,11 +36,12 @@ export function setupSvFolding({button,getView,request,session,jump}){
     const pageKey=key+'/'+first+'/'+last
     function apply(items,detailItems=[]){
       if(ticket!==generation||getView()!==view)return
-      for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+      clearControls()
       let ranges=folded.get(key)
       if(!ranges){ranges=new Map();folded.set(key,ranges)}
       const rows=[...pane.querySelectorAll('[data-source-line]')]
       const byLine=new Map(rows.map(row=>[Number(row.dataset.sourceLine),row]))
+      const toggles=[],skips=[]
       function paint(){
         const ordered=[...ranges].sort((a,b)=>a[0]-b[0])
         let next=0, end=0, hasHidden=false
@@ -47,12 +53,12 @@ export function setupSvFolding({button,getView,request,session,jump}){
           hasHidden||=hidden
         }
         pane.classList.toggle('sv-has-folded',hasHidden)
-        for(const button of pane.querySelectorAll('.sv-fold-toggle')){
+        for(const button of toggles){
           const start=Number(button.dataset.foldLine), closed=ranges.has(start)
           button.textContent=closed?'▸':'▾';button.setAttribute('aria-expanded',String(!closed))
           button.title=closed?'設計単位を展開':'設計単位を折り畳む'
         }
-        for(const skip of pane.querySelectorAll('.sv-fold-skip'))skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
+        for(const skip of skips)skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
         pane.dispatchEvent(new Event('sv-fold-changed',{bubbles:true}))
       }
       const used=new Set()
@@ -63,6 +69,7 @@ export function setupSvFolding({button,getView,request,session,jump}){
         if(!row)continue
         const button=document.createElement('button')
         button.type='button';button.className='sv-fold-control sv-fold-toggle';button.dataset.foldLine=item.line
+        toggles.push(button)
         button.setAttribute('aria-label',item.name+' の折り畳み')
         button.onclick=event=>{
           event.stopPropagation()
@@ -89,10 +96,12 @@ export function setupSvFolding({button,getView,request,session,jump}){
           const skip=document.createElement('button')
           skip.type='button';skip.className='sv-fold-control sv-fold-skip';skip.textContent='単位の次へ'
           skip.dataset.foldLine=item.line
+          skips.push(skip)
           skip.onclick=event=>{event.stopPropagation();jump(item.endLine+1)}
           row.append(skip)
         }
       }
+      pane.classList.toggle('sv-has-fold-controls',toggles.length>0)
       paint()
     }
     const active=controller=new AbortController()
