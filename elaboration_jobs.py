@@ -2,9 +2,10 @@
 from collections import OrderedDict
 import threading
 import uuid
+import subprocess
 
 import elaboration
-from source_index import IndexCancelled
+from source_index import Changed, IndexCancelled
 
 
 class ElaborationJobs:
@@ -43,9 +44,18 @@ class ElaborationJobs:
             except IndexCancelled:
                 with self.lock:
                     job['state'] = 'canceled'
-            except Exception as exc:
+            except subprocess.TimeoutExpired:
                 with self.lock:
-                    job.update(state='failed', message=type(exc).__name__)
+                    job.update(state='failed', errorCode='timeout', message='展開時間の上限に達しました。')
+            except Changed:
+                with self.lock:
+                    job.update(state='failed', errorCode='source_changed', message='原文が変更されました。版を再読み込みしてください。')
+            except ValueError:
+                with self.lock:
+                    job.update(state='failed', errorCode='invalid_input', message='入力または展開上限を確認してください。')
+            except Exception:
+                with self.lock:
+                    job.update(state='failed', errorCode='worker_failed', message='展開処理に失敗しました。')
             finally:
                 self.slot.release()
 
@@ -64,7 +74,6 @@ class ElaborationJobs:
         return {key: value for key, value in job.items() if not key.startswith('_')}
 
     def get(self, job_id, snapshot_id, cancel=False):
-        from source_index import Changed
         with self.lock:
             job = self.jobs.get(job_id)
             if not job or job['snapshotId'] != snapshot_id:

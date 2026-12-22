@@ -166,14 +166,15 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
       if(job.state==='queued'||job.state==='running')container.append(cancel)
       while(job.state==='queued'||job.state==='running'){
         await new Promise(resolve=>setTimeout(resolve,400))
-        if(!container.isConnected||container.ticket!==ticket){await cancelJob();return}
+        // Jobs are shared by snapshot. Closing one view must not cancel another view's work.
+        if(!container.isConnected||container.ticket!==ticket)return
         const response=await fetch('/api/v1/elaboration/jobs/'+job.jobId+'?snapshot='+encodeURIComponent(snapshotId),{headers})
         if(!response.ok)throw Error('展開状態を取得できません。')
         job=(await response.json()).data
       }
       if(!container.isConnected||container.ticket!==ticket)return
       if(job.state==='canceled'){container.textContent='展開をキャンセルしました。';return}
-      if(job.state!=='completed')throw Error('展開に失敗しました。入力と解析上限を確認してください。')
+      if(job.state!=='completed')throw Error(job.message||'展開に失敗しました。入力と解析上限を確認してください。')
       const response=await fetch('/api/elaboration/'+snapshotId+'?offset='+offset,{headers})
       if(!response.ok)throw Error(response.status===503?'展開処理中です。再試行してください。':
         '展開できません。入力または解析上限を確認してください。')

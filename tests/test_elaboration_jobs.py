@@ -2,12 +2,14 @@ import sys
 import threading
 import time
 import unittest
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from elaboration_jobs import ElaborationJobs
+import elaboration
 from source_index import Changed, IndexCancelled
 
 
@@ -51,3 +53,32 @@ class ElaborationJobTests(unittest.TestCase):
             self.assertEqual(jobs.start(model)['state'], 'completed')
             self.assertEqual(model.elaboration_result, {'items': []})
             run.assert_called_once()
+
+    def test_cancel_stops_real_worker_process(self):
+        cancel = threading.Event()
+        processes = []
+        popen = subprocess.Popen
+
+        def slow_worker(_command, **kwargs):
+            process = popen([sys.executable, '-c', 'import sys,time; sys.stdin.read(); time.sleep(10)'], **kwargs)
+            processes.append(process)
+            timer = threading.Timer(.3, cancel.set)
+            timer.start()
+            return process
+
+        with patch.object(elaboration, 'payload', return_value={}), \
+             patch.object(elaboration.subprocess, 'Popen', side_effect=slow_worker):
+            with self.assertRaises(IndexCancelled):
+                elaboration.run(SimpleNamespace(), cancel_event=cancel)
+        self.assertEqual(len(processes), 1)
+        self.assertIsNotNone(processes[0].poll())
+
+    def test_failure_is_actionable_and_never_published(self):
+        model = SimpleNamespace(snapshot_id='snapshot')
+        jobs = ElaborationJobs(threading.BoundedSemaphore(1))
+        with patch('elaboration_jobs.elaboration.run', side_effect=subprocess.TimeoutExpired('worker', 20)):
+            job = jobs.start(model)
+            self.wait_for(jobs, job, 'failed')
+        result = jobs.get(job['jobId'], 'snapshot')
+        self.assertEqual(result['errorCode'], 'timeout')
+        self.assertFalse(hasattr(model, 'elaboration_result'))
