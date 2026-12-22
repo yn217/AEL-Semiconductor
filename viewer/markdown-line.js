@@ -256,7 +256,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     let start=a,end=b
     while(start<end&&/\s/.test(chars[start]))start++
     while(end>start&&/\s/.test(chars[end-1]))end--
-    return '<span class="md-cell"'+(interactive&&start<end?' role="button" tabindex="0" title="セルの関連範囲を選択" data-cell-start="'+start+
+    return '<span class="md-cell"'+(interactive&&start<end?' role="button" tabindex="-1" title="矢印でセル移動、Enterで関連範囲を選択" data-cell-start="'+start+
       '" data-cell-end="'+end+'"':'')+'>'+inline(a,b)+'</span>'
   }
   if(commentEnd!==null)return {className:'md-comment',html:inline(commentEnd,length)}

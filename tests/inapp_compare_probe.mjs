@@ -29,6 +29,18 @@ try{
     find('#independent-rtl-notice:not([hidden])'),'initial independent RTL')
   check(find('#independent-rtl-notice').textContent.includes('独立表示'),'Independent RTL is labelled')
   check(!find('#rtl mark'),'Independent RTL has no linked highlight')
+  const firstCell=find('#spec .md-table [data-cell-start]')
+  const initialSpecScroll=find('#spec').scrollTop
+  check(!!firstCell&&firstCell.tabIndex===0,'Table exposes a single entry point')
+  const tableRow=firstCell.closest('[data-source-line]')
+  check([...tableRow.querySelectorAll('[data-cell-start]')].filter(c=>c.tabIndex===0).length===1,
+    'Table header has one Tab stop')
+  firstCell.focus()
+  firstCell.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))
+  const secondCell=document.activeElement
+  check(secondCell!==firstCell&&secondCell.closest('[data-source-line]')===tableRow,'Arrow right moves between cells')
+  secondCell.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}))
+  check(document.activeElement.closest('[data-source-line]')!==tableRow,'Arrow down moves to the next table row')
   const pickerOpen=[...document.querySelectorAll('#spec-tabs button')].find(b=>b.textContent==='＋ ファイル')
   pickerOpen.click()
   const picker=find('dialog[aria-label="左ペインのファイルを開く"]')
@@ -43,6 +55,9 @@ try{
     'bounded source prefetch')
   check(!find('#spec [data-source-artifact="ART-SVA"]'),'Picker preview leaves the source pane unchanged')
   picker.querySelector('[data-close]').click()
+  document.activeElement?.blur()
+  find('#spec').scrollTop=initialSpecScroll
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   const specBounds=find('#spec').getBoundingClientRect(), rtlBounds=find('#rtl').getBoundingClientRect()
   check(specBounds.width>0&&specBounds.height>0&&rtlBounds.width>0&&rtlBounds.height>0&&
     (specBounds.right<=rtlBounds.left+1||specBounds.bottom<=rtlBounds.top+1),'Both source panes visible')

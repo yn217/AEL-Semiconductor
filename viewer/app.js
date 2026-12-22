@@ -29,6 +29,7 @@ import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
+import {syncMarkdownCellTabStops} from './markdown-cell-navigation.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
@@ -2364,6 +2365,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables,primary)
   invalidateMappedRows(pane)
   syncMappedTabStop(pane)
+  syncMarkdownCellTabStops(pane)
   if(renderMetrics){
     window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-prepare',ms:domStarted-started}}))
     window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-dom',ms:performance.now()-domStarted}}))

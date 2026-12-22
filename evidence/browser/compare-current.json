@@ -10,6 +10,22 @@
       "passed": true
     },
     {
+      "check": "Table exposes a single entry point",
+      "passed": true
+    },
+    {
+      "check": "Table header has one Tab stop",
+      "passed": true
+    },
+    {
+      "check": "Arrow right moves between cells",
+      "passed": true
+    },
+    {
+      "check": "Arrow down moves to the next table row",
+      "passed": true
+    },
+    {
       "check": "Picker preview leaves the source pane unchanged",
       "passed": true
     },
@@ -160,7 +176,7 @@
     720
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "799dfd4529a6216c11ac9bc132e28992f25d96cbe2aea5501c7b11d109ac6fe0",
+  "sourceFingerprint": "408255a0f52679ae350bc56fe4e5abbec5565aa97dc89eec697d124a8f6dac3e",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T05:35:49.151982+00:00"
+  "receivedAt": "2026-12-22T05:42:43.013816+00:00"
 }

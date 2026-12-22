@@ -81,6 +81,7 @@ STATIC = {"/", "/app.js", "/artifact-tabs.js", "/style.css", "/graph.js", "/span
 STATIC.add("/link-overlay.js")
 STATIC.add("/project-settings.js")
 STATIC.add("/review-export.js")
+STATIC.add("/markdown-cell-navigation.mjs")
 STATIC.add("/relation-map.js")
 STATIC.add("/waveform.js")
 STATIC.add("/timing-view.js")
