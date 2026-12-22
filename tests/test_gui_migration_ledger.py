@@ -9,7 +9,7 @@ H = "a" * 64
 
 
 def rec(i="L1", **kw):
-    r = {"legacyId": i, "sourcePath": "viewer/app.js#x", "legacyBehavior": "select", "mappingKind": "1:1",
+    r = {"legacyId": i, "sourcePath": "viewer/app/app.js#x", "legacyBehavior": "select", "mappingKind": "1:1",
          "migrationStrategy": "adapter", "risk": "low", "owner": "dev", "status": "VERIFIED",
          "evidenceDigest": H, "targetSpecId": "GUI-005", "targetComponentId": "C1", "testIds": ["MG-T26"]}
     r.update(kw)

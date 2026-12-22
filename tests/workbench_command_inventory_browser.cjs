@@ -1,6 +1,6 @@
 /** REM-003 / C02: inventory every command surface (menus, work tabs toolbar, pane commands) at each theme and width.
  *  Run against an already-started SAEL sync_fifo server (same setup as workbench_command_groups_browser.cjs).
- *  Pass --static to check only viewer/index.html without a browser. */
+ *  Pass --static to check only viewer/app/index.html without a browser. */
 const assert = require('node:assert/strict')
 const { readFileSync, mkdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
@@ -13,7 +13,7 @@ const SURFACES = [
 ]
 
 function staticCheck() {
-  const html = readFileSync(join(__dirname, '..', 'viewer', 'index.html'), 'utf8')
+  const html = readFileSync(join(__dirname, '..', 'viewer', 'app/index.html'), 'utf8')
   const ids = [...html.matchAll(/<button\b[^>]*\sid="([^"]+)"/g)].map(m => m[1])
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i)
   assert.deepEqual(dup, [], `duplicate button ids: ${dup}`)

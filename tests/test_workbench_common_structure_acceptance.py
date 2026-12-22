@@ -1,4 +1,4 @@
-"""GUI-004 (#646) WB-T acceptance subset checkable against viewer/workspace-layout.mjs.
+"""GUI-004 (#646) WB-T acceptance subset checkable against viewer/state/workspace-layout.mjs.
 
 Expected values come from docs/77 dimensions (pane min 360, body min 240), not from
 the issue's provisional candidates (pane min 280, header 48). Items whose UI does
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def js(expr):
-    code = ("import * as L from './viewer/workspace-layout.mjs';"
+    code = ("import * as L from './viewer/state/workspace-layout.mjs';"
             f"console.log(JSON.stringify({expr}))")
     out = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT,
                          capture_output=True, text=True, timeout=60)

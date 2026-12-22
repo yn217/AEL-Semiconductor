@@ -7,7 +7,7 @@ class El{constructor(t){this.tag=t;this.children=[];this.dataset={};this.attrs={
   all(){return this.children.flatMap(c=>[c,...c.all()])}}
 const doc={createElement:t=>new El(t)}
 ;(async()=>{
-  const m = await import(pathToFileURL(path.join(__dirname,'..','viewer','spec-editor.mjs')).href)
+  const m = await import(pathToFileURL(path.join(__dirname,'..','viewer','features/spec-rtl/spec-editor.mjs')).href)
   const log=[]
   const render=input=>{log.push({op:'render',input});const h=new El('div');m.renderSpecEditorShell(doc,h,input);return h.all()}
   const out={}
