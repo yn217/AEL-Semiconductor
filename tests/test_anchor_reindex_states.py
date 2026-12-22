@@ -75,5 +75,16 @@ class Reindex(unittest.TestCase):
         model = self.reindex(self.lines[:self.line - 1] + [edited] + self.lines[self.line:])
         self.assert_stopped(model, "changed")
 
+    def test_restart_after_move_and_reindent_follows_or_stops_never_jumps_wrong(self):
+        moved = ["// a", "// b"] + self.lines[:self.line - 1] + ["      " + self.lines[self.line - 1].strip()] + self.lines[self.line:]
+        self.rtl.write_text("\n".join(moved), encoding="utf-8", newline="")
+        model = model_loader.load(self.root)                                               # fresh process: no previous model
+        self.assertIn(ANCHOR, model.resolved)
+        span = model.anchor_spans[ANCHOR]
+        self.assertEqual(span["startLine"], self.line + 2)
+        self.assertIn(TEXT, moved[span["startLine"] - 1])
+        self.assertIs(self.client_anchor(model)["valid"], True)
+
+
 if __name__ == "__main__":
     unittest.main()
