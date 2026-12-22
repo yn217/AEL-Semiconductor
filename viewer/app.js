@@ -30,6 +30,8 @@ import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowInd
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {syncMarkdownCellTabStops} from './markdown-cell-navigation.mjs'
+import {paneFocusShortcut,focusSourcePane} from './source-window.mjs'
+import {createCommandRegistry} from './command-registry.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
@@ -4815,6 +4817,10 @@ for(const button of document.querySelectorAll('[data-related-step]'))
 document.onkeydown=e=>{
   selectionLookup.cancel()
   if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
+  const focusPane=paneFocusShortcut(e,{spec:paneCommands.binding('pane.spec'),right:paneCommands.binding('pane.right')})
+  if(focusPane){
+    e.preventDefault();void paneCommands.run('pane.'+focusPane);return
+  }
   if(e.altKey&&e.key==='Enter'&&e.target.closest('#rtl')&&openDefinitionPicker(e.target)){
     e.preventDefault();return
   }
@@ -4859,6 +4865,53 @@ function setMobilePane(pane){
   for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
     button.setAttribute('aria-pressed',String($('workspace').dataset.mobileSplit!=='true'&&button.dataset.pane===pane))
 }
+function goToSourcePane(side){
+  if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane(side)
+  return focusSourcePane($(side==='spec'?'spec':$('rtl').hidden?'verification':'rtl'))
+}
+let shortcutStorage=null
+try{shortcutStorage=localStorage}catch{}
+const paneCommands=createCommandRegistry({storage:shortcutStorage})
+for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','比較へ','Ctrl+Alt+2']]){
+  paneCommands.register({id:'pane.'+side,label,scope:'workbench',ariaLabel:label,
+    defaultBinding:binding,enabledPredicate:()=>true,execute:()=>goToSourcePane(side)})
+  $('focus-'+side).onclick=()=>void paneCommands.run('pane.'+side)
+}
+const shortcutSettings=document.createElement('fieldset')
+shortcutSettings.className='pane-shortcut-settings'
+const shortcutMenu=document.createElement('details'),shortcutSummary=document.createElement('summary')
+shortcutMenu.className='command-menu'
+shortcutSummary.textContent='移動キー設定'
+shortcutMenu.append(shortcutSummary,shortcutSettings)
+const shortcutLegend=document.createElement('legend')
+shortcutLegend.textContent='ペイン移動キー'
+shortcutSettings.append(shortcutLegend)
+function refreshPaneShortcuts(){
+  for(const side of ['spec','right']){
+    const binding=paneCommands.binding('pane.'+side),button=$('focus-'+side)
+    if(binding)button.setAttribute('aria-keyshortcuts',binding.replace('Ctrl','Control'))
+    else button.removeAttribute('aria-keyshortcuts')
+    button.title=(side==='spec'?'仕様原文':'比較対象')+'へフォーカス'+(binding?' ('+binding+')':'')
+  }
+}
+for(const [side,label] of [['spec','仕様'],['right','比較対象']]){
+  const field=document.createElement('label'),select=document.createElement('select')
+  field.append(label+' ')
+  select.add(new Option('無効',''))
+  for(let n=1;n<=4;n++)select.add(new Option('Ctrl+Alt+'+n,'Ctrl+Alt+'+n))
+  select.value=paneCommands.binding('pane.'+side)||''
+  select.onchange=()=>{
+    const result=paneCommands.setBinding('pane.'+side,select.value||null)
+    if(!result.ok){
+      select.value=paneCommands.binding('pane.'+side)||''
+      $('notice').textContent='移動キーを設定できませんでした。重複または保存設定を確認してください。'
+    }
+    refreshPaneShortcuts()
+  }
+  field.append(select);shortcutSettings.append(field)
+}
+$('work-extra').append(shortcutMenu)
+refreshPaneShortcuts()
 function setMobileSplit(enabled){
   $('workspace').dataset.mobileSplit=String(enabled)
   $('mobile-split').setAttribute('aria-pressed',String(enabled))

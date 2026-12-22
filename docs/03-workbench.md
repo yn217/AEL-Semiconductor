@@ -145,3 +145,7 @@ python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel mse
 [10万行の計測](../evidence/core/markdown-table-split-scale.json)では、通常のパイプ表の分割が 3456.93 ms から 378.66 ms になった。Windows / Python 3.10.9 の単回測定で、セル分割のみを対象とする。コードスパンやエスケープを含む行は詳細解析を使用する。
 
 再現コマンドは python -B tests/benchmark_markdown_table_cells.py --rows 100000。
+
+## 比較ペインへのキーボード移動
+
+既定では Ctrl+Alt+1 で仕様、Ctrl+Alt+2 で RTL または検証ペインに移動する。比較バーの「移動キー設定」で各キーを変更または無効化できる。重複する割り当ては保存できない。設定はブラウザに保存される。移動先では選択範囲の行にフォーカスする。

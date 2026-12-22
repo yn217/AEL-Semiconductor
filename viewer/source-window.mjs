@@ -670,6 +670,24 @@ export function mappedFocusIndex(index,count,key){
   return -1
 }
 
+// Avoid AltGraph text entry and browser/OS shortcuts without both modifiers.
+export function paneFocusShortcut(event,bindings={spec:'Ctrl+Alt+1',right:'Ctrl+Alt+2'}){
+  if(event.isComposing||event.metaKey||!event.ctrlKey||!event.altKey||
+    event.shiftKey||event.getModifierState?.('AltGraph'))return null
+  const digit=/^Digit([1-4])$/.exec(event.code||'')?.[1]
+  const binding=digit?'Ctrl+Alt+'+digit:null
+  return binding&&bindings.spec===binding?'spec':binding&&bindings.right===binding?'right':null
+}
+
+export function focusSourcePane(pane){
+  if(!pane)return false
+  const target=pane.querySelector('[data-hit].selected')||
+    pane.querySelector('[data-hit][tabindex="0"]')||pane
+  if(target===pane&&pane.tabIndex<0)pane.tabIndex=0
+  target.focus()
+  return true
+}
+
 const mappedStops=new WeakMap()
 const mappedRowLists=new WeakMap()
 export function mappedRows(pane){
