@@ -39,8 +39,41 @@ def declaration(root, source):
     return dict(source=source, text=lines[line - 1]) if 1 <= line <= len(lines) else None
 
 
+def section_context(lines):
+    """Map lines to their nearest Markdown heading, ignoring fenced examples."""
+    heading, fence, contexts = None, None, []
+    for line in lines:
+        marker = re.match(r"^\s{0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker[1]
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+        elif fence is None:
+            match = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line)
+            if match:
+                heading = match[1]
+        contexts.append(heading)
+    return contexts
+
+
+def changed_regions(old, new):
+    """Describe changed text even when declaration lines themselves did not move."""
+    before = old.decode("utf8").splitlines()
+    after = new.decode("utf8").splitlines()
+    old_sections, new_sections = section_context(before), section_context(after)
+    def region(start, end, sections):
+        return dict(startLine=start + 1, lineCount=end - start,
+                    sections=list(dict.fromkeys(s for s in sections[start:end] if s)))
+    return [dict(baseline=region(i, j, old_sections), current=region(k, l, new_sections))
+            for op, i, j, k, l in difflib.SequenceMatcher(None, before, after).get_opcodes()
+            if op != "equal"]
+
+
 def file_change(path, old, new, include_diffs):
     result = dict(path=path, baselineBlob=git_blob(old), currentBlob=git_blob(new))
+    result["regions"] = changed_regions(old, new)
     if include_diffs:
         old_lines = old.replace(b"\r\n", b"\n").decode("utf8").splitlines(keepends=True)
         new_lines = new.replace(b"\r\n", b"\n").decode("utf8").splitlines(keepends=True)
