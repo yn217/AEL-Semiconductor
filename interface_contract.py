@@ -79,6 +79,28 @@ def _check_domain(b, p, c):
     return _finding(b, "domain", MISMATCH, "domain_differs", crossingContractRequired=True)
 
 
+def _check_reset(b, p, c):
+    pr, cr = p.get("resetRefs"), c.get("resetRefs")
+    if not pr or not cr:
+        return _finding(b, "reset", UNKNOWN, "reset_unknown")
+    if set(pr) != set(cr):
+        return _finding(b, "reset", MISMATCH, "reset_differs")
+    pa, ca = p.get("resetActiveLow"), c.get("resetActiveLow")
+    if pa is None or ca is None:
+        return _finding(b, "reset", UNKNOWN, "reset_polarity_unknown")
+    if pa != ca:
+        return _finding(b, "reset", MISMATCH, "reset_polarity_differs")
+    return _finding(b, "reset", OK, "reset_equal")
+
+
+def _check_dependency(b, p, c):
+    resolved = set(p.get("resolvedRefs") or ()) | set(c.get("resolvedRefs") or ())
+    unresolved = sorted({x for e in (p, c) for x in e.get("dependencyRefs") or ()} - resolved)
+    if unresolved:
+        return _finding(b, "dependency", UNKNOWN, "dependency_unresolved", unresolved=unresolved)
+    return _finding(b, "dependency", OK, "dependencies_resolved")
+
+
 def _check_profile(b, p, c, clauses):
     items = [p, c, *clauses]
     snaps = {x.get("snapshot") for x in items}
@@ -120,6 +142,8 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
                 _check_width(binding, p, c, set(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
+                _check_reset(binding, p, c),
+                _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
                 _check_contract(binding, p, c, clauses)]
     states = {f["status"] for f in findings}

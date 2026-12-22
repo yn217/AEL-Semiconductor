@@ -97,6 +97,34 @@ class BindingTest(unittest.TestCase):
         self.assertEqual(check(r, "direction")["status"], "ok")
 
 
+class ResetDependencyTest(BindingTest):
+    def test_reset_match_mismatch_unknown(self):
+        def e(n, d, **kw):
+            return ep(n, d, **{"resetRefs": ["rst_a"], "resetActiveLow": True, **kw})
+        self.assertEqual(check(self.ev(p=e("p", "out"), c=e("c", "in")), "reset")["status"], "ok")
+        r = self.ev(p=e("p", "out"), c=e("c", "in", resetRefs=["rst_b"]))
+        self.assertEqual(check(r, "reset")["reason"], "reset_differs")
+        r = self.ev(p=e("p", "out"), c=e("c", "in", resetActiveLow=False))
+        self.assertEqual(check(r, "reset")["reason"], "reset_polarity_differs")
+        self.assertEqual(check(self.ev(), "reset")["status"], "unknown")
+        r = self.ev(p=ep("p", "out", resetRefs=["r"]), c=ep("c", "in", resetRefs=["r"]))
+        self.assertEqual(check(r, "reset")["reason"], "reset_polarity_unknown")
+
+    def test_unresolved_dependency_not_ok(self):
+        r = self.ev(c=ep("c", "in", dependencyRefs=["ip_rel_9"]))
+        self.assertEqual(check(r, "dependency")["status"], "unknown")
+        r = self.ev(c=ep("c", "in", dependencyRefs=["ip_rel_9"], resolvedRefs=["ip_rel_9"]))
+        self.assertEqual(check(r, "dependency")["status"], "ok")
+
+    def test_two_ip_synthetic_ok_and_ng_pairs(self):
+        good = {"resetRefs": ["rst_n"], "resetActiveLow": True}
+        r = self.ev(p=ep("p", "out", **good), c=ep("c", "in", **good))
+        self.assertEqual([check(r, n)["status"] for n in ("direction", "width", "domain", "reset")], ["ok"] * 4)
+        bad = self.ev(p=ep("p", "out", **good), c=ep("c", "in", 16, domainRefs=["clk_b"], resetRefs=["x"], resetActiveLow=True))
+        self.assertEqual([check(bad, n)["status"] for n in ("width", "domain", "reset")], ["mismatch"] * 3)
+        self.assertNotEqual(bad["status"], "ok")
+
+
 class LoopTest(unittest.TestCase):
     def test_loop_is_candidate_only(self):
         r = comb_loop_candidates([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("e", "e")])
