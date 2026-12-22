@@ -31,21 +31,48 @@ export async function buildHighlightCooperatively(artifact,ranges,packed,signal,
   if(!Number.isInteger(count))throw Error('Invalid coordinates')
   // Ordered disjoint spans already satisfy the worker's index contract.
   // Avoid building and repeatedly merging temporary runs in the fallback.
-  let ordered=true, endLine=-1, endColumn=-1
-  for(let first=0;first<count&&ordered;first+=4096){
+  let ordered=true, reversed=true, endLine=-1, endColumn=-1, startLineBefore=-1, startColumnBefore=-1
+  for(let first=0;first<count&&(ordered||reversed);first+=4096){
     signal.throwIfAborted()
     const end=Math.min(count,first+4096)
     for(let i=first;i<end;i++){
       const at=i*4, s=packed?null:ranges[i].snapshot.span
       const startLine=packed?packed.spans[at]:s.startLine
       const startColumn=packed?packed.spans[at+1]:s.startColumn
-      if(startLine<endLine||startLine===endLine&&startColumn<=endColumn){ordered=false;break}
+      const nextEndLine=packed?packed.spans[at+2]:s.endLine
+      const nextEndColumn=packed?packed.spans[at+3]:s.endColumn
+      if(startLine<endLine||startLine===endLine&&startColumn<=endColumn)ordered=false
+      if(i>0&&(nextEndLine>startLineBefore||
+        nextEndLine===startLineBefore&&nextEndColumn>=startColumnBefore))reversed=false
       endLine=packed?packed.spans[at+2]:s.endLine
       endColumn=packed?packed.spans[at+3]:s.endColumn
+      startLineBefore=startLine;startColumnBefore=startColumn
+      if(!ordered&&!reversed)break
     }
-    if(end<count&&ordered)await yieldControl()
+    if(end<count&&(ordered||reversed))await yieldControl()
   }
   if(ordered)return {artifact,packed:await packHighlightCooperatively(ranges,packed,signal,yieldControl)}
+  if(reversed){
+    // Descending disjoint spans need only a linear reversal. Touching or
+    // overlapping spans still go through the merge path below.
+    const out=new Float64Array(count*4)
+    for(let first=0;first<count;first+=4096){
+      signal.throwIfAborted()
+      const end=Math.min(count,first+4096)
+      for(let i=first;i<end;i++){
+        const source=count-1-i, at=i*4
+        if(packed){
+          for(let k=0;k<4;k++)out[at+k]=packed.spans[source*4+k]
+        }else{
+          const s=ranges[source].snapshot.span
+          out[at]=s.startLine;out[at+1]=s.startColumn;out[at+2]=s.endLine;out[at+3]=s.endColumn
+        }
+      }
+      if(end<count)await yieldControl()
+    }
+    signal.throwIfAborted()
+    return {artifact,packed:out}
+  }
   for(let first=0;first<count;first+=4096){
     signal.throwIfAborted()
     const end=Math.min(count,first+4096), data=new Float64Array((end-first)*4)

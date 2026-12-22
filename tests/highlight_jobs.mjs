@@ -75,6 +75,14 @@ let orderedTurns=0
 assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:ordered},new AbortController().signal,
   async()=>{orderedTurns++}),buildPackedHighlight('A',ordered))
 assert.ok(orderedTurns>0)
+const reversed=new Float64Array(ordered.length)
+for(let i=0;i<20000;i++)reversed.set(ordered.subarray((19999-i)*4,(20000-i)*4),i*4)
+assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:reversed},new AbortController().signal,
+  async()=>{}),buildPackedHighlight('A',reversed))
+// Touching descending spans must still be merged.
+const touching=Float64Array.from([2,1,2,4,1,1,2,1])
+assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:touching},new AbortController().signal,
+  async()=>{}),buildPackedHighlight('A',touching))
 const orderedAbort=new AbortController()
 await assert.rejects(buildHighlightCooperatively('A',null,{spans:ordered},orderedAbort.signal,
   async()=>orderedAbort.abort()),{name:'AbortError'})
