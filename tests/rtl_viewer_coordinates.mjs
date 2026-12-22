@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceMap,resolveSpan,decorateLines,revealLine,revealSpan} from '../viewer/rtl-viewer.mjs'
+import {createSourceMap,resolveSpan,decorateLines,revealLine,revealSpan} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
 
 const enc=s=>new TextEncoder().encode(s)
 const bom=new Uint8Array([0xef,0xbb,0xbf])
