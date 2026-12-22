@@ -16,6 +16,8 @@ class MutationSelectionTest(unittest.TestCase):
                 run('verilator', 'make', sva=True)
         with self.assertRaises(ValueError):
             run('verilator', 'make', sva=True, mutation_ids=['DATA-ORDER'])
+        with self.assertRaises(ValueError):
+            run('verilator', 'make', sva_control=True, mutations=True)
 
     def test_input_fingerprints_include_both_scoreboards_and_optional_sva(self):
         inputs = input_digests()

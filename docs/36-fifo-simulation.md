@@ -158,3 +158,9 @@ python tests/run_fifo_decisions.py --mutation DATA-ORDER \
 SVA を有効にした基準RTLのみの実行は `--sva` を指定する。
 故障注入とは併用しない。Linux の Verilator 5.034 で24行と12パタンが成功した
 [実行記録](../evidence/core/fifo-decision-sva-focused.json)を保存した。
+
+SVA の接続と有効性は `--sva-control` で限定確認できる。互換コピーの
+`a_full_reject` の結果を反転し、当該 assertion の失敗を要求する。
+元の SVA と RTL は変更しない。Verilator 5.034 で `u_fifo_sva.a_full_reject` の
+失敗を確認した。[負の対照記録](../evidence/core/fifo-sva-negative-control.json)。
+この実行の成功は故障注入を検出したことを表す。

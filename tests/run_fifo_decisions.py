@@ -83,7 +83,8 @@ def input_digests(sva=False):
     return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
 
 
-def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None):
+def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
+    sva = sva or sva_control
     inputs = input_digests(sva)
     raw = RTL.read_text(encoding='utf8')
     if sva and (mutations or mutation_ids):
@@ -102,6 +103,12 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
         if sva:
             from run_fifo_sim import prepare_sva
             prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
+            if sva_control:
+                text = sva_path.read_text(encoding='utf8')
+                original = 'rst_n && full && wr_en |-> !wr_accept'
+                if text.count(original) != 1:
+                    raise ValueError('Review full-reject SVA control against current assertion')
+                sva_path.write_text(text.replace(original, 'rst_n && full && wr_en |-> wr_accept'), encoding='utf8')
         version = subprocess.run([verilator, '--version'], capture_output=True, text=True,
                                  check=True, timeout=30).stdout.strip()
         for mode, source, expected in cases:
@@ -123,21 +130,25 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             exe = obj / 'Vsync_fifo'
             if not exe.exists():
                 exe = exe.with_suffix('.exe')
-            proc = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            proc = subprocess.run([str(exe)], cwd=folder, capture_output=True, text=True, timeout=60)
             output = proc.stdout + proc.stderr
-            if mode == 'baseline':
+            if sva_control:
+                passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
+            elif mode == 'baseline':
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
                           and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
             else:
                 passed = proc.returncode == 1 and any(
                     line.startswith('FAIL ') and expected in line for line in output.splitlines())
-            results.append(dict(mode=mode, compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
+            results.append(dict(mode='sva-full-reject-control' if sva_control else mode,
+                                compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
                                 passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
-                                              if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL '))]))
+                                              if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL ', '%Error'))
+                                              or 'Assertion failed' in line]))
     if inputs != input_digests(sva):
         raise ValueError('FIFO inputs changed during execution; discard this run')
-    return dict(tool=version, svaEnabled=sva, inputSha256=inputs, makeArgs=list(make_args),
+    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs, makeArgs=list(make_args),
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
                 rtlSha256=sha256(RTL.read_bytes()).hexdigest(), results=results,
                 passed=all(r['passed'] for r in results))
@@ -149,13 +160,14 @@ def main():
     parser.add_argument('--make', default='make')
     parser.add_argument('--make-arg', action='append', default=[])
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
+    parser.add_argument('--sva-control', action='store_true', help='Require the full-reject SVA negative control to fail')
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
     selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER'],
                            help='Run a specific mutation; repeat to select more')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation)
+    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation, args.sva_control)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
