@@ -23,6 +23,7 @@ import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projec
 import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
 import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {createLazySourceSearch} from './lazy-source-search.mjs'
+import {rightSearchPane} from './source-search-target.mjs'
 import {createArtifactCatalog} from './artifact-catalog.mjs'
 import {rtlAvailability} from './link-availability.mjs'
 import {setupTraceDock} from './trace-dock.mjs'
@@ -4040,7 +4041,7 @@ function render(jump){
   const rightSearch=document.querySelector('[data-search-pane="right"]')
   leftSearch.disabled=!specTabs.current&&!raw
   leftSearch.title=leftSearch.disabled?'原文を表示して検索してください':'表示中の原文を検索'
-  rightSearch.disabled=['pattern','evidence'].includes(rightKind)
+  rightSearch.disabled=!rightSearchPane(rightKind)
   rightSearch.title=rightSearch.disabled?'原文の比較対象を選択してください':'表示中の原文を検索'
   $('interface').hidden=rightKind!=='rtl'
   $('links').hidden=rightKind!=='rtl'
@@ -5329,7 +5330,8 @@ evidenceFeature('検証表',async button=>{
 const sourceSearch=createLazySourceSearch(id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
   const view=mounted.get(id)
-  if(id==='rtl'&&view?.file?.artifactKind!=='rtl')return null
+  if(id==='rtl'&&(rightSearchPane(rightKind)!=='rtl'||
+      !(rightKind==='rtl'?['rtl']:rightKind==='spec'?['spec']:['test','uvm']).includes(view?.file?.artifactKind)))return null
   return view&&$(id)?.contains(view.node)?view.file:null
 },searchArtifacts.list,worker,searchArtifacts.get)
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
