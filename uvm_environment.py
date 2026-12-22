@@ -1,0 +1,277 @@
+"""docs/55 9.2: UVM environment index and checks on top of the bounded static uvm_adapter inventory.
+
+Static facts, candidates and run-manifest observations stay separate. Anything the source or the
+manifest does not establish is reported as "unknown", never as a definite absence.
+"""
+import re
+
+import uvm_adapter
+
+PORT_DECL = re.compile(r"\b(uvm_analysis_(?:port|export|imp)|uvm_(?:blocking_)?(?:put|get)_imp)\s*(?:#\s*\(([^;]*?)\))?\s+([A-Za-z_]\w*)\s*;")
+OVERRIDE_CALL = re.compile(r"set_(type|inst)_override(_by_type)?\s*\(")
+STRING = re.compile(r'"((?:\\.|[^"\\])*)"')
+CREATE = re.compile(r"([A-Za-z_]\w*)\s*(?:#\s*\([^)]*\))?\s*::\s*type_id\s*::\s*create\s*\(")
+REGISTRATION = {"uvm_component_utils": "component", "uvm_object_utils": "object",
+                "uvm_component_utils_begin": "component", "uvm_object_utils_begin": "object",
+                "uvm_component_param_utils": "component", "uvm_object_param_utils": "object"}
+DIAGNOSTIC_KINDS = ("connection_type_mismatch", "required_monitor_unobserved", "checker_not_reached",
+                    "monitor_connection_unknown", "monitor_unconnected", "manifest_run_mismatch")
+
+
+def _text(lines, span):
+    a, b = span["startLine"] - 1, span["endLine"] - 1
+    if a == b:
+        return lines[a][span["startColumn"] - 1:span["endColumn"] - 1]
+    parts = [lines[a][span["startColumn"] - 1:]] + lines[a + 1:b] + [lines[b][:span["endColumn"] - 1]]
+    return "\n".join(parts)
+
+
+def _args(call):
+    """Top-level argument strings of the outermost call parentheses in `call`."""
+    start = next((m.start() for m in re.finditer(r"\(", call) if not call[:m.start()].rstrip().endswith("#")), -1)
+    if start < 0:
+        return None
+    depth, quoted, args, cur = 0, False, [], []
+    for i in range(start, len(call)):
+        ch = call[i]
+        if quoted:
+            cur.append(ch)
+            quoted = ch != '"' or call[i - 1] == "\\"
+            continue
+        if ch == '"':
+            quoted = True
+        elif ch in "([{":
+            depth += 1
+            if depth == 1:
+                continue
+        elif ch in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append("".join(cur).strip())
+                return [a for a in args if a != ""] if len(args) == 1 else args
+        elif ch == "," and depth == 1:
+            args.append("".join(cur).strip())
+            cur = []
+            continue
+        cur.append(ch)
+    return None
+
+
+def _literal(arg):
+    m = STRING.fullmatch(arg.strip()) if arg else None
+    return m.group(1) if m else None
+
+
+def _strip_comments(text):
+    return re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.S)
+
+
+def _first_param(params):
+    if not params:
+        return None
+    depth, cur = 0, []
+    for ch in params:
+        depth += ch in "(#"
+        depth -= ch == ")"
+        if ch == "," and not depth:
+            break
+        cur.append(ch)
+    return "".join(cur).strip() or None
+
+
+def analyze(inventory, source_text, manifest=None, run_id=None, required_monitors=(), checkers=()):
+    """Index and check one adapter inventory. `source_text` must be the text `inventory` was built from.
+
+    manifest: optional dict {runId, components[{path,declaredClass,actualClass}], connections[{from,to,
+    transactionType}], observedMonitors[], reachedCheckers[], connectionsComplete}.
+    """
+    lines = source_text.splitlines()
+    clean = _strip_comments(source_text).splitlines()
+    items = inventory["items"]
+    classes = [r for r in items if r["kind"] == "class"]
+    def owner(span):
+        best = None
+        for c in classes:
+            cs = c["span"]
+            if (cs["startLine"], cs["startColumn"]) <= (span["startLine"], span["startColumn"]) and \
+               (span["endLine"], span["endColumn"]) <= (cs["endLine"], cs["endColumn"]):
+                if best is None or (cs["startLine"], cs["startColumn"]) >= (best["span"]["startLine"], best["span"]["startColumn"]):
+                    best = c
+        return best["name"] if best else ""
+
+    index = dict(classes=[], phases=[], sequences=[], tasks=[], fields=[])
+    spans = dict(build_create=[], connect=[], factory_registration=[], factory_override=[],
+                 config_set=[], config_get=[], analysis_port=[], analysis_export=[], analysis_imp=[])
+    for c in classes:
+        index["classes"].append(dict(name=c["name"], base=c["base"], role=c.get("role"), span=c["span"]))
+        if c.get("role") in ("uvm_sequence", "uvm_reg_sequence"):
+            index["sequences"].append(dict(name=c["name"], span=c["span"]))
+    for r in items:
+        if r["kind"] in ("task", "function"):
+            cls = r["scope"].split(".")[-1] if r["scope"] else ""
+            row = dict(name=r["name"], class_=cls, span=r["span"])
+            if r["name"].endswith("_phase"):
+                index["phases"].append(row)
+            if r["kind"] == "task":
+                index["tasks"].append(row)
+    ports = {}
+    for line_no, line in enumerate(clean, 1):
+        for m in PORT_DECL.finditer(line):
+            kind = m.group(1)
+            key = "analysis_port" if kind.endswith("_port") else "analysis_export" if kind.endswith("_export") else "analysis_imp"
+            span = dict(startLine=line_no, startColumn=m.start() + 1, endLine=line_no, endColumn=m.end() + 1)
+            txn = _first_param(m.group(2))
+            row = dict(name=m.group(3), portKind=kind, transactionType=txn, class_=owner(span), span=span)
+            spans[key].append(row)
+            index["fields"].append(dict(name=row["name"], class_=row["class_"], type=kind, span=span))
+            ports.setdefault(row["name"], []).append(row)
+
+    overrides, creates, sets, gets, connects = [], [], [], [], []
+    for r in items:
+        if r["kind"] == "macro" and r["category"] == "registration" and r["name"] in REGISTRATION:
+            spans["factory_registration"].append(dict(name=r["name"], class_=r["scope"].split(".")[-1], span=r["span"],
+                                                      argument=r["arguments"].strip("() ")))
+        if r["kind"] != "call":
+            continue
+        text = _text(lines, r["span"])
+        scope_leaf = r["scope"].split(".")[-1]
+        owner_cls = r["scope"].split(".")[-2] if r["scope"].count(".") else ""
+        name = r["name"]
+        args = _args(text)
+        if r["category"] == "factory" and OVERRIDE_CALL.search(name + "("):
+            req = rep = None
+            if args is not None and len(args) >= 2:
+                req, rep = args[0], args[1]
+            m = re.search(r"set_(type|inst)_override(_by_type)?", name)
+            row = dict(requestedType=_type_name(req), replacementType=_type_name(rep), instance=args[2] if m.group(1) == "inst" and args and len(args) > 2 else None,
+                       registrationOrder=len(overrides), span=r["span"], class_=owner_cls)
+            overrides.append(row)
+            spans["factory_override"].append(row)
+        elif r["category"] == "factory" and name.endswith("create") and scope_leaf == "build_phase":
+            m = CREATE.search(text)
+            row = dict(requestedType=m.group(1) if m else None, instanceName=_literal(args[0]) if args else None,
+                       class_=owner_cls, span=r["span"], static_unique=bool(m))
+            creates.append(row)
+            spans["build_create"].append(row)
+        elif r["category"] == "config" and name.endswith("::set"):
+            row = dict(fieldName=_literal(args[2]) if args and len(args) >= 4 else None,
+                       scopePattern=_literal(args[1]) if args and len(args) >= 4 else None,
+                       valueType=_cfg_type(name), span=r["span"], class_=owner_cls)
+            sets.append(row)
+            spans["config_set"].append(row)
+        elif r["category"] == "config" and name.endswith("::get"):
+            row = dict(fieldName=_literal(args[2]) if args and len(args) >= 4 else None,
+                       scopePattern=_literal(args[1]) if args and len(args) >= 4 else None,
+                       valueType=_cfg_type(name), span=r["span"], class_=owner_cls)
+            gets.append(row)
+            spans["config_get"].append(row)
+        elif scope_leaf == "connect_phase" and name.endswith(".connect") and args is not None and len(args) == 1:
+            row = dict(fromExpr=name[:-len(".connect")], toExpr=args[0], span=r["span"], class_=owner_cls)
+            connects.append(row)
+            spans["connect"].append(row)
+
+    candidates = dict(factory=[], config=[])
+    for c in creates:
+        if not c["requestedType"]:
+            candidates["factory"].append(dict(span=c["span"], requestedType=None, candidates=[], status="unknown"))
+            continue
+        reps = [o for o in overrides if o["requestedType"] == c["requestedType"]]
+        types = sorted({o["replacementType"] for o in reps if o["replacementType"]})
+        if any(o["replacementType"] is None for o in reps):
+            status = "unknown"
+        elif not reps:
+            status = "unique"
+            types = [c["requestedType"]]
+        else:
+            # override conditions (instance path, order) are run-time; do not pick one.
+            status = "candidates"
+            types = sorted({c["requestedType"], *types})
+        candidates["factory"].append(dict(span=c["span"], requestedType=c["requestedType"], candidates=types, status=status))
+    for g in gets:
+        if g["fieldName"] is None:
+            candidates["config"].append(dict(span=g["span"], fieldName=None, setSpans=[], status="unknown"))
+            continue
+        matching = [s for s in sets if s["fieldName"] == g["fieldName"]]
+        dynamic = [s for s in sets if s["fieldName"] is None]
+        status = "unknown" if dynamic or not matching else "unique" if len(matching) == 1 else "candidates"
+        candidates["config"].append(dict(span=g["span"], fieldName=g["fieldName"],
+                                         setSpans=[s["span"] for s in matching], status=status,
+                                         resolved=False))
+
+    diagnostics, connection_rows = [], []
+    def port_of(expr):
+        rows = ports.get(expr.split(".")[-1].strip().split("[")[0], [])
+        return rows[0] if len(rows) == 1 else None
+    for c in connects:
+        src, dst = port_of(c["fromExpr"]), port_of(c["toExpr"])
+        row = dict(fromExpr=c["fromExpr"], toExpr=c["toExpr"], span=c["span"], quality="static",
+                   transactionType=src["transactionType"] if src else None)
+        connection_rows.append(row)
+        if src and dst and src["transactionType"] and dst["transactionType"] and \
+           re.sub(r"\s+", "", src["transactionType"]) != re.sub(r"\s+", "", dst["transactionType"]):
+            diagnostics.append(dict(kind="connection_type_mismatch", span=c["span"],
+                                    fromType=src["transactionType"], toType=dst["transactionType"], status="error"))
+
+    m_components, m_connections, manifest_used = [], [], False
+    if manifest is not None:
+        if run_id is not None and manifest.get("runId") != run_id:
+            diagnostics.append(dict(kind="manifest_run_mismatch", expectedRunId=run_id,
+                                    manifestRunId=manifest.get("runId"), status="error"))
+        elif not manifest.get("runId"):
+            diagnostics.append(dict(kind="manifest_run_mismatch", expectedRunId=run_id,
+                                    manifestRunId=None, status="unknown"))
+        else:
+            manifest_used = True
+            m_components = [dict(c, runId=manifest["runId"], quality="observed") for c in manifest.get("components", [])]
+            m_connections = [dict(c, runId=manifest["runId"], quality="observed") for c in manifest.get("connections", [])]
+            for c in m_connections:
+                a, b = c.get("fromType"), c.get("toType")
+                if a and b and a != b:
+                    diagnostics.append(dict(kind="connection_type_mismatch", runId=manifest["runId"],
+                                            fromType=a, toType=b, status="error", source="manifest"))
+
+    observed = set(manifest.get("observedMonitors", [])) if manifest_used and "observedMonitors" in manifest else None
+    reached = set(manifest.get("reachedCheckers", [])) if manifest_used and "reachedCheckers" in manifest else None
+    for mon in required_monitors:
+        if observed is None:
+            diagnostics.append(dict(kind="required_monitor_unobserved", monitor=mon, status="unknown",
+                                    reason="no manifest observation for this run"))
+        elif mon not in observed:
+            diagnostics.append(dict(kind="required_monitor_unobserved", monitor=mon, status="error", runId=manifest["runId"]))
+        static_hit = any(mon in (c["fromExpr"] + " " + c["toExpr"]) for c in connects)
+        manifest_hit = any(mon in (str(c.get("from", "")) + " " + str(c.get("to", ""))) for c in m_connections)
+        if manifest_hit or static_hit:
+            continue
+        complete = manifest_used and manifest.get("connectionsComplete") is True
+        diagnostics.append(dict(kind="monitor_unconnected" if complete else "monitor_connection_unknown", monitor=mon,
+                                status="error" if complete else "unknown",
+                                reason="manifest declares connections complete" if complete else
+                                       "no static connect found; dynamic wiring or missing information is not excluded"))
+    for chk in checkers:
+        if reached is None:
+            diagnostics.append(dict(kind="checker_not_reached", checker=chk, status="unknown",
+                                    reason="no manifest observation for this run"))
+        elif chk not in reached:
+            diagnostics.append(dict(kind="checker_not_reached", checker=chk, status="error", runId=manifest["runId"]))
+
+    actual = []
+    for comp in m_components:
+        declared, act = comp.get("declaredClass"), comp.get("actualClass")
+        actual.append(dict(path=comp.get("path"), runId=comp["runId"], declaredClass=declared, actualClass=act,
+                           overridden=bool(act and declared and act != declared),
+                           status="observed" if act else "unknown"))
+    return dict(level="syntax_only", index=index, spans=spans, candidates=candidates,
+                connections=connection_rows, runtime=dict(used=manifest_used, components=actual, connections=m_connections),
+                diagnostics=diagnostics)
+
+
+def _type_name(arg):
+    if not arg:
+        return None
+    m = re.match(r"\s*([A-Za-z_]\w*)\s*(?:#\s*\([^)]*\))?\s*::\s*get_type\s*\(\s*\)\s*$", arg)
+    return m.group(1) if m else None
+
+
+def _cfg_type(name):
+    m = re.search(r"uvm_(?:config|resource)_db\s*#\s*\(([^)]*)\)", name)
+    return m.group(1).strip() if m else None
