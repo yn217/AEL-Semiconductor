@@ -1,5 +1,6 @@
 import sys
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -7,6 +8,27 @@ from browse import BrowseIndex
 
 
 class VerificationKindTest(unittest.TestCase):
+    def test_summary_uses_earliest_approved_anchor_without_paint_index(self):
+        rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[]),
+                dict(id='VP-1', kind='VerificationPattern', title='Case', profiles=[],
+                     lifecycle='draft', requirements=['REQ-1']),
+                dict(id='ART-SVA', kind='Artifact', artifactKind='sva', path='a.sv')]
+        for line, state in ((30, 'approved'), (2, 'proposed'), (10, 'approved')):
+            anchor = f'ANC-{line}'
+            rows.extend([dict(id=anchor, kind='Anchor', valid=True, artifact='ART-SVA',
+                              snapshot=dict(span=dict(startLine=line, endLine=line, startColumn=1, endColumn=4))),
+                         dict(id=f'TR-{line}', kind='Trace', **{'from': {'id': 'VP-1'}, 'to': {'id': 'ART-SVA'}},
+                              relation='observed_by', reviewState=state, anchors=[dict(anchorId=anchor)])])
+        index = BrowseIndex(rows)
+        with patch.object(index, 'prepare_ranges', side_effect=AssertionError('unexpected paint index')):
+            page = index.verification_page('REQ-1', 'sva')
+        self.assertEqual(page['activeCount'], 3)
+        self.assertEqual(page['active'][0]['id'], 'ANC-30')
+        self.assertEqual(page['followCount'], 2)
+        self.assertEqual(page['followActive'][0]['id'], 'ANC-10')
+        self.assertEqual(len(index.impact_ranges('REQ-1', 'ART-SVA', 1, 40,
+                                                verification=True, artifact_kind='sva')), 3)
+
     def test_mixed_test_and_sva_ranges_are_separate(self):
         rows = [dict(id='REQ-1', kind='Requirement', title='One', sourceAnchors=[]),
                 dict(id='VP-1', kind='VerificationPattern', title='Case', profiles=[],

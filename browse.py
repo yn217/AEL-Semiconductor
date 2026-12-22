@@ -2024,6 +2024,10 @@ class BrowseIndex:
 
         def build():
             anchors = {}
+            def order(anchor):
+                span = anchor["snapshot"]["span"]
+                artifact = self.records.get(anchor["artifact"], {})
+                return (artifact.get("path", ""), span["startLine"], span["startColumn"], anchor["id"])
             kinds = ({"sva", "checker", "coverage"} if artifact_kind == "assertions" else
                      {"test", "uvm"} if artifact_kind == "tests" else {artifact_kind})
             for pattern in self.pattern_ids(rid):
@@ -2040,29 +2044,25 @@ class BrowseIndex:
                             continue
                         if anchor and anchor["valid"]:
                             anchors[anchor["id"]] = anchor
-            return dict(targets=[dict(anchor=a) for a in anchors.values()])
+            representatives = {}
+            for anchor in anchors.values():
+                artifact = anchor["artifact"]
+                prior = representatives.get(artifact)
+                if prior is None:
+                    representatives[artifact] = anchor
+                elif approved_only and order(anchor) < order(prior):
+                    representatives[artifact] = anchor
+            result = dict(targets=[dict(anchor=a) for a in anchors.values()], activeCount=len(anchors),
+                          representatives=list(representatives.values()))
+            if approved_only:
+                result["followActive"] = sorted(result["representatives"], key=order)
+            return result
 
         return self._cached_impact(("verification", rid, artifact_kind, approved_only), build)
 
     def verification_page(self, rid, artifact_kind=None):
         impact = self.verification_impact(rid, artifact_kind)
-        self.prepare_ranges(impact)
         approved = self.verification_impact(rid, artifact_kind, approved_only=True)
-        self.prepare_ranges(approved)
-        def order(anchor):
-            span = anchor["snapshot"]["span"]
-            artifact = self.records.get(anchor["artifact"], {})
-            return (artifact.get("path", ""), span["startLine"], span["startColumn"], anchor["id"])
-
-        with approved["_rangeLock"]:
-            if "followActive" not in approved:
-                first_by_artifact = {}
-                for target in approved["targets"]:
-                    anchor = target["anchor"]
-                    prior = first_by_artifact.get(anchor["artifact"])
-                    if prior is None or order(anchor) < order(prior):
-                        first_by_artifact[anchor["artifact"]] = anchor
-                approved["followActive"] = sorted(first_by_artifact.values(), key=order)
         return dict(active=impact["representatives"], activeCount=impact["activeCount"],
                     followActive=approved["followActive"], followCount=approved["activeCount"])
 
