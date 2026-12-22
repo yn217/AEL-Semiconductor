@@ -43,6 +43,28 @@ b1010 "
 
 
 class WaveformTests(unittest.TestCase):
+    def test_declared_ranges_preserve_distinct_signal_names_and_aliases(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path, db = root / 'run.vcd', root / 'wave.sqlite'
+            path.write_text("""$scope module top $end
+$var wire 4 ! bus [7:4] $end
+$var wire 4 ! alias [0:3] $end
+$var wire 1 @ bit [0] $end
+$var wire 1 # bit [1] $end
+$upscope $end
+$enddefinitions $end
+b1010 !
+0@
+1#
+""", encoding='ascii')
+            waveform.build(open_source(path), db)
+            names = [s['name'] for s in waveform.query(db)['signals']]
+            self.assertEqual(names, ['top.bus[7:4]', 'top.alias[0:3]', 'top.bit[0]', 'top.bit[1]'])
+            lanes = waveform.query(db, signals=[1, 2, 3, 4])['signals']
+            self.assertEqual(lanes[0]['changes'], lanes[1]['changes'])
+            self.assertNotEqual(lanes[2]['changes'], lanes[3]['changes'])
+
     def test_signal_search_index_preserves_literal_matching_and_pagination(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

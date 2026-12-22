@@ -5,6 +5,7 @@ import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from './wave-pixels.mjs'
 import {buildSignalTable} from './accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
+import {declaredRange,parseWaveSlice,projectWaveSlices} from './wave-slices.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
   const artifacts=files.filter(f=>/\.vcd$/i.test(f.path))
@@ -28,9 +29,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<option value="unsigned">符号なし10進</option><option value="signed">符号付き10進</option></select></label></form>'+
     '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas role="img" aria-label="VCD 波形。同じ内容は下の表で確認できます"></canvas><i data-wave-cursor hidden></i></div></div>'+
     '<details data-wave-table><summary>波形の値変化を表で確認</summary><div data-wave-table-body></div></details>'+
-    '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
+    '<form data-cursor-form><button type="button" data-prev-change>元信号の前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
-    '<button type="button" data-next-change>次の変化</button></form>' +
+    '<button type="button" data-next-change>元信号の次の変化</button></form>' +
     '<p data-cursor role="status">カーソル未選択</p><section data-requirement-context></section><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
@@ -39,7 +40,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const renderSignal=createWaveRenderCache()
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
-  let generation=0, current=null, wave=null, offset=0, search='', cursor=null
+  let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null
+  const slices=new Map()
   let seekGeneration=0, pendingCursor=null
   const activeRequests=new Map(), timers=new Map()
   let activeSeek=null
@@ -94,7 +96,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           (runs?' · 登録実行 '+runs:' · 実行証跡の関連なし')+
           (Number(current.skipped)?' · 非対応値 '+current.skipped:'')
       }else{
-        wave=data;draw()
+        rawWave=data;wave=projectWaveSlices(data,slices);draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
       }
@@ -105,19 +107,40 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const restore=preserveCursor?(cursor??pendingCursor):null
     activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
     activeSeek?.abort();activeSeek=null;seekGeneration++
-    wave=null;cursor=null;pendingCursor=restore
+    wave=null;rawWave=null;cursor=null;pendingCursor=restore
     $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
     const chips=$('chosen');chips.replaceChildren()
     for(const [id,signal] of chosen){
       const remove=node('button',signal.name+' ×')
       remove.onclick=()=>{
-        chosen.delete(id)
+        chosen.delete(id);slices.delete(id)
         const check=$('signals').querySelector('[data-signal-id="'+id+'"]')
         if(check)check.checked=false
         loadWave(true)
       }
-      chips.append(remove)
+      const row=node('div'), input=node('input'), apply=node('button','範囲を表示')
+      const range=declaredRange(signal.name,signal.width)
+      row.append(remove)
+      if(range){
+        input.placeholder='['+range.left+':'+range.right+']'
+        input.setAttribute('aria-label',signal.name+' のビット範囲')
+        input.value=slices.get(id)?.label||''
+        input.maxLength=32
+        apply.onclick=()=>{
+          const slice=input.value.trim()?parseWaveSlice(input.value,range):null
+          if(input.value.trim()&&!slice){
+            input.setCustomValidity('宣言方向に沿った範囲を1024ビット以内で指定してください。')
+            input.reportValidity();return
+          }
+          input.setCustomValidity('')
+          if(slice)slices.set(id,slice);else slices.delete(id)
+          if(rawWave){wave=projectWaveSlices(rawWave,slices);draw();if(cursor!==null)setCursor(cursor)}
+        }
+        input.oninput=()=>input.setCustomValidity('')
+        row.append(input,apply)
+      }
+      chips.append(row)
     }
     if(!chosen.size){draw();$('links').replaceChildren();return}
     const start=$('start').value,end=$('end').value
@@ -140,7 +163,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     updateWindowControls();loadWave()
   }
   function reset(){
-    stopPolling();chosen.clear();wave=null;current=null;cursor=null;offset=0;search=''
+    stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;offset=0;search=''
     $('search').value='';$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
     updateWindowControls()

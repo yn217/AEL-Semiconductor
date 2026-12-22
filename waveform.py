@@ -83,6 +83,13 @@ def build(source, destination, cancel=None):
                     if len(parts) < 4 or not parts[1].isdigit():
                         raise ValueError("Invalid VCD variable")
                     kind, width, code, name = parts[:4]
+                    if len(parts) > 4:
+                        suffix = "".join(parts[4:])
+                        if not re.fullmatch(r"\[-?\d{1,9}(?::-?\d{1,9})?\]", suffix):
+                            raise ValueError("Invalid VCD variable range")
+                        name += suffix
+                        if len(name) > 1024:
+                            raise ValueError("VCD identifier exceeds limit")
                     if len(code) > 128 or len(name) > 1024:
                         raise ValueError("VCD identifier exceeds limit")
                     width = int(width)
@@ -289,7 +296,7 @@ class Jobs:
         self.jobs = OrderedDict()
 
     def start(self, source, folder, retry=False):
-        key = str(Path(folder) / ("wave-v2-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v3-" + source.hash + ".sqlite"))
         with self.lock:
             if Path(key).is_file():
                 return "ready", Path(key)
@@ -319,12 +326,12 @@ class Jobs:
             return "running", None
 
     def status(self, source, folder):
-        key = str(Path(folder) / ("wave-v2-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v3-" + source.hash + ".sqlite"))
         with self.lock:
             return self.jobs.get(key, {}).get("state", "missing")
 
     def cancel(self, source, folder):
-        key = str(Path(folder) / ("wave-v2-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v3-" + source.hash + ".sqlite"))
         with self.lock:
             job = self.jobs.get(key)
             if not job or job["state"] != "running":

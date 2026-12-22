@@ -60,3 +60,9 @@ clock edgeとsample/postの対応は証跡の情報範囲に限定。VCD時刻�
 新規 VCD 索引は SQLite FTS5 trigram が利用可能な場合に信号名の索引を構築する。3文字以上の ASCII 識別子検索では候補を索引から取得し、LIKE で元の一致規則を確認する。短い検索、特殊文字、旧索引、FTS5 非対応環境では LIKE に戻る。索引構築中の SQLite 処理も取消対象とする。
 
 Windows 10 / Python 3.10.9 / SQLite 3.39.4 の合成 20,000 信号、30 回の測定では、索引構築を含む VCD 処理は約166 ms、選択的な検索の p95 は trigram 1.66 ms、LIKE 3.97 ms だった。HTTP とブラウザ描画は計測外。結果一致も確認した。再測定は `python -B tests/wave_signal_search_scale.py --signals 20000 --samples 30` を使用する。
+
+### 宣言ビット範囲と部分表示
+
+VCD の `$var` にある範囲を信号名に保持する。昇順・降順・負の添字を区別し、選択信号の範囲を1024ビットまで表示できる。範囲指定がない信号は幅から `[width-1:0]` を使用する。宣言範囲と幅が一致しない場合は部分表示を無効にする。X/Z の拡張規則を保持する。変化点への移動は元信号単位で行う。索引形式を wave-v3 に更新し、旧索引は再構築する。
+
+`node tests/wave_slices.mjs` と `python -B -m unittest discover -s tests -p test_waveform.py` で範囲・別名・値の投影を確認する。
