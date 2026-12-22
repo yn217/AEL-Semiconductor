@@ -482,7 +482,7 @@ export function sourceWindowKey(artifact,hash,first,active,formatted,index,searc
 // Preserve the stable range array across repeated visits to the same explicit
 // endpoint. The selected endpoint can be a proposal alongside approved ranges.
 const primaryRangeSets=new WeakMap()
-export function withPrimaryRange(ranges,anchor){
+export function withPrimaryRange(ranges,anchor,owners=null){
   if(!anchor?.valid)return ranges
   let entry=primaryRangeSets.get(ranges)
   if(!entry){
@@ -492,7 +492,18 @@ export function withPrimaryRange(ranges,anchor){
   if(entry.ids.has(anchor.id))return ranges
   // Retain only the latest extra range instead of a full array per visited anchor.
   if(entry.anchor!==anchor){entry.anchor=anchor;entry.result=[anchor,...ranges]}
+  const owner=owners?.get(ranges)
+  if(owner)owners.set(entry.result,owner)
   return entry.result
+}
+
+// Preserve an explicitly selected range alongside a separately fetched paint
+// window. The window may contain approved links only.
+export function includePrimaryPaint(matched,primary,artifact,line){
+  const span=primary?.snapshot?.span
+  if(primary?.artifact===artifact&&spanTouchesLine(span,line)&&!matched.some(s=>
+    s.startLine===span.startLine&&s.startColumn===span.startColumn&&
+    s.endLine===span.endLine&&s.endColumn===span.endColumn))matched.push(span)
 }
 
 // Bound source retention by estimated UTF-16 payload and row overhead.

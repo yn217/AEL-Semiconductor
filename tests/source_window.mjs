@@ -237,7 +237,7 @@ for(const [line,expected] of [[3,false],[4,true],[5,true],[6,true],[7,false],[8,
 }
 if(!spanTouchesLine({...multiline,endColumn:3},7))throw Error('Missing final partial line')
 
-import {withPrimaryRange} from '../viewer/source-window.mjs'
+import {withPrimaryRange,includePrimaryPaint} from '../viewer/source-window.mjs'
 {
   const a={id:'A',valid:true}, b={id:'B',valid:true}, c={id:'C',valid:false}
   const approved=[a]
@@ -264,4 +264,17 @@ import {withPrimaryRange} from '../viewer/source-window.mjs'
   assert.equal(withPrimaryRange(ranges,extra),selected)
   assert.equal(withPrimaryRange(ranges,{id:'OTHER',valid:true})[0].id,'OTHER')
   assert.notEqual(withPrimaryRange(ranges,extra),selected)
+}
+{
+  const approved=[{id:'APPROVED',valid:true}], owners=new WeakMap([[approved,'ia:REQ']])
+  const span={startLine:4,startColumn:2,endLine:5,endColumn:1}
+  const proposal={id:'PROPOSED',valid:true,artifact:'RTL',snapshot:{span}}
+  const selected=withPrimaryRange(approved,proposal,owners)
+  assert.equal(owners.get(selected),'ia:REQ')
+  const painted=[]
+  includePrimaryPaint(painted,proposal,'RTL',4)
+  includePrimaryPaint(painted,proposal,'RTL',4)
+  includePrimaryPaint(painted,proposal,'RTL',5)
+  includePrimaryPaint(painted,proposal,'OTHER',4)
+  assert.deepEqual(painted,[span])
 }

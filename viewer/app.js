@@ -51,7 +51,7 @@ import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {visibleFoldedSourceRows} from './source-window.mjs'
 import {keepSelectionVisible} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -2687,6 +2687,9 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const span=anchor?.snapshot?.span
       if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
     }
+    // Remote paint windows contain approved ranges. An explicitly selected
+    // proposal is also visible, without replacing the remote approved window.
+    includePrimaryPaint(matched,primary,art,n)
     const linked=matched.length>0
     const traceCount=matched.length
     if(searchHighlight?.artifact===art&&spanTouchesLine(searchHighlight.span,n))matched.push(searchHighlight.span)
@@ -4017,7 +4020,7 @@ function render(jump){
       showMissingComparison($('rtl'),{message,kinds:['rtl'],label:'RTL',hasCandidate:!!impact.previewAnchor})
       }
     }else if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
-      load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor):previewMode.candidateShown?
+      load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor,remoteRangeOwners):previewMode.candidateShown?
         impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
         !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
   }else{
