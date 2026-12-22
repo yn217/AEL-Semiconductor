@@ -17,6 +17,20 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_oversized_manifest_is_rejected_before_rtl_analysis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.sv'
+            path.write_bytes(b'module top; endmodule\n')
+            source = open_source(path)
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl',
+                                path='rtl/' + 'x' * (256 * 1024)),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior')},
+                sources={'ART-RTL': source}, config={'projectId': 'IP-ONE'},
+                snapshot_id='snap', profile='default')
+            with self.assertRaisesRegex(ValueError, 'source manifest context exceeds'):
+                prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'])
+
     def test_source_ordered_ranges_reuse_input_and_preserve_digest(self):
         refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i, i + 1, "a" * 64)
                      for i in range(5000))

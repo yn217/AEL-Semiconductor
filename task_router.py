@@ -2172,6 +2172,20 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             requirement_context.append(item)
     if not requirement_context:
         raise ValueError("RTL link task requires at least one applicable requirement")
+    # Reject an impossible envelope before parsing or scanning potentially large
+    # RTL files. Strategy names may add bytes later, so this is a lower bound;
+    # the exact envelope is still checked after planning.
+    minimum_manifest = [{"artifactId": record["id"],
+                         "path": record.get("path", record["id"]),
+                         "contentHash": model.sources[record["id"]].hash,
+                         "sourceBytes": model.sources[record["id"]].stamp[2],
+                         "coveredBytes": 0, "strategy": "", "complete": True}
+                        for record in artifacts]
+    minimum_envelope = {"contextVersion": 1, "projectId": model.config["projectId"],
+                        "snapshotId": model.snapshot_id, "profileId": model.profile,
+                        "sourceFiles": minimum_manifest, "requirements": requirement_context}
+    if encoded_size(minimum_envelope) > 256 * 1024:
+        raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
     contexts = []
     priority_hints = {}
     routing_spans = {}
