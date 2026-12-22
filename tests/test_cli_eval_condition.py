@@ -76,6 +76,10 @@ class EvalConditionCli(unittest.TestCase):
         for binding, bits in (("a=8'b0101_0x?1", '01010xz1'), ("a=4'hF", '1111'), ("a=4'sb1x00", '1x00'), ("a=8'O17", '00001111')):
             with self.subTest(accepted=binding):
                 rc, body, err = run('a', binding)                              # a bare reference evaluates to the binding
+                if set(bits) & set('xz'):                                      # X/Z result is never a confirmed value
+                    self.assertEqual((rc, body['status']), (3, 'unknown'), (body, err))
+                    self.assertEqual([d['code'] for d in body['diagnostics']], ['FOUR_STATE'])
+                    continue
                 self.assertEqual((rc, body['status']), (0, 'value'), (body, err))
                 self.assertEqual(body['value']['bits'], bits)
         self.assertEqual(run("a == 4'hf", "a=4'hF")[1]['value'], {'type': 'Bool', 'value': True})

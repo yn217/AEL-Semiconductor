@@ -44,6 +44,11 @@ class ExpressionEvaluatorTests(unittest.TestCase):
         self.assertEqual(codes(run("300 == 8'd300")), ['LITERAL_OVERFLOW'])
         self.assertEqual(run("5000'b1 == 5000'b1")['status'], 'limit')
 
+    def test_bare_reference_with_x_or_z_is_unknown_not_value(self):
+        result = run('x', dict(x=bits('10xz')))
+        self.assertEqual((result['status'], codes(result), 'value' in result), ('unknown', ['FOUR_STATE'], False))
+        self.assertEqual(run('x', dict(x=bits('1010')))['status'], 'value')
+
     def test_three_valued_logic_keeps_unknown_unless_decided_and_never_hides_errors(self):
         t, f = dict(type='Bool', value=True), dict(type='Bool', value=False)
         self.assertFalse(run("a && b", dict(a=f))['value']['value'])
