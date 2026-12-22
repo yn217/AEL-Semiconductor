@@ -122,19 +122,35 @@ def relation_pairs(case, kind=None, left=None, right=None):
     never guessed from names or order.
     """
     occurrences = {o['id']: o for o in case['occurrences']}
+    parent = {}
+    def root(label):
+        while parent.setdefault(label, label) != label:
+            label = parent[label]
+        return label
+    for r in case.get('resourceRelations', []):
+        if r['kind'] == 'same':
+            parent[root(r['leftLabel'])] = root(r['rightLabel'])
+    distinct = {frozenset((root(r['leftLabel']), root(r['rightLabel'])))
+                for r in case.get('resourceRelations', []) if r['kind'] == 'distinct'}
     result, seen = [], set()
     for relation in case['relations']:
         ends = [dict(operationId=occurrences[relation[k]]['operationId'],
-                     transactionRef=occurrences[relation[k]].get('transactionRef')) for k in ('from', 'to')]
+                     transactionRef=occurrences[relation[k]].get('transactionRef'),
+                     resourceLabel=occurrences[relation[k]].get('resourceLabel')) for k in ('from', 'to')]
         if relation['kind'] == 'same_edge':
             ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
         if kind and (relation['kind'], ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
             continue
         label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
         pair_id = f"{relation['kind']}:{label(ends[0])}>{label(ends[1])}"
+        resource = None
+        if ends[0]['resourceLabel'] is not None and ends[1]['resourceLabel'] is not None:
+            a, b = root(ends[0]['resourceLabel']), root(ends[1]['resourceLabel'])
+            resource = 'same' if a == b else 'distinct' if frozenset((a, b)) in distinct else 'unknown'
+            pair_id += '@' + resource
         if pair_id not in seen:
             seen.add(pair_id)
-            result.append(dict(id=pair_id, kind=relation['kind'], left=ends[0], right=ends[1]))
+            result.append(dict(id=pair_id, kind=relation['kind'], left=ends[0], right=ends[1], resource=resource))
     return sorted(result, key=lambda p: p['id'])
 
 

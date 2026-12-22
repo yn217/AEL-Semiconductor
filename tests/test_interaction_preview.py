@@ -397,6 +397,16 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual([r['kind'] for r in got['OPC-RS-01']], ['same'])
         self.assertEqual([r['kind'] for r in got['OPC-RS-02']], ['distinct'])
         self.assertEqual(got['OPC-RS-03'], [])
+        with TemporaryDirectory() as folder:
+            (Path(folder) / 'analysis').mkdir()
+            (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(base), encoding='utf8')
+            model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+            pairs = {c['id']: c['pairs'] for c in interaction_page(
+                model, pair=('same_edge', 'WRITE', 'WRITE'), size=10)['cases']}
+        self.assertEqual([p['id'] for p in pairs['OPC-RS-01']], ['same_edge:WRITE[T1]>WRITE[T2]@same'])
+        self.assertEqual([p['id'] for p in pairs['OPC-RS-02']], ['same_edge:WRITE[T1]>WRITE[T2]@distinct'])
+        self.assertEqual([p['id'] for p in pairs['OPC-RS-03']], ['same_edge:WRITE[T1]>WRITE[T2]@unknown'])
+        self.assertEqual(len({p[0]['id'] for p in pairs.values()}), 3)
 
     def test_status_axes_stay_independent(self):
         from interaction_preview import case_status
