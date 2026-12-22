@@ -256,6 +256,20 @@ def non_ai_trace_validator():
     return base.evolve(schema=specialized)
 
 
+def load_code_coverage_candidate(path):
+    """Validate a code coverage candidate file (docs/58 9.1); returns the object or raises ValueError."""
+    from jsonschema import Draft202012Validator
+    import coverage_report
+    doc = read_object(Path(path))
+    schema = read_object(Path(__file__).resolve().parent / "schemas" / "code-coverage-candidate.schema.json")
+    problems = [e.message for e in Draft202012Validator(schema).iter_errors(doc)]
+    if not problems:
+        problems = coverage_report.check_code_coverage(doc)
+    if problems:
+        raise ValueError("invalid code coverage candidate: " + "; ".join(problems[:10]))
+    return doc
+
+
 def validate(obj, project=False):
     kind = obj.get("kind")
     if not project and (not isinstance(kind, str) or kind not in validators()):

@@ -247,3 +247,48 @@ def measurement_state(measurement, current_digest=None):
     if status in ("not_collected", "unsupported"):
         return {"state": status, "hitCount": None, "reason": None}
     return {"state": "unknown", "hitCount": None, "reason": "status_unknown"}
+
+
+_REGION_ONLY = {'branchOutcome': 'branch', 'toggleDirection': 'toggle', 'fsmStateOrTransition': 'fsm'}
+
+
+def check_code_coverage(doc):
+    """Return integrity errors for a schema-valid candidate; never infers or merges."""
+    errors = []
+    report = doc['report']
+    kinds = [d['metricKind'] for d in report['metricDefinitions']]
+    if len(set(kinds)) != len(kinds):
+        errors.append('duplicate metricDefinitions metricKind')
+    regions = {}
+    for region in doc['regions']:
+        rid = region['id']
+        if rid in regions:
+            errors.append('duplicate region id ' + rid)
+            continue
+        regions[rid] = region
+        if region['metricKind'] not in kinds:
+            errors.append('region %s metricKind %s has no metricDefinition' % (rid, region['metricKind']))
+        for field, kind in _REGION_ONLY.items():
+            if field in region and region['metricKind'] != kind:
+                errors.append('region %s: %s is only valid for %s' % (rid, field, kind))
+        for span in region['sourceSpans']:
+            if span['endLine'] < span['startLine'] or (
+                    span['endLine'] == span['startLine']
+                    and span.get('endColumn', 1) < span.get('startColumn', 1)):
+                errors.append('region %s has inverted source span' % rid)
+    if sorted(report['regionRefs']) != sorted(regions):
+        errors.append('regionRefs do not match regions')
+    seen = set()
+    for m in doc['measurements']:
+        ref = m['regionRef']
+        if ref not in regions:
+            errors.append('measurement references unknown region ' + ref)
+        if ref in seen:
+            errors.append('duplicate measurement for region ' + ref)
+        seen.add(ref)
+        status = m['status']
+        if (status == 'measured') != ('hitCount' in m):
+            errors.append('measurement %s: hitCount is required exactly when status is measured' % ref)
+        if (status == 'excluded') != ('exclusionRef' in m):
+            errors.append('measurement %s: exclusionRef is required exactly when status is excluded' % ref)
+    return errors
