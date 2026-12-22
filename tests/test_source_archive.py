@@ -13,6 +13,26 @@ from source_archive import SourceArchive
 
 
 class SourceArchiveTest(unittest.TestCase):
+    def test_archive_index_cache_evicts_by_weight(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / 'rtl.sv'
+            path.write_bytes(b'wire x;\n')
+            source = source_index.open_source(path)
+            with patch('source_archive.source_index.cache_dir', return_value=root / 'cache'), \
+                    patch('source_archive.ARCHIVE_INDEX_BYTES', 200), \
+                    patch('source_archive.source_index.indexed_weight', return_value=100):
+                archive = SourceArchive(root)
+                for artifact in ('ART-A', 'ART-B', 'ART-C'):
+                    archive.pin(artifact, source)
+                self.assertNotIn(('ART-A', source.hash), archive._cache)
+                self.assertEqual(archive._cache_bytes, 200)
+                self.assertEqual(archive.get('ART-A', source.hash).hash, source.hash)
+                self.assertNotIn(('ART-B', source.hash), archive._cache)
+                with patch('source_archive.source_index.indexed_weight', return_value=201):
+                    archive.pin('ART-D', source)
+                self.assertNotIn(('ART-D', source.hash), archive._cache)
+
     def test_repeated_pin_skips_reference_sync_and_repairs_corruption(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -13,6 +13,8 @@ import source_index
 
 ARTIFACT = re.compile(r"[A-Z][A-Z0-9_-]{0,127}\Z")
 HASH = re.compile(r"[a-f0-9]{64}\Z")
+ARCHIVE_INDEX_BYTES = 64 * source_index.LIMIT
+ARCHIVE_INDEX_COUNT = 8
 
 
 class SourceArchive:
@@ -24,6 +26,7 @@ class SourceArchive:
         self._loading = {}
         self._pinning = {}
         self._cache = OrderedDict()
+        self._cache_bytes = 0
 
     def path(self, artifact, digest):
         if not isinstance(artifact, str) or not ARTIFACT.fullmatch(artifact) or not isinstance(digest, str) or not HASH.fullmatch(digest):
@@ -31,12 +34,20 @@ class SourceArchive:
         return self.root / (artifact + "-" + digest + ".source")
 
     def _remember(self, artifact, digest, source):
+        weight = source_index.indexed_weight(source)
         with self._lock:
             key = artifact, digest
-            self._cache[key] = source
+            previous = self._cache.pop(key, None)
+            if previous is not None:
+                self._cache_bytes -= previous[1]
+            if weight > ARCHIVE_INDEX_BYTES:
+                return source
+            self._cache[key] = source, weight
+            self._cache_bytes += weight
             self._cache.move_to_end(key)
-            while len(self._cache) > 8:
-                self._cache.popitem(last=False)
+            while len(self._cache) > ARCHIVE_INDEX_COUNT or self._cache_bytes > ARCHIVE_INDEX_BYTES:
+                _, (_, removed) = self._cache.popitem(last=False)
+                self._cache_bytes -= removed
         return source
 
     def _write_index(self, source):
@@ -193,9 +204,9 @@ class SourceArchive:
             return None
         with self._lock:
             cached = self._cache.get((artifact, digest))
-            if cached is not None and cached.stamp == stamp:
+            if cached is not None and cached[0].stamp == stamp:
                 self._cache.move_to_end((artifact, digest))
-                return cached
+                return cached[0]
             key = artifact, digest, stamp
             pending = self._loading.get(key)
             owner = pending is None
