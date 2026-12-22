@@ -8,7 +8,7 @@ import base64
 import sqlite3
 from array import array
 from itertools import chain
-from collections import OrderedDict, deque
+from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait, FIRST_COMPLETED
 from contextlib import closing, nullcontext, contextmanager
 from dataclasses import replace
@@ -485,6 +485,20 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
             batch.append((offset, ready.pop(offset)))
             offset += 1
         yield offset, batch
+
+
+class IndexedAssignments:
+    """A compact view of unfinished assignments, preserving their original indices."""
+
+    def __init__(self, assignments, indices):
+        self.assignments = assignments
+        self.indices = indices
+
+    def __len__(self):
+        return len(self.indices)
+
+    def __getitem__(self, index):
+        return self.assignments[self.indices[index]]
 
 
 def provider_ordered_batches(pool, execute, assignments, capacities, limit, before_submit=None, stop_requested=None):
@@ -2595,8 +2609,9 @@ class State:
             state = job["_pat"]
             model, task, plan, context_ranges = state["model"], state["task"], state["plan"], state["context"]
             job["state"], job["message"] = "running", "要求・義務から候補パタンを生成しています"
-            remaining = (i for i in range(len(plan.assignments)) if i not in state["finished"])
             state["failed"] = set()                    # failed assignments are retried by a resume, never kept as done
+        position_type = 'I' if len(plan.assignments) < 2**32 else 'Q'
+        remaining = array(position_type, (i for i in range(len(plan.assignments)) if i not in state["finished"]))
         diagnostics = list(plan.diagnostics)
         canceled = False
         completed_result = False
@@ -2632,22 +2647,17 @@ class State:
                         raise
 
             try:
-                submitted_indices = deque()
-                def pending_assignments():
-                    for index in remaining:
-                        submitted_indices.append(index)
-                        yield plan.assignments[index]
-
                 parallelism = self.provider_parallelism(plan)
+                capacities = self.planned_provider_capacities(plan)
                 with ThreadPoolExecutor(max_workers=parallelism,
                                         thread_name_prefix="sael-pattern") as pool:
-                    for end, batch in ordered_assignment_batches(pool, execute_one,
-                            pending_assignments(), limit=parallelism,
+                    for end, batch in provider_ordered_batches(pool, execute_one,
+                            IndexedAssignments(plan.assignments, remaining), capacities, limit=parallelism,
                             before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
                             stop_requested=lambda: budget_stopped.is_set() or is_canceled()):
                         with self.task_lock:
                             for index, future in batch:
-                                real = submitted_indices.popleft()
+                                real = remaining[index]
                                 try:
                                     result = future.result()
                                     known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
