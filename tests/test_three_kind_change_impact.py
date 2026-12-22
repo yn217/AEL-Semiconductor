@@ -103,6 +103,32 @@ class ThreeKindChangeImpact(unittest.TestCase):
         for label, artifact, *_ in CASES:
             self.assertIn(artifact, impacted[label])
 
+    def test_three_consecutive_revisions_keep_each_step_impact_and_the_approval_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project, first, review_id = self.approved_project(directory)
+            review_file = next((project / ".sael" / "reviews").glob("*.json"))
+            review_bytes = review_file.read_bytes()
+            previous, states = first, []
+            for label, artifact, relative, edit, _state in CASES:
+                path = project / relative
+                path.write_text(edit(path.read_text(encoding="utf-8")), encoding="utf-8")
+                current = model_loader.load(project, previous=previous)
+                rows = change_impact.compare(previous, current)
+                changed = sorted(r["id"] for r in rows if r["change"] == "source_changed")
+                self.assertEqual(changed, [artifact], label)                                  # each step reports only its own file
+                self.assertNotEqual(current.snapshot_id, previous.snapshot_id)
+                states.append(reviews.describe(current, current.records[TARGET]))
+                self.assertEqual(review_file.read_bytes(), review_bytes, label)               # history is untouched at every step
+                self.assertEqual(current.records[review_id]["decision"], "approved")
+                previous = current
+            self.assertEqual(states[0]["reviewState"], "stale")
+            self.assertEqual(states[1]["reviewState"], "stale")
+            self.assertEqual(states[2]["reviewState"], "stale")                               # a later unrelated revision does not revive it
+            self.assertFalse(states[2]["canApprove"])
+            total = change_impact.compare(first, previous)
+            self.assertEqual(sorted(r["id"] for r in total if r["change"] == "source_changed"),
+                             sorted(c[1] for c in CASES))
+
     def test_http_reports_all_three_revision_kinds_with_fixed_snapshots(self):
         import serve
         for label, artifact, relative, edit, _state in CASES:
