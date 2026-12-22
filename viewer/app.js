@@ -3963,10 +3963,10 @@ function render(jump){
     renderEvidencePane(ps,r)
   }else if(rightKind==='log'){
     $('rtl').hidden=true;$('verification').hidden=false
-    const pane=$('verification'), file=files.find(f=>f.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(f.path))
-    if(file)load('verification',file.id,emptyRanges,undefined,true)
-    else{cancelSourceLoad('verification');mounted.delete('verification')
-      pane.textContent='登録済みのテキストログがありません。'}
+    const pane=$('verification')
+    cancelSourceLoad('verification');mounted.delete('verification')
+    showMissingComparison(pane,{message:'ログ原文を選択してください。要求に対応する実行ログは「実行証跡」から開けます。',
+      kinds:['log'],label:'ログ'})
   }else if(rightKind==='rtl'){
     artifactTabs.invalidate()
     $('verification').hidden=true
