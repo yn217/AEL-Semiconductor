@@ -4377,9 +4377,10 @@ document.onclick=async e=>{
     hitRange=null
     hitLine=Number(hit.dataset.line)
     hitArtifact=hit.dataset.artifact
-    // Pointer clicks on RTL resolve the character under the pointer. Keyboard
-    // activation and clicks on the line number retain the whole-line lookup.
-    if(e.detail>0&&hit.closest('#rtl')&&!e.target.closest('.num')){
+    // Resolve rendered Markdown through its source offsets, and RTL through
+    // its source text. Line numbers and keyboard activation keep line lookup.
+    if(e.detail>0&&!e.target.closest('.num,button,a')&&
+        (hit.closest('#rtl')||hit.closest('#spec')&&hit.classList.contains('md-rendered'))){
       hitRange=pointerSourceRange(hit,e.clientX,e.clientY)
     }
     if(hitRange){

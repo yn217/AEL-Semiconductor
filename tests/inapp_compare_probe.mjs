@@ -45,6 +45,41 @@ try{
   // Select the requirement from its rendered source, then follow its link.
   change('#jump','REQ-FIFO-001')
   await waitFor(()=>find('#jump')?.value==='REQ-FIFO-001'&&find('#spec mark'),'initial requirement')
+  const findParagraph=()=>[...document.querySelectorAll('#spec .md-rendered[data-hit]')].find(
+    row=>row.textContent.includes('pre[n]でfullの場合、wr_enが1でもwriteを受理しない'))
+  let paragraph=findParagraph()
+  check(!!paragraph,'Rendered specification paragraph is available')
+  paragraph.scrollIntoView({block:'center'})
+  await waitFor(()=>findParagraph()?.isConnected,'rendered paragraph after scrolling')
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  paragraph=findParagraph()
+  const sourceSpan=[...paragraph.querySelectorAll('[data-source-start]')].find(span=>{
+    const start=Number(span.dataset.sourceStart)
+    return start<=50&&start+Array.from(span.textContent).length>50&&span.getBoundingClientRect().width>0
+  })
+  const walker=sourceSpan&&document.createTreeWalker(sourceSpan,NodeFilter.SHOW_TEXT)
+  const textNode=walker?.nextNode()
+  check(textNode?.nodeType===3,'Rendered source text has a coordinate map')
+  const offset=Array.from(textNode.data).slice(0,50-Number(sourceSpan.dataset.sourceStart)).join('').length
+  const character=document.createRange()
+  character.setStart(textNode,offset);character.setEnd(textNode,offset+1)
+  const pane=find('#spec'), paneBounds=pane.getBoundingClientRect()
+  const middle=(Math.max(0,paneBounds.top)+Math.min(innerHeight,paneBounds.bottom))/2
+  pane.scrollTop+=character.getBoundingClientRect().top-middle
+  const bounds=character.getBoundingClientRect()
+  const x=bounds.left+bounds.width*.25,y=bounds.top+bounds.height*.5
+  const caret=document.caretRangeFromPoint(x,y)
+  check(!!caret&&sourceSpan.contains(caret.startContainer),'Pointer resolves to source')
+  check(window.getSelection().isCollapsed,'Pointer selection is collapsed')
+  sourceSpan.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,
+    clientX:x,clientY:y}))
+  await waitFor(()=>find('#status [data-id="REQ-FIFO-003-B"]'),'specific specification owners')
+  check(!find('#status [data-id="REQ-FIFO-003-A"]')&&!find('#status [data-id="REQ-FIFO-003-C"]'),
+    'Rendered prose click excludes adjacent source anchors')
+  find('#status [data-id="REQ-FIFO-003-B"]').click()
+  await waitFor(()=>find('#jump')?.value==='REQ-FIFO-003-B','specific requirement')
+  change('#jump','REQ-FIFO-001')
+  await waitFor(()=>find('#jump')?.value==='REQ-FIFO-001'&&find('#spec mark'),'restore initial requirement')
   const specRow=[...document.querySelectorAll('#spec [data-hit]')].find(
     row=>row.textContent.includes('pre[n]でfullの場合、wr_enが1でもwriteを受理しない'))
   check(!!specRow,'Specification requirement source is navigable')

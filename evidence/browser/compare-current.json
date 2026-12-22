@@ -22,6 +22,26 @@
       "passed": true
     },
     {
+      "check": "Rendered specification paragraph is available",
+      "passed": true
+    },
+    {
+      "check": "Rendered source text has a coordinate map",
+      "passed": true
+    },
+    {
+      "check": "Pointer resolves to source",
+      "passed": true
+    },
+    {
+      "check": "Pointer selection is collapsed",
+      "passed": true
+    },
+    {
+      "check": "Rendered prose click excludes adjacent source anchors",
+      "passed": true
+    },
+    {
       "check": "Specification requirement source is navigable",
       "passed": true
     },
@@ -100,11 +120,11 @@
   ],
   "passed": true,
   "viewport": [
-    782,
-    797
+    1280,
+    720
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "9f8dc125a6ebb67664e5813e1ccc5d2f3d43449f663b114a035d0e7cdc36ba8d",
+  "sourceFingerprint": "409633df1c6f13232eeef0d2792436c6dd10b0908eb30cb54c2c264631f12189",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T01:03:54.911539+00:00"
+  "receivedAt": "2026-12-22T01:18:48.602868+00:00"
 }
