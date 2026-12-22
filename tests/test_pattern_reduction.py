@@ -6,7 +6,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from pattern_reduction import (classify_stimulus, scope_mismatch, checkpoint_matches, greedy_reduce,
-                               build_merge_proposal, detection_regressions)
+                               build_merge_proposal, detection_regressions,
+                               classify_mutation, mutation_score, quality_metrics)
 
 
 class ReductionTest(unittest.TestCase):
@@ -72,6 +73,41 @@ class ReductionTest(unittest.TestCase):
     def test_detection_regression(self):
         self.assertEqual(detection_regressions(dict(m1="killed", m2="killed", m3="survived"),
                                                dict(m1="killed", m2="unknown", m3="killed")), ["m2"])
+
+    def test_mutation_classification(self):
+        case = dict(mutationKind="rtl", expectedDetectionRefs=["c1"])
+        ok = dict(result="PASS")
+
+        def fail(*c):
+            return dict(result="FAIL", failedCheckers=list(c))
+        self.assertEqual(classify_mutation(case, ok, fail("c1")), "killed")
+        self.assertEqual(classify_mutation(case, ok, fail("c9")), "survived")
+        self.assertEqual(classify_mutation(case, ok, fail("c1"), compiled=False), "invalid")
+        self.assertEqual(classify_mutation(case, fail("c1"), fail("c1")), "invalid")
+        self.assertEqual(classify_mutation(case, ok, None), "not_run")
+        self.assertEqual(classify_mutation(case, ok, dict(result="timeout")), "timeout")
+        self.assertEqual(classify_mutation(case, ok, ok), "survived")
+        self.assertEqual(classify_mutation(case, ok, ok, equivalent_reviewed=True), "equivalent_candidate")
+        self.assertEqual(classify_mutation(dict(mutationKind="x"), ok, fail("c1")), "invalid")
+
+    def test_mutation_score(self):
+        s = mutation_score(dict(a="killed", b="survived", c="timeout", d="invalid", e="equivalent_candidate"))
+        self.assertEqual((s["score"], s["unresolved"], s["complete"]), (0.5, ["c", "e"], False))
+        s = mutation_score(dict(a="killed", e="equivalent_candidate"), approved_equivalent=["e"])
+        self.assertEqual((s["score"], s["complete"]), (1.0, True))
+        self.assertIsNone(mutation_score({})["score"])
+        self.assertIsNone(mutation_score(dict(a="not_run"))["score"])
+
+    def test_quality_metrics(self):
+        pats = [dict(id="A", covers=["o1", dict(key="o2", basis="unapproved")], cost=2, costUnit="s"),
+                dict(id="B", covers=["o3"], cost=3, costUnit="s")]
+        m = quality_metrics(["o1", "o2", "o3"], pats)
+        self.assertEqual((m["unhandledCount"], m["unhandled"], m["mutationScore"]), (1, ["o2"], None))
+        self.assertAlmostEqual(m["obligationCoverage"], 2 / 3)
+        self.assertEqual(m["executionCost"], dict(total=5, unit="s"))
+        pats[1]["costUnit"] = "cycles"
+        self.assertIsNone(quality_metrics(["o1"], pats)["executionCost"])
+        self.assertIsNone(quality_metrics([], pats)["obligationCoverage"])
 
 
 if __name__ == "__main__":

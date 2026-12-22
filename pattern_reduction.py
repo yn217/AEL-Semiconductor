@@ -140,3 +140,62 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
 def detection_regressions(before, after):
     """Mutation ids killed before reduction that are not killed after (blocks approval)."""
     return sorted(m for m, s in before.items() if s == "killed" and after.get(m) != "killed")
+
+
+MUTATION_STATUSES = ("killed", "survived", "equivalent_candidate", "invalid", "timeout", "not_run")
+MUTATION_KINDS = ("spec", "rtl")
+
+
+def classify_mutation(case, baseline, mutant, compiled=True, equivalent_reviewed=False):
+    """Mutation status (docs 6). baseline/mutant: dict(result=PASS|FAIL|timeout, failedCheckers=[...]) or None.
+
+    killed only if the baseline PASSes and an expected checker FAILs on a compiled mutant.
+    """
+    if case.get("mutationKind") not in MUTATION_KINDS:
+        return "invalid"
+    if baseline is None or mutant is None:
+        return "not_run"
+    if "timeout" in (baseline.get("result"), mutant.get("result")):
+        return "timeout"
+    if baseline.get("result") != "PASS" or not compiled:
+        return "invalid"
+    if mutant.get("result") == "FAIL":
+        expected = set(case.get("expectedDetectionRefs") or [])
+        return "killed" if expected & set(mutant.get("failedCheckers") or []) else "survived"
+    if mutant.get("result") == "PASS":
+        return "equivalent_candidate" if equivalent_reviewed else "survived"
+    return "invalid"
+
+
+def mutation_score(statuses, approved_equivalent=()):
+    """killed / approved valid non-equivalent mutations; unresolved ones are listed and block completion."""
+    excluded = set(approved_equivalent)
+    killed = denom = 0
+    unresolved = []
+    for mid, s in sorted(statuses.items()):
+        if s == "invalid" or (mid in excluded and s == "equivalent_candidate"):
+            continue
+        if s in ("killed", "survived"):
+            denom += 1
+            killed += s == "killed"
+        else:
+            unresolved.append(mid)
+    return dict(score=killed / denom if denom else None, killed=killed, denominator=denom,
+                unresolved=unresolved, complete=not unresolved and denom > 0,
+                note="finite mutation set; not proof of complete detection capability")
+
+
+def quality_metrics(universe, patterns, mutation=None):
+    """Separate indicators (docs 7), no aggregate score. Not-run or unknown values are None."""
+    universe = set(universe)
+    covered = set()
+    for p in patterns:
+        covered |= valid_covers(p) & universe
+    units = {p.get("costUnit") for p in patterns}
+    cost = None
+    if len(units) == 1 and None not in units and all("cost" in p for p in patterns):
+        cost = dict(total=sum(p["cost"] for p in patterns), unit=units.pop())
+    return dict(obligationCoverage=len(covered) / len(universe) if universe else None,
+                unhandledCount=len(universe - covered), unhandled=sorted(universe - covered),
+                mutationScore=mutation_score(mutation)["score"] if mutation is not None else None,
+                executionCost=cost)
