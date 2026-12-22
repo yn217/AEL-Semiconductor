@@ -185,6 +185,7 @@ class SvAdapterTest(unittest.TestCase):
             model.resolved = set()
             model.stale = {"ART-FIFO-RTL"}
             model.profile = "default"
+            model.profiles = {"default": {}}
             model.complete = True
             model.fatal = False
             model.diagnostics = []
