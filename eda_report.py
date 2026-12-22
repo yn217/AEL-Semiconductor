@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 
+import eda_capability
+
 UNITS = {
     "Hz": ("frequency", "1"), "kHz": ("frequency", "1e3"), "MHz": ("frequency", "1e6"), "GHz": ("frequency", "1e9"),
     "s": ("time", "1"), "ms": ("time", "1e-3"), "us": ("time", "1e-6"), "ns": ("time", "1e-9"), "ps": ("time", "1e-12"),
@@ -66,9 +68,16 @@ def rows(model, requirement=None):
             for run, measurement in matches:
                 state = getattr(model, "runs", {}).get(run["id"], "unknown")
                 result = compare(constraint, measurement)
+                capability = eda_capability.classify(run["tool"]["name"], run["tool"]["version"], "ael-eda-csv", "1")
                 if state != "current" or measurement["method"] != "measured":
                     result = dict(status="informational", comparison=result, reason=state if state != "current" else "model")
-                yield dict(base, **result, runId=run["runId"], runState=state, measurement=measurement)
+                elif capability["status"] == "unsupported":
+                    result = dict(status="informational", comparison=result, reason=capability["code"])
+                provenance = dict(tool=run["tool"], artifactId=measurement.get("artifactId"),
+                                  contentHash=measurement.get("contentHash"), sourceLine=measurement.get("sourceLine"),
+                                  capability=capability["status"])
+                yield dict(base, **result, runId=run["runId"], runState=state, measurement=measurement,
+                           provenance=provenance)
 
 
 def page(model, requirement=None, offset=0, size=100):

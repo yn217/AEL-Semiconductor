@@ -9,6 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import eda_capability
 import eda_report as eda
 import evidence
 import model_loader
@@ -51,6 +52,14 @@ class EdaTests(unittest.TestCase):
             evidence.import_manifest(model, template, False)
             updated = model_loader.load(root)
             self.assertEqual(eda.diagnostic_page(updated, "lint")["total"], 2)
+
+    def test_capability_classification(self):
+        ok = eda_capability.classify("lint-tool", "1", "sarif", "2.1.0")
+        self.assertEqual(ok["status"], "experimental")
+        self.assertEqual(eda_capability.classify("lint-tool", "1", "sarif", "2.0.0")["code"], "EDA-152-E02")
+        self.assertEqual(eda_capability.classify("lint-tool", "", "sarif", "2.1.0")["code"], "EDA-152-E01")
+        self.assertEqual(eda_capability.classify("x", "unknown", "ael-eda-csv", "1")["status"], "unsupported")
+        self.assertEqual(eda_capability.classify("x", "1", "vcd", "1")["status"], "unsupported")
 
     def test_units_and_context(self):
         c = dict(metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
