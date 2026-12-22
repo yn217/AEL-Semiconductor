@@ -30,6 +30,8 @@ def _units(units):
         if unit.get('origin') not in ORIGINS or type(unit.get('fetched')) is not bool \
                 or unit.get('status') not in PROCESSED + OPEN:
             raise ValueError('Invalid unit: ' + unit['id'])
+        if unit.get('sourceRef') is not None and not (isinstance(unit['sourceRef'], str) and unit['sourceRef']):
+            raise ValueError('Invalid sourceRef: ' + unit['id'])
         diagnostics = unit.get('diagnostics', [])   # unresolved reference / unanalysed image / ambiguous pronoun / merged cell
         if not isinstance(diagnostics, list) or not all(isinstance(d, str) and d for d in diagnostics) \
                 or type(unit.get('reviewed', False)) is not bool:
@@ -75,5 +77,6 @@ def approval_basis(candidate, units):
         'unknown_evidence' if missing else 'no_evidence'
     return dict(approvable=approvable, reason=reason, specEvidence=sorted(spec), implementationEvidence=sorted(rtl),
                 unfetchedEvidence=sorted(unfetched), unconfirmedEvidence=sorted(pending), unknownEvidence=sorted(missing),
+                sourceRefs={r: by_id[r].get('sourceRef') for r in sorted(spec | rtl | unfetched | pending)},
                 provenance='implementation' if rtl and not spec else 'specification' if spec and not rtl else
                 'mixed' if spec and rtl else 'none')
