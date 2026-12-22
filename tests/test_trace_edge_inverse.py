@@ -12,6 +12,41 @@ from interval_index import IntervalIndex
 
 
 class InverseTraceTest(unittest.TestCase):
+    def test_explicit_anchor_uses_reverse_links_and_preserves_owner_scope(self):
+        def anchor(name, artifact):
+            return dict(id=name, artifact=artifact, valid=True, snapshot=dict(span=dict(
+                startLine=1, startColumn=1, endLine=1, endColumn=4)))
+
+        def trace(name, owner, state):
+            return dict(id=name, relation="implemented_by", reviewState=state,
+                        **{"from": {"id": owner}}, anchors=[dict(anchorId="D")])
+
+        index = BrowseIndex.__new__(BrowseIndex)
+        index.records = {
+            "ROOT": dict(kind="Requirement", sourceAnchors=["S"]),
+            "CHILD": dict(kind="Requirement", parent="ROOT", sourceAnchors=["C"]),
+            "OTHER": dict(kind="Requirement", sourceAnchors=["O"]),
+            "T1": trace("T1", "ROOT", "approved"),
+            "T2": trace("T2", "CHILD", "approved"),
+            "T3": trace("T3", "OTHER", "approved"),
+            "T4": trace("T4", "ROOT", "proposed"),
+        }
+        index.anchors = {name: anchor(name, "RTL" if name == "D" else "SPEC")
+                         for name in ("D", "S", "C", "O")}
+        index.traces_by_anchor = {"D": ["T1", "T2", "T3", "T4"]}
+        index.trace_edge_cache = OrderedDict()
+        index.impact_builds, index.impact_lock = {}, Lock()
+        direct = index.trace_edge_window("ROOT", "RTL", 1, 1, "approved",
+                                         direct_only=True, only_anchor="D")
+        self.assertEqual([edge["trace"] for edge in direct], ["T1"])
+        subtree = index.trace_edge_window("ROOT", "RTL", 1, 1, "approved", only_anchor="D")
+        self.assertEqual({edge["trace"] for edge in subtree}, {"T1", "T2"})
+        proposed = index.trace_edge_window("ROOT", "RTL", 1, 1, "proposed",
+                                           direct_only=True, only_anchor="D")
+        self.assertEqual([edge["trace"] for edge in proposed], ["T4"])
+        self.assertEqual(index.trace_edge_window("ROOT", "RTL", 1, 1, "approved",
+                                                 only_anchor="MISSING"), [])
+
     def test_hot_artifact_indexes_survive_cache_churn(self):
         index = BrowseIndex.__new__(BrowseIndex)
         def anchor(name, artifact):

@@ -1,5 +1,11 @@
 # 複合要求の RTL 比較
 
+ページ化された比較で関連範囲を明示選択した場合は、関連線の要求に
+`onlyAnchor` を指定します。Core はアンカーの逆引きから対象リンクを取得し、
+要求の所有範囲とレビュー状態を確認します。関連バーの表示用先頭20件に
+描画対象が含まれない場合も、指定範囲の原文に関連線を結びます。
+対象試験は `python -B -m unittest discover -s tests -p test_trace_edge_inverse.py` です。
+
 同期 FIFO の REQ-FIFO-003 で、子要求の4つの候補範囲を選択し、原文・関連線・正確な RTL 範囲を確認しました。候補は未承認のままです。1280×720でコード領域の高さも検査します。
 
 - [ダーク](../evidence/browser/composite-trace/dark.png)

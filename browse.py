@@ -1785,7 +1785,7 @@ class BrowseIndex:
 
     def trace_edge_window(self, rid, artifact, first, last, state,
                           source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False,
-                          excluded_sources=(), excluded_destinations=()):
+                          excluded_sources=(), excluded_destinations=(), only_anchor=None):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
@@ -1803,7 +1803,7 @@ class BrowseIndex:
         with impact["_rangeLock"]:
             indexes = impact.setdefault("edgeIndexes", OrderedDict())
             builds = impact.setdefault("edgeIndexBuilds", {})
-            key = (artifact, state, direct_only)
+            key = (artifact, state, direct_only) if only_anchor is None else (artifact, state, direct_only, only_anchor)
             edge_index = indexes.get(key)
             if edge_index is not None:
                 indexes.move_to_end(key)
@@ -1815,16 +1815,32 @@ class BrowseIndex:
         if build:
             try:
                 entries = {}
-                owners, visited = [rid], {rid}
-                for owner in owners:
-                    for child in (() if direct_only else getattr(self, "parents", {}).get(owner, ())):
-                        if child not in visited:
-                            visited.add(child)
-                            owners.append(child)
-                    for trace in self.impact_links.get(owner, ()):
+                def candidates():
+                    if only_anchor is not None:
+                        for trace_id in self.traces_by_anchor.get(only_anchor, ()):
+                            trace = self.records[trace_id]
+                            owner = trace["from"]["id"]
+                            current, seen = owner, set()
+                            while current and current != rid and current not in seen and not direct_only:
+                                seen.add(current)
+                                current = self.records.get(current, {}).get("parent")
+                            if current == rid:
+                                yield owner, (trace,)
+                        return
+                    owners, visited = [rid], {rid}
+                    for owner in owners:
+                        for child in (() if direct_only else getattr(self, "parents", {}).get(owner, ())):
+                            if child not in visited:
+                                visited.add(child)
+                                owners.append(child)
+                        yield owner, self.impact_links.get(owner, ())
+                for owner, traces in candidates():
+                    for trace in traces:
                         if trace["relation"] != "implemented_by" or trace["reviewState"] != state:
                             continue
                         for ref in trace["anchors"]:
+                            if only_anchor is not None and ref["anchorId"] != only_anchor:
+                                continue
                             anchor = self.anchors.get(ref["anchorId"])
                             if anchor and anchor["valid"] and anchor["artifact"] == artifact:
                                 span = anchor["snapshot"]["span"]

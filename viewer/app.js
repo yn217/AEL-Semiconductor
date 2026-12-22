@@ -84,7 +84,7 @@ function queueRemoteEdges(){
     if(!rtl||!spec){clearViewport();return}
     const {first,last}=rtl
     const specPane=$('spec')
-    const key=[context.id,context.artifact,context.state,first,last,specView.art,spec.first,spec.last,
+    const key=[context.id,context.artifact,context.state,context.onlyAnchor||'',first,last,specView.art,spec.first,spec.last,
       pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth,
       JSON.stringify(rtl.clips||[]),JSON.stringify(spec.clips||[])].join('/')
     if(key===remoteEdgeKey)return
@@ -93,6 +93,7 @@ function queueRemoteEdges(){
     remoteEdgeKey=key
     try{
       const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
+      if(context.onlyAnchor)query.set('onlyAnchor',context.onlyAnchor)
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
       const excludedSource=new Set(),excludedDest=new Set()
@@ -158,7 +159,7 @@ window.addEventListener('sael:trace-retry',()=>{
 })
 function setRemoteEdges(context){
   const prior=remoteEdgeContext
-  if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state){
+  if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state&&prior.onlyAnchor===context.onlyAnchor){
     queueRemoteEdges();return
   }
   remoteEdgeRequest?.abort();remoteEdgeRequest=null
@@ -3975,8 +3976,9 @@ function render(jump){
   preserveRightScroll=false
   workModes.update(rightKind)
   const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
-  if(hasEdges&&snapshot.windowed&&!explicitRTL){
-    setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown?'proposed':'approved'})
+  if(hasEdges&&snapshot.windowed){
+    setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown||explicitCandidate?'proposed':'approved',
+      onlyAnchor:explicitRTL?.anchor.id})
   }else{
     setRemoteEdges(null)
     // Child links remain navigable through the related-range bar. Connectors
