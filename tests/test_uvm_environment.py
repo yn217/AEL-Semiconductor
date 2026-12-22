@@ -1,0 +1,100 @@
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import uvm_adapter as uvm
+import uvm_environment as env
+from source_index import open_source
+
+PATH = ROOT / "tests/fixtures/uvm_env_example.sv"
+TEXT = PATH.read_text(encoding="utf8")
+
+
+def run(**kw):
+    return env.analyze(uvm.inspect(open_source(PATH)), TEXT, **kw)
+
+
+def kinds(result, kind):
+    return [d for d in result["diagnostics"] if d["kind"] == kind]
+
+
+class UvmEnvironmentTests(unittest.TestCase):
+    def test_index_and_individual_spans(self):
+        r = run()
+        names = {c["name"] for c in r["index"]["classes"]}
+        self.assertTrue({"mon", "chk", "env", "ovr_test"} <= names)
+        self.assertIn("build_phase", {p["name"] for p in r["index"]["phases"]})
+        self.assertEqual([s["name"] for s in r["spans"]["analysis_port"]], ["ap"])
+        self.assertEqual([s["name"] for s in r["spans"]["analysis_imp"]], ["imp"])
+        self.assertEqual(len(r["spans"]["build_create"]), 3)
+        self.assertEqual(len(r["spans"]["connect"]), 1)
+        self.assertEqual(len(r["spans"]["config_set"]), 2)
+        self.assertEqual(len(r["spans"]["config_get"]), 2)
+        self.assertEqual(len(r["spans"]["factory_override"]), 2)
+        self.assertGreaterEqual(len(r["spans"]["factory_registration"]), 4)
+        line = TEXT.splitlines()[r["spans"]["connect"][0]["span"]["startLine"] - 1]
+        self.assertIn("m0.ap.connect(c.imp)", line)
+
+    def test_non_unique_factory_and_config_return_candidates(self):
+        r = run()
+        mon_creates = [c for c in r["candidates"]["factory"] if c["requestedType"] == "mon"]
+        self.assertEqual(len(mon_creates), 2)
+        self.assertTrue(all(c["status"] == "candidates" and c["candidates"] == ["mon", "mon2"] for c in mon_creates))
+        chk = next(c for c in r["candidates"]["factory"] if c["requestedType"] == "chk")
+        self.assertEqual((chk["status"], chk["candidates"]), ("unique", ["chk"]))
+        cfg = r["candidates"]["config"]
+        literal = next(c for c in cfg if c["fieldName"] == "depth")
+        self.assertEqual((literal["status"], len(literal["setSpans"]), literal["resolved"]), ("candidates", 2, False))
+        self.assertEqual(next(c for c in cfg if c["fieldName"] is None)["status"], "unknown")
+
+    def test_type_mismatch_is_separate_and_static(self):
+        mm = kinds(run(), "connection_type_mismatch")
+        self.assertEqual(len(mm), 1)
+        self.assertEqual((mm[0]["fromType"], mm[0]["toType"]), ("txn_a", "txn_b"))
+
+    def test_missing_information_is_not_disconnected(self):
+        r = run(required_monitors=["m9"], checkers=["c"])
+        self.assertEqual(kinds(r, "monitor_connection_unknown")[0]["status"], "unknown")
+        self.assertEqual(kinds(r, "required_monitor_unobserved")[0]["status"], "unknown")
+        self.assertEqual(kinds(r, "checker_not_reached")[0]["status"], "unknown")
+        self.assertEqual(kinds(r, "monitor_unconnected"), [])
+        self.assertFalse(r["runtime"]["used"])
+
+    def test_manifest_same_run(self):
+        manifest = dict(runId="r1", components=[dict(path="top.env.m0", declaredClass="mon", actualClass="mon2"),
+                                                dict(path="top.env.m1", declaredClass="mon", actualClass="mon"),
+                                                dict(path="top.env.x", declaredClass="mon")],
+                        observedMonitors=["m0"], reachedCheckers=[], connectionsComplete=True)
+        r = run(manifest=manifest, run_id="r1", required_monitors=["m0", "m1"], checkers=["c"])
+        comps = {c["path"]: c for c in r["runtime"]["components"]}
+        self.assertTrue(comps["top.env.m0"]["overridden"])
+        self.assertFalse(comps["top.env.m1"]["overridden"])
+        self.assertEqual(comps["top.env.x"]["status"], "unknown")
+        self.assertEqual([d["monitor"] for d in kinds(r, "required_monitor_unobserved")], ["m1"])
+        self.assertEqual([d["checker"] for d in kinds(r, "checker_not_reached")], ["c"])
+        self.assertEqual(kinds(r, "checker_not_reached")[0]["status"], "error")
+
+    def test_manifest_from_other_run_is_not_mixed(self):
+        manifest = dict(runId="r2", components=[dict(path="a", declaredClass="mon", actualClass="mon2")])
+        r = run(manifest=manifest, run_id="r1")
+        self.assertFalse(r["runtime"]["used"])
+        self.assertEqual(r["runtime"]["components"], [])
+        self.assertEqual(kinds(r, "manifest_run_mismatch")[0]["status"], "error")
+
+    def test_manifest_without_run_id_and_empty_input(self):
+        r = run(manifest=dict(components=[]))
+        self.assertFalse(r["runtime"]["used"])
+        self.assertEqual(kinds(r, "manifest_run_mismatch")[0]["status"], "unknown")
+        empty = env.analyze(dict(items=[]), "")
+        self.assertEqual((empty["diagnostics"], empty["index"]["classes"]), ([], []))
+
+    def test_manifest_connection_type_mismatch(self):
+        manifest = dict(runId="r1", connections=[{"from": "m0.ap", "to": "c.imp", "fromType": "a", "toType": "b"}])
+        r = run(manifest=manifest, run_id="r1")
+        self.assertTrue(any(d.get("source") == "manifest" for d in kinds(r, "connection_type_mismatch")))
+
+
+if __name__ == "__main__":
+    unittest.main()
