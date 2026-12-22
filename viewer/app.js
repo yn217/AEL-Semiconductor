@@ -3830,6 +3830,7 @@ function render(jump){
   const rightLabel=$('right-file')
   rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':rightKind==='log'?'ログ原文':'SVA'
   $('pattern-back').hidden=rightKind!=='sva'||!selectedPattern
+  $('open-related-patterns').hidden=rightKind!=='rtl'||!!artifactTabs.current||!(remotePatterns.get(current.id)?.total??patterns(current).length)
   const manual=artifactTabs.current
   $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
   $('sv-outline-open').hidden=(manual?.kind||rightKind)!=='rtl'
@@ -4998,6 +4999,7 @@ $('follow').onclick=()=>{
   $('follow').setAttribute('aria-pressed','true')
 }
 function selectRightKind(kind,restoreComparison=false,redraw=true){
+  centerPane.cancel($('spec'))
   artifactTabs.follow();artifactTabs.invalidate()
   rightKind=kind;assertions=kind==='sva';cancelNavigation()
   preserveSpecScroll=true
@@ -5007,6 +5009,7 @@ function selectRightKind(kind,restoreComparison=false,redraw=true){
   if(redraw)render(restore)
 }
 $('right-kind').onchange=e=>selectRightKind(e.target.value)
+$('open-related-patterns').onclick=()=>selectRightKind('pattern')
 $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
 const splitKey='sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default')
 const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),splitKey,$('split-orientation'))

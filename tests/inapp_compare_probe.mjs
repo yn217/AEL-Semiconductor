@@ -147,7 +147,12 @@ try{
     check(true,'Exact RTL span '+id)
   }
   check(find('#jump').value==='REQ-FIFO-003','Multiple RTL spans preserve requirement')
+  check(find('#open-related-patterns').hidden,'Parent without direct patterns has no shortcut')
   change('#jump','REQ-FIFO-003-A')
+  await waitFor(()=>find('#jump').value==='REQ-FIFO-003-A'&&!find('#open-related-patterns').hidden,'child verification shortcut')
+  await click('#open-related-patterns')
+  await waitFor(()=>find('#right-kind').value==='pattern'&&find('#verification .pattern-workspace'),'direct pattern workspace')
+  check(find('#jump').value==='REQ-FIFO-003-A','Direct verification navigation preserves requirement')
   change('#right-kind','pattern')
   await click('#verification [data-id="VP-FIFO-003-03"]')
   await click('#verification .pattern-card.active [data-checkpoint="CP-04"]')
@@ -217,7 +222,8 @@ let snapshotId=null
 try{snapshotId=(await (await fetch('/api/snapshot')).json()).snapshotId}catch{}
 const result={scope:'AT-002/003/004/005/006 focused fixture flow',checks,passed:checks.every(c=>c.passed),
   viewport:[innerWidth,innerHeight],snapshotId}
-await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})
+const receipt=await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})
+if(!receipt.ok)throw Error('Probe report rejected: '+receipt.status)
 const status=document.createElement('p')
 status.textContent='比較操作 '+(result.passed?'PASS':'FAIL')+' · '+checks.length
 document.querySelector('footer')?.append(status)
