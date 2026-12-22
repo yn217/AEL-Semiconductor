@@ -288,6 +288,8 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .md-divider .md-grid{height:3px;background:var(--line)}
 .md-divider .md-cell{visibility:hidden;padding:0;border:0;overflow:hidden}
 .column-more{font:12px system-ui;margin-left:12px;white-space:nowrap}
+.source-line-excerpt{display:inline-block;vertical-align:top;white-space:pre;overflow-wrap:normal;
+  max-width:min(60vw,90ch);overflow-x:auto}
 dialog[aria-label="原文の列表示"]{width:min(900px,92vw);max-height:85vh;color:var(--text);background:var(--panel);border:1px solid var(--line)}
 dialog[aria-label="原文の列表示"] pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
 dialog[aria-label="原文の列表示"] input{width:140px}

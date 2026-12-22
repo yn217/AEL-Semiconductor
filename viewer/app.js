@@ -2695,7 +2695,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+previews+block+'</div>'
     }
     const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
-    if(!matched.length)return prefix+(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))+more+'</div>'
+    const finish=body=>prefix+(truncated?.has(n)?more+'<span class="source-line-excerpt">'+body+'</span>':body)+'</div>'
+    if(!matched.length)return finish(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))
     columns??=sourceColumns(text)
     const length=columns.length
     // Most source rows have one painted range. Avoid building and sorting an
@@ -2709,9 +2710,9 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
           const from=columns.offsetAt(a), to=columns.offsetAt(b)
           return markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
         }
-        return prefix+render(0,start)+'<mark'+(overlaps?' class="primary-link"':'')+
+        return finish(render(0,start)+'<mark'+(overlaps?' class="primary-link"':'')+
           (traceCount?' data-trace-paint':'')+'>'+
-          render(start,end)+'</mark>'+render(end,length)+more+'</div>'
+          render(start,end)+'</mark>'+render(end,length))
       }
     }
     const intervals=matched.map(s=>[Math.max(0,s.startLine===n?s.startColumn-1:0),
@@ -2750,7 +2751,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       return covering>0?'<mark'+(start>=primaryStart&&start<primaryEnd?' class="primary-link"':'')+
         (trace?' data-trace-paint':'')+'>'+rendered+'</mark>':rendered
     }).join('')
-    return prefix+content+more+'</div>'
+    return finish(content)
   }).join('')
 }
 const fieldOffsets=new Map(), noTraces=[]

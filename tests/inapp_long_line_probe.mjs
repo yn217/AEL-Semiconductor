@@ -22,6 +22,10 @@ try{
   longRow().querySelector('button').click()
   await wait(()=>find('#spec [data-column-line="81"]'),'source line')
   check(!!find('#spec [data-source-line="81"]'),'Source jump renders long line')
+  const excerpt=find('#spec [data-source-line="81"] .source-line-excerpt')
+  check(excerpt&&excerpt.scrollWidth>excerpt.clientWidth,'Long line scrolls horizontally')
+  check(excerpt?.closest('[data-source-line]').getBoundingClientRect().height<150,
+    'Long line keeps a compact row height')
   find('#spec [data-column-line="81"]').click()
   await wait(()=>find('dialog[aria-label="原文の列表示"][open] [data-next]:not(:disabled)'),'column loaded')
   const dialog=find('dialog[aria-label="原文の列表示"]')
