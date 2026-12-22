@@ -89,6 +89,21 @@ class AnchorRelocationTest(unittest.TestCase):
         with self.assertRaises(IndexCancelled):
             relocate_batch_from_baseline(source, [('one', self.anchor)], self.baseline, canceled)
 
+    def test_batch_nested_suffixes_saturate_without_losing_later_matches(self):
+        needles = ['a' * n for n in range(1, 41)] + ['終端😀', '未存在']
+        self.old.write_text('\n'.join(needles), encoding='utf8')
+        baseline = open_source(self.old)
+        self.new.write_text('a' * 2000 + '\n終端😀', encoding='utf8')
+        source = open_source(self.new)
+        anchors = [(str(i), dict(locator=dict(type='range', textHash=sha256(s.encode()).hexdigest()),
+                    snapshot=dict(contentHash=baseline.hash, span=dict(startLine=i+1, startColumn=1,
+                                  endLine=i+1, endColumn=len(s)+1)))) for i, s in enumerate(needles)]
+        batch = relocate_batch_from_baseline(source, anchors, baseline)
+        for key, anchor in anchors:
+            single = relocate_from_baseline(source, anchor, baseline)
+            for field in ('status', 'candidates', 'truncated', 'candidateOnly'):
+                self.assertEqual(batch[key][field], single[field], (key, field))
+
 
 if __name__ == '__main__':
     unittest.main()

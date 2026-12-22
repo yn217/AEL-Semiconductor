@@ -285,7 +285,7 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
     if not patterns:
         return {}
 
-    edges, fail, outputs = [{}], [0], [[]]
+    edges, fail, terminal = [{}], [0], [None]
     for needle in patterns:
         node = 0
         for char in needle:
@@ -293,10 +293,15 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
                 edges[node][char] = len(edges)
                 edges.append({})
                 fail.append(0)
-                outputs.append([])
+                terminal.append(None)
             node = edges[node][char]
-        outputs[node].append(needle)
+        terminal[node] = needle
+    # Store only the nearest terminal on each failure chain. Copying all
+    # suffix outputs into every node grows quadratically for nested patterns.
+    nearest = [0] * len(edges)
     queue = deque(edges[0].values())
+    for node in queue:
+        nearest[node] = node if terminal[node] is not None else 0
     while queue:
         node = queue.popleft()
         for char, child in edges[node].items():
@@ -305,9 +310,25 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
             while fallback and char not in edges[fallback]:
                 fallback = fail[fallback]
             fail[child] = edges[fallback].get(char, 0)
-            outputs[child].extend(outputs[fail[child]])
+            nearest[child] = child if terminal[child] is not None else nearest[fail[child]]
 
     matches = {needle: [] for needle in patterns}
+    newline_counts = {needle: needle.count("\n") for needle in patterns}
+    # Once a pattern reaches its result limit, skip it on future failure
+    # chains. Path compression bounds repeated work on repetitive sources.
+    active = nearest.copy()
+
+    def next_terminal(node):
+        root = node
+        while root and active[root] != root:
+            root = active[root]
+        while node != root:
+            parent = active[node]
+            active[node] = root
+            node = parent
+        return root
+
+    remaining = len(patterns)
     width = max(map(len, patterns))
     line_starts = [0] * width
     starts = re.compile("[" + re.escape("".join(edges[0])) + "]")
@@ -347,13 +368,22 @@ def relocate_batch_from_baseline(source, anchors, baseline, cancel_event=None):
                     if char == "\n":
                         line += 1
                         line_start = offset
-                    for needle in outputs[node]:
-                        if len(matches[needle]) >= 16:
-                            continue
+                    output = next_terminal(nearest[node])
+                    while output:
+                        needle = terminal[output]
                         start = offset - len(needle)
-                        first_line = line - needle.count("\n")
+                        first_line = line - newline_counts[needle]
                         first_col = start - line_starts[start % width] + 1
                         matches[needle].append(_span(first_line, first_col, line, offset - line_start + 1))
+                        following = next_terminal(nearest[fail[output]])
+                        if len(matches[needle]) == 16:
+                            active[output] = following
+                            remaining -= 1
+                        output = following
+                    if not remaining:
+                        break
+                if not remaining:
+                    break
             source.check(raw)
         finally:
             stream.detach()

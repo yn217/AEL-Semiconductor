@@ -71,3 +71,8 @@ Coreは書き込みロック内で正本を一度再検証し、各草案を同�
 [ダーク画面](images/workbench/trace-inspector-dark.png) /
 [ライト画面](images/workbench/trace-inspector-light.png) は FIFO fixture の実操作例。
 `python tests/browser_trace_dock.py` で操作を再確認できる。
+# 一括アンカー再配置の候補検索
+
+複数アンカーの完全一致検索では、接尾辞の一致先を共有し、16件に達した候補の再列挙を省く。各アンカーの候補順と上限は維持する。結果はレビュー候補であり、承認状態を変更しない。
+
+[重複接尾辞の比較計測](../evidence/core/anchor-suffix-scale.json)は257パタンの合成入力を使用した。索引作成は計測外。`python tools/benchmark_anchor_suffixes.py --baseline-ref <commit>` で比較できる。
