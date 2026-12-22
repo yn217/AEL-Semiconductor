@@ -1682,7 +1682,8 @@ def cache_dir(project):
     """Use a private per-project cache outside untrusted worktrees."""
     from pathlib import Path
     base = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".cache"))
-    key = hashlib.sha256(os.fsencode(project.resolve())).hexdigest()
+    from worktree_identity import cache_key
+    key = cache_key(project)
     directory = base / "sael" / "indices" / key
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     return directory
